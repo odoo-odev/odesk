@@ -761,6 +761,123 @@ function subGroups(out, rest, prefix) {
   }
 }
 
+/** Inline editor replacing a group's label while it is being renamed. */
+function groupRenameInput(g) {
+  const input = el("input", "edit gl-edit");
+  input.value = g.own.name;
+  input.setAttribute("aria-label", T("groups.rename"));
+  const done = (save) => {
+    if (state.renamingGroup !== g.own.id) return;
+    state.renamingGroup = null;
+    if (save && input.value.trim()) {
+      if (g.own.id === "default") state.prefs.defaultGroupName = input.value.trim();
+      else g.own.name = input.value.trim();
+    }
+    savePrefs();
+    renderList();
+  };
+  input.onkeydown = (e) => {
+    e.stopPropagation();
+    if (e.key === "Enter") done(true);
+    if (e.key === "Escape") done(false);
+  };
+  input.onblur = () => done(true);
+  input.onclick = (e) => e.stopPropagation();
+  requestAnimationFrame(() => {
+    input.focus();
+    input.select();
+  });
+  return input;
+}
+
+/** Folder group header: git badge, "new conversation here" and pin buttons. */
+function appendFolderButtons(h, folder) {
+  h.append(gitBadge(folder));
+  // New conversation in this folder: the wizard opens with it chosen.
+  const add = el("button", "gpin gnew");
+  add.append(svgIcon("plus"));
+  add.title = T("folder.new_here");
+  add.setAttribute("aria-label", add.title);
+  add.onclick = (e) => {
+    e.stopPropagation();
+    openWizard(folder);
+  };
+  h.append(add);
+  const pinnedF = (state.prefs.pinnedFolders || []).includes(folder);
+  if (pinnedF) h.classList.add("pinned-folder");
+  const pin = el("button", `gpin${pinnedF ? " on" : ""}`);
+  pin.append(svgIcon("pin"));
+  pin.title = pinnedF ? T("folder.unpin") : T("folder.pin");
+  pin.setAttribute("aria-label", pin.title);
+  pin.onclick = (e) => {
+    e.stopPropagation();
+    togglePinFolder(folder);
+  };
+  h.append(pin);
+}
+
+/** Header row of a group: chevron, label (or rename input), count, actions, collapse toggle. */
+function groupHeader(g, closed) {
+  const h = el("li", `group ${g.cls || ""}${closed ? " closed" : ""}`);
+  if (g.color) {
+    h.style.setProperty("--grp", g.color);
+    h.classList.add("tinted");
+  }
+  h.tabIndex = 0;
+  h.setAttribute("aria-expanded", !closed);
+  h.append(el("span", "chev", "▾"));
+  if (g.icon) h.append(icon(g.icon, "gi"));
+  if (g.own && state.renamingGroup === g.own.id) h.append(groupRenameInput(g));
+  else h.append(el("span", "gl", g.label));
+  h.append(el("span", "gc", String(g.items.length)));
+  if (g.tip) h.title = g.tip;
+  if (g.space && state.prefs.groupFilter) {
+    // Only this group shown: the way back to all of them.
+    const all = el("button", "gpin on", "✕");
+    all.title = T("groups.all");
+    all.setAttribute("aria-label", all.title);
+    all.onclick = (e) => {
+      e.stopPropagation();
+      setGroupFilter(null);
+    };
+    h.append(all);
+  }
+  if (state.prefs.group === "folder" && g.key.startsWith("folder:") && g.key.length > 7)
+    appendFolderButtons(h, g.key.slice(7));
+  const toggle = () => {
+    state.prefs.collapsed[g.key] = !closed;
+    if (closed) delete state.prefs.collapsed[g.key];
+    savePrefs();
+    renderList();
+  };
+  h.onclick = toggle;
+  h.onkeydown = (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), toggle());
+  if (g.key.startsWith("folder:") && g.key.length > 7)
+    h.oncontextmenu = (e) => {
+      e.preventDefault();
+      openFolderMenu(g.key.slice(7), e.clientX, e.clientY);
+    };
+  if (g.own)
+    h.oncontextmenu = (e) => {
+      e.preventDefault();
+      openGroupMenu(g.own, e.clientX, e.clientY);
+    };
+  return h;
+}
+
+/** The conversations (or tasks) of an open group, paged lazily. */
+function appendGroupRows(ul, g, showPath) {
+  // Lazy rendering: a folder can hold hundreds of conversations. The open one always shows.
+  let limit = Math.max(groupShown.get(g.key) || GROUP_PAGE, GROUP_PAGE);
+  if (!g.task) {
+    const at = g.items.findIndex((x) => x.id === state.current?.key);
+    if (at >= limit) limit = at + 1;
+  }
+  const shown = g.task ? g.items : g.items.slice(0, limit);
+  for (const s of shown) ul.append(g.task ? renderTask(s) : renderConv(s, showPath));
+  if (shown.length < g.items.length) ul.append(moreRow(g.key, limit, g.items.length - shown.length));
+}
+
 function renderList() {
   const ul = $("#convs");
   const scroll = ul.scrollTop;
@@ -776,111 +893,9 @@ function renderList() {
     const closed = !!state.prefs.collapsed[g.key];
     if (g.main) mainClosed = closed;
     if (g.space) spaceClosed = closed;
-    if (g.label !== null) {
-      const h = el("li", `group ${g.cls || ""}${closed ? " closed" : ""}`);
-      if (g.color) {
-        h.style.setProperty("--grp", g.color);
-        h.classList.add("tinted");
-      }
-      h.tabIndex = 0;
-      h.setAttribute("aria-expanded", !closed);
-      h.append(el("span", "chev", "▾"));
-      if (g.icon) h.append(icon(g.icon, "gi"));
-      if (g.own && state.renamingGroup === g.own.id) {
-        const input = el("input", "edit gl-edit");
-        input.value = g.own.name;
-        input.setAttribute("aria-label", T("groups.rename"));
-        const done = (save) => {
-          if (state.renamingGroup !== g.own.id) return;
-          state.renamingGroup = null;
-          if (save && input.value.trim()) {
-            if (g.own.id === "default") state.prefs.defaultGroupName = input.value.trim();
-            else g.own.name = input.value.trim();
-          }
-          savePrefs();
-          renderList();
-        };
-        input.onkeydown = (e) => {
-          e.stopPropagation();
-          if (e.key === "Enter") done(true);
-          if (e.key === "Escape") done(false);
-        };
-        input.onblur = () => done(true);
-        input.onclick = (e) => e.stopPropagation();
-        h.append(input);
-        requestAnimationFrame(() => {
-          input.focus();
-          input.select();
-        });
-      } else h.append(el("span", "gl", g.label));
-      h.append(el("span", "gc", String(g.items.length)));
-      if (g.tip) h.title = g.tip;
-      if (g.space && state.prefs.groupFilter) {
-        // Only this group shown: the way back to all of them.
-        const all = el("button", "gpin on", "✕");
-        all.title = T("groups.all");
-        all.setAttribute("aria-label", all.title);
-        all.onclick = (e) => {
-          e.stopPropagation();
-          setGroupFilter(null);
-        };
-        h.append(all);
-      }
-      if (state.prefs.group === "folder" && g.key.startsWith("folder:") && g.key.length > 7) {
-        const folder = g.key.slice(7);
-        h.append(gitBadge(folder));
-        // New conversation in this folder: the wizard opens with it chosen.
-        const add = el("button", "gpin gnew");
-        add.append(svgIcon("plus"));
-        add.title = T("folder.new_here");
-        add.setAttribute("aria-label", add.title);
-        add.onclick = (e) => {
-          e.stopPropagation();
-          openWizard(folder);
-        };
-        h.append(add);
-        const pinnedF = (state.prefs.pinnedFolders || []).includes(folder);
-        if (pinnedF) h.classList.add("pinned-folder");
-        const pin = el("button", `gpin${pinnedF ? " on" : ""}`);
-        pin.append(svgIcon("pin"));
-        pin.title = pinnedF ? T("folder.unpin") : T("folder.pin");
-        pin.setAttribute("aria-label", pin.title);
-        pin.onclick = (e) => {
-          e.stopPropagation();
-          togglePinFolder(folder);
-        };
-        h.append(pin);
-      }
-      const toggle = () => {
-        state.prefs.collapsed[g.key] = !closed;
-        if (closed) delete state.prefs.collapsed[g.key];
-        savePrefs();
-        renderList();
-      };
-      h.onclick = toggle;
-      h.onkeydown = (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), toggle());
-      if (g.key.startsWith("folder:") && g.key.length > 7)
-        h.oncontextmenu = (e) => {
-          e.preventDefault();
-          openFolderMenu(g.key.slice(7), e.clientX, e.clientY);
-        };
-      if (g.own)
-        h.oncontextmenu = (e) => {
-          e.preventDefault();
-          openGroupMenu(g.own, e.clientX, e.clientY);
-        };
-      ul.append(h);
-    }
+    if (g.label !== null) ul.append(groupHeader(g, closed));
     if (closed || g.main || g.space) continue;
-    // Lazy rendering: a folder can hold hundreds of conversations. The open one always shows.
-    let limit = Math.max(groupShown.get(g.key) || GROUP_PAGE, GROUP_PAGE);
-    if (!g.task) {
-      const at = g.items.findIndex((x) => x.id === state.current?.key);
-      if (at >= limit) limit = at + 1;
-    }
-    const shown = g.task ? g.items : g.items.slice(0, limit);
-    for (const s of shown) ul.append(g.task ? renderTask(s) : renderConv(s, showPath));
-    if (shown.length < g.items.length) ul.append(moreRow(g.key, limit, g.items.length - shown.length));
+    appendGroupRows(ul, g, showPath);
   }
   const l = el("li", "loader");
   l.textContent =
@@ -3289,11 +3304,8 @@ $("#termThemeSel").onchange = (e) => {
   if (v.startsWith("ghostty:")) useGhosttyTheme(v.slice(8)).catch(() => syncTermThemeSelect());
   else setPref("termTheme", v);
 };
-/** Settings → Terminal from the user's Ghostty config (theme, font, size, cursor, padding). */
-$("#termGhostty").onclick = async () => {
-  const g = await call("ghostty_settings").catch(() => ({}));
-  if (!Object.keys(g).length) return toast(T("term.ghostty_none"), true);
-  const done = [];
+/** Terminal colours from a Ghostty config: its theme (matching the app's light/dark mode), then its own palette. */
+async function applyGhosttyTheme(g, done) {
   // "light:A,dark:B" picks the one for the app's current theme.
   let theme = g.theme || "";
   if (theme.includes(":")) {
@@ -3313,6 +3325,13 @@ $("#termGhostty").onclick = async () => {
   const own = Object.keys(g).filter((k) => k.startsWith("palette."));
   if (own.length)
     state.prefs.termColors = { ...(state.prefs.termColors || {}), ...Object.fromEntries(own.map((k) => [k, g[k]])) };
+}
+/** Settings → Terminal from the user's Ghostty config (theme, font, size, cursor, padding). */
+$("#termGhostty").onclick = async () => {
+  const g = await call("ghostty_settings").catch(() => ({}));
+  if (!Object.keys(g).length) return toast(T("term.ghostty_none"), true);
+  const done = [];
+  await applyGhosttyTheme(g, done);
   state.prefs.termBg = g.background || "";
   state.prefs.termFg = g.foreground || "";
   state.prefs.termCursorColor = g["cursor-color"] || "";
