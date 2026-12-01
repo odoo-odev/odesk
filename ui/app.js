@@ -1824,8 +1824,23 @@ async function ensureTerm(key, onExit) {
   state.terms.set(key, t);
   // Not gated on t.alive: the program asks for the cursor position (CPR) as it starts, before
   // pty_spawn has returned, and complains when the answer never comes.
+  // Middle-click pastes the primary selection; on Linux WebKitGTK hands it to the terminal twice
+  // (as a paste and as an input). Right after a middle-click, the same text again is dropped.
+  box.addEventListener("mousedown", (e) => {
+    if (e.button === 1) t.midClick = { at: Date.now(), data: null };
+  });
   term.onData((data) => {
     if (t.exited) return;
+    const mid = t.midClick;
+    if (mid && data.length > 1) {
+      // The paste, then at once its copy: only that one copy goes.
+      if (mid.data === data && Date.now() - mid.dataAt < 150) {
+        t.midClick = null;
+        return;
+      }
+      if (!mid.data && Date.now() - mid.at < 1000) Object.assign(mid, { data, dataAt: Date.now() });
+      else t.midClick = null;
+    }
     if (t.alive) {
       t.notified = false;
       setWaiting(t, false);
