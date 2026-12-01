@@ -1965,6 +1965,8 @@ function disposeTerm(key) {
   t.term.dispose();
   t.el.remove();
   state.terms.delete(key);
+  // A new conversation closed before its session file appeared: nothing left to adopt.
+  state.pendingNew = state.pendingNew.filter((p) => p.key !== key);
 }
 /** Back to the home screen when the open conversation or task is closed. */
 function clearCurrent() {
@@ -2018,6 +2020,9 @@ function adoptNewSessions() {
     );
     if (!match) return Date.now() / 1000 - p.started < 600;
     const t = state.terms.get(p.key);
+    // Its terminal is gone: storing it under the session id would leave an empty entry that
+    // breaks every later redraw of the tabs.
+    if (!t) return false;
     state.terms.delete(p.key);
     state.terms.set(match.id, t);
     // Event names keep the original key: the PTY was spawned under it.
