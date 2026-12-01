@@ -612,11 +612,14 @@ async function refresh() {
         : await invoke("list_sessions", { offset: 0, limit: Math.max(pageSize(), state.sessions.length), query: null });
     // Nothing changed since the last look (the common case): keep the list as it is.
     const sig = page.total + "|" + page.items.map((x) => `${x.id}:${x.mtime}:${x.title}`).join(",");
-    const same = sig === state.listSig && !state.pendingNew.length;
+    const pending = state.pendingNew.length;
+    const prevSig = state.listSig;
     state.listSig = sig;
     state.sessions = page.items;
     state.total = page.total;
     adoptNewSessions();
+    // A conversation adopted (or given up on) changes the tabs and titles: redraw.
+    const same = sig === prevSig && pending === state.pendingNew.length;
     syncCurrentTitle();
     if (!same) renderList();
     requestGitInfo(true);
@@ -1986,8 +1989,10 @@ async function launch() {
     t.term.write(`\x1b[90m${line}\x1b[0m\r\n`);
     t.alive = !t.exited;
     renderList();
-    if (!cur.session)
+    if (!cur.session) {
       state.pendingNew.push({ key, cwd: cur.draft.cwd, started: Date.now() / 1000 - 5, draft: cur.draft });
+      watchNew();
+    }
   } catch (e) {
     t.term.write(`\x1b[31m${T("term.odev_failed")}\x1b[0m\r\n`);
     if (e) t.term.write(`\x1b[31m${String(e?.message || e)}\x1b[0m\r\n`);
@@ -2082,6 +2087,17 @@ function closeTask(key) {
 }
 
 /** Tie a conversation started here to the session file Claude created for it. */
+/** Look for the session file of a new conversation every 2 s (not 15) until it shows up. */
+function watchNew() {
+  if (state.watchingNew) return;
+  state.watchingNew = true;
+  const tick = async () => {
+    await refresh();
+    if (state.pendingNew.length) setTimeout(tick, 2000);
+    else state.watchingNew = false;
+  };
+  setTimeout(tick, 2000);
+}
 function adoptNewSessions() {
   state.pendingNew = state.pendingNew.filter((p) => {
     const match = state.sessions.find(
