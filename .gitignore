@@ -4,3 +4,5 @@ src-tauri/target/
 src-tauri/gen/
 # polyscan HTML reports
 polyscan-report*.html
+# Claude Code's own per-user settings
+.claude/settings.local.json
