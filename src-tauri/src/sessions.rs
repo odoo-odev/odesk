@@ -34,6 +34,9 @@ pub struct Session {
     pub(crate) size: u64,
     /// CLI the conversation belongs to: `claude`, `copilot` or `agy`.
     pub(crate) agent: String,
+    /// When the conversation opens with `/clear`: the time of that command. Claude Code
+    /// then went on in a new session file, and the terminal of the cleared one is this one's.
+    pub(crate) cleared_at: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -179,6 +182,16 @@ fn user_text(v: &Value) -> Option<String> {
     Some(text.chars().take(120).collect())
 }
 
+/// Time of a user record that is the `/clear` command (as Claude Code writes it in the
+/// session it starts in its place).
+fn opens_with_clear(v: &Value) -> Option<String> {
+    let content = v.get("message")?.get("content")?.as_str()?;
+    if !content.contains("<command-name>/clear</command-name>") {
+        return None;
+    }
+    non_empty(v, "timestamp")
+}
+
 /// What has been gathered from a session file up to `offset` (end of the last
 /// complete line read).
 #[derive(Clone, Default)]
@@ -190,6 +203,9 @@ struct Scan {
     custom: Option<String>,
     ai_title: Option<String>,
     last_prompt: Option<String>,
+    /// The first message typed has been seen (it decides `cleared_at`).
+    opened: bool,
+    cleared_at: Option<String>,
 }
 
 /// Summaries already computed, keyed by file, with the mtime and size they match.
@@ -253,8 +269,14 @@ fn scan_from(path: &Path, scan: &mut Scan) {
                             scan.last_prompt = Some(t);
                         }
                     }
-                    Some("user") if in_head && scan.first_prompt.is_none() => {
-                        scan.first_prompt = user_text(&v)
+                    Some("user") if in_head => {
+                        if !scan.opened && v.get("isMeta").and_then(Value::as_bool) != Some(true) {
+                            scan.opened = true;
+                            scan.cleared_at = opens_with_clear(&v);
+                        }
+                        if scan.first_prompt.is_none() {
+                            scan.first_prompt = user_text(&v);
+                        }
                     }
                     _ => {}
                 }
@@ -310,6 +332,7 @@ fn summarize(file: &SessionFile, cache: &mut Cache) -> Session {
         mtime: file.mtime,
         size: file.size,
         agent: "claude".into(),
+        cleared_at: scan.cleared_at,
     }
 }
 
@@ -320,7 +343,7 @@ fn matches(s: &Session, q: &str) -> bool {
 /// A conversation of the merged list: Claude's are summarized only when shown.
 enum Entry<'a> {
     Claude(&'a SessionFile),
-    Other(Session),
+    Other(Box<Session>),
 }
 
 impl Entry<'_> {
@@ -334,7 +357,7 @@ impl Entry<'_> {
     fn session(self, cache: &mut Cache) -> Session {
         match self {
             Entry::Claude(f) => summarize(f, cache),
-            Entry::Other(s) => s,
+            Entry::Other(s) => *s,
         }
     }
 }
@@ -360,7 +383,7 @@ pub fn list_sessions(offset: usize, limit: usize, query: Option<String>) -> Page
         others
             .into_iter()
             .filter(|s| query.as_deref().is_none_or(|q| matches(s, q)))
-            .map(Entry::Other),
+            .map(|s| Entry::Other(Box::new(s))),
     );
     // Stable: Claude's files keep their order among equal mtimes.
     entries.sort_by_key(|e| std::cmp::Reverse(e.mtime()));
@@ -489,6 +512,27 @@ mod tests {
         scan_from(&path, &mut scan);
         assert_eq!(scan.cwd.as_deref(), Some("/r"));
         assert_eq!(scan.last_cwd.as_deref(), Some("/r/wt"));
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn sees_a_session_opened_by_clear() {
+        let path = std::env::temp_dir().join(format!("odev-desk-clr-{}.jsonl", std::process::id()));
+        let caveat = r#"{"type":"user","isMeta":true,"message":{"content":"<local-command-caveat>x</local-command-caveat>"},"timestamp":"2026-12-01T11:24:07.676Z"}"#;
+        let clear = r#"{"type":"user","message":{"content":"<command-name>/clear</command-name>
+<command-args></command-args>"},"timestamp":"2026-12-01T11:24:07.662Z"}"#;
+        let ask = r#"{"type":"user","message":{"content":"hello"},"timestamp":"2026-12-01T11:25:00.000Z"}"#;
+        fs::write(&path, format!("{caveat}\n{clear}\n{ask}\n")).unwrap();
+        let mut scan = Scan::default();
+        scan_from(&path, &mut scan);
+        assert_eq!(scan.cleared_at.as_deref(), Some("2026-12-01T11:24:07.662Z"));
+        assert_eq!(scan.first_prompt.as_deref(), Some("hello"));
+
+        // A /clear typed later in a conversation does not make it a cleared one.
+        fs::write(&path, format!("{ask}\n{clear}\n")).unwrap();
+        let mut scan = Scan::default();
+        scan_from(&path, &mut scan);
+        assert_eq!(scan.cleared_at, None);
         let _ = fs::remove_file(&path);
     }
 }

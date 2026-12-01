@@ -63,6 +63,7 @@ fn session(agent: &str, id: String, title: Option<String>, cwd: Option<String>) 
         mtime: 0,
         size: 0,
         agent: agent.into(),
+        cleared_at: None,
     }
 }
 

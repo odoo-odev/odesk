@@ -618,8 +618,9 @@ async function refresh() {
     state.sessions = page.items;
     state.total = page.total;
     adoptNewSessions();
+    const moved = adoptClearedSessions();
     // A conversation adopted (or given up on) changes the tabs and titles: redraw.
-    const same = sig === prevSig && pending === state.pendingNew.length;
+    const same = sig === prevSig && pending === state.pendingNew.length && !moved;
     syncCurrentTitle();
     if (!same) renderList();
     requestGitInfo(true);
@@ -1924,7 +1925,7 @@ async function ensureTerm(key, onExit) {
   t.unlisten.push(
     await listen(`pty-data-${safeKey(key)}`, (e) => {
       term.write(new Uint8Array(e.payload));
-      watchActivity(key, t, e.payload.length);
+      watchActivity(t.key || key, t, e.payload.length);
       // Tasks (fixes, updates, feeder) keep their output for the history.
       if (key.startsWith("task-") && (t.log || "").length < HIST_OUT_CAP)
         t.log = (t.log || "") + (t.dec ||= new TextDecoder()).decode(new Uint8Array(e.payload), { stream: true });
@@ -1932,9 +1933,9 @@ async function ensureTerm(key, onExit) {
   );
   // Claude Code asks for attention with a bell or an OSC 9 / 777 notification. OSC 9;4 is a
   // progress report (Ghostty's), not a notification.
-  term.onBell(() => attention(key, t));
-  term.parser.registerOscHandler(9, (data) => (/^4;/.test(data) || attention(key, t), true));
-  term.parser.registerOscHandler(777, (data) => (/^notify;/.test(data) && attention(key, t), true));
+  term.onBell(() => attention(t.key || key, t));
+  term.parser.registerOscHandler(9, (data) => (/^4;/.test(data) || attention(t.key || key, t), true));
+  term.parser.registerOscHandler(777, (data) => (/^notify;/.test(data) && attention(t.key || key, t), true));
   t.unlisten.push(
     await listen(`pty-exit-${safeKey(key)}`, () => {
       t.alive = false;
@@ -2086,7 +2087,6 @@ function closeTask(key) {
   renderList();
 }
 
-/** Tie a conversation started here to the session file Claude created for it. */
 /** Look for the session file of a new conversation every 2 s (not 15) until it shows up. */
 function watchNew() {
   if (state.watchingNew) return;
@@ -2098,6 +2098,7 @@ function watchNew() {
   };
   setTimeout(tick, 2000);
 }
+/** Tie a conversation started here to the session file Claude created for it. */
 function adoptNewSessions() {
   state.pendingNew = state.pendingNew.filter((p) => {
     const match = state.sessions.find(
@@ -2118,11 +2119,59 @@ function adoptNewSessions() {
       state.current = { key: match.id, session: match, task: null, draft: { ...p.draft, cwd: match.cwd || p.cwd } };
       rememberOpen(match.id);
       t.respawnKey = p.key;
+      t.key = match.id;
       $("#ttl").textContent = match.title;
       $("#renameBtn").hidden = false;
     }
     return false;
   });
+}
+
+/** Move terminal `t` (a conversation's, running under key `from`) to session `s`. */
+function moveTerm(from, t, s) {
+  state.terms.delete(from);
+  state.terms.set(s.id, t);
+  // Event names keep the original key: the PTY was spawned under it.
+  t.respawnKey ||= from;
+  t.key = s.id;
+  const kept = state.settings[from];
+  if (kept) {
+    invoke("set_conv_settings", { id: s.id, settings: kept }).catch(() => {});
+    state.settings[s.id] = { ...kept };
+  }
+  if (state.current?.key === from) {
+    state.current = { key: s.id, session: s, task: null, draft: { ...state.current.draft, cwd: s.cwd || "" } };
+    rememberOpen(s.id);
+    $("#ttl").textContent = s.title;
+    $("#renameBtn").hidden = false;
+  }
+}
+
+/**
+ * `/clear` in a terminal: Claude Code goes on in a new session file, which opens with that
+ * command. The terminal follows it, rather than staying on the cleared conversation while the
+ * new one shows up beside it. Its terminal is the live one in the same folder whose
+ * conversation stopped being written at that moment.
+ */
+function adoptClearedSessions() {
+  let moved = 0;
+  for (const s of state.sessions) {
+    if (!s.cleared_at || state.terms.has(s.id)) continue;
+    const at = Date.parse(s.cleared_at) / 1000;
+    if (!(at > Date.now() / 1000 - 600)) continue;
+    let best = null;
+    for (const [key, t] of state.terms) {
+      const old = state.sessions.find((x) => x.id === key);
+      if (!t.alive || !old || old.agent !== "claude" || old.cwd !== s.cwd) continue;
+      // Still written to after the /clear: another Claude is running it.
+      if (old.mtime > at + 5 || old.mtime < at - 3600) continue;
+      if (!best || old.mtime > best.old.mtime) best = { key, t, old };
+    }
+    if (!best) continue;
+    moveTerm(best.key, best.t, s);
+    moved++;
+  }
+  return moved;
 }
 
 async function relaunch() {
