@@ -1063,6 +1063,18 @@ function tabTitle(key) {
   const p = state.pendingNew.find((x) => x.key === key);
   return p?.cwd ? `${T("head.new")} · ${baseName(p.cwd)}` : T("head.new");
 }
+/**
+ * The icon of terminal `key`: its conversation's agent; for a new one, still without a session
+ * file, the AI picked in New conversation (Claude when left to odev's favorite_cli); a terminal
+ * for a task.
+ */
+function termIcon(key) {
+  if (state.tasks.some((x) => x.key === key)) return { name: "terminal", cls: "tab-ic" };
+  const s = state.sessions.find((x) => x.id === key);
+  const draft = state.pendingNew.find((x) => x.key === key)?.draft;
+  const agent = s ? s.agent || "claude" : draft?.cli || "claude";
+  return { name: agent in ICONS ? agent : "terminal", cls: `tab-ic a-${agent}` };
+}
 function openTabKey(key) {
   const s = state.sessions.find((x) => x.id === key);
   if (s) return openSession(s);
@@ -1093,12 +1105,8 @@ function renderTabs() {
       tab.classList.toggle("ended", !t.alive);
       if (t.waiting) tab.classList.add("waiting");
       const s = state.sessions.find((x) => x.id === key);
-      tab.append(
-        icon(
-          s && s.agent in ICONS ? s.agent : state.tasks.some((x) => x.key === key) ? "terminal" : "claude",
-          state.tasks.some((x) => x.key === key) ? "tab-ic" : `tab-ic a-${s?.agent || "claude"}`,
-        ),
-      );
+      const ic = termIcon(key);
+      tab.append(icon(ic.name, ic.cls));
       const title = el("span", "tab-t", tabTitle(key));
       tab.title = tabTitle(key);
       // Named by its folder already: no need to repeat it underneath.
@@ -2167,7 +2175,12 @@ function watchNew() {
 function adoptNewSessions() {
   state.pendingNew = state.pendingNew.filter((p) => {
     const match = state.sessions.find(
-      (s) => s.mtime >= p.started && !state.terms.has(s.id) && (!p.cwd || s.cwd === p.cwd),
+      (s) =>
+        s.mtime >= p.started &&
+        !state.terms.has(s.id) &&
+        (!p.cwd || s.cwd === p.cwd) &&
+        // Started with a given AI: not another one's conversation in the same folder.
+        (!p.draft?.cli || (s.agent || "claude") === p.draft.cli),
     );
     if (!match) return Date.now() / 1000 - p.started < 600;
     const t = state.terms.get(p.key);
@@ -3879,13 +3892,13 @@ function openOverview() {
   const keys = [...state.terms.keys()];
   const cards = keys.map((key) => {
     const t = state.terms.get(key);
-    const s = state.sessions.find((x) => x.id === key);
     const card = el("button", "ov-card");
     card.setAttribute("aria-current", state.current?.key === key);
     if (t.waiting) card.classList.add("waiting");
     if (!t.alive) card.classList.add("ended");
     const head = el("span", "ov-t");
-    head.append(icon(s && s.agent in ICONS ? s.agent : "terminal", `tab-ic a-${s?.agent || "claude"}`), tabTitle(key));
+    const ic = termIcon(key);
+    head.append(icon(ic.name, ic.cls), tabTitle(key));
     if (t.alive && t.waiting) head.append(icon("bell", "tab-bell"));
     else if (!t.alive) head.append(el("span", "tab-done", "✓"));
     const cwd = tabCwd(key);
