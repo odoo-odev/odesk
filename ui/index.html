@@ -51,6 +51,15 @@
       <aside class="side">
         <div class="side-head" data-tauri-drag-region>
           <div class="brand">
+            <button
+              class="icon-btn"
+              id="hideSide"
+              data-icon="sidebar"
+              title="Hide the list (Ctrl+B)"
+              aria-label="Hide the list"
+              data-i18n-title="side.hide_tip"
+              data-i18n-aria="side.hide"
+            ></button>
             <svg class="logo-img" aria-hidden="true"><use href="#logo" /></svg>
             <span class="name">Odev Desk</span>
             <button
@@ -78,15 +87,6 @@
                 />
               </svg>
             </button>
-            <button
-              class="icon-btn"
-              id="hideSide"
-              data-icon="sidebar"
-              title="Hide the list (Ctrl+B)"
-              aria-label="Hide the list"
-              data-i18n-title="side.hide_tip"
-              data-i18n-aria="side.hide"
-            ></button>
           </div>
           <button class="btn primary" id="newConv" title="Ctrl+N" data-i18n="list.new">+ New conversation</button>
           <input

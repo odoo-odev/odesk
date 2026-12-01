@@ -167,6 +167,9 @@ kbd {
   display: flex;
   align-items: center;
   gap: 8px;
+  /* its hide button at the very place of the header's show button (8px from the top, 12 from
+     the left), so the list goes away by a click where it was brought back */
+  margin-top: -6px;
 }
 .brand .logo {
   width: 24px;
