@@ -1078,6 +1078,12 @@
                 “Open folder location” runs it ({dir}). Empty: the file manager. E.g. nautilus {dir}, dolphin {dir}, ghostty
                 --working-directory={dir}.
               </p>
+              <label class="f-lbl" for="pickDirPref" data-i18n="adv.pick_dir">Default folder</label>
+              <div class="row">
+                <input class="input mono" id="pickDirPref" placeholder="~" />
+                <button class="btn sm" id="pickDirBrowse" data-i18n="adv.pick_dir_browse">Browse…</button>
+              </div>
+              <p class="hint" data-i18n="adv.pick_dir_hint">Where the folder picker opens when you add a folder. ~ is your home folder.</p>
               <div class="f-lbl" data-i18n="adv.preview">Preview</div>
               <div class="cmd" id="launcherPreview"></div>
               <p class="callout-warn" data-i18n="adv.warn">

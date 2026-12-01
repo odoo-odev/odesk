@@ -127,8 +127,15 @@ const icon = (name, cls = "ic") => {
 };
 /** Fill the [data-icon] elements of the static markup. */
 const applyIcons = () => $$("[data-icon]").forEach((e) => e.replaceChildren(svgIcon(e.dataset.icon)));
+/** The "Default folder" preference as an absolute path ("~" is the home folder), or undefined. */
+async function pickStart() {
+  const p = (state.prefs.pickDir || "~").trim();
+  if (p !== "~" && !p.startsWith("~/")) return p || undefined;
+  const home = await window.__TAURI__.path.homeDir().catch(() => null);
+  return home ? home.replace(/\/+$/, "") + p.slice(1) : undefined;
+}
 async function pickDir() {
-  const dir = await dialog.open({ directory: true, multiple: false });
+  const dir = await dialog.open({ directory: true, multiple: false, defaultPath: await pickStart() });
   return typeof dir === "string" ? dir : null;
 }
 
@@ -176,6 +183,7 @@ const PREF_DEFAULTS = {
   launcher: null,
   editorCmd: "code {dir}",
   folderCmd: "", // empty: the system's file manager
+  pickDir: "~", // where the folder picker opens
   agents: { claude: true, copilot: true, agy: true },
   launchers: [],
   notify: "claude", // "claude" (its own signals), "guess" (also a pause after output), "off"
@@ -3457,6 +3465,17 @@ $("#folderCmd").onchange = (e) => {
   state.prefs.folderCmd = e.target.value.trim();
   savePrefs();
 };
+$("#pickDirPref").onchange = (e) => {
+  state.prefs.pickDir = e.target.value.trim() || "~";
+  savePrefs();
+};
+$("#pickDirBrowse").onclick = async () => {
+  const dir = await pickDir();
+  if (!dir) return;
+  state.prefs.pickDir = shortPath(dir);
+  $("#pickDirPref").value = state.prefs.pickDir;
+  savePrefs();
+};
 $("#prefYolo").onchange = (e) => {
   state.prefs.allowYolo = e.target.checked;
   savePrefs();
@@ -3594,6 +3613,7 @@ function renderLaunchers() {
   $("#launcherNone").hidden = list.length > 0;
   $("#editorCmd").value = state.prefs.editorCmd || "code {dir}";
   $("#folderCmd").value = state.prefs.folderCmd || "";
+  $("#pickDirPref").value = state.prefs.pickDir || "~";
   $("#prefYolo").checked = !!state.prefs.allowYolo;
   // Not even shown until the command line authorized yolo.
   $("#prefYolo").closest(".field").hidden = !state.yoloOk;
