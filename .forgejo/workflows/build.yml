@@ -27,12 +27,16 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # The publisher is shared by every app on packages.soez.be: it lives in SoEz/apps.
-      - name: Checkout the shared publisher (SoEz/apps)
-        uses: actions/checkout@v4
-        with:
-          repository: SoEz/apps
-          path: .soez-apps
+      # The publisher is shared by every app on packages.soez.be: it lives in SoEz/apps (public).
+      # Fetched anonymously: this job's token is scoped to odev-desk, so actions/checkout of
+      # another repo fails ("The target couldn't be found").
+      - name: Fetch the shared publisher (SoEz/apps)
+        run: |
+          set -e
+          mkdir -p .soez-apps/scripts
+          curl -fsSL -o .soez-apps/scripts/publish-packages.sh \
+            "${{ github.server_url }}/SoEz/apps/raw/branch/main/scripts/publish-packages.sh"
+          chmod +x .soez-apps/scripts/publish-packages.sh
 
       - name: Install Build Dependencies
         run: |
