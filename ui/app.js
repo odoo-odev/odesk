@@ -1877,6 +1877,23 @@ async function ensureTerm(key, onExit) {
   };
   term.parser.registerOscHandler(10, answerColor(10, "foreground"));
   term.parser.registerOscHandler(11, answerColor(11, "background"));
+  // Copy asked by the program (OSC 52 "c;<base64>"): Claude Code copies a selection this way.
+  // The webview may refuse a copy that no click started: the system clipboard tool then does it.
+  term.parser.registerOscHandler(52, (data) => {
+    const b64 = data.slice(data.indexOf(";") + 1);
+    if (!b64 || b64 === "?") return true;
+    let text;
+    try {
+      text = new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+    } catch {
+      return true;
+    }
+    navigator.clipboard
+      .writeText(text)
+      .catch(() => call("copy_text", { text }))
+      .catch((err) => toast(String(err), true));
+    return true;
+  });
   term.onResize(({ cols, rows }) => invoke("pty_resize", { id: safeKey(key), cols, rows }).catch(() => {}));
   // After a resize (tab bar shown, list hidden…), repaint: the GPU renderer may not on its own.
   new ResizeObserver(() => {

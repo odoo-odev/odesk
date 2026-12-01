@@ -349,6 +349,43 @@ pub fn open_url(url: String) -> Result<(), String> {
         .map_err(|e| format!("{prog}: {e}"))
 }
 
+/// Put `text` on the system clipboard, for the copies the webview refuses (one asked by the
+/// program in a terminal, OSC 52, comes with no click): pbcopy, else wl-copy, xclip or xsel.
+#[tauri::command]
+pub fn copy_text(text: String) -> Result<(), String> {
+    use std::io::Write;
+    let tools: &[(&str, &[&str])] = if cfg!(target_os = "macos") {
+        &[("pbcopy", &[])]
+    } else {
+        &[
+            ("wl-copy", &[]),
+            ("xclip", &["-selection", "clipboard"]),
+            ("xsel", &["--clipboard", "--input"]),
+        ]
+    };
+    for (prog, args) in tools {
+        let Ok(mut child) = Command::new(prog)
+            .args(*args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+        else {
+            continue;
+        };
+        let written = child
+            .stdin
+            .take()
+            .is_some_and(|mut i| i.write_all(text.as_bytes()).is_ok());
+        // wl-copy and xclip stay in the background to serve the clipboard: don't wait for them.
+        thread::spawn(move || child.wait());
+        if written {
+            return Ok(());
+        }
+    }
+    Err("No clipboard tool found (wl-copy, xclip or xsel).".into())
+}
+
 // ---------------------------------------------------------------- OS
 
 #[derive(Serialize, Clone)]
