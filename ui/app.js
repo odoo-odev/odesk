@@ -1790,7 +1790,12 @@ function balanceMargins(term) {
   const vp = xt.querySelector(".xterm-viewport");
   // A classic scroll bar takes real room; an overlay one (GTK, macOS) takes none.
   const bar = vp ? vp.offsetWidth - vp.clientWidth : 0;
-  const spare = xt.clientWidth - pad - bar - screen.getBoundingClientRect().width;
+  // The grid's width from its columns: right after a fit that widened it (the list hidden), the
+  // screen element still has its former width until the renderer's next frame, and the whole
+  // gap went to the left margin, leaving an empty band beside the terminal.
+  const cell = term._core?._renderService?.dimensions?.css?.cell?.width;
+  const grid = cell ? cell * term.cols : screen.getBoundingClientRect().width;
+  const spare = xt.clientWidth - pad - bar - grid;
   if (spare > 1) xt.style.paddingLeft = `${parseFloat(cs.paddingLeft) + Math.floor(spare / 2)}px`;
 }
 function createTerminal(parent) {
