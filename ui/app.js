@@ -1103,7 +1103,11 @@ function renderTabs() {
       const cwd = state.prefs.label === "folder" ? "" : tabCwd(key);
       if (state.prefs.tabPath && cwd) {
         const label = el("span", "tab-lbl");
-        label.append(title, el("span", "tab-p", baseName(cwd)));
+        const folder = el("span", "tab-p", baseName(cwd));
+        // In its group's colour, as in the list (Group settings → Colour).
+        const color = (state.prefs.groupSettings || {})[s ? groupIdOf(s) : folderGroupFor(cwd)]?.color;
+        if (color) folder.style.color = color;
+        label.append(title, folder);
         tab.title += `\n${shortPath(cwd)}`;
         tab.classList.add("two-lines");
         tab.append(label);
