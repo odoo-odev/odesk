@@ -5121,15 +5121,21 @@ window.addEventListener("unhandledrejection", (e) =>
     document.title = `${baseName(PROJECT)} — Odev Desk`;
     document.body.classList.add("project-window");
   }
-  // Another window changed the preferences: follow them.
-  window.addEventListener("storage", (e) => {
-    if (e.key !== PREFS_KEY) return;
+  // Another window changed the preferences: follow them. WebKitGTK does not always deliver the
+  // storage event to the other windows, so a window also re-reads them when it gets the focus:
+  // otherwise it kept, and saved back on its next change, a list shown since hidden elsewhere.
+  const followPrefs = () => {
+    if (localStorage.getItem(PREFS_KEY) === JSON.stringify(state.prefs)) return;
     state.prefs = loadPrefs();
     syncPrefControls();
     applyHeadLayout();
     document.body.classList.toggle("no-side", !!state.prefs.sideHidden);
+    applySideWidth();
     renderList();
-  });
+  };
+  window.addEventListener("storage", (e) => e.key === PREFS_KEY && followPrefs());
+  window.addEventListener("focus", followPrefs);
+  document.addEventListener("visibilitychange", () => !document.hidden && followPrefs());
   state.settings = await call("get_conv_settings").catch(() => ({}));
   invoke("yolo_authorized")
     .then((ok) => (state.yoloOk = !!ok))
