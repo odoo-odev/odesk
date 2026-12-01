@@ -1,0 +1,47 @@
+# Git hooks, installed by `npm install` (the "prepare" script runs `lefthook install`).
+# Per-file checks run on commit; whole-project checks run on push.
+# Every tool is pinned in package.json, except two system binaries:
+#   - cargo (rustup, ~/.cargo/bin is added to PATH below if the shell lacks it)
+#   - gitleaks (`sudo dnf install gitleaks` / `brew install gitleaks`)
+
+no_tty: true
+
+commit-msg:
+  commands:
+    odoo-format:
+      run: node scripts/check-commit-msg.mjs {1}
+
+pre-commit:
+  parallel: false
+  commands:
+    # Prettier before ESLint, so `eslint --fix` sees the formatted file.
+    prettier:
+      glob: "*.{js,mjs,css,html,json,md,yml,yaml}"
+      run: npx --no-install prettier --write --ignore-unknown {staged_files}
+      stage_fixed: true
+    eslint:
+      glob: "*.{js,mjs}"
+      run: npx --no-install eslint --fix --max-warnings=0 {staged_files}
+      stage_fixed: true
+    rustfmt:
+      glob: "*.rs"
+      run: PATH="$HOME/.cargo/bin:$PATH" cargo fmt --manifest-path src-tauri/Cargo.toml
+      stage_fixed: true
+    clippy:
+      glob: "{*.rs,src-tauri/Cargo.toml}"
+      run: PATH="$HOME/.cargo/bin:$PATH" cargo clippy --quiet --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+    gitleaks:
+      run: gitleaks git --staged --redact --no-banner
+
+pre-push:
+  parallel: true
+  commands:
+    # Complexity, dead code and dependency cycles; thresholds in .polyscan.toml.
+    polyscan:
+      run: npx --no-install polyscan check --quiet .
+    eslint-all:
+      run: npx --no-install eslint --max-warnings=0 .
+    prettier-all:
+      run: npx --no-install prettier --check .
+    rust:
+      run: PATH="$HOME/.cargo/bin:$PATH" cargo fmt --manifest-path src-tauri/Cargo.toml --check && PATH="$HOME/.cargo/bin:$PATH" cargo clippy --quiet --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings

@@ -1,0 +1,135 @@
+//! A folder's MCP servers, kept with odev's settings in `~/.config/odev/ai-mcp.json`:
+//! `{"<folder>": {"mcpServers": {name: {...}}}}`, each server in the format Claude Code and
+//! VS Code share. odev hands them to whichever agent CLI runs in that folder or under it.
+//!
+//! Never a repository's own `.mcp.json`: what the agent may start or reach is the
+//! developer's choice, not that of a repository someone else wrote.
+
+use serde_json::{json, Map, Value};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+fn servers_file() -> PathBuf {
+    dirs::home_dir()
+        .unwrap_or_default()
+        .join(".config")
+        .join("odev")
+        .join("ai-mcp.json")
+}
+
+/// Check the shape odev reads: an object whose `mcpServers` maps a name to a server
+/// having a `command` (started locally) or a `url` (reached over HTTP).
+fn validate(config: &Value) -> Result<(), String> {
+    let servers = config
+        .get("mcpServers")
+        .and_then(Value::as_object)
+        .ok_or("« mcpServers » doit être un objet")?;
+    for (name, server) in servers {
+        if name.trim().is_empty() {
+            return Err("Un serveur MCP n'a pas de nom".into());
+        }
+        let has = |key: &str| {
+            server
+                .get(key)
+                .and_then(Value::as_str)
+                .is_some_and(|v| !v.trim().is_empty())
+        };
+        if !has("command") && !has("url") {
+            return Err(format!("Le serveur « {name} » n'a ni commande ni URL"));
+        }
+    }
+    Ok(())
+}
+
+fn read_all(file: &Path) -> Result<Map<String, Value>, String> {
+    if !file.exists() {
+        return Ok(Map::new());
+    }
+    let text = fs::read_to_string(file)
+        .map_err(|e| format!("Lecture de {} impossible : {e}", file.display()))?;
+    match serde_json::from_str(&text) {
+        Ok(Value::Object(all)) => Ok(all),
+        Ok(_) => Err(format!("{} ne liste pas des dossiers", file.display())),
+        Err(e) => Err(format!("{} n'est pas du JSON valide : {e}", file.display())),
+    }
+}
+
+fn read_in(file: &Path, dir: &str) -> Result<Value, String> {
+    Ok(read_all(file)?
+        .remove(dir)
+        .unwrap_or_else(|| json!({ "mcpServers": {} })))
+}
+
+fn save_in(file: &Path, dir: &str, config: Value) -> Result<(), String> {
+    validate(&config)?;
+    let mut all = read_all(file)?;
+    if config["mcpServers"]
+        .as_object()
+        .is_some_and(|s| s.is_empty())
+    {
+        if all.remove(dir).is_none() {
+            return Ok(());
+        }
+    } else {
+        all.insert(dir.to_string(), config);
+    }
+    if let Some(parent) = file.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let text = serde_json::to_string_pretty(&Value::Object(all)).map_err(|e| e.to_string())? + "\n";
+    let tmp = file.with_extension("json.tmp");
+    fs::write(&tmp, text)
+        .map_err(|e| format!("Écriture de {} impossible : {e}", file.display()))?;
+    fs::rename(&tmp, file).map_err(|e| format!("Écriture de {} impossible : {e}", file.display()))
+}
+
+/// The servers configured for `dir` itself (not those it inherits from a parent folder).
+#[tauri::command]
+pub fn read_project_mcp(dir: String) -> Result<Value, String> {
+    read_in(&servers_file(), dir.trim_end_matches('/'))
+}
+
+/// Set the servers of `dir`; an empty list removes the folder from the file.
+#[tauri::command]
+pub fn save_project_mcp(dir: String, config: Value) -> Result<(), String> {
+    save_in(&servers_file(), dir.trim_end_matches('/'), config)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accepts_local_and_remote_servers() {
+        let config = json!({ "mcpServers": {
+            "odoo": { "command": "uvx", "args": ["odoo-mcp"] },
+            "docs": { "type": "http", "url": "https://example.com/mcp" },
+        }});
+        assert!(validate(&config).is_ok());
+    }
+
+    #[test]
+    fn refuses_a_server_without_command_or_url() {
+        assert!(validate(&json!({ "mcpServers": { "x": { "args": [] } } })).is_err());
+        assert!(validate(&json!({ "servers": {} })).is_err());
+    }
+
+    #[test]
+    fn keeps_each_folder_apart() {
+        let dir = std::env::temp_dir().join(format!("odev-desk-mcp-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let file = dir.join("ai-mcp.json");
+        assert_eq!(read_in(&file, "/a").unwrap(), json!({ "mcpServers": {} }));
+        save_in(&file, "/a", json!({ "mcpServers": {} })).unwrap();
+        assert!(!file.exists());
+        let a = json!({ "mcpServers": { "a": { "command": "a-mcp" } } });
+        let b = json!({ "mcpServers": { "b": { "url": "https://b" } } });
+        save_in(&file, "/a", a.clone()).unwrap();
+        save_in(&file, "/b", b.clone()).unwrap();
+        assert_eq!(read_in(&file, "/a").unwrap(), a);
+        save_in(&file, "/a", json!({ "mcpServers": {} })).unwrap();
+        assert_eq!(read_in(&file, "/a").unwrap(), json!({ "mcpServers": {} }));
+        assert_eq!(read_in(&file, "/b").unwrap(), b);
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

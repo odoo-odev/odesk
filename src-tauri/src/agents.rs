@@ -1,0 +1,379 @@
+//! Conversations of the other agent CLIs, listed with Claude Code's:
+//!
+//! - GitHub Copilot CLI: one folder per session in `~/.copilot/session-state`, described
+//!   by its `workspace.yaml`;
+//! - Antigravity CLI (`agy`): the `conversation_summaries` table of
+//!   `~/.gemini/antigravity-cli/conversation_summaries.db`, opened read-only.
+//!
+//! Both are cached: each `workspace.yaml` by its mtime and size, the database by the
+//! mtime of its file and of its WAL.
+
+use crate::sessions::Session;
+use chrono::{DateTime, NaiveDateTime};
+use rusqlite::{Connection, OpenFlags};
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+const UNTITLED: &str = "(untitled)";
+
+/// Every conversation of the other agents, in no particular order. A missing store
+/// simply yields none.
+pub(crate) fn sessions() -> Vec<Session> {
+    let home = dirs::home_dir().unwrap_or_default();
+    let mut all = copilot_sessions(&home.join(".copilot").join("session-state"));
+    all.extend(agy_sessions(
+        &home
+            .join(".gemini")
+            .join("antigravity-cli")
+            .join("conversation_summaries.db"),
+    ));
+    all
+}
+
+/// The conversation `id` of another agent.
+pub(crate) fn find(id: &str) -> Option<Session> {
+    sessions().into_iter().find(|s| s.id == id)
+}
+
+/// Name of the folder Claude Code keeps the sessions of `cwd` in, so that the other
+/// agents' conversations group with Claude's.
+fn project_of(cwd: Option<&str>) -> String {
+    cwd.unwrap_or_default()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect()
+}
+
+fn secs(t: SystemTime) -> u64 {
+    t.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+fn session(agent: &str, id: String, title: Option<String>, cwd: Option<String>) -> Session {
+    Session {
+        id,
+        title: title.clone().unwrap_or_else(|| UNTITLED.into()),
+        ai_title: title,
+        custom_title: None,
+        project: project_of(cwd.as_deref()),
+        last_cwd: cwd.clone(),
+        cwd,
+        mtime: 0,
+        size: 0,
+        agent: agent.into(),
+    }
+}
+
+// ---------------------------------------------------------------- Copilot CLI
+
+/// Value of a flat YAML scalar: quotes removed (with their escapes), trimmed otherwise.
+fn yaml_scalar(raw: &str) -> String {
+    let raw = raw.trim();
+    if raw.len() >= 2 && raw.starts_with('\'') && raw.ends_with('\'') {
+        return raw[1..raw.len() - 1].replace("''", "'");
+    }
+    if raw.len() >= 2 && raw.starts_with('"') && raw.ends_with('"') {
+        let mut out = String::new();
+        let mut chars = raw[1..raw.len() - 1].chars();
+        while let Some(c) = chars.next() {
+            match (c, c == '\\') {
+                (_, true) => match chars.next() {
+                    Some('n') => out.push('\n'),
+                    Some('t') => out.push('\t'),
+                    Some(other) => out.push(other),
+                    None => {}
+                },
+                (c, false) => out.push(c),
+            }
+        }
+        return out;
+    }
+    raw.to_string()
+}
+
+/// Top-level `key: value` pairs of a simple YAML document.
+fn parse_yaml(text: &str) -> HashMap<String, String> {
+    text.lines()
+        .filter(|l| !l.starts_with([' ', '\t', '#', '-']))
+        .filter_map(|l| l.split_once(':'))
+        .map(|(k, v)| (k.trim().to_string(), yaml_scalar(v)))
+        .collect()
+}
+
+fn iso_secs(s: &str) -> Option<u64> {
+    let t = DateTime::parse_from_rfc3339(s.trim()).ok()?.timestamp();
+    u64::try_from(t).ok()
+}
+
+/// Session described by a Copilot `workspace.yaml`, without its size.
+fn copilot_session(text: &str, dir_name: &str) -> Session {
+    let y = parse_yaml(text);
+    let get = |k: &str| y.get(k).filter(|v| !v.is_empty()).cloned();
+    let id = get("id").unwrap_or_else(|| dir_name.to_string());
+    let mut s = session("copilot", id, get("name"), get("cwd"));
+    s.mtime = get("updated_at").and_then(|v| iso_secs(&v)).unwrap_or(0);
+    s
+}
+
+/// Parsed `workspace.yaml` files, with the mtime and size they match.
+type YamlCache = HashMap<PathBuf, (SystemTime, u64, Session)>;
+static COPILOT: Mutex<Option<YamlCache>> = Mutex::new(None);
+
+fn copilot_sessions(root: &Path) -> Vec<Session> {
+    let Ok(dirs) = fs::read_dir(root) else {
+        return Vec::new();
+    };
+    let mut guard = COPILOT.lock().unwrap_or_else(|e| e.into_inner());
+    let cache = guard.get_or_insert_with(HashMap::new);
+    let mut seen = Vec::new();
+    let mut out = Vec::new();
+    for dir in dirs.flatten() {
+        let yaml = dir.path().join("workspace.yaml");
+        let Ok(meta) = fs::metadata(&yaml) else {
+            continue;
+        };
+        let Ok(modified) = meta.modified() else {
+            continue;
+        };
+        let cached = cache
+            .get(&yaml)
+            .filter(|(m, len, _)| *m == modified && *len == meta.len())
+            .map(|(_, _, s)| s.clone());
+        let mut s = match cached {
+            Some(s) => s,
+            None => {
+                let Ok(text) = fs::read_to_string(&yaml) else {
+                    continue;
+                };
+                let name = dir.file_name().to_string_lossy().to_string();
+                let mut s = copilot_session(&text, &name);
+                if s.mtime == 0 {
+                    s.mtime = secs(modified);
+                }
+                cache.insert(yaml.clone(), (modified, meta.len(), s.clone()));
+                s
+            }
+        };
+        s.size = fs::metadata(dir.path().join("events.jsonl")).map_or(0, |m| m.len());
+        seen.push(yaml);
+        out.push(s);
+    }
+    cache.retain(|p, _| seen.contains(p));
+    out
+}
+
+// ---------------------------------------------------------------- Antigravity CLI
+
+/// `2026-11-30 17:21:57.28699602+00:00` (Go's time format) or RFC 3339.
+fn agy_secs(s: &str) -> Option<u64> {
+    let s = s.trim();
+    let t = DateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S%.f%:z")
+        .or_else(|_| DateTime::parse_from_rfc3339(s))
+        .map(|d| d.timestamp())
+        .or_else(|_| {
+            NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S%.f")
+                .map(|d| d.and_utc().timestamp())
+        })
+        .ok()?;
+    u64::try_from(t).ok()
+}
+
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let hex = bytes
+            .get(i + 1..i + 3)
+            .and_then(|h| std::str::from_utf8(h).ok())
+            .and_then(|h| u8::from_str_radix(h, 16).ok());
+        match (bytes[i], hex) {
+            (b'%', Some(b)) => {
+                out.push(b);
+                i += 3;
+            }
+            (b, _) => {
+                out.push(b);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Folder of the first `file://` URI of a `workspace_uris` JSON array.
+fn first_file_uri(json: &str) -> Option<String> {
+    serde_json::from_str::<Vec<String>>(json)
+        .ok()?
+        .iter()
+        .find_map(|u| u.strip_prefix("file://"))
+        .map(percent_decode)
+        .filter(|p| !p.is_empty())
+}
+
+fn query_agy(db: &Path) -> rusqlite::Result<Vec<Session>> {
+    let conn = Connection::open_with_flags(
+        db,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    conn.busy_timeout(Duration::from_millis(500))?;
+    let mut stmt = conn.prepare(
+        "SELECT conversation_id, title, CAST(last_modified_time AS TEXT), workspace_uris \
+         FROM conversation_summaries \
+         WHERE nesting_depth = 0 AND COALESCE(killed, 0) IN (0, '0', 'false')",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        Ok((
+            r.get::<_, Option<String>>(0)?,
+            r.get::<_, Option<String>>(1)?,
+            r.get::<_, Option<String>>(2)?,
+            r.get::<_, Option<String>>(3)?,
+        ))
+    })?;
+    let mut out = Vec::new();
+    for row in rows {
+        let (Some(id), title, modified, uris) = row? else {
+            continue;
+        };
+        let title = title
+            .map(|t| t.trim().to_string())
+            .filter(|t| !t.is_empty());
+        let cwd = uris.as_deref().and_then(first_file_uri);
+        let mut s = session("agy", id, title, cwd);
+        s.mtime = modified.as_deref().and_then(agy_secs).unwrap_or(0);
+        out.push(s);
+    }
+    Ok(out)
+}
+
+/// What the cached rows match: mtimes of the database and of its WAL, size of the WAL.
+type DbStamp = (Option<SystemTime>, Option<SystemTime>, u64);
+static AGY: Mutex<Option<(DbStamp, Vec<Session>)>> = Mutex::new(None);
+
+fn agy_sessions(db: &Path) -> Vec<Session> {
+    let Ok(meta) = fs::metadata(db) else {
+        return Vec::new();
+    };
+    let mut wal = db.as_os_str().to_owned();
+    wal.push("-wal");
+    let wal = fs::metadata(PathBuf::from(wal)).ok();
+    let stamp: DbStamp = (
+        meta.modified().ok(),
+        wal.as_ref().and_then(|m| m.modified().ok()),
+        wal.as_ref().map_or(0, |m| m.len()),
+    );
+    let mut guard = AGY.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((cached, rows)) = guard.as_ref() {
+        if *cached == stamp {
+            return rows.clone();
+        }
+    }
+    match query_agy(db) {
+        Ok(rows) => {
+            *guard = Some((stamp, rows.clone()));
+            rows
+        }
+        // Locked or mid-migration: keep what was read last, retried next time.
+        Err(_) => guard.as_ref().map(|(_, r)| r.clone()).unwrap_or_default(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_copilot_workspace() {
+        let text = "id: 06ce5244-1ef3\ncwd: /home/u/my proj\ngit_root: /home/u/my proj\n\
+                    branch: main\nclient_name: github/cli\nname: \"Fix: \\\"quoted\\\" title\"\n\
+                    user_named: false\ncreated_at: 2026-11-29T14:03:21.764Z\n\
+                    updated_at: 2026-11-29T14:07:02.001Z\n";
+        let s = copilot_session(text, "dir");
+        assert_eq!(s.id, "06ce5244-1ef3");
+        assert_eq!(s.title, "Fix: \"quoted\" title");
+        assert_eq!(s.ai_title.as_deref(), Some("Fix: \"quoted\" title"));
+        assert_eq!(s.cwd.as_deref(), Some("/home/u/my proj"));
+        assert_eq!(s.last_cwd, s.cwd);
+        assert_eq!(s.agent, "copilot");
+        assert_eq!(s.mtime, 1_795_961_222);
+        assert_eq!(s.project, "-home-u-my-proj");
+
+        let s = copilot_session("cwd: '/a/it''s'\n", "the-dir");
+        assert_eq!(s.id, "the-dir");
+        assert_eq!(s.title, UNTITLED);
+        assert_eq!(s.ai_title, None);
+        assert_eq!(s.cwd.as_deref(), Some("/a/it's"));
+        assert_eq!(s.mtime, 0);
+    }
+
+    #[test]
+    fn parses_agy_values() {
+        assert_eq!(
+            agy_secs("2026-11-30 17:21:57.28699602+00:00"),
+            Some(1_796_059_317)
+        );
+        assert_eq!(agy_secs("2026-11-30T17:21:57Z"), Some(1_796_059_317));
+        assert_eq!(agy_secs("2026-11-30 17:21:57"), Some(1_796_059_317));
+        assert_eq!(agy_secs("garbage"), None);
+        assert_eq!(
+            first_file_uri(r#"["https://x", "file:///home/u/my%20proj%C3%A9"]"#).as_deref(),
+            Some("/home/u/my projé")
+        );
+        assert_eq!(first_file_uri("[]"), None);
+        assert_eq!(first_file_uri("not json"), None);
+        assert_eq!(percent_decode("100%"), "100%");
+    }
+
+    #[test]
+    fn reads_an_agy_database() {
+        let path = std::env::temp_dir().join(format!("odev-desk-agy-{}.db", std::process::id()));
+        let _ = fs::remove_file(&path);
+        {
+            let c = Connection::open(&path).unwrap();
+            c.execute_batch(
+                "CREATE TABLE conversation_summaries (conversation_id text, title text NOT NULL DEFAULT '', \
+                 last_modified_time datetime NOT NULL, workspace_uris text NOT NULL, \
+                 parent_conversation_id text NOT NULL DEFAULT '', nesting_depth integer NOT NULL DEFAULT 0, \
+                 killed numeric NOT NULL DEFAULT false);
+                 INSERT INTO conversation_summaries VALUES
+                   ('a', 'Top', '2026-11-30 17:21:57.28699602+00:00', '[\"file:///r\"]', '', 0, false),
+                   ('b', '', '2026-11-30 17:21:57+00:00', '[]', '', 0, 0),
+                   ('c', 'Child', '2026-11-30 17:21:57+00:00', '[]', 'a', 1, false),
+                   ('d', 'Killed', '2026-11-30 17:21:57+00:00', '[]', '', 0, true);",
+            )
+            .unwrap();
+        }
+        let mut rows = agy_sessions(&path);
+        rows.sort_by(|x, y| x.id.cmp(&y.id));
+        let ids: Vec<&str> = rows.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, ["a", "b"]);
+        assert_eq!(rows[0].cwd.as_deref(), Some("/r"));
+        assert_eq!(rows[0].mtime, 1_796_059_317);
+        assert_eq!(rows[1].title, UNTITLED);
+        assert_eq!(rows[1].cwd, None);
+        assert!(agy_sessions(Path::new("/nonexistent/agy.db")).is_empty());
+        let _ = fs::remove_file(&path);
+    }
+}
+
+/// The agent CLIs on the login shell's PATH (a GUI app does not get the terminal's one).
+#[tauri::command]
+pub async fn installed_agents() -> Vec<String> {
+    const NAMES: [&str; 3] = ["claude", "copilot", "agy"];
+    tauri::async_runtime::spawn_blocking(|| {
+        let out = crate::system::run_with(
+            "for a in claude copilot agy; do command -v \"$a\" >/dev/null 2>&1 && echo \"$a\"; done",
+            Duration::from_secs(10),
+        );
+        out.text
+            .lines()
+            .map(str::trim)
+            .filter(|l| NAMES.contains(l))
+            .map(String::from)
+            .collect()
+    })
+    .await
+    .unwrap_or_default()
+}

@@ -1,0 +1,5126 @@
+// Odev Desk front-end: plain JS on top of Tauri's global API and xterm.js.
+const { invoke } = window.__TAURI__.core;
+const { listen } = window.__TAURI__.event;
+const dialog = window.__TAURI__.dialog;
+
+const $ = (s, root = document) => root.querySelector(s);
+const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+const PAGE = 30;
+/** Conversations rendered per open group at first; scrolling to its end adds GROUP_PAGE more. */
+const GROUP_PAGE = 20;
+const groupShown = new Map();
+
+const state = {
+  sessions: [], // loaded so far
+  total: 0,
+  query: "",
+  loading: false,
+  settings: {}, // per-conversation settings, keyed by session id
+  terms: new Map(), // key -> { term, fit, el, alive }
+  current: null, // { key, session|null, task|null, draft settings }
+  pendingNew: [], // new conversations waiting for their session file to appear
+  tasks: [], // shell commands run from the app (fixes, updates): { key, title, command }
+  prefs: {}, // UI preferences, kept in localStorage
+  check: null, // last check_system result
+  renaming: null, // id of the session whose title is being edited in the list
+};
+
+// ------------------------------------------------------------------ helpers
+let toastTimer;
+function toast(msg, err = false) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.classList.toggle("err", err);
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.hidden = true), err ? 6000 : 2600);
+}
+async function call(cmd, args) {
+  try {
+    return await invoke(cmd, args);
+  } catch (e) {
+    toast(String(e), true);
+    throw e;
+  }
+}
+const safeKey = (k) => k.replace(/[^A-Za-z0-9_-]/g, "_");
+const BUCKETS = ["today", "yesterday", "week", "month", "older"];
+function bucket(sec) {
+  const days = (Date.now() / 1000 - sec) / 86400;
+  if (days < 1) return BUCKETS[0];
+  if (days < 2) return BUCKETS[1];
+  if (days < 7) return BUCKETS[2];
+  if (days < 30) return BUCKETS[3];
+  return BUCKETS[4];
+}
+function rel(sec) {
+  const m = (Date.now() / 1000 - sec) / 60;
+  if (m < 1) return T("time.now");
+  if (m < 60) return T("time.min", { n: Math.round(m) });
+  if (m < 1440) return T("time.hour", { n: Math.round(m / 60) });
+  return T("time.day", { n: Math.round(m / 1440) });
+}
+const shortPath = (p) => (p || "").replace(/^\/(home|Users)\/[^/]+/, "~");
+const baseName = (p) => (p || "").replace(/\/+$/, "").split("/").pop() || "~";
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+/** Working directories of the known sessions, most recent first. */
+function recentFolders(limit = 12) {
+  const seen = new Map();
+  for (const s of [...state.sessions].sort((a, b) => b.mtime - a.mtime)) {
+    if (s.cwd && !seen.has(s.cwd)) seen.set(s.cwd, s.mtime);
+  }
+  return [...seen.keys()].slice(0, limit);
+}
+/** Line icons (24×24, stroked in the text colour), for buttons and lists. */
+const ICONS = {
+  sidebar: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
+  pencil: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  power: '<path d="M12 3v9"/><path d="M6.4 6.4a8 8 0 1 0 11.2 0"/>',
+  pin: '<path d="M12 17v5"/><path d="M9 3h6l-1 6 3 3v2H7v-2l3-3z"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  keyboard:
+    '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
+  contrast: '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/>',
+  sliders: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
+  settings: '<path d="M20 7h-9M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
+  sparkles: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15v4M17 17h4"/>',
+  file: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h6"/>',
+  check: '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
+  activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  terminal: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 9l4 3-4 3M12 15h5"/>',
+  play: '<circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l5.5-3.5z" fill="currentColor"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  chevron: '<path d="M7 10l5 5 5-5"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
+  branch:
+    '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 3-11.5 7.5"/>',
+  // agents
+  claude: '<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9"/>',
+  copilot:
+    '<circle cx="8" cy="13" r="3.2"/><circle cx="16" cy="13" r="3.2"/><path d="M11.2 13h1.6M4.8 13C4 9 6.5 5 12 5s8 4 7.2 8"/>',
+  agy: '<path d="M12 20V5M6 11l6-6 6 6"/>',
+};
+function svgIcon(name) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.classList.add("i");
+  svg.innerHTML = ICONS[name] || "";
+  return svg;
+}
+/** An element holding the icon `name`, e.g. icon("pin", "gpin"). */
+const icon = (name, cls = "ic") => {
+  const e = el("span", cls);
+  e.append(svgIcon(name));
+  return e;
+};
+/** Fill the [data-icon] elements of the static markup. */
+const applyIcons = () => $$("[data-icon]").forEach((e) => e.replaceChildren(svgIcon(e.dataset.icon)));
+async function pickDir() {
+  const dir = await dialog.open({ directory: true, multiple: false });
+  return typeof dir === "string" ? dir : null;
+}
+
+// ------------------------------------------------------------------ preferences
+const PREFS_KEY = "odev-desk.prefs";
+// ------------------------------------------------------------------ project windows
+// The main window lists every conversation; a project window (☰ → New window) only the ones
+// working in its folder (index.html?project=<path>). Preferences are shared between windows.
+const PROJECT = (new URLSearchParams(location.search).get("project") || "").replace(/(.)\/+$/, "$1");
+const WIN = (() => {
+  try {
+    return window.__TAURI__.window.getCurrentWindow().label;
+  } catch {
+    return "main";
+  }
+})();
+/** Whether a conversation working in `cwd` belongs in this window. */
+const inProject = (cwd) => !PROJECT || cwd === PROJECT || (cwd || "").startsWith(`${PROJECT}/`);
+const openProjectWindow = (path) => call("open_project_window", { path }).catch(() => {});
+async function pickProjectWindow() {
+  const dir = await pickDir();
+  if (dir) openProjectWindow(dir);
+}
+/** How a conversation is started. [segments] are dropped when a {value} in them is empty. */
+const DEFAULT_LAUNCHER =
+  "odev ai [--cli {cli}] [--resume {id}] [-d {dirs}] [--model {model}] [{yolo}] [{db}] [-V {version}] [{prompt}]";
+const OLD_DEFAULT_LAUNCHERS = [
+  "odev ai [--cli {cli}] [--resume {id}] [-d {dirs}] [--model {model}] [{db}] [-V {version}] [{prompt}]",
+  "odev ai [--resume {id}] [-d {dirs}] [--model {model}] [{db}] [-V {version}] [{prompt}]",
+];
+const PREF_DEFAULTS = {
+  group: "date",
+  sort: "recent",
+  path: "repo",
+  sideWidth: 290,
+  theme: "system",
+  lang: "en",
+  feeder: false, // "Demo database" (odoo-feeder) in New conversation
+  docs: false, // the setup assistant also clones odoo/documentation
+  density: "comfortable",
+  startOn: "last",
+  lastOpen: null,
+  pinnedFolders: [],
+  brand: null,
+  launcher: null,
+  editorCmd: "code {dir}",
+  folderCmd: "", // empty: the system's file manager
+  agents: { claude: true, copilot: true, agy: true },
+  launchers: [],
+  notify: "claude", // "claude" (its own signals), "guess" (also a pause after output), "off"
+  fontSize: "13",
+  pinned: [],
+  collapsed: {},
+  groups: [], // the user's own groups: [{ id, name }]
+  groupOf: {}, // session id -> group id, when moved on its own (else its folder's group)
+  folderGroup: {}, // folder -> group id: its conversations, and its sub-folders', go there
+  defaultGroupName: "", // Default's own name, once renamed
+  groupFilter: null, // the one group shown, from a group's right-click menu
+  label: "title",
+  openAs: "list", // running conversations: "list" (Active group) or "tabs" (above the terminal)
+  tabPath: true, // the folder name under each tab's title
+  sidePeek: true, // list hidden: pointing at the left edge slides it over the terminal
+  headIcons: true, // GNOME-style header: + and ▾ on the left, overview and ☰ menu on the right
+  statusDiff: false, // the open conversation's uncommitted changes in the status bar
+  sbHidden: [], // status bar items turned off from its right-click menu
+  projectDirs: {}, // project folder -> other folders every conversation in it can open
+  projectAgent: {}, // project folder -> the AI its new conversations start with
+  groupSettings: {}, // group id -> { agent, dirs, launcher, yolo, color }: what its folders inherit
+  projectYolo: {}, // project folder -> starts its conversations with -y (when yolo is authorized)
+  // Settings → Terminal
+  termTheme: "app",
+  termFont: "",
+  termLineHeight: "1.15",
+  termCursor: "bar",
+  termBlink: true,
+  termPadding: "8",
+  termColors: null, // a Ghostty theme's colours, when termTheme is "ghostty:<name>"
+  termBg: "",
+  termFg: "",
+  termCursorColor: "",
+  termOpacity: "100",
+  allowYolo: false,
+  mdFull: false,
+};
+function loadPrefs() {
+  try {
+    const p = { ...PREF_DEFAULTS, ...JSON.parse(localStorage.getItem(PREFS_KEY) || "{}") };
+    // A launcher equal to a built-in default is not a customisation: follow the current default.
+    if (p.launcher === DEFAULT_LAUNCHER || OLD_DEFAULT_LAUNCHERS.includes(p.launcher)) p.launcher = null;
+    // The former role became explicit choices: Sales → demo databases, Marketing → documentation.
+    if (p.role) {
+      if (p.role === "sales") p.feeder = true;
+      if (p.role === "marketing") p.docs = true;
+      delete p.role;
+    }
+    // Notifications were a switch: on is now Claude's own signals only.
+    if (typeof p.notify === "boolean") p.notify = p.notify ? "claude" : "off";
+    return p;
+  } catch {
+    return { ...PREF_DEFAULTS };
+  }
+}
+function savePrefs() {
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(state.prefs));
+  } catch {
+    /* not persisted */
+  }
+}
+/** Paging follows the server's order (most recent first): any other view needs every session. */
+const needsAll = () =>
+  state.prefs.sort !== "recent" ||
+  state.prefs.group === "folder" ||
+  state.prefs.pinned.length > 0 ||
+  Object.keys(state.prefs.groupOf || {}).length > 0 ||
+  (state.prefs.groups || []).length > 0;
+const pageSize = () => (needsAll() ? 100000 : PAGE);
+
+// ------------------------------------------------------------------ theme
+const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+// ANSI colours tuned for each background (Ghostty-like: soft, readable, nothing neon).
+const ANSI = {
+  dark: {
+    black: "#2a2b31",
+    red: "#ef6b73",
+    green: "#8bd49c",
+    yellow: "#e6c384",
+    blue: "#6cb6ff",
+    magenta: "#d49ac4",
+    cyan: "#5fd7d0",
+    white: "#c8c9ce",
+    brightBlack: "#6e6f77",
+    brightRed: "#ff8a8f",
+    brightGreen: "#a6e3b0",
+    brightYellow: "#f5dea0",
+    brightBlue: "#91c9ff",
+    brightMagenta: "#e6b5d8",
+    brightCyan: "#8de9e2",
+    brightWhite: "#ffffff",
+  },
+  light: {
+    black: "#212529",
+    red: "#c92a2a",
+    green: "#2b8a3e",
+    yellow: "#9c6500",
+    blue: "#1864ab",
+    magenta: "#862e9c",
+    cyan: "#0b7285",
+    white: "#868e96",
+    brightBlack: "#6c757d",
+    brightRed: "#e03131",
+    brightGreen: "#2f9e44",
+    brightYellow: "#b77b00",
+    brightBlue: "#1c7ed6",
+    brightMagenta: "#ae3ec9",
+    brightCyan: "#1098ad",
+    brightWhite: "#495057",
+  },
+};
+/** [r, g, b] of any CSS colour (a 1×1 canvas does the parsing). */
+const colorCtx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+function rgbOf(css) {
+  colorCtx.clearRect(0, 0, 1, 1);
+  colorCtx.fillStyle = "#000";
+  colorCtx.fillStyle = css;
+  colorCtx.fillRect(0, 0, 1, 1);
+  return [...colorCtx.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+}
+const hex = (rgb) => `#${rgb.map((x) => Math.round(x).toString(16).padStart(2, "0")).join("")}`;
+const mix = (a, b, w) => hex(rgbOf(a).map((x, i) => x * w + rgbOf(b)[i] * (1 - w)));
+/** Fixed terminal colour schemes (Settings → Terminal), as in Ghostty's theme list. */
+const palette = (bg, fg, cursor, sel, c) => {
+  const names = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"];
+  const out = { background: bg, foreground: fg, cursor, cursorAccent: bg, selectionBackground: sel };
+  names.forEach((n, i) => {
+    out[n] = c[i];
+    out[`bright${n[0].toUpperCase()}${n.slice(1)}`] = c[i + 8];
+  });
+  return out;
+};
+const TERM_THEMES = {
+  "catppuccin-mocha": palette("#1e1e2e", "#cdd6f4", "#f5e0dc", "#585b70", [
+    "#45475a",
+    "#f38ba8",
+    "#a6e3a1",
+    "#f9e2af",
+    "#89b4fa",
+    "#f5c2e7",
+    "#94e2d5",
+    "#bac2de",
+    "#585b70",
+    "#f38ba8",
+    "#a6e3a1",
+    "#f9e2af",
+    "#89b4fa",
+    "#f5c2e7",
+    "#94e2d5",
+    "#a6adc8",
+  ]),
+  "catppuccin-latte": palette("#eff1f5", "#4c4f69", "#dc8a78", "#acb0be", [
+    "#5c5f77",
+    "#d20f39",
+    "#40a02b",
+    "#df8e1d",
+    "#1e66f5",
+    "#ea76cb",
+    "#179299",
+    "#acb0be",
+    "#6c6f85",
+    "#d20f39",
+    "#40a02b",
+    "#df8e1d",
+    "#1e66f5",
+    "#ea76cb",
+    "#179299",
+    "#bcc0cc",
+  ]),
+  "tokyo-night": palette("#1a1b26", "#c0caf5", "#c0caf5", "#33467c", [
+    "#15161e",
+    "#f7768e",
+    "#9ece6a",
+    "#e0af68",
+    "#7aa2f7",
+    "#bb9af7",
+    "#7dcfff",
+    "#a9b1d6",
+    "#414868",
+    "#f7768e",
+    "#9ece6a",
+    "#e0af68",
+    "#7aa2f7",
+    "#bb9af7",
+    "#7dcfff",
+    "#c0caf5",
+  ]),
+  dracula: palette("#282a36", "#f8f8f2", "#f8f8f2", "#44475a", [
+    "#21222c",
+    "#ff5555",
+    "#50fa7b",
+    "#f1fa8c",
+    "#bd93f9",
+    "#ff79c6",
+    "#8be9fd",
+    "#f8f8f2",
+    "#6272a4",
+    "#ff6e6e",
+    "#69ff94",
+    "#ffffa5",
+    "#d6acff",
+    "#ff92df",
+    "#a4ffff",
+    "#ffffff",
+  ]),
+  "github-light": palette("#ffffff", "#1f2328", "#0969da", "#b6e3ff", [
+    "#24292f",
+    "#cf222e",
+    "#116329",
+    "#4d2d00",
+    "#0969da",
+    "#8250df",
+    "#1b7c83",
+    "#6e7781",
+    "#57606a",
+    "#a40e26",
+    "#1a7f37",
+    "#633c01",
+    "#218bff",
+    "#a475f9",
+    "#3192aa",
+    "#8c959f",
+  ]),
+};
+/** xterm theme from a Ghostty theme file's colours (palette.N, background, cursor-color…). */
+function ghosttyPalette(c) {
+  const base = ANSI[isDark() ? "dark" : "light"];
+  const order = Object.keys(base);
+  const bg = c.background || "#1e1e2e";
+  return palette(
+    bg,
+    c.foreground || "#e0e0e0",
+    c["cursor-color"] || c.foreground || "#e0e0e0",
+    c["selection-background"] || mix(c.foreground || "#e0e0e0", bg, 0.25),
+    order.map((k, i) => c[`palette.${i}`] || base[k]),
+  );
+}
+/** The scheme picked in Settings → Terminal, then the user's own colours and opacity on top. */
+function termTheme() {
+  const p = state.prefs;
+  const th = { ...baseTermTheme() };
+  if (p.termBg) th.background = p.termBg;
+  if (p.termFg) th.foreground = p.termFg;
+  if (p.termCursorColor) th.cursor = p.termCursorColor;
+  th.cursorAccent = th.background;
+  return th;
+}
+/** The background with the opacity of Settings → Terminal (the window shows through it). */
+function termSurface(th) {
+  const a = Math.min(100, Math.max(0, Number(state.prefs.termOpacity) || 100)) / 100;
+  if (a >= 1) return th.background;
+  const [r, g, b] = rgbOf(th.background);
+  return `rgba(${r}, ${g}, ${b}, ${a})`;
+}
+function baseTermTheme() {
+  const p = state.prefs;
+  if (p.termTheme?.startsWith("ghostty:") && p.termColors) return ghosttyPalette(p.termColors);
+  const fixed = TERM_THEMES[p.termTheme];
+  if (fixed) return fixed;
+  const v = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const bg = v("--term-bg");
+  return {
+    ...ANSI[isDark() ? "dark" : "light"],
+    background: bg,
+    foreground: v("--term-fg"),
+    cursor: v("--term-fg"), // as in Ghostty; Settings → Terminal → Your colours can change it
+    cursorAccent: bg,
+    selectionBackground: mix(v("--accent"), bg, 0.35),
+  };
+}
+/** xterm options from Settings → Terminal. */
+function termOptions() {
+  const p = state.prefs;
+  const mono = getComputedStyle(document.documentElement).getPropertyValue("--f-mono");
+  const font = (p.termFont || "").trim().replace(/["']/g, "");
+  return {
+    fontFamily: font ? `"${font}", ${mono}` : mono,
+    fontSize: Number(p.fontSize) || 13,
+    lineHeight: Number(p.termLineHeight) || 1.15,
+    cursorStyle: p.termCursor || "bar",
+    cursorBlink: p.termBlink !== false,
+    // See-through: only the box behind the terminal paints the translucent surface. Painted by
+    // xterm too (scroll area, then the GPU canvas over the cells), it stacks up over the grid
+    // and leaves a lighter strip at the right and bottom margins, outside the cells.
+    theme: { ...termTheme(), background: translucent() ? "rgba(0, 0, 0, 0)" : termSurface(termTheme()) },
+    // Contrast is computed against the cell background, unknown when it is see-through.
+    minimumContrastRatio: translucent() ? 1 : 3,
+  };
+}
+const translucent = () => Number(state.prefs.termOpacity || 100) < 100;
+/** GPU rendering (crisp text, joined box-drawing characters), on or off for `term`.
+ * Off when the terminal is see-through: in WebKitGTK the GPU canvas replaces what is under it
+ * instead of blending over it, so its clear cells punched holes in the translucent surface and
+ * 90 % opacity looked nearly transparent. The DOM renderer blends like the rest of the page. */
+function setGpu(term, on) {
+  if (!on) {
+    term._gl?.dispose();
+    term._gl = null;
+    return;
+  }
+  if (term._gl) return;
+  try {
+    const gl = new WebglAddon.WebglAddon();
+    gl.onContextLoss(() => {
+      gl.dispose();
+      if (term._gl === gl) term._gl = null;
+    });
+    term.loadAddon(gl);
+    term._gl = gl;
+  } catch {
+    /* no WebGL: the DOM renderer stays */
+  }
+}
+function applyTerminalPrefs() {
+  const opts = termOptions();
+  const root = document.documentElement.style;
+  root.setProperty("--term-pad", `${Number(state.prefs.termPadding) || 8}px`);
+  root.setProperty("--term-surface", termSurface(termTheme()));
+  root.setProperty("--term-text", opts.theme.foreground);
+  // Below 100 % the page itself is see-through around the terminal (the window is transparent).
+  document.documentElement.classList.toggle("translucent", translucent());
+  const apply = () => {
+    const all = [...state.terms.values()];
+    if (setup.term) all.push({ term: setup.term.term, fit: setup.term.fit, el: {} });
+    all.forEach((x) => {
+      if (x.term.element) setGpu(x.term, !translucent());
+      for (const [k, v] of Object.entries(opts)) if (x.term.options[k] !== v) x.term.options[k] = v;
+      if (!x.el.hidden) x.fit.fit();
+    });
+  };
+  // A font is measured once loaded: wait for it, or the cells would be sized on the fallback.
+  const font = (state.prefs.termFont || "").trim();
+  if (font) document.fonts.load(`${opts.fontSize}px "${font}"`).then(apply, apply);
+  else apply();
+}
+function applyTheme() {
+  const t = state.prefs.theme;
+  if (t === "system") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = t;
+  applyTerminalPrefs();
+  $$("#prefTheme button").forEach((b) => b.setAttribute("aria-checked", b.dataset.val === t));
+  $$("#prefLang button").forEach((b) => b.setAttribute("aria-checked", b.dataset.val === state.prefs.lang));
+  document.body.classList.toggle("condensed", state.prefs.density === "condensed");
+  $$("#prefDensity button").forEach((b) => b.setAttribute("aria-checked", b.dataset.val === state.prefs.density));
+  $$("#prefStart button").forEach((b) => b.setAttribute("aria-checked", b.dataset.val === state.prefs.startOn));
+  $$("#prefLabel button").forEach((b) => b.setAttribute("aria-checked", b.dataset.val === state.prefs.label));
+  $$("#prefOpenAs button").forEach((b) => b.setAttribute("aria-checked", b.dataset.val === state.prefs.openAs));
+  $$("#termCursor button").forEach((b) => b.setAttribute("aria-checked", b.dataset.val === state.prefs.termCursor));
+  syncTermThemeSelect();
+  const th = termTheme();
+  $$("[data-tcolor]").forEach((i) => {
+    const key = i.dataset.tcolor;
+    i.value = hex(rgbOf(state.prefs[key] || { termBg: th.background, termFg: th.foreground }[key] || th.cursor));
+    i.closest(".swatch").classList.toggle("set", !!state.prefs[key]);
+  });
+  $("#termOpacity").value = state.prefs.termOpacity || "100";
+  $("#termOpacityVal").textContent = `${state.prefs.termOpacity || 100} %`;
+  $("#termBlink").checked = state.prefs.termBlink !== false;
+  $$("#prefAgents [data-agent]").forEach((c) => {
+    const missing = !!state.installedAgents && !state.installedAgents.includes(c.dataset.agent);
+    c.checked = !missing && (state.prefs.agents || {})[c.dataset.agent] !== false;
+    c.disabled = missing;
+    c.parentElement.title = missing ? T("ui.agent_missing") : "";
+    c.parentElement.classList.toggle("missing", missing);
+  });
+  applyBrand();
+  $("#prefFeeder").checked = !!state.prefs.feeder;
+  $("#prefDocs").checked = $("#setupDocs").checked = !!state.prefs.docs;
+  mdTheme();
+}
+darkQuery.addEventListener("change", () => state.prefs.theme === "system" && applyTheme());
+
+// ------------------------------------------------------------------ sidebar data
+async function loadPage(reset) {
+  if (state.loading) return;
+  if (!reset && state.total && state.sessions.length >= state.total) return;
+  state.loading = true;
+  try {
+    const offset = reset ? 0 : state.sessions.length;
+    const page = state.query
+      ? await searchPage()
+      : PROJECT
+        ? await projectPage()
+        : await call("list_sessions", { offset, limit: pageSize(), query: null });
+    state.sessions = reset ? page.items : state.sessions.concat(page.items);
+    state.total = page.total;
+    renderList();
+  } finally {
+    state.loading = false;
+  }
+}
+
+/** Search: titles and folders (all sessions are cached server-side, so this is cheap) plus the
+ * content of the conversations; content-only matches carry the snippet that matched. */
+async function searchPage() {
+  const q = state.query.toLowerCase();
+  const [all, hits] = await Promise.all([
+    invoke("list_sessions", { offset: 0, limit: 100000, query: null }),
+    q.length >= 2 ? invoke("search_sessions", { query: state.query, limit: 200 }).catch(() => []) : [],
+  ]);
+  const byId = new Map(hits.map((h) => [h.id, h]));
+  const items = all.items
+    .filter((x) => inProject(x.cwd))
+    .filter((x) => x.title.toLowerCase().includes(q) || (x.cwd || "").toLowerCase().includes(q) || byId.has(x.id))
+    .map((x) => ({ ...x, snippet: byId.get(x.id)?.snippet }));
+  return { items, total: items.length };
+}
+
+/** A project window's conversations: all of them, as the folder they work in is not paged. */
+async function projectPage() {
+  const all = await invoke("list_sessions", { offset: 0, limit: 100000, query: null });
+  const items = all.items.filter((x) => inProject(x.cwd));
+  return { items, total: items.length };
+}
+
+/** Reload what is already shown, to pick up new or renamed sessions. */
+async function refresh() {
+  if (state.loading || document.hidden || state.renaming || state.renamingGroup) return;
+  state.loading = true;
+  try {
+    const page = state.query
+      ? await searchPage()
+      : PROJECT
+        ? await projectPage()
+        : await invoke("list_sessions", { offset: 0, limit: Math.max(pageSize(), state.sessions.length), query: null });
+    // Nothing changed since the last look (the common case): keep the list as it is.
+    const sig = page.total + "|" + page.items.map((x) => `${x.id}:${x.mtime}:${x.title}`).join(",");
+    const same = sig === state.listSig && !state.pendingNew.length;
+    state.listSig = sig;
+    state.sessions = page.items;
+    state.total = page.total;
+    adoptNewSessions();
+    syncCurrentTitle();
+    if (!same) renderList();
+    requestGitInfo(true);
+  } catch {
+    /* silent: next refresh will retry */
+  } finally {
+    state.loading = false;
+  }
+}
+
+// ------------------------------------------------------------------ sidebar rendering
+const AGENTS = ["claude", "copilot", "agy"];
+const AGENT_LABEL = { claude: "Claude Code", copilot: "Copilot", agy: "Antigravity" };
+/** The AIs to offer: installed (unknown until checked: all) and ticked in Settings → Interface. */
+const usableAgents = () =>
+  AGENTS.filter(
+    (a) => (state.prefs.agents || {})[a] !== false && (!state.installedAgents || state.installedAgents.includes(a)),
+  );
+/** The AI a project's new conversations start with: the most specific folder's, if any. */
+function agentFor(cwd, except) {
+  const match = Object.entries(state.prefs.projectAgent || {})
+    .filter(([f, a]) => a && f !== except && cwd && (cwd === f || cwd.startsWith(`${f}/`)))
+    .sort((a, b) => b[0].length - a[0].length)[0];
+  return match?.[1] || groupSettingsFor(cwd).agent || "";
+}
+/** Yolo by default for a folder: its own (or a parent's) choice, else its group's. Only when the
+ * command line authorized yolo (odev-desk --yolo on): the app itself never can. */
+function yoloFor(cwd, except) {
+  if (!state.yoloOk || !cwd) return false;
+  const match = Object.entries(state.prefs.projectYolo || {})
+    .filter(([f]) => f !== except && (cwd === f || cwd.startsWith(`${f}/`)))
+    .sort((a, b) => b[0].length - a[0].length)[0];
+  return match ? !!match[1] : !!groupSettingsFor(cwd).yolo;
+}
+/** The settings of the group a folder is in (Settings of a group): what its folders inherit. */
+const groupSettingsFor = (cwd) => (cwd && (state.prefs.groupSettings || {})[folderGroupFor(cwd)]) || {};
+const isClaude = (s) => !s?.agent || s.agent === "claude";
+const byTitle = (a, b) => a.title.localeCompare(b.title, "fr", { sensitivity: "base" });
+
+/** Groups to display: [{ key, label, tip, cls, items }], following the preferences. */
+function groups() {
+  const { sort, pinned } = state.prefs;
+  const cmp = sort === "title" ? byTitle : sort === "old" ? (a, b) => a.mtime - b.mtime : (a, b) => b.mtime - a.mtime;
+  const shown = state.prefs.agents || {};
+  const items = state.sessions.filter((s) => shown[s.agent || "claude"] !== false).sort(cmp);
+  const out = [];
+  if (state.tasks.length)
+    out.push({ key: "tasks", label: T("group.tasks"), cls: "tasks", items: state.tasks, task: true });
+  // Running conversations first, then the pinned ones: each conversation shows once.
+  // With tabs, running conversations are in the tab bar: the list keeps them in their place.
+  const isLive = (s) => state.prefs.openAs !== "tabs" && !!state.terms.get(s.id)?.alive;
+  const live = items.filter(isLive);
+  if (live.length) out.push({ key: "active", label: T("group.active"), cls: "active", icon: "play", items: live });
+  const pins = items.filter((s) => pinned.includes(s.id) && !isLive(s));
+  // The groups: Default (renamable) and the user's own. A conversation is in its folder's group
+  // (right-click on a folder → Move the folder to…), or in the one it was moved to itself.
+  const own = state.prefs.groups || [];
+  const rest = items.filter((s) => !pinned.includes(s.id) && !isLive(s));
+  // One header over everything that is not running: folded, only the Active ones stay.
+  const others = items.length - live.length;
+  if (live.length && others)
+    out.push({ key: "main", label: T("group.main"), cls: "main", main: true, items: { length: others } });
+  if (pins.length) out.push({ key: "pinned", label: T("group.pinned"), cls: "pinned", icon: "pin", items: pins });
+  // Only Default: no group header, the list is as it always was.
+  if (!own.length) {
+    subGroups(out, rest, "");
+    return out;
+  }
+  const filter = groupList().some((g) => g.id === state.prefs.groupFilter) ? state.prefs.groupFilter : null;
+  for (const g of groupList()) {
+    if (filter && g.id !== filter) continue;
+    const mine = rest.filter((s) => groupIdOf(s) === g.id);
+    const color = (state.prefs.groupSettings || {})[g.id]?.color || "";
+    const from = out.length;
+    out.push({
+      key: `space:${g.id}`,
+      space: true,
+      own: g,
+      label: g.name,
+      cls: `space${filter ? " filtered" : ""}`,
+      items: { length: mine.length },
+    });
+    subGroups(out, mine, `${g.id}:`);
+    if (color) for (const entry of out.slice(from)) entry.color = color;
+  }
+  return out;
+}
+/** Default, then the user's own groups. */
+function groupList() {
+  return [{ id: "default", name: state.prefs.defaultGroupName || T("groups.default") }, ...(state.prefs.groups || [])];
+}
+/** The group of a folder: the most specific folder moved to one, else Default. */
+function folderGroupFor(cwd) {
+  const ids = new Set(groupList().map((g) => g.id));
+  const match = Object.entries(state.prefs.folderGroup || {})
+    .filter(([f, id]) => ids.has(id) && cwd && (cwd === f || cwd.startsWith(`${f}/`)))
+    .sort((a, b) => b[0].length - a[0].length)[0];
+  return match?.[1] || "default";
+}
+/** The group a conversation shows in: its own choice, else its folder's. */
+function groupIdOf(s) {
+  const own = (state.prefs.groupOf || {})[s.id];
+  if (own && groupList().some((g) => g.id === own)) return own;
+  return folderGroupFor(s.cwd);
+}
+/** Settings' Group by (folder, date, agent, none), inside one group; `prefix` keeps the folded
+ * state of each group's date / agent headers apart (folders keep theirs: one folder, one place). */
+function subGroups(out, rest, prefix) {
+  const { group, sort } = state.prefs;
+  if (group === "none") {
+    out.push({ key: `${prefix}all`, label: null, items: rest });
+    return;
+  }
+  const map = new Map();
+  for (const s of rest) {
+    const k = group === "folder" ? s.cwd || "" : group === "agent" ? s.agent || "claude" : bucket(s.mtime);
+    if (!map.has(k)) map.set(k, []);
+    map.get(k).push(s);
+  }
+  const keys = [...map.keys()];
+  if (group === "agent") keys.sort((a, b) => AGENTS.indexOf(a) - AGENTS.indexOf(b));
+  if (group === "date") {
+    keys.sort((a, b) => BUCKETS.indexOf(a) - BUCKETS.indexOf(b));
+    if (sort === "old") keys.reverse();
+  } else if (sort === "title") {
+    keys.sort((a, b) => baseName(a).localeCompare(baseName(b), "fr", { sensitivity: "base" }));
+  } // folders otherwise keep the order of their first session
+  if (group === "folder") {
+    const pf = state.prefs.pinnedFolders || [];
+    keys.sort((a, b) => Number(pf.includes(b)) - Number(pf.includes(a)));
+  }
+  // Same folder name twice (odev's worktrees 19.0/odoo, 20.0/odoo): show its parent too.
+  const names = keys.map((k) => baseName(k));
+  const twoLevels = (k) => k.split("/").filter(Boolean).slice(-2).join("/");
+  const folderLabel = (k, i) => (names.indexOf(names[i]) !== names.lastIndexOf(names[i]) ? twoLevels(k) : names[i]);
+  for (const [i, k] of keys.entries()) {
+    out.push(
+      group === "folder"
+        ? {
+            key: `folder:${k}`,
+            label: k ? folderLabel(k, i) : T("group.no_folder"),
+            tip: shortPath(k),
+            cls: "folder",
+            items: map.get(k),
+          }
+        : group === "agent"
+          ? { key: `${prefix}agent:${k}`, label: AGENT_LABEL[k] || k, cls: "agent", items: map.get(k) }
+          : { key: `${prefix}date:${k}`, label: T(`bucket.${k}`), items: map.get(k) },
+    );
+  }
+}
+
+function renderList() {
+  const ul = $("#convs");
+  const scroll = ul.scrollTop;
+  moreObserver.disconnect();
+  ul.innerHTML = "";
+  const showPath = state.prefs.path !== "hide" && state.prefs.group !== "folder";
+  let mainClosed = false;
+  let spaceClosed = false;
+  for (const g of groups()) {
+    if (mainClosed) continue;
+    if (g.space) spaceClosed = false;
+    else if (spaceClosed) continue;
+    const closed = !!state.prefs.collapsed[g.key];
+    if (g.main) mainClosed = closed;
+    if (g.space) spaceClosed = closed;
+    if (g.label !== null) {
+      const h = el("li", `group ${g.cls || ""}${closed ? " closed" : ""}`);
+      if (g.color) {
+        h.style.setProperty("--grp", g.color);
+        h.classList.add("tinted");
+      }
+      h.tabIndex = 0;
+      h.setAttribute("aria-expanded", !closed);
+      h.append(el("span", "chev", "▾"));
+      if (g.icon) h.append(icon(g.icon, "gi"));
+      if (g.own && state.renamingGroup === g.own.id) {
+        const input = el("input", "edit gl-edit");
+        input.value = g.own.name;
+        input.setAttribute("aria-label", T("groups.rename"));
+        const done = (save) => {
+          if (state.renamingGroup !== g.own.id) return;
+          state.renamingGroup = null;
+          if (save && input.value.trim()) {
+            if (g.own.id === "default") state.prefs.defaultGroupName = input.value.trim();
+            else g.own.name = input.value.trim();
+          }
+          savePrefs();
+          renderList();
+        };
+        input.onkeydown = (e) => {
+          e.stopPropagation();
+          if (e.key === "Enter") done(true);
+          if (e.key === "Escape") done(false);
+        };
+        input.onblur = () => done(true);
+        input.onclick = (e) => e.stopPropagation();
+        h.append(input);
+        requestAnimationFrame(() => {
+          input.focus();
+          input.select();
+        });
+      } else h.append(el("span", "gl", g.label));
+      h.append(el("span", "gc", String(g.items.length)));
+      if (g.tip) h.title = g.tip;
+      if (g.space && state.prefs.groupFilter) {
+        // Only this group shown: the way back to all of them.
+        const all = el("button", "gpin on", "✕");
+        all.title = T("groups.all");
+        all.setAttribute("aria-label", all.title);
+        all.onclick = (e) => {
+          e.stopPropagation();
+          setGroupFilter(null);
+        };
+        h.append(all);
+      }
+      if (state.prefs.group === "folder" && g.key.startsWith("folder:") && g.key.length > 7) {
+        const folder = g.key.slice(7);
+        h.append(gitBadge(folder));
+        // New conversation in this folder: the wizard opens with it chosen.
+        const add = el("button", "gpin gnew");
+        add.append(svgIcon("plus"));
+        add.title = T("folder.new_here");
+        add.setAttribute("aria-label", add.title);
+        add.onclick = (e) => {
+          e.stopPropagation();
+          openWizard(folder);
+        };
+        h.append(add);
+        const pinnedF = (state.prefs.pinnedFolders || []).includes(folder);
+        if (pinnedF) h.classList.add("pinned-folder");
+        const pin = el("button", `gpin${pinnedF ? " on" : ""}`);
+        pin.append(svgIcon("pin"));
+        pin.title = pinnedF ? T("folder.unpin") : T("folder.pin");
+        pin.setAttribute("aria-label", pin.title);
+        pin.onclick = (e) => {
+          e.stopPropagation();
+          togglePinFolder(folder);
+        };
+        h.append(pin);
+      }
+      const toggle = () => {
+        state.prefs.collapsed[g.key] = !closed;
+        if (closed) delete state.prefs.collapsed[g.key];
+        savePrefs();
+        renderList();
+      };
+      h.onclick = toggle;
+      h.onkeydown = (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), toggle());
+      if (g.key.startsWith("folder:") && g.key.length > 7)
+        h.oncontextmenu = (e) => {
+          e.preventDefault();
+          openFolderMenu(g.key.slice(7), e.clientX, e.clientY);
+        };
+      if (g.own)
+        h.oncontextmenu = (e) => {
+          e.preventDefault();
+          openGroupMenu(g.own, e.clientX, e.clientY);
+        };
+      ul.append(h);
+    }
+    if (closed || g.main || g.space) continue;
+    // Lazy rendering: a folder can hold hundreds of conversations. The open one always shows.
+    let limit = Math.max(groupShown.get(g.key) || GROUP_PAGE, GROUP_PAGE);
+    if (!g.task) {
+      const at = g.items.findIndex((x) => x.id === state.current?.key);
+      if (at >= limit) limit = at + 1;
+    }
+    const shown = g.task ? g.items : g.items.slice(0, limit);
+    for (const s of shown) ul.append(g.task ? renderTask(s) : renderConv(s, showPath));
+    if (shown.length < g.items.length) ul.append(moreRow(g.key, limit, g.items.length - shown.length));
+  }
+  const l = el("li", "loader");
+  l.textContent =
+    state.sessions.length < state.total
+      ? T("list.more", { n: state.sessions.length, total: state.total })
+      : tn("list.count", state.total);
+  ul.append(l);
+  ul.scrollTop = scroll;
+  renderTabs();
+  updateStatusbar();
+  requestGitInfo();
+}
+
+/** "N more" at the end of a group: loads the next ones when scrolled into view, or on click. */
+const moreObserver = new IntersectionObserver(
+  (entries) => entries.forEach((e) => e.isIntersecting && e.target.click()),
+  { root: document.querySelector("#convs"), rootMargin: "120px" },
+);
+function moreRow(key, limit, rest) {
+  const li = el("li", "loader more", T("list.group_more", { n: Math.min(rest, GROUP_PAGE * 2), total: rest }));
+  li.tabIndex = 0;
+  let done = false;
+  li.onclick = () => {
+    if (done) return;
+    done = true;
+    moreObserver.unobserve(li);
+    groupShown.set(key, limit + GROUP_PAGE * 2);
+    renderList();
+  };
+  li.onkeydown = (e) => e.key === "Enter" && li.click();
+  requestAnimationFrame(() => li.isConnected && moreObserver.observe(li));
+  return li;
+}
+
+function renderConv(s, showPath) {
+  const li = el("li", "conv");
+  li.role = "option";
+  li.tabIndex = 0;
+  li.dataset.id = s.id;
+  li.setAttribute("aria-selected", state.current?.key === s.id);
+  const live = state.terms.get(s.id)?.alive;
+
+  if (state.renaming === s.id) {
+    const input = el("input", "edit");
+    input.value = s.custom_title || s.title;
+    input.placeholder = s.ai_title
+      ? T("conv.rename_placeholder_ai", { title: s.ai_title })
+      : T("conv.rename_placeholder");
+    input.setAttribute("aria-label", T("conv.new_title"));
+    input.onkeydown = (e) => {
+      if (e.key === "Enter") commitRename(s, input.value);
+      if (e.key === "Escape") {
+        state.renaming = null;
+        renderList();
+      }
+      e.stopPropagation();
+    };
+    input.onblur = () => state.renaming === s.id && commitRename(s, input.value);
+    input.onclick = (e) => e.stopPropagation();
+    li.append(input);
+    requestAnimationFrame(() => {
+      input.focus();
+      input.select();
+    });
+  } else {
+    const t = el("span", "t");
+    const agent = s.agent || "claude";
+    const ag = icon(agent in ICONS ? agent : "claude", `ag a-${agent}`);
+    ag.title = AGENT_LABEL[agent] || agent;
+    ag.setAttribute("aria-label", ag.title);
+    const byFolder = state.prefs.label === "folder" && s.cwd;
+    t.append(ag, byFolder ? baseName(s.cwd) : s.title);
+    if (s.custom_title) t.append(el("span", "custom", "✎"));
+    li.append(t);
+  }
+  const m = el("span", "m");
+  const when = el("span");
+  if (live) {
+    const waiting = state.terms.get(s.id)?.waiting;
+    const st = el("span", waiting ? "live waiting" : "live", "● ");
+    st.title = waiting ? T("conv.waiting") : T("conv.working");
+    when.append(st);
+  }
+  when.append(rel(s.mtime));
+  const p = el("span", "p");
+  if (showPath) {
+    // The LRM keeps "~/a/b" in order inside the right-to-left box that cuts paths from the start.
+    p.textContent = state.prefs.path === "full" ? `‎${shortPath(s.cwd)}‎` : baseName(s.cwd);
+    p.classList.toggle("full", state.prefs.path === "full");
+    // Named by its folder: the title goes underneath instead.
+    if (state.prefs.label === "folder" && s.cwd) {
+      p.textContent = s.title;
+      p.classList.remove("full");
+    }
+  }
+  if (s.snippet && state.query) li.append(el("span", "snip", s.snippet));
+  m.append(when, p);
+  // Grouped by folder, the branch is on the group header instead.
+  if (gitCwd(s) && state.prefs.group !== "folder") m.append(gitBadge(gitCwd(s), s.id));
+  li.append(m);
+
+  if (live) {
+    const quit = icon("power", "quit");
+    quit.role = "button";
+    quit.tabIndex = 0;
+    quit.title = T("head.stop_tip");
+    quit.setAttribute("aria-label", T("conv.stop"));
+    quit.onclick = (e) => {
+      e.stopPropagation();
+      stopConv(s.id);
+    };
+    li.append(quit);
+    li.classList.add("has-quit");
+  }
+  const more = el("button", "more", "⋯");
+  more.title = T("conv.actions");
+  more.setAttribute("aria-label", T("conv.actions"));
+  more.setAttribute("aria-haspopup", "menu");
+  more.onclick = (e) => {
+    e.stopPropagation();
+    openConvMenu(s, more);
+  };
+  li.append(more);
+  li.oncontextmenu = (e) => {
+    e.preventDefault();
+    openConvMenu(s, null, e.clientX, e.clientY);
+  };
+
+  li.title = `${s.title}${s.custom_title && s.ai_title ? `\n${T("conv.claude_title", { title: s.ai_title })}` : ""}\n${s.cwd || ""}`;
+  // No double-click to rename here: its first click would already open the conversation.
+  li.onclick = () => openSession(s);
+  li.onkeydown = (e) => {
+    if (e.key === "Enter") openSession(s);
+    if (e.key === "F2") startRename(s.id);
+  };
+  return li;
+}
+
+// ------------------------------------------------------------------ tabs (Settings → Interface → Open conversations)
+// One tab per terminal, in opening order, as in Ghostty: title, waiting dot, × to quit;
+// middle-click quits too. Ctrl+Tab / Ctrl+Shift+Tab already cycle through them.
+/** The folder a tab's conversation works in, shown under its title. */
+function tabCwd(key) {
+  return state.sessions.find((x) => x.id === key)?.cwd || state.pendingNew.find((x) => x.key === key)?.cwd || "";
+}
+function tabTitle(key) {
+  const s = state.sessions.find((x) => x.id === key);
+  if (s) return state.prefs.label === "folder" && s.cwd ? baseName(s.cwd) : s.title;
+  const task = state.tasks.find((x) => x.key === key);
+  if (task) return task.title;
+  const p = state.pendingNew.find((x) => x.key === key);
+  return p?.cwd ? `${T("head.new")} · ${baseName(p.cwd)}` : T("head.new");
+}
+function openTabKey(key) {
+  const s = state.sessions.find((x) => x.id === key);
+  if (s) return openSession(s);
+  const task = state.tasks.find((x) => x.key === key);
+  const p = state.pendingNew.find((x) => x.key === key);
+  state.current = task
+    ? { key, session: null, task, draft: { dirs: [], model: "", cwd: "" } }
+    : { key, session: null, task: null, draft: p?.draft || { dirs: [], model: "", cwd: "" } };
+  showCurrent();
+}
+function closeTabKey(key) {
+  if (state.tasks.some((x) => x.key === key)) closeTask(key);
+  else stopConv(key);
+}
+function renderTabs() {
+  const bar = $("#tabbar");
+  // In the header, in place of the title, as in Ghostty's title bar.
+  const on = state.prefs.openAs === "tabs" && state.terms.size > 0;
+  bar.hidden = !on;
+  document.body.classList.toggle("tabs-mode", on);
+  if (!on) return;
+  bar.replaceChildren(
+    ...[...state.terms.entries()].map(([key, t]) => {
+      const tab = el("div", "tab");
+      tab.role = "tab";
+      tab.tabIndex = 0;
+      tab.setAttribute("aria-selected", state.current?.key === key);
+      tab.classList.toggle("ended", !t.alive);
+      if (t.waiting) tab.classList.add("waiting");
+      const s = state.sessions.find((x) => x.id === key);
+      tab.append(
+        icon(
+          s && s.agent in ICONS ? s.agent : state.tasks.some((x) => x.key === key) ? "terminal" : "claude",
+          state.tasks.some((x) => x.key === key) ? "tab-ic" : `tab-ic a-${s?.agent || "claude"}`,
+        ),
+      );
+      const title = el("span", "tab-t", tabTitle(key));
+      tab.title = tabTitle(key);
+      // Named by its folder already: no need to repeat it underneath.
+      const cwd = state.prefs.label === "folder" ? "" : tabCwd(key);
+      if (state.prefs.tabPath && cwd) {
+        const label = el("span", "tab-lbl");
+        label.append(title, el("span", "tab-p", baseName(cwd)));
+        tab.title += `\n${shortPath(cwd)}`;
+        tab.classList.add("two-lines");
+        tab.append(label);
+      } else tab.append(title);
+      const x = el("button", "tab-x", "✕");
+      x.title = T("head.stop_tip");
+      x.setAttribute("aria-label", T("conv.stop"));
+      x.onclick = (e) => {
+        e.stopPropagation();
+        closeTabKey(key);
+      };
+      // Waiting for you, in the background: a bell until it is opened. Ended: a check.
+      if (t.alive && t.waiting && state.current?.key !== key) {
+        const bell = icon("bell", "tab-bell");
+        bell.title = T("conv.waiting");
+        // Tabs are redrawn often: it rings once, when it starts waiting.
+        if (!t.rang) {
+          bell.classList.add("ring");
+          t.rang = true;
+        }
+        tab.append(bell);
+      } else if (!t.alive) {
+        const done = el("span", "tab-done", "✓");
+        done.title = T("conv.ended");
+        tab.append(done);
+      }
+      tab.append(x);
+      tab.onclick = () => openTabKey(key);
+      tab.onauxclick = (e) => e.button === 1 && closeTabKey(key);
+      tab.onkeydown = (e) => e.key === "Enter" && openTabKey(key);
+      if (s && isClaude(s)) tab.ondblclick = () => (openTabKey(key), startHeaderRename());
+      return tab;
+    }),
+  );
+  $(".tab[aria-selected='true']", bar)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+function renderTask(task) {
+  const li = el("li", "conv");
+  li.role = "option";
+  li.tabIndex = 0;
+  li.setAttribute("aria-selected", state.current?.key === task.key);
+  const live = state.terms.get(task.key)?.alive;
+  li.append(el("span", "t", task.title));
+  const m = el("span", "m");
+  m.append(el("span", live ? "live" : "", live ? T("conv.running") : T("conv.ended")), el("span", "p", task.command));
+  li.append(m);
+  const x = el("button", "close-task", "✕");
+  x.title = T("task.close");
+  x.setAttribute("aria-label", T("task.close_aria"));
+  x.onclick = (e) => {
+    e.stopPropagation();
+    closeTask(task.key);
+  };
+  li.append(x);
+  li.onclick = () => {
+    state.current = { key: task.key, session: null, task, draft: { dirs: [], model: "", cwd: "" } };
+    showCurrent();
+  };
+  return li;
+}
+
+function togglePin(id) {
+  const p = state.prefs.pinned;
+  const was = needsAll();
+  state.prefs.pinned = p.includes(id) ? p.filter((x) => x !== id) : [...p, id];
+  savePrefs();
+  if (needsAll() !== was) loadPage(true);
+  else renderList();
+}
+
+// ------------------------------------------------------------------ git in the list
+// Branch and pending changes of each working folder, fetched for what the list shows (the
+// backend caches each folder 15 s), then patched into the badges without re-rendering.
+const gitCache = new Map(); // cwd -> GitBrief | null
+let gitPending = false;
+/** Folder whose git state a conversation shows: where Claude works now, not where it started. */
+const gitCwd = (s) => s?.last_cwd || s?.cwd || "";
+
+function gitBadge(cwd, sessionId) {
+  const b = el("span", "git");
+  b.dataset.cwd = cwd;
+  b.setAttribute("role", "button");
+  b.onclick = (e) => {
+    e.stopPropagation();
+    openGitPanel(cwd, sessionId);
+  };
+  fillGitBadge(b, gitCache.get(cwd));
+  return b;
+}
+function fillGitBadge(b, g) {
+  b.replaceChildren();
+  b.hidden = !g;
+  if (!g) return;
+  const name = g.branch || g.head || "?";
+  b.append(el("span", "br", `⎇ ${name}`));
+  if (g.changes) b.append(el("span", "ch", `●${g.changes}`));
+  if (g.ahead) b.append(el("span", "ah", `↑${g.ahead}`));
+  if (g.behind) b.append(el("span", "bh", `↓${g.behind}`));
+  if (g.main_repo) b.append(el("span", "wt", T("git.wt")));
+  b.title = [
+    `${T("git.branch")}: ${name}${g.upstream ? ` → ${g.upstream}` : ""}`,
+    g.changes ? T("git.changes_n", { n: g.changes }) : T("git.clean"),
+    g.ahead ? T("git.ahead_n", { n: g.ahead }) : "",
+    g.behind ? T("git.behind_n", { n: g.behind }) : "",
+    g.main_repo ? T("git.worktree_of", { repo: shortPath(g.main_repo) }) : "",
+    T("git.click"),
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+async function requestGitInfo(force) {
+  if (gitPending || document.hidden) return;
+  const cwds = [...new Set($$(".git[data-cwd]").map((b) => b.dataset.cwd))].filter((c) => force || !gitCache.has(c));
+  if (!cwds.length) return;
+  gitPending = true;
+  try {
+    const res = await invoke("git_info", { paths: cwds });
+    for (const c of cwds) gitCache.set(c, res[c] ?? null);
+    $$(".git[data-cwd]").forEach((b) => fillGitBadge(b, gitCache.get(b.dataset.cwd)));
+    updateGitButton();
+  } catch {
+    /* git unavailable: no badges */
+  } finally {
+    gitPending = false;
+  }
+}
+
+// ------------------------------------------------------------------ conversation menu ("⋯" or right-click)
+/** Show the floating menu with `entries` ([label, shortcut, action], falsy entries skipped). */
+function showMenu(entries, anchorEl, x, y) {
+  closeMenus();
+  const menu = $("#convMenu");
+  menu.replaceChildren(
+    ...entries.filter(Boolean).map(([label, hint, fn]) => {
+      const b = el("button");
+      b.role = "menuitem";
+      b.append(el("span", "", label));
+      if (hint) b.append(el("kbd", "", hint));
+      b.onclick = (e) => {
+        e.stopPropagation();
+        menu.hidden = true;
+        fn();
+      };
+      return b;
+    }),
+  );
+  menu.hidden = false;
+  const r = anchorEl ? anchorEl.getBoundingClientRect() : { left: x, right: x, bottom: y, top: y };
+  const w = menu.offsetWidth;
+  const h = menu.offsetHeight;
+  menu.style.left = `${Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8))}px`;
+  menu.style.top = `${r.bottom + h + 8 > window.innerHeight ? r.top - h - 4 : r.bottom + 4}px`;
+  $("button", menu).focus();
+}
+function openConvMenu(s, anchorEl, x, y) {
+  const pinned = state.prefs.pinned.includes(s.id);
+  const dir = gitCwd(s);
+  showMenu(
+    [
+      state.terms.get(s.id)?.alive && [T("conv.stop"), "", () => stopConv(s.id)],
+      isClaude(s) && [T("conv.rename"), "F2", () => startRename(s.id)],
+      [pinned ? T("conv.unpin") : T("conv.pin"), "", () => togglePin(s.id)],
+      ...groupList()
+        .filter((g) => g.id !== groupIdOf(s))
+        .map((g) => [T("groups.move_to", { name: g.name }), "", () => moveToGroup(s, g.id)]),
+      [T("groups.new_with"), "", () => newGroup({ session: s })],
+      (gitCache.get(dir) || gitCache.get(s.cwd)) && [T("git.open"), "Ctrl+Shift+G", () => openGitPanel(dir, s.id)],
+      dir && [T("editor.open"), "Ctrl+Alt+E", () => openInEditor(dir)],
+      // The conversation's workspace, and where Claude went last when it left it (cd).
+      s.cwd && [T("reveal.folder"), "", () => openFolder(s.cwd)],
+      dir && dir !== s.cwd && [T("reveal.folder_last", { name: baseName(dir) }), "", () => openFolder(dir)],
+      s.cwd && PROJECT !== s.cwd && [T("win.open_here", { name: baseName(s.cwd) }), "", () => openProjectWindow(s.cwd)],
+      s.cwd && [T("proj.menu"), "", () => openProjectSettings(s.cwd)],
+      isClaude(s) && [T("conv.export"), "", () => exportSession(s)],
+      [T("conv.copy_id"), "", () => copyText(s.id, T("copy.session"))],
+    ],
+    anchorEl,
+    x,
+    y,
+  );
+}
+// ------------------------------------------------------------------ the user's groups
+/** A new group, named inline at once; with the conversation or the folder that started it. */
+function newGroup({ session, folder } = {}) {
+  const was = needsAll();
+  const g = { id: Date.now().toString(36), name: T("groups.new_name") };
+  state.prefs.groups = [...(state.prefs.groups || []), g];
+  if (session) state.prefs.groupOf = { ...(state.prefs.groupOf || {}), [session.id]: g.id };
+  if (folder) state.prefs.folderGroup = { ...(state.prefs.folderGroup || {}), [folder]: g.id };
+  state.renamingGroup = g.id;
+  savePrefs();
+  if (needsAll() !== was) loadPage(true);
+  else renderList();
+}
+/** Move one conversation: back to its folder's group drops its own choice. */
+function moveToGroup(s, groupId) {
+  const was = needsAll();
+  const map = { ...(state.prefs.groupOf || {}) };
+  if (groupId && groupId !== folderGroupFor(s.cwd)) map[s.id] = groupId;
+  else delete map[s.id];
+  state.prefs.groupOf = map;
+  savePrefs();
+  if (needsAll() !== was) loadPage(true);
+  else renderList();
+}
+/** Move a folder, its sub-folders and their conversations (but those moved on their own). */
+function moveFolderToGroup(folder, groupId) {
+  const map = { ...(state.prefs.folderGroup || {}) };
+  delete map[folder];
+  state.prefs.folderGroup = map;
+  // Still in the right group through a parent folder: nothing of its own to keep.
+  if (folderGroupFor(folder) !== groupId) map[folder] = groupId;
+  state.prefs.folderGroup = map;
+  savePrefs();
+  renderList();
+}
+function setGroupFilter(id) {
+  state.prefs.groupFilter = id;
+  savePrefs();
+  renderList();
+}
+/** Right-click on a group header: rename it, or delete it (its conversations go back to their place). */
+function openGroupMenu(g, x, y) {
+  const only = state.prefs.groupFilter === g.id;
+  showMenu(
+    [
+      [T("gset.menu"), "", () => openGroupSettings(g)],
+      [T("groups.rename"), "", () => ((state.renamingGroup = g.id), renderList())],
+      [only ? T("groups.all") : T("groups.only"), "", () => setGroupFilter(only ? null : g.id)],
+      // Any folder, a parent of projects included (~/perso): everything under it comes along.
+      [T("groups.add_folder"), "", () => pickDir().then((dir) => dir && moveFolderToGroup(dir, g.id))],
+      [T("groups.new"), "", () => newGroup()],
+      // Default stays: it holds everything not moved elsewhere.
+      g.id !== "default" && [
+        T("groups.delete"),
+        "",
+        () => {
+          const keep = ([, id]) => id !== g.id;
+          state.prefs.groups = state.prefs.groups.filter((x) => x.id !== g.id);
+          state.prefs.groupOf = Object.fromEntries(Object.entries(state.prefs.groupOf || {}).filter(keep));
+          state.prefs.folderGroup = Object.fromEntries(Object.entries(state.prefs.folderGroup || {}).filter(keep));
+          const settings = { ...(state.prefs.groupSettings || {}) };
+          delete settings[g.id];
+          state.prefs.groupSettings = settings;
+          if (state.prefs.groupFilter === g.id) state.prefs.groupFilter = null;
+          savePrefs();
+          renderList();
+        },
+      ],
+    ],
+    null,
+    x,
+    y,
+  );
+}
+function openFolderMenu(folder, x, y) {
+  const pinned = (state.prefs.pinnedFolders || []).includes(folder);
+  showMenu(
+    [
+      [T("folder.new_here"), "", () => openWizard(folder)],
+      [pinned ? T("folder.unpin") : T("folder.pin"), "", () => togglePinFolder(folder)],
+      gitCache.get(folder) && [T("git.open"), "", () => openGitPanel(folder)],
+      [T("editor.open"), "", () => openInEditor(folder)],
+      [T("reveal.folder"), "", () => openFolder(folder)],
+      [T("folder.copy_path"), "", () => copyText(folder, T("copy.path"))],
+      [T("proj.menu"), "", () => openProjectSettings(folder)],
+      ...groupList()
+        .filter((g) => g.id !== folderGroupFor(folder))
+        .map((g) => [T("groups.move_folder_to", { name: g.name }), "", () => moveFolderToGroup(folder, g.id)]),
+      [T("groups.new_with_folder"), "", () => newGroup({ folder })],
+      PROJECT !== folder && [T("win.open_here", { name: baseName(folder) }), "", () => openProjectWindow(folder)],
+    ],
+    null,
+    x,
+    y,
+  );
+}
+async function copyText(text, done) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(done);
+  } catch {
+    toast(T("copy.failed"), true);
+  }
+}
+/** Save the conversation as Markdown, at a path picked in the save dialog. */
+async function exportSession(s) {
+  try {
+    const md = await call("export_session", { id: s.id });
+    const name = `${
+      s.title
+        .replace(/[^\p{L}\p{N} _-]+/gu, "")
+        .trim()
+        .slice(0, 60) || s.id
+    }.md`;
+    const path = await dialog.save({ defaultPath: name, filters: [{ name: "Markdown", extensions: ["md"] }] });
+    if (!path) return;
+    await call("write_text_file", { path, content: md });
+    toast(T("conv.exported", { path: shortPath(path) }));
+  } catch {
+    /* toast shown */
+  }
+}
+
+// ------------------------------------------------------------------ renaming
+// The title is stored like Claude Code's /rename: a "custom-title" record appended to the
+// session file. It wins over Claude's generated title; an empty title goes back to it.
+function startRename(id) {
+  if (!isClaude(state.sessions.find((x) => x.id === id))) return;
+  state.renaming = id;
+  renderList();
+}
+async function commitRename(s, value) {
+  state.renaming = null;
+  const title = value.trim();
+  if (title === (s.custom_title || "") || (!s.custom_title && title === s.title)) return renderList();
+  // A running Claude keeps its title in memory and writes it back to the file: rename
+  // through Claude itself, with /rename typed in its terminal.
+  const t = state.terms.get(s.id);
+  if (t?.alive) {
+    if (!title) {
+      toast(T("rename.live_reset"), true);
+      return renderList();
+    }
+    const id = safeKey(t.respawnKey || s.id);
+    await invoke("pty_write", { id, data: `/rename ${title.replace(/[\r\n]+/g, " ")}` }).catch(() => {});
+    setTimeout(() => invoke("pty_write", { id, data: "\r" }).catch(() => {}), 150);
+    s.custom_title = title;
+    s.title = title;
+    toast(T("rename.live"));
+    syncCurrentTitle();
+    renderList();
+    setTimeout(refresh, 2000);
+    return;
+  }
+  try {
+    await call("rename_session", { id: s.id, title });
+    s.custom_title = title || null;
+    s.title = title || s.ai_title || s.title;
+    toast(title ? T("rename.done") : T("rename.reset"));
+  } catch {
+    /* toast shown */
+  }
+  syncCurrentTitle();
+  renderList();
+  refresh();
+}
+function syncCurrentTitle() {
+  const cur = state.current;
+  if (!cur?.session) return;
+  const fresh = state.sessions.find((s) => s.id === cur.session.id);
+  if (fresh) cur.session = fresh;
+  if ($("#ttlEdit").hidden) $("#ttl").textContent = cur.session.title;
+}
+// Header title: double-click or ✎ to rename the open conversation.
+function startHeaderRename() {
+  const s = state.current?.session;
+  if (!s || !isClaude(s)) return;
+  const input = $("#ttlEdit");
+  input.value = s.custom_title || s.title;
+  input.placeholder = s.ai_title
+    ? T("conv.rename_placeholder_ai", { title: s.ai_title })
+    : T("conv.rename_placeholder");
+  $("#ttl").hidden = true;
+  input.hidden = false;
+  input.focus();
+  input.select();
+}
+function endHeaderRename(save) {
+  const input = $("#ttlEdit");
+  if (input.hidden) return;
+  input.hidden = true;
+  $("#ttl").hidden = false;
+  if (save && state.current?.session) commitRename(state.current.session, input.value);
+}
+$("#ttl").ondblclick = startHeaderRename;
+$("#renameBtn").onclick = startHeaderRename;
+$("#ttlEdit").onkeydown = (e) => {
+  if (e.key === "Enter") endHeaderRename(true);
+  if (e.key === "Escape") endHeaderRename(false);
+};
+$("#ttlEdit").onblur = () => endHeaderRename(true);
+
+// ------------------------------------------------------------------ list controls
+$("#convs").addEventListener("scroll", (e) => {
+  const ul = e.currentTarget;
+  if (ul.scrollTop + ul.clientHeight > ul.scrollHeight - 60) loadPage(false);
+});
+let searchTimer;
+$("#q").addEventListener("input", (e) => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    state.query = e.target.value.trim();
+    $("#convs").scrollTop = 0;
+    loadPage(true);
+  }, 250);
+});
+function setPref(key, value) {
+  const was = needsAll();
+  state.prefs[key] = value;
+  savePrefs();
+  if (key === "lang") return applyLang();
+  if (key === "headIcons") applyHeadLayout();
+  if (key === "statusDiff") updateSbDiff();
+  if (key === "statusDiff" || key === "sbHidden") applySbItems();
+  syncPrefControls();
+  if (needsAll() !== was) loadPage(true);
+  else renderList();
+}
+$$("[data-pref]").forEach((i) => (i.onchange = () => setPref(i.dataset.pref, i.value)));
+$$("[data-pref-bool]").forEach((i) => (i.onchange = () => setPref(i.dataset.prefBool, i.checked)));
+const MENU_LABELS = {
+  group: { date: "group.date", folder: "group.folder", agent: "group.agent", none: "group.none" },
+  sort: { recent: "sort.recent_short", old: "sort.old_short", title: "sort.title_short" },
+};
+/** Re-translate everything after a language change. */
+function applyLang() {
+  setLang(state.prefs.lang);
+  applyI18n();
+  renderTip();
+  syncPrefControls();
+  renderList();
+  if (state.current) showCurrent();
+  else $("#ttl").textContent = T("head.none");
+  updateCheckBadges();
+  if (!$("#wizard").hidden) renderWizard();
+  const tab = $("#overlay nav [aria-selected='true']")?.dataset.tab;
+  if (!$("#overlay").hidden && tab && tab !== "ui") openTab(tab);
+}
+
+function syncPrefControls() {
+  $$("[data-pref]").forEach((i) => (i.value = state.prefs[i.dataset.pref]));
+  $$("[data-pref-bool]").forEach((i) => (i.checked = !!state.prefs[i.dataset.prefBool]));
+  $$("[data-menu-pref]").forEach((w) => {
+    const key = w.dataset.menuPref;
+    $(".tv", w).textContent = T(MENU_LABELS[key][state.prefs[key]]);
+    $$("[data-val]", w).forEach((b) => b.setAttribute("aria-checked", b.dataset.val === state.prefs[key]));
+  });
+  applyTheme();
+}
+function closeMenus(except) {
+  $("#convMenu").hidden = true;
+  $$(".menu-wrap").forEach((w) => {
+    if (w === except) return;
+    $(".menu", w).hidden = true;
+    $("[aria-haspopup]", w).setAttribute("aria-expanded", "false");
+  });
+}
+$$("[data-menu-pref]").forEach((w) => {
+  const btn = $(".tool-btn", w);
+  const menu = $(".menu", w);
+  btn.onclick = (e) => {
+    e.stopPropagation();
+    closeMenus(w);
+    menu.hidden = !menu.hidden;
+    btn.setAttribute("aria-expanded", !menu.hidden);
+    if (!menu.hidden) $("[aria-checked='true']", menu)?.focus();
+  };
+  $$("[data-val]", w).forEach(
+    (b) =>
+      (b.onclick = () => {
+        closeMenus();
+        setPref(w.dataset.menuPref, b.dataset.val);
+        syncPrefControls();
+      }),
+  );
+});
+function setAllGroups(collapse) {
+  const keys = groups()
+    .filter((g) => g.label !== null)
+    .map((g) => g.key);
+  state.prefs.collapsed = collapse ? Object.fromEntries(keys.map((k) => [k, true])) : {};
+  savePrefs();
+  renderList();
+}
+$("#collapseAll").onclick = () => setAllGroups(true);
+$("#expandAll").onclick = () => setAllGroups(false);
+function togglePinFolder(folder) {
+  const pf = state.prefs.pinnedFolders || [];
+  state.prefs.pinnedFolders = pf.includes(folder) ? pf.filter((x) => x !== folder) : [...pf, folder];
+  savePrefs();
+  renderList();
+}
+
+// Sidebar width: drag the handle between the list and the terminal; double-click resets it.
+const SIDE_MIN = 200,
+  SIDE_MAX = 700;
+function applySideWidth() {
+  const w = Math.min(SIDE_MAX, Math.max(SIDE_MIN, state.prefs.sideWidth || PREF_DEFAULTS.sideWidth));
+  document.documentElement.style.setProperty("--side-w", `${w}px`);
+  state.terms.forEach((t) => !t.el.hidden && t.fit.fit());
+}
+$("#resizer").addEventListener("pointerdown", (e) => {
+  const r = e.currentTarget;
+  r.setPointerCapture(e.pointerId);
+  document.body.classList.add("resizing");
+  const move = (ev) => {
+    state.prefs.sideWidth = Math.round(ev.clientX);
+    applySideWidth();
+  };
+  r.addEventListener("pointermove", move);
+  r.addEventListener(
+    "pointerup",
+    () => {
+      r.removeEventListener("pointermove", move);
+      document.body.classList.remove("resizing");
+      savePrefs();
+    },
+    { once: true },
+  );
+});
+$("#resizer").ondblclick = () => {
+  state.prefs.sideWidth = PREF_DEFAULTS.sideWidth;
+  applySideWidth();
+  savePrefs();
+};
+$("#resizer").onkeydown = (e) => {
+  const step = e.key === "ArrowLeft" ? -20 : e.key === "ArrowRight" ? 20 : 0;
+  if (!step) return;
+  state.prefs.sideWidth = Math.min(SIDE_MAX, Math.max(SIDE_MIN, state.prefs.sideWidth + step));
+  applySideWidth();
+  savePrefs();
+};
+
+// ------------------------------------------------------------------ conversations & terminals
+function settingsFor(id) {
+  return { dirs: [], model: "", yolo: false, ...(state.settings[id] || {}) };
+}
+
+/** Launcher template for a folder: the most specific folder override, else the default one.
+ * `except` leaves one folder's own override out: what that folder inherits. */
+function launcherFor(cwd, except) {
+  const match = (state.prefs.launchers || [])
+    .filter(
+      (l) =>
+        l.folder &&
+        l.template &&
+        l.folder !== except &&
+        cwd &&
+        (cwd === l.folder || cwd.startsWith(`${l.folder.replace(/\/+$/, "")}/`)),
+    )
+    .sort((a, b) => b.folder.length - a.folder.length)[0];
+  return match?.template || groupSettingsFor(cwd).launcher || state.prefs.launcher || DEFAULT_LAUNCHER;
+}
+/** Fill a template: {values} are shell-quoted; a [segment] whose value is empty is dropped. */
+function renderLauncher(template, vals) {
+  const fill = (part) => part.replace(/\{(\w+)\}/g, (_, k) => shq(vals[k]));
+  return template
+    .replace(/\[([^\]]*)\]/g, (_, seg) => ([...seg.matchAll(/\{(\w+)\}/g)].every((m) => vals[m[1]]) ? fill(seg) : ""))
+    .replace(/\{(\w+)\}/g, (_, k) => (vals[k] ? shq(vals[k]) : ""))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+function launchVals(cur) {
+  const fresh = !cur.session;
+  return {
+    id: cur.session?.id || "",
+    // A resumed Copilot / agy conversation, or the AI picked in New conversation.
+    // The agent of a resumed conversation, Claude included: a launcher whose own default is
+    // another agent (or odev's favorite_cli) would otherwise resume it with the wrong one.
+    cli: cur.session ? cur.session.agent || "claude" : cur.draft.cli || "",
+    dirs: cur.draft.dirs.join(","),
+    model: cur.draft.model || "",
+    yolo: cur.draft.yolo ? "-y" : "",
+    db: fresh ? cur.draft.db || "" : "",
+    version: fresh ? cur.draft.version || "" : "",
+    prompt: fresh ? cur.draft.prompt?.trim() || "" : "",
+  };
+}
+const launchLine = (cur) => renderLauncher(launcherFor(cur.draft.cwd), launchVals(cur));
+const isDefaultLauncher = (cur) => launcherFor(cur.draft.cwd) === DEFAULT_LAUNCHER;
+
+function argsFor(cur) {
+  const args = ["ai"];
+  // Every conversation is resumed with its own agent (Claude included: odev's favorite_cli may
+  // be another one), through odev so it keeps its sandbox.
+  if (cur.session) args.push("--cli", cur.session.agent || "claude");
+  if (!cur.session && cur.draft.cli) args.push("--cli", cur.draft.cli);
+  if (cur.session) args.push("--resume", cur.session.id);
+  if (cur.draft.dirs.length) args.push("-d", cur.draft.dirs.join(","));
+  if (cur.draft.model) args.push("--model", cur.draft.model);
+  if (cur.draft.yolo) args.push("-y");
+  // New conversations only: `odev ai [database] [-V version] [prompt]`.
+  if (!cur.session) {
+    if (cur.draft.db) args.push(cur.draft.db);
+    if (cur.draft.version) args.push("-V", cur.draft.version);
+    if (cur.draft.prompt?.trim()) args.push(cur.draft.prompt.trim());
+  }
+  return args;
+}
+const commandLine = (cur) => `cd ${shortPath(cur.draft.cwd) || "~"}\n${launchLine(cur)}`;
+
+function openSession(s) {
+  if (state.renaming) return;
+  setPeek(false);
+  if (state.terms.has(s.id)) return showSession(s);
+  // Running in another window: bring that one forward rather than start it twice.
+  invoke("pty_owner", { id: safeKey(s.id) })
+    .catch(() => null)
+    .then((owner) => (owner && owner !== WIN ? invoke("focus_window", { label: owner }) : showSession(s)));
+}
+function showSession(s) {
+  state.current = { key: s.id, session: s, task: null, draft: { ...settingsFor(s.id), cwd: s.cwd || "" } };
+  showCurrent();
+  if (!state.terms.get(s.id)?.alive) launch();
+}
+
+function showCurrent() {
+  const cur = state.current;
+  endHeaderRename(false);
+  $("#ttl").textContent = cur.task ? cur.task.title : cur.session ? cur.session.title : T("head.new");
+  $("#renameBtn").hidden = !cur.session || !isClaude(cur.session);
+  $("#yoloPill").hidden = !(
+    state.yoloOk &&
+    !cur.task &&
+    (cur.draft.yolo || yoloFor(cur.draft.cwd || cur.session?.cwd))
+  );
+  $("#dirsBtn").disabled = !!cur.task;
+  $("#addFileBtn").disabled = !!cur.task;
+  $("#relaunch").disabled = !state.terms.has(cur.key);
+  const n = cur.draft.dirs.length;
+  $("#dirCount").hidden = !n;
+  $("#dirCount").textContent = n;
+  $("#dirsPop").hidden = true;
+  $("#gitPanel").hidden = true;
+  updateGitButton();
+  updateStatus();
+  // Tasks and not-yet-saved conversations do not replace the conversation to reopen.
+  if (cur.session && !PROJECT && state.prefs.lastOpen !== cur.session.id) rememberOpen(cur.session.id);
+  for (const [k, t] of state.terms) t.el.hidden = k !== cur.key;
+  $("#empty").hidden = state.terms.has(cur.key);
+  const t = state.terms.get(cur.key);
+  if (t)
+    requestAnimationFrame(() => {
+      t.fit.fit();
+      t.term.focus();
+    });
+  renderList();
+}
+
+function rememberOpen(id) {
+  state.prefs.lastOpen = id;
+  savePrefs();
+}
+/** Reopen the conversation open at quit, even when it is not in the first page of the list. */
+async function reopenLast() {
+  const id = state.prefs.lastOpen;
+  let s = state.sessions.find((x) => x.id === id);
+  if (!s) {
+    const all = await invoke("list_sessions", { offset: 0, limit: 100000, query: null }).catch(() => null);
+    s = all?.items.find((x) => x.id === id);
+  }
+  if (s && $("#setup").hidden && !state.current) openSession(s);
+}
+
+function updateStatus() {
+  const t = state.current && state.terms.get(state.current.key);
+  $("#stopBtn").hidden = !t?.alive || !!state.current?.task;
+  const pill = $("#status");
+  // Only an ended session is worth a badge: an open one is running by definition.
+  pill.hidden = !t || t.alive;
+  if (t) {
+    pill.textContent = t.alive ? T("conv.running") : T("conv.ended");
+    pill.className = `pill ${t.alive ? "ok" : "off"}`;
+  }
+  updateStatusbar();
+}
+
+/** An xterm.js terminal in a new box appended to `parent`. */
+/** Give the left margin half of the room left over beside the grid (see createTerminal). */
+function balanceMargins(term) {
+  const xt = term.element;
+  const screen = xt?.querySelector(".xterm-screen");
+  if (!screen || !xt.clientWidth) return;
+  const cs = getComputedStyle(xt);
+  const pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+  const vp = xt.querySelector(".xterm-viewport");
+  // A classic scroll bar takes real room; an overlay one (GTK, macOS) takes none.
+  const bar = vp ? vp.offsetWidth - vp.clientWidth : 0;
+  const spare = xt.clientWidth - pad - bar - screen.getBoundingClientRect().width;
+  if (spare > 1) xt.style.paddingLeft = `${parseFloat(cs.paddingLeft) + Math.floor(spare / 2)}px`;
+}
+function createTerminal(parent) {
+  const box = el("div", "term");
+  parent.append(box);
+  const term = new Terminal({
+    ...termOptions(),
+    fontWeightBold: "600",
+    cursorInactiveStyle: "outline",
+    allowProposedApi: true,
+    allowTransparency: true,
+    customGlyphs: true,
+    drawBoldTextInBrightColors: false,
+    scrollback: 10000,
+  });
+  const fit = new FitAddon.FitAddon();
+  term.loadAddon(fit);
+  // The fit addon floors the column count and leaves the remainder, plus the room it keeps for a
+  // scroll bar that overlay scroll bars never draw, all on the right: the right margin looked
+  // twice the left one. Every fit (whoever calls it) now splits that remainder between both sides.
+  const rawFit = fit.fit.bind(fit);
+  fit.fit = () => {
+    const xt = term.element;
+    if (xt) xt.style.paddingLeft = "";
+    rawFit();
+    balanceMargins(term);
+  };
+  // Emoji and CJK take two cells, as Claude Code expects.
+  try {
+    term.loadAddon(new Unicode11Addon.Unicode11Addon());
+    term.unicode.activeVersion = "11";
+  } catch {
+    /* default widths */
+  }
+  term.open(box);
+  setGpu(term, !translucent());
+  term.attachCustomKeyEventHandler((e) => terminalKeyFilter(e));
+  return { term, fit, box };
+}
+
+async function ensureTerm(key, onExit) {
+  let t = state.terms.get(key);
+  if (t) {
+    t.term.reset();
+    return t;
+  }
+  const { term, fit, box } = createTerminal($("#terms"));
+  t = { term, fit, el: box, alive: false, unlisten: [] };
+  state.terms.set(key, t);
+  // Not gated on t.alive: the program asks for the cursor position (CPR) as it starts, before
+  // pty_spawn has returned, and complains when the answer never comes.
+  term.onData((data) => {
+    if (t.exited) return;
+    if (t.alive) {
+      t.notified = false;
+      setWaiting(t, false);
+    }
+    invoke("pty_write", { id: safeKey(t.respawnKey || key), data }).catch(() => {});
+  });
+  // Colour queries (OSC 10 / 11 "?"): Claude Code picks its light or dark theme from the answer.
+  const answerColor = (n, which) => (data) => {
+    if (data !== "?") return false;
+    const rgb = rgbOf(termTheme()[which]);
+    const c = rgb.map((x) => x.toString(16).padStart(2, "0").repeat(2)).join("/");
+    invoke("pty_write", { id: safeKey(t.respawnKey || key), data: `\x1b]${n};rgb:${c}\x1b\\` }).catch(() => {});
+    return true;
+  };
+  term.parser.registerOscHandler(10, answerColor(10, "foreground"));
+  term.parser.registerOscHandler(11, answerColor(11, "background"));
+  term.onResize(({ cols, rows }) => invoke("pty_resize", { id: safeKey(key), cols, rows }).catch(() => {}));
+  // After a resize (tab bar shown, list hidden…), repaint: the GPU renderer may not on its own.
+  new ResizeObserver(() => {
+    if (box.hidden) return;
+    fit.fit();
+    term.refresh(0, term.rows - 1);
+  }).observe(box);
+  t.unlisten.push(
+    await listen(`pty-data-${safeKey(key)}`, (e) => {
+      term.write(new Uint8Array(e.payload));
+      watchActivity(key, t, e.payload.length);
+      // Tasks (fixes, updates, feeder) keep their output for the history.
+      if (key.startsWith("task-") && (t.log || "").length < HIST_OUT_CAP)
+        t.log = (t.log || "") + (t.dec ||= new TextDecoder()).decode(new Uint8Array(e.payload), { stream: true });
+    }),
+  );
+  // Claude Code asks for attention with a bell or an OSC 9 / 777 notification. OSC 9;4 is a
+  // progress report (Ghostty's), not a notification.
+  term.onBell(() => attention(key, t));
+  term.parser.registerOscHandler(9, (data) => (/^4;/.test(data) || attention(key, t), true));
+  term.parser.registerOscHandler(777, (data) => (/^notify;/.test(data) && attention(key, t), true));
+  t.unlisten.push(
+    await listen(`pty-exit-${safeKey(key)}`, () => {
+      t.alive = false;
+      t.exited = true;
+      onExit(t);
+      if (state.current && state.terms.get(state.current.key) === t) updateStatus();
+      renderList();
+    }),
+  );
+  return t;
+}
+
+async function launch() {
+  const cur = state.current;
+  const key = cur.key;
+  // The terminal (and its tab) first: whatever goes wrong next is written in it, rather than
+  // leaving the previous conversation on screen with nothing said.
+  const t = await ensureTerm(key, (x) => {
+    x.term.write(`\r\n\x1b[90m${T("term.ended")}\x1b[0m\r\n`);
+    refresh();
+  });
+  showCurrent();
+  t.fit.fit();
+  t.exited = false;
+  try {
+    if (cur.draft?.dirs?.length) cur.draft.dirs = await safeDirs(cur.draft.dirs);
+    // A new conversation got its project's folders in the wizard (and may have dropped some
+    // there); a saved one gets them added at each start, its own settings left as they are.
+    // Yolo: a new conversation follows the wizard's box (ticked there by its folder's default);
+    // a saved one its own setting or its folder's default.
+    const cwd = cur.draft.cwd || cur.session?.cwd;
+    const yolo = !!state.yoloOk && (!!cur.draft.yolo || (!!cur.session && yoloFor(cwd)));
+    const extra = cur.session ? projectDirsFor(cwd).filter((d) => !cur.draft.dirs.includes(d)) : [];
+    const dirs = extra.length ? [...cur.draft.dirs, ...(await safeDirs(extra))] : cur.draft.dirs;
+    const run = { ...cur, draft: { ...cur.draft, dirs, yolo } };
+    // The built-in odev ai launch, or the user's own command for this folder (Settings → Advanced).
+    const line = isDefaultLauncher(cur)
+      ? await call("pty_spawn", {
+          id: safeKey(key),
+          args: argsFor(run),
+          cwd: cur.draft.cwd || null,
+          cols: t.term.cols,
+          rows: t.term.rows,
+        })
+      : await call("pty_spawn_shell", {
+          id: safeKey(key),
+          command: launchLine(run),
+          cwd: cur.draft.cwd || null,
+          cols: t.term.cols,
+          rows: t.term.rows,
+        });
+    t.term.write(`\x1b[90m${line}\x1b[0m\r\n`);
+    t.alive = !t.exited;
+    renderList();
+    if (!cur.session)
+      state.pendingNew.push({ key, cwd: cur.draft.cwd, started: Date.now() / 1000 - 5, draft: cur.draft });
+  } catch (e) {
+    t.term.write(`\x1b[31m${T("term.odev_failed")}\x1b[0m\r\n`);
+    if (e) t.term.write(`\x1b[31m${String(e?.message || e)}\x1b[0m\r\n`);
+  }
+  updateStatus();
+  $("#relaunch").disabled = false;
+}
+
+/** Run a shell command (fix, update…) in its own terminal, listed under "Tâches". */
+async function runTask(title, command, after, cwd = "") {
+  const key = `task-${Date.now()}`;
+  const task = { key, title, command, cwd };
+  state.tasks.unshift(task);
+  state.current = { key, session: null, task, draft: { dirs: [], model: "", cwd } };
+  const t = await ensureTerm(key, (x) => {
+    x.term.write(`\r\n\x1b[90m${T("term.task_ended")}\x1b[0m\r\n`);
+    logRun({ title, command, cwd, ok: null, output: x.log || "" });
+    after?.();
+  });
+  showCurrent();
+  t.fit.fit();
+  t.exited = false;
+  try {
+    const line = await call("pty_spawn_shell", {
+      id: safeKey(key),
+      command,
+      cwd: cwd || null,
+      cols: t.term.cols,
+      rows: t.term.rows,
+    });
+    t.term.write(`\x1b[90m${line}\x1b[0m\r\n`);
+    t.alive = !t.exited;
+  } catch {
+    t.term.write(`\x1b[31m${T("term.cmd_failed")}\x1b[0m\r\n`);
+  }
+  updateStatus();
+}
+/** Kill the process of terminal `key` and drop the terminal. */
+function disposeTerm(key) {
+  const t = state.terms.get(key);
+  if (!t) return;
+  t.unlisten.forEach((u) => u());
+  invoke("pty_kill", { id: safeKey(t.respawnKey || key) }).catch(() => {});
+  t.term.dispose();
+  t.el.remove();
+  state.terms.delete(key);
+}
+/** Back to the home screen when the open conversation or task is closed. */
+function clearCurrent() {
+  state.current = null;
+  $("#ttl").textContent = T("head.none");
+  $("#empty").hidden = false;
+  $("#status").hidden = true;
+  $("#renameBtn").hidden = true;
+  $("#stopBtn").hidden = true;
+  $("#dirsBtn").disabled = $("#relaunch").disabled = $("#addFileBtn").disabled = true;
+  updateGitButton();
+  updateStatusbar();
+}
+/** Quit a running conversation (as /exit would): its terminal closes; clicking it resumes it. */
+/** The tab to show once `key` closes: the one before it, or the one after for the first. */
+function neighborKey(key) {
+  const keys = [...state.terms.keys()];
+  const i = keys.indexOf(key);
+  return i < 0 ? null : (keys[i - 1] ?? keys[i + 1] ?? null);
+}
+/** After closing the current tab, show the previous one instead of an empty screen. */
+function leaveClosed(key, next) {
+  if (state.current?.key !== key) return;
+  if (!next || !state.terms.has(next)) return clearCurrent();
+  // Show it as it is: an ended session is not relaunched just because its tab comes back.
+  const s = state.sessions.find((x) => x.id === next);
+  if (!s) return openTabKey(next);
+  state.current = { key: next, session: s, task: null, draft: { ...settingsFor(next), cwd: s.cwd || "" } };
+  showCurrent();
+}
+function stopConv(key) {
+  const next = neighborKey(key);
+  disposeTerm(key);
+  leaveClosed(key, next);
+  toast(T("conv.stopped"));
+  renderList();
+}
+function closeTask(key) {
+  const next = neighborKey(key);
+  disposeTerm(key);
+  state.tasks = state.tasks.filter((x) => x.key !== key);
+  leaveClosed(key, next);
+  renderList();
+}
+
+/** Tie a conversation started here to the session file Claude created for it. */
+function adoptNewSessions() {
+  state.pendingNew = state.pendingNew.filter((p) => {
+    const match = state.sessions.find(
+      (s) => s.mtime >= p.started && !state.terms.has(s.id) && (!p.cwd || s.cwd === p.cwd),
+    );
+    if (!match) return Date.now() / 1000 - p.started < 600;
+    const t = state.terms.get(p.key);
+    state.terms.delete(p.key);
+    state.terms.set(match.id, t);
+    // Event names keep the original key: the PTY was spawned under it.
+    const kept = { dirs: p.draft.dirs, model: p.draft.model, yolo: !!p.draft.yolo };
+    invoke("set_conv_settings", { id: match.id, settings: kept }).catch(() => {});
+    state.settings[match.id] = kept;
+    if (state.current?.key === p.key) {
+      state.current = { key: match.id, session: match, task: null, draft: { ...p.draft, cwd: match.cwd || p.cwd } };
+      rememberOpen(match.id);
+      t.respawnKey = p.key;
+      $("#ttl").textContent = match.title;
+      $("#renameBtn").hidden = false;
+    }
+    return false;
+  });
+}
+
+async function relaunch() {
+  const cur = state.current;
+  if (!cur) return;
+  if (cur.task) return runTask(cur.task.title, cur.task.command, undefined, cur.task.cwd);
+  const t = state.terms.get(cur.key);
+  if (t?.respawnKey) {
+    // Started as a new conversation: from now on resume it under its real session id.
+    t.unlisten.forEach((u) => u());
+    invoke("pty_kill", { id: safeKey(t.respawnKey) }).catch(() => {});
+    t.term.dispose();
+    t.el.remove();
+    state.terms.delete(cur.key);
+  } else if (t) {
+    await invoke("pty_kill", { id: safeKey(cur.key) }).catch(() => {});
+    t.alive = false;
+  }
+  await launch();
+}
+$("#relaunch").onclick = relaunch;
+$("#stopBtn").onclick = () => state.current && !state.current.task && stopConv(state.current.key);
+
+// ------------------------------------------------------------------ notifications
+// Claude's own bell / OSC notifications mark a conversation as waiting for its user, and send a
+// desktop notification when it is in the background (another one open, or the window not
+// focused). Settings → Interface → Notifications: "guess" also takes a pause after a burst of
+// output for waiting, which a long command or a slow tool looks like too; "off" keeps the
+// waiting dot but sends no notification.
+const QUIET_MS = 7000;
+const notifApi = () => window.__TAURI__.notification;
+async function askNotifyPermission() {
+  try {
+    const api = notifApi();
+    if (api && !(await api.isPermissionGranted())) await api.requestPermission();
+  } catch {
+    /* notifications unavailable */
+  }
+}
+const inBackground = (key) => !document.hasFocus() || state.current?.key !== key;
+function titleOf(key) {
+  return (
+    state.sessions.find((x) => x.id === key)?.title || state.tasks.find((x) => x.key === key)?.title || T("head.new")
+  );
+}
+function setWaiting(t, waiting) {
+  if (t.waiting === waiting) return;
+  t.waiting = waiting;
+  if (!waiting) t.rang = false;
+  renderList();
+  updateStatusbar();
+}
+function attention(key, t) {
+  if (t.alive) setWaiting(t, true);
+  if (state.prefs.notify === "off" || !inBackground(key) || t.notified) return;
+  t.notified = true;
+  try {
+    notifApi()?.sendNotification({ title: titleOf(key), body: T("notify.waiting") });
+  } catch {
+    /* notifications unavailable */
+  }
+}
+function watchActivity(key, t, bytes) {
+  // With Claude's own signals, typing ends the wait (term.onData): a repaint is no answer.
+  clearTimeout(t.quiet);
+  if (state.prefs.notify !== "guess") return;
+  t.burst = (t.burst || 0) + bytes;
+  if (t.burst > 400) {
+    t.notified = false;
+    setWaiting(t, false);
+  }
+  t.quiet = setTimeout(() => {
+    if (t.burst > 400 && t.alive) attention(key, t);
+    t.burst = 0;
+  }, QUIET_MS);
+}
+
+// ------------------------------------------------------------------ git panel
+// Source control of the open conversation's folder, without the AI: changes, diff, stage,
+// commit (hooks run as usual) and push — disabled when GitHub says the repository is read-only.
+const gitp = { path: null, status: null, remote: null, sel: null, busy: false, worktrees: [] };
+const curCwd = () => gitCwd(state.current?.session) || state.current?.draft?.cwd || "";
+function updateGitButton() {
+  const g = gitCache.get(curCwd());
+  // Quick push: odev's sandbox has no SSH key, so pushing happens here.
+  const push = $("#quickPush");
+  push.hidden = !g?.ahead;
+  if (g?.ahead) push.textContent = T("git.push_n", { n: g.ahead });
+  const btn = $("#gitBtn");
+  btn.disabled = !g;
+  $("#gitCount").hidden = !g?.changes;
+  $("#gitCount").textContent = g?.changes || "";
+}
+async function openGitPanel(path = curCwd(), sessionId = state.current?.session?.id) {
+  if (!path) return;
+  gitp.path = path;
+  gitp.sel = null;
+  gitp.worktrees = [];
+  renderWorktrees();
+  $("#gitPanel").hidden = false;
+  $("#gitOut").hidden = true;
+  $("#gitMsg").value = "";
+  $("#gitDiff").replaceChildren(el("span", "diff-empty", T("git.pick_file")));
+  prs.path = null;
+  setGitTab($("#gitPanel").dataset.tab || "changes");
+  await gitRefresh();
+  loadRemote();
+  loadWorktrees(path, sessionId);
+}
+function loadRemote() {
+  gitp.remote = null;
+  invoke("git_remote", { path: gitp.path })
+    .then((r) => {
+      gitp.remote = r;
+      renderGitHead();
+    })
+    .catch(() => {});
+}
+/** Worktrees of the repository; for a conversation, the ones it used (Claude's own parallel
+ * worktrees, `git worktree add` from Bash) come first and the one it works in is selected. */
+async function loadWorktrees(path, sessionId) {
+  let list;
+  try {
+    list = sessionId
+      ? (await invoke("conversation_worktrees", { id: sessionId })).worktrees
+      : await invoke("git_worktrees", { path });
+  } catch {
+    return;
+  }
+  if (gitp.path !== path) return;
+  gitp.worktrees = list;
+  const current = list.find((w) => w.current);
+  if (sessionId && current && current.path !== gitp.path) {
+    gitp.path = current.path;
+    await gitRefresh();
+    loadRemote();
+    if (prTab()) loadPr();
+  }
+  renderWorktrees();
+}
+function renderWorktrees() {
+  const sel = $("#gitWtSel");
+  const list = gitp.worktrees;
+  $("#gitWtRow").hidden = list.length < 2;
+  if (list.length < 2) return;
+  // The open list of a native <select> is as wide as its longest option and is not clipped to
+  // the window (WebKitGTK): long branch names and agent worktree paths overflowed the screen.
+  // Labels are cut in the middle; the full path is in the option's tooltip.
+  const cut = (text, max) => (text.length <= max ? text : `${text.slice(0, max - 21)}…${text.slice(-20)}`);
+  const label = (w) =>
+    [
+      cut(w.branch || w.head || "", 48),
+      `— ${cut(shortPath(w.path), 56)}`,
+      w.changes ? `●${w.changes}` : "",
+      w.current ? T("git.wt_current") : "",
+      w.main ? T("git.wt_main") : "",
+    ]
+      .filter(Boolean)
+      .join("  ");
+  const group = (title, items) => {
+    const g = document.createElement("optgroup");
+    g.label = title;
+    items.forEach((w) => {
+      const o = new Option(label(w), w.path);
+      o.title = `${w.branch || w.head || ""}\n${w.path}`;
+      g.append(o);
+    });
+    return g;
+  };
+  const used = list.filter((w) => w.used || w.current);
+  // Other worktrees only when they hold changes: a repository can have dozens of clean ones.
+  const other = list.filter((w) => !(w.used || w.current) && (w.changes || w.path === gitp.path));
+  const hidden = list.length - used.length - other.length;
+  sel.replaceChildren(
+    ...[used.length && group(T("git.wt_used"), used), other.length && group(T("git.wt_other"), other)].filter(Boolean),
+  );
+  sel.value = list.some((w) => w.path === gitp.path) ? gitp.path : list[0].path;
+  $("#gitWtN").textContent = [
+    T("git.wt_n", { n: list.length, used: used.length }),
+    hidden ? T("git.wt_hidden", { n: hidden }) : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+async function gitRefresh() {
+  try {
+    gitp.status = await call("git_status", { path: gitp.path });
+  } catch {
+    return;
+  }
+  renderGitHead();
+  renderGitFiles();
+  if (gitp.sel) showDiff(gitp.sel.file, gitp.sel.staged);
+}
+function renderGitHead() {
+  const st = gitp.status;
+  if (!st) return;
+  $("#gitRoot").textContent = shortPath(st.root);
+  $("#gitRoot").title = st.root;
+  $("#gitWt").hidden = !st.main_repo;
+  if (st.main_repo) $("#gitWt").textContent = T("git.worktree_of", { repo: shortPath(st.main_repo) });
+  const br = st.branch || `${T("git.detached")} ${st.head}`;
+  $("#gitBranch").textContent = `⎇ ${br}${st.upstream ? `  →  ${st.upstream}` : ""}`;
+  const sync = [st.ahead && `↑${st.ahead}`, st.behind && `↓${st.behind}`].filter(Boolean).join(" ");
+  $("#gitSync").textContent = sync;
+  const r = gitp.remote;
+  const push = $("#gitPush");
+  push.textContent = st.ahead ? T("git.push_n", { n: st.ahead }) : T("git.push");
+  const readOnly = r?.can_push === false;
+  push.disabled = readOnly || gitp.busy;
+  $("#gitAccess").hidden = !readOnly;
+  if (readOnly) $("#gitAccess").textContent = T("git.read_only", { repo: r.slug });
+  const staged = st.files.filter((f) => f.staged).length;
+  $("#gitCommit").disabled = !staged || gitp.busy;
+}
+const statusLetter = (f, staged) => (f.conflicted ? "!" : f.untracked ? "U" : staged ? f.staged : f.unstaged) || "";
+function fileRow(f, staged) {
+  const row = el("li", "gf");
+  if (gitp.sel?.file === f.path && gitp.sel?.staged === staged) row.classList.add("sel");
+  const letter = statusLetter(f, staged);
+  const dir = f.path.includes("/") ? f.path.slice(0, f.path.lastIndexOf("/") + 1) : "";
+  row.append(el("span", `gs s-${letter}`, letter));
+  const name = el("span", "gn");
+  name.append(el("b", "", f.path.slice(dir.length)), el("small", "", dir));
+  row.append(name);
+  const filePath = () => `${(gitp.status?.root || gitp.path).replace(/\/+$/, "")}/${f.path}`;
+  const reveal = el("button", "icon-btn sm reveal");
+  reveal.append(svgIcon("folder"));
+  reveal.title = T("reveal.file");
+  reveal.setAttribute("aria-label", `${reveal.title} ${f.path}`);
+  reveal.onclick = (e) => {
+    e.stopPropagation();
+    revealPath(filePath());
+  };
+  row.append(reveal);
+  row.oncontextmenu = (e) => {
+    e.preventDefault();
+    showMenu(
+      [
+        [T("reveal.file"), "", () => revealPath(filePath())],
+        [T("folder.copy_path"), "", () => copyText(filePath(), T("copy.path"))],
+      ],
+      null,
+      e.clientX,
+      e.clientY,
+    );
+  };
+  const act = el("button", "icon-btn sm", staged ? "−" : "+");
+  act.title = staged ? T("git.unstage") : T("git.stage");
+  act.setAttribute("aria-label", `${act.title} ${f.path}`);
+  act.onclick = (e) => {
+    e.stopPropagation();
+    gitAct(staged ? "git_unstage" : "git_stage", [f.path]);
+  };
+  row.append(act);
+  row.title = f.orig_path ? `${f.orig_path} → ${f.path}` : f.path;
+  row.onclick = () => {
+    gitp.sel = { file: f.path, staged };
+    renderGitFiles();
+    showDiff(f.path, staged);
+  };
+  return row;
+}
+function renderGitFiles() {
+  const files = gitp.status?.files || [];
+  const staged = files.filter((f) => f.staged);
+  const changes = files.filter((f) => f.unstaged || f.untracked || f.conflicted);
+  $("#gitStagedN").textContent = staged.length;
+  $("#gitChangesN").textContent = changes.length;
+  $("#gitStaged").replaceChildren(...staged.map((f) => fileRow(f, true)));
+  $("#gitChanges").replaceChildren(...changes.map((f) => fileRow(f, false)));
+  $("#gitEmpty").hidden = files.length > 0;
+  $("#gitStageAll").disabled = !changes.length;
+  $("#gitUnstageAll").disabled = !staged.length;
+  renderGitHead();
+}
+async function showDiff(file, staged) {
+  let text;
+  try {
+    text = await invoke("git_diff", { path: gitp.path, file, staged });
+  } catch (e) {
+    text = String(e);
+  }
+  const lines = text.split("\n").map((l) => {
+    const cls = l.startsWith("@@")
+      ? "dh"
+      : l.startsWith("+") && !l.startsWith("+++")
+        ? "da"
+        : l.startsWith("-") && !l.startsWith("---")
+          ? "dd"
+          : l.startsWith("diff ") || l.startsWith("index ") || l.startsWith("+++") || l.startsWith("---")
+            ? "dm"
+            : "";
+    return el("span", `dl ${cls}`, l || " ");
+  });
+  $("#gitDiff").replaceChildren(...lines);
+}
+async function gitAct(cmd, files) {
+  try {
+    await call(cmd, { path: gitp.path, files });
+  } catch {
+    return;
+  }
+  gitCache.delete(gitp.path);
+  await gitRefresh();
+  requestGitInfo(true);
+}
+/** Commit / push / fetch: the output of git (and of the hooks) shows under the buttons. */
+async function gitRun(cmd, extra = {}) {
+  gitp.busy = true;
+  renderGitHead();
+  const out = $("#gitOut");
+  out.hidden = false;
+  out.className = "git-out";
+  out.textContent = T("git.running");
+  let res;
+  try {
+    res = await invoke(cmd, { path: gitp.path, ...extra });
+  } catch (e) {
+    res = { ok: false, output: String(e) };
+  }
+  logRun({ title: T(`hist.${cmd}`), command: GIT_CMDS[cmd], cwd: gitp.path, ok: res.ok, output: res.output });
+  gitp.busy = false;
+  out.classList.add(res.ok ? "ok" : "ko");
+  out.textContent = res.output || (res.ok ? T("git.done") : T("git.failed"));
+  if (res.ok && cmd === "git_commit") $("#gitMsg").value = "";
+  gitCache.delete(gitp.path);
+  await gitRefresh();
+  requestGitInfo(true);
+}
+$("#gitWtSel").onchange = async (e) => {
+  gitp.path = e.target.value;
+  gitp.sel = null;
+  $("#gitDiff").replaceChildren();
+  await gitRefresh();
+  loadRemote();
+  if (prTab()) loadPr();
+};
+const GIT_CMDS = { git_commit: "git commit -F -", git_push: "git push", git_fetch: "git fetch --prune" };
+async function quickPush() {
+  const path = curCwd();
+  const btn = $("#quickPush");
+  btn.disabled = true;
+  btn.textContent = T("git.running");
+  let res;
+  try {
+    res = await invoke("git_push", { path });
+  } catch (e) {
+    res = { ok: false, output: String(e) };
+  }
+  btn.disabled = false;
+  logRun({ title: T("hist.git_push"), command: "git push", cwd: path, ok: res.ok, output: res.output });
+  toast(res.ok ? T("git.pushed") : T("git.push_failed"), !res.ok);
+  gitCache.delete(path);
+  requestGitInfo(true);
+}
+$("#quickPush").onclick = quickPush;
+/** AI-written commit message (odoo_commit_message_guidelines skill, odev ai --headless). */
+$("#gitGen").onclick = async () => {
+  const btn = $("#gitGen");
+  btn.disabled = true;
+  btn.classList.add("busy");
+  btn.title = T("git.gen_running");
+  try {
+    const r = await invoke("generate_commit_message", { path: gitp.path });
+    $("#gitMsg").value = r.message;
+    logRun({ title: T("hist.commit_msg"), command: r.command, cwd: gitp.path, ok: true, output: r.output });
+    renderGitHead();
+  } catch (e) {
+    toast(String(e), true);
+    logRun({
+      title: T("hist.commit_msg"),
+      command: "odev ai --headless …",
+      cwd: gitp.path,
+      ok: false,
+      output: String(e),
+    });
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove("busy");
+    btn.title = T("git.gen");
+  }
+};
+/** Show a folder, or a file selected in its folder, in the file manager. */
+async function revealPath(path) {
+  if (!path) return;
+  try {
+    await call("reveal_path", { path });
+  } catch {
+    /* toast shown */
+  }
+}
+/** Open a folder with the command of Settings → Advanced, else in the file manager. */
+async function openFolder(dir) {
+  const tpl = (state.prefs.folderCmd || "").trim();
+  if (!dir || !tpl) return revealPath(dir);
+  const command = renderLauncher(tpl, { dir });
+  try {
+    await call("open_detached", { command, cwd: dir });
+    logRun({ title: T("hist.folder"), command, cwd: dir, ok: true, output: "" });
+  } catch (e) {
+    logRun({ title: T("hist.folder"), command, cwd: dir, ok: false, output: String(e) });
+  }
+}
+/** Open a folder in the user's editor (Settings → Advanced, default `code {dir}`). */
+async function openInEditor(dir) {
+  if (!dir) return;
+  const command = renderLauncher(state.prefs.editorCmd || "code {dir}", { dir });
+  try {
+    await call("open_detached", { command, cwd: dir });
+    logRun({ title: T("hist.editor"), command, cwd: dir, ok: true, output: "" });
+  } catch (e) {
+    logRun({ title: T("hist.editor"), command, cwd: dir, ok: false, output: String(e) });
+  }
+}
+$("#gitBtn").onclick = () => ($("#gitPanel").hidden ? openGitPanel() : ($("#gitPanel").hidden = true));
+$("#gitPanel").addEventListener("click", (e) => e.stopPropagation());
+$("#gitClose").onclick = () => ($("#gitPanel").hidden = true);
+$("#gitRefresh").onclick = () => (prTab() ? loadPr() : gitRefresh());
+$("#gitFetch").onclick = () => gitRun("git_fetch");
+$("#gitPush").onclick = () => gitRun("git_push");
+$("#gitCommit").onclick = () => gitRun("git_commit", { message: $("#gitMsg").value });
+$("#gitMsg").onkeydown = (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !$("#gitCommit").disabled) $("#gitCommit").click();
+};
+$("#gitStageAll").onclick = () =>
+  gitAct(
+    "git_stage",
+    gitp.status.files.filter((f) => f.unstaged || f.untracked).map((f) => f.path),
+  );
+$("#gitUnstageAll").onclick = () =>
+  gitAct(
+    "git_unstage",
+    gitp.status.files.filter((f) => f.staged).map((f) => f.path),
+  );
+
+// Pull request tab: the branch's pull request (gh pr view), or a form for gh pr create.
+const prs = { path: null, info: null, commits: [], edited: false, seq: 0 };
+function setGitTab(tab) {
+  $("#gitPanel").dataset.tab = tab;
+  $$("#gitTabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
+  if (tab === "pr" && prs.path !== gitp.path) loadPr();
+}
+$$("#gitTabs button").forEach((b) => (b.onclick = () => setGitTab(b.dataset.tab)));
+const prTab = () => $("#gitPanel").dataset.tab === "pr";
+async function loadPr() {
+  const seq = ++prs.seq;
+  prs.path = gitp.path;
+  prs.info = null;
+  $("#prLoading").hidden = false;
+  $("#prWarn").hidden = true;
+  $("#prCur").hidden = true;
+  $("#prForm").hidden = true;
+  let info;
+  try {
+    info = await invoke("git_pr_info", { path: gitp.path });
+  } catch (e) {
+    info = { error: String(e) };
+  }
+  if (seq !== prs.seq) return;
+  prs.info = info;
+  $("#prLoading").hidden = true;
+  const warn = info.error
+    ? info.error
+    : !info.gh
+      ? T("pr.no_gh")
+      : !info.slug
+        ? T("pr.no_github")
+        : !info.branch
+          ? T("pr.detached")
+          : "";
+  $("#prWarn").hidden = !warn;
+  $("#prWarn").textContent = warn;
+  if (warn) return;
+  renderPrCard(info.pr);
+  // An open pull request gets the new commits on push: no second one.
+  $("#prForm").hidden = info.pr?.state === "OPEN";
+  if (!$("#prForm").hidden) initPrForm(info);
+}
+function renderPrCard(pr) {
+  const card = $("#prCur");
+  card.hidden = !pr;
+  if (!pr) return;
+  const state = el("span", `pr-st ${pr.isDraft && pr.state === "OPEN" ? "draft" : pr.state}`);
+  state.textContent = pr.isDraft && pr.state === "OPEN" ? T("pr.st_draft") : T(`pr.st_${pr.state.toLowerCase()}`);
+  const title = el("span", "pr-t", `#${pr.number}  ${pr.title}`);
+  title.title = pr.url;
+  const into = el("span", "hint mono", `→ ${pr.baseRefName}`);
+  const open = el("button", "btn sm", T("pr.open"));
+  open.onclick = () => call("open_url", { url: pr.url }).catch(() => {});
+  const copy = el("button", "btn sm", T("pr.copy"));
+  copy.onclick = () => copyText(pr.url, T("pr.copied"));
+  card.replaceChildren(state, title, into, open, copy);
+}
+function initPrForm(info) {
+  $("#prHead").textContent = info.branch;
+  $("#prBases").replaceChildren(...info.bases.map((b) => new Option(b)));
+  $("#prBase").value = info.base || "";
+  $("#prOut").hidden = true;
+  $("#prDraft").checked = false;
+  const g = gitCache.get(gitp.path);
+  $("#prPushHint").hidden = !(gitp.status?.ahead || !gitp.status?.upstream || g?.ahead);
+  prs.edited = false;
+  loadPrCommits(true);
+}
+async function loadPrCommits(fill) {
+  const base = $("#prBase").value.trim();
+  const seq = prs.seq;
+  prs.commits = [];
+  $("#prCommitsN").textContent = "";
+  if (!base) return fill && fillPr();
+  try {
+    prs.commits = await invoke("git_pr_commits", { path: gitp.path, base });
+  } catch {
+    prs.commits = [];
+  }
+  if (seq !== prs.seq) return;
+  $("#prCommitsN").textContent = T("pr.commits_n", { n: prs.commits.length });
+  if (fill) fillPr();
+}
+/** Title and description from the commits (oldest first) and the repository's template. */
+function fillPr() {
+  const commits = [...prs.commits].reverse();
+  const tpl = (prs.info?.template || "").trim();
+  let title = "";
+  let body = "";
+  if (commits.length === 1) {
+    title = commits[0].subject;
+    body = commits[0].body;
+  } else if (commits.length) {
+    title = commits[0].subject;
+    body = commits.map((c) => `- ${c.subject}`).join("\n");
+  }
+  $("#prTitle").value = title;
+  $("#prBody").value = [body.trim(), tpl].filter(Boolean).join("\n\n");
+  prs.edited = false;
+}
+$("#prBase").onchange = () => loadPrCommits(!prs.edited);
+$("#prTitle").oninput = $("#prBody").oninput = () => (prs.edited = true);
+$("#prFill").onclick = () => fillPr();
+$("#prCreate").onclick = async () => {
+  const btn = $("#prCreate");
+  const args = {
+    path: gitp.path,
+    base: $("#prBase").value.trim(),
+    title: $("#prTitle").value,
+    body: $("#prBody").value,
+    draft: $("#prDraft").checked,
+  };
+  btn.disabled = true;
+  const out = $("#prOut");
+  out.hidden = false;
+  out.className = "git-out";
+  out.textContent = T("git.running");
+  let res;
+  try {
+    res = await invoke("git_pr_create", args);
+  } catch (e) {
+    res = { ok: false, output: String(e) };
+  }
+  btn.disabled = false;
+  const command = `gh pr create --base ${args.base}${args.draft ? " --draft" : ""}`;
+  logRun({ title: T("hist.pr_create"), command, cwd: gitp.path, ok: res.ok, output: res.output });
+  out.classList.add(res.ok ? "ok" : "ko");
+  out.textContent = res.output || (res.ok ? T("git.done") : T("git.failed"));
+  gitCache.delete(gitp.path);
+  requestGitInfo(true);
+  if (!res.ok) return;
+  const url = (res.output.match(/https:\/\/github\.com\/\S+\/pull\/\d+/) || [])[0];
+  toast(T("pr.created"));
+  if (url) call("open_url", { url }).catch(() => {});
+  await gitRefresh();
+  loadPr();
+};
+
+// ------------------------------------------------------------------ folders popover (open conversation)
+function openDirsPop() {
+  const cur = state.current;
+  if (!cur || cur.task) return;
+  $("#dirsPop").hidden = false;
+  $("#popCwd").textContent = shortPath(cur.draft.cwd) || T("pop.playground");
+  $("#popApply").textContent = cur.session ? T("pop.apply") : T("pop.launch");
+  const sel = $("#popRecent");
+  sel.innerHTML = "";
+  sel.add(new Option(T("pop.recent"), ""));
+  for (const f of recentFolders()) if (f !== cur.draft.cwd) sel.add(new Option(shortPath(f), f));
+  renderDirList($("#popDirs"), cur.draft.dirs, renderDirsPop);
+  renderDirsPop();
+}
+function renderDirsPop() {
+  renderDirList($("#popDirs"), state.current.draft.dirs, renderDirsPop);
+  $("#popCmd").textContent = commandLine(state.current);
+  renderDirRisks($("#popDirRisk"), state.current.draft.dirs);
+}
+function renderDirList(ul, dirs, rerender) {
+  ul.innerHTML = "";
+  if (!dirs.length) ul.append(el("li", "none", T("dirs.none")));
+  dirs.forEach((d, i) => {
+    const li = el("li");
+    li.append(el("span", "", shortPath(d)));
+    li.title = d;
+    const x = el("button", "", "✕");
+    x.setAttribute("aria-label", T("dirs.remove", { dir: d }));
+    x.onclick = () => {
+      dirs.splice(i, 1);
+      rerender();
+    };
+    li.append(x);
+    ul.append(li);
+  });
+}
+// ------------------------------------------------------------------ add a file
+/** Folder the agent of the open conversation works in, where a handed file goes. */
+async function conversationDir() {
+  const cur = state.current;
+  // Where the running agent really is: odev ai may have put it elsewhere than the folder the
+  // conversation was recorded in (its playground, for a personal folder).
+  const t = cur && state.terms.get(cur.key);
+  if (t?.alive) {
+    const live = await invoke("pty_cwd", { id: safeKey(t.respawnKey || cur.key) }).catch(() => null);
+    if (live) return live;
+  }
+  const cwd = cur?.session?.cwd || cur?.draft?.cwd || "";
+  // An empty or personal folder makes odev ai fall back to its playground (see workdir.rs).
+  const chk = await invoke("check_workdir", { path: cwd || "~" }).catch(() => null);
+  if (!chk) return cwd || null;
+  return chk.risky ? chk.playground : chk.resolved || cwd;
+}
+/** Copy `paths` into the conversation's folder and type their @ mentions in its prompt. */
+async function addFiles(paths) {
+  const cur = state.current;
+  if (!cur || cur.task || !paths?.length) return;
+  const t = state.terms.get(cur.key);
+  if (!t?.alive) return toast(T("file.not_running"), true);
+  const dir = await conversationDir();
+  if (!dir) return toast(T("file.no_dir"), true);
+  const names = [];
+  for (const src of paths) {
+    try {
+      names.push(await invoke("add_file", { src, dir }));
+    } catch (e) {
+      toast(String(e), true);
+    }
+  }
+  if (!names.length) return;
+  // No Enter: the mention lands in the prompt being typed, for the user to finish the request.
+  const data = names.map((n) => `@${n} `).join("");
+  invoke("pty_write", { id: safeKey(t.respawnKey || cur.key), data }).catch(() => {});
+  t.term.focus();
+  toast(T("file.added", { n: names.length, dir: shortPath(dir) }));
+}
+$("#addFileBtn").onclick = async () => {
+  const picked = await dialog.open({ multiple: true, directory: false }).catch(() => null);
+  if (picked) addFiles(Array.isArray(picked) ? picked : [picked]);
+};
+// Files dropped on the window go to the open conversation, as with the button.
+try {
+  window.__TAURI__.webview?.getCurrentWebview().onDragDropEvent((e) => {
+    if (e.payload.type !== "drop") return;
+    // In the New conversation dialog, dropped files become its documents.
+    if (!$("#wizard").hidden && wiz.mode === "conv") addWizPaths(e.payload.paths);
+    else addFiles(e.payload.paths);
+  });
+} catch {
+  /* no drag and drop API: the button still works */
+}
+
+$("#dirsBtn").onclick = () => ($("#dirsPop").hidden ? openDirsPop() : ($("#dirsPop").hidden = true));
+$("#closeDirs").onclick = () => ($("#dirsPop").hidden = true);
+$("#popAddDir").onclick = async () => {
+  await addDir(state.current.draft.dirs, await pickDir());
+  renderDirsPop();
+};
+$("#popRecent").onchange = async (e) => {
+  const d = e.target.value;
+  e.target.value = "";
+  await addDir(state.current.draft.dirs, d);
+  renderDirsPop();
+};
+$("#popApply").onclick = async () => {
+  const cur = state.current;
+  $("#dirsPop").hidden = true;
+  if (cur.session) {
+    const s = { dirs: cur.draft.dirs, model: cur.draft.model, yolo: !!cur.draft.yolo };
+    await call("set_conv_settings", { id: cur.session.id, settings: s });
+    state.settings[cur.session.id] = s;
+    await relaunch();
+  } else {
+    await launch();
+  }
+};
+
+// ------------------------------------------------------------------ new conversation wizard
+// One screen per mode: a conversation (working folder, other folders, first message), or a demo
+// database fed by odoo-feeder, after which a conversation opens on it. It opens on a
+// conversation, then on the mode last started. The Odoo database or version, if any, is
+// simply said in the first message.
+const WIZ_STEPS = { conv: ["cwd"], feed: ["feed"], analyze: ["task"], scaffold: ["task"] };
+const FEEDER_URL = "https://raw.githubusercontent.com/odoo-ps/odoo-feeder/main/feed.sh";
+const wiz = { mode: "conv", step: 0, draft: null, targets: null };
+const wizStep = () => WIZ_STEPS[wiz.mode][wiz.step];
+
+// ------------------------------------------------------------------ task analysis / scaffold
+// Odev Desk only starts the command: odev reads the copied task from the clipboard itself. It
+// runs in the working folder picked above it, as typed in a terminal there: analyze looks for
+// the client's repository from it, scaffold writes the module in it (its --path default).
+const isTaskMode = () => wiz.mode === "analyze" || wiz.mode === "scaffold";
+function taskCommand(d) {
+  const args = [wiz.mode, "--paste"];
+  if (d.taskComment?.trim()) args.push("--comment", d.taskComment.trim());
+  return `odev ${args.map(shq).join(" ")}`;
+}
+function renderWizTask(d) {
+  $("#taskComment").value = d.taskComment || "";
+  $("#taskCmd").textContent = d.cwd ? `${shortPath(d.cwd)} $ ${taskCommand(d)}` : taskCommand(d);
+}
+$("#taskComment").oninput = (e) => {
+  wiz.draft.taskComment = e.target.value;
+  renderWizTask(wiz.draft);
+};
+
+function openWizard(cwd) {
+  // Where odev's playground is, to merge it with the "odev playground" choice.
+  if (state.playground === undefined) {
+    state.playground = null;
+    invoke("check_workdir", { path: "~" })
+      .then((r) => {
+        state.playground = r?.playground || null;
+        if (!$("#wizard").hidden) renderWizard();
+      })
+      .catch(() => {});
+  }
+  wiz.mode = state.prefs.feeder && state.prefs.lastWizMode === "feed" ? "feed" : "conv";
+  wiz.step = 0;
+  wiz.draft = {
+    cwd: "",
+    dirs: [],
+    model: "",
+    yolo: false,
+    cli: "",
+    db: "",
+    version: "",
+    prompt: "",
+    files: [], // documents to hand over: { name, path } picked or dropped, { name, data } pasted
+    feed: {
+      url: "",
+      login: "",
+      db: "",
+      scope: "",
+      company: "",
+      website: "",
+      size: "medium",
+      template: "",
+      ...(state.prefs.lastFeed || {}),
+    },
+  };
+  if (typeof cwd === "string") {
+    wiz.mode = "conv";
+    setWizCwd(wiz.draft, cwd);
+  }
+  $("#wizard").hidden = false;
+  renderWizard();
+  renderWizFiles();
+  $("#wizNext").focus();
+}
+function closeWizard() {
+  $("#wizard").hidden = true;
+}
+
+// ------------------------------------------------------------------ risky folders
+// Same rule as odev (odev-plugin-ai, _resolve_sandbox_dirs): the home folder, its personal
+// top-level folders (Documents, Downloads…) and odev's own folder are too broad: odev then
+// silently runs in its playground instead. The wizard says so and refuses to go on.
+const workdirCache = new Map();
+/** Add `path` to the extra folders `dirs`, unless it is a broad personal folder (home, Downloads,
+ * Documents…, odev's home): odev ai binds extra folders read-write, so the agent could change
+ * or delete anything in them. A sub-folder, or the documents attached to the conversation, do. */
+async function addDir(dirs, path) {
+  if (!path || dirs.includes(path)) return false;
+  const r = await workdirRisk(path);
+  if (r?.risky) {
+    toast(T("risk.dir_refused", { path: shortPath(r.resolved) }), true);
+    return false;
+  }
+  dirs.push(path);
+  return true;
+}
+/** The extra folders minus broad personal ones (kept in settings saved before they were refused). */
+async function safeDirs(dirs) {
+  const risks = await Promise.all(dirs.map(workdirRisk));
+  const kept = dirs.filter((_, i) => !risks[i]?.risky);
+  if (kept.length < dirs.length)
+    toast(
+      T("risk.dir_dropped", {
+        paths: dirs
+          .filter((d) => !kept.includes(d))
+          .map(shortPath)
+          .join(", "),
+      }),
+      true,
+    );
+  return kept;
+}
+function workdirRisk(path) {
+  if (!path) return Promise.resolve(null);
+  if (!workdirCache.has(path))
+    workdirCache.set(
+      path,
+      invoke("check_workdir", { path }).catch(() => null),
+    );
+  return workdirCache.get(path);
+}
+function riskMessage(r) {
+  const odev = shortPath(r.playground.replace(/\/playground\/?$/, ""));
+  return T(`risk.${r.reason}`, { path: shortPath(r.resolved), odev });
+}
+async function updateWizRisk() {
+  const d = wiz.draft;
+  const r = await workdirRisk(d.cwd);
+  if (wiz.draft !== d) return;
+  const risky = !!r?.risky;
+  const box = $("#wizRisk");
+  box.hidden = !risky;
+  $("#wizNext").disabled = risky || (isTaskMode() && !d.cwd);
+  if (!risky) return;
+  const example = `${shortPath(r.resolved)}/<project>`;
+  box.replaceChildren(
+    el("b", "", T("risk.title")),
+    el("p", "", riskMessage(r)),
+    el("p", "", T("risk.fallback", { playground: shortPath(r.playground), example })),
+    el("p", "risk-block", T("risk.blocked")),
+  );
+}
+/** Warnings for added folders that are too broad (not blocking: odev mounts them as asked). */
+async function renderDirRisks(box, dirs) {
+  const results = await Promise.all(dirs.map(workdirRisk));
+  box.replaceChildren(
+    ...results
+      .filter((r) => r?.risky)
+      .map((r) => el("p", "risk-line", T("risk.dir_warn", { path: shortPath(r.resolved) }))),
+  );
+}
+
+const shq = (v) => (/^[\w@%+=:,./-]+$/.test(v) ? v : `'${String(v).replace(/'/g, "'\\''")}'`);
+
+/** Shell command running odoo-feeder with the wizard's answers; the secret is asked by the feeder itself. */
+function feederCommand(f, forDisplay = false) {
+  const args = ["--ai-cli", "claude", "--url", f.url.replace(/\/+$/, ""), "--login", f.login, "--size", f.size];
+  for (const [flag, v] of [
+    ["--db", f.db],
+    ["--scope", f.scope],
+    ["--company", f.company],
+    ["--website", f.website],
+  ])
+    if (v) args.push(flag, v);
+  const tpl = f.template.trim();
+  const script = `bash <(curl -fsSL ${FEEDER_URL}) "$@"${tpl ? ' --template <(printf "%s\\n" "$FEEDER_TEMPLATE")' : ""}`;
+  const env = tpl ? `env FEEDER_TEMPLATE=${forDisplay ? "'…'" : shq(tpl)} ` : "";
+  return `${env}bash -c ${shq(script)} odoo-feeder ${args.map(shq).join(" ")}`;
+}
+function feedMissing(f) {
+  return !f.url.trim() || !f.login.trim() || (!f.scope.trim() && !f.template.trim());
+}
+
+function renderWizard() {
+  const d = wiz.draft;
+  const step = wizStep();
+  // The demo-database mode only when switched on in Settings → Interface; the task modes only
+  // when the installed odev has analyze / scaffold reading a pasted task.
+  const tc = state.taskCommands || {};
+  $('#wizMode [data-mode="feed"]').hidden = !state.prefs.feeder;
+  $('#wizMode [data-mode="analyze"]').hidden = !tc.analyze;
+  $('#wizMode [data-mode="scaffold"]').hidden = !tc.scaffold;
+  if ($(`#wizMode [data-mode="${wiz.mode}"]`)?.hidden) wiz.mode = "conv";
+  $(".wiz-mode").hidden = !state.prefs.feeder && !tc.analyze && !tc.scaffold;
+  $$("#wizMode button").forEach((b) => b.setAttribute("aria-checked", b.dataset.mode === wiz.mode));
+  $$(".wiz-step").forEach((sec) => (sec.hidden = sec.dataset.step !== step));
+  $("#wizNext").textContent = T("wiz.launch");
+  $("#wizNext").disabled = false;
+  $("#wizFolder").hidden = step === "feed";
+  if (step === "feed") return renderWizFeed(d);
+  if (step === "task") {
+    $("#wizAgentRow").hidden = true;
+    renderWizCwd(d);
+    renderWizTask(d);
+    return updateWizRisk();
+  }
+  renderWizAgent(d);
+  renderWizCwd(d);
+  renderWizAccess(d);
+  $("#wizPrompt").value = d.prompt;
+  // Yolo is offered only once authorized (command line) and allowed in Settings → Advanced;
+  // ticked in advance only where the folder or its group starts with it.
+  $("#wizYoloBox").hidden = !(state.yoloOk && state.prefs.allowYolo) && !yoloFor(d.cwd);
+  $("#wizYolo").checked = !!d.yolo;
+  updateWizRisk();
+}
+/** The AI to start, offered when Settings → Interface → "Conversations from" lists several. */
+function renderWizAgent(d) {
+  const on = usableAgents();
+  const project = agentFor(d.cwd);
+  $("#wizAgentRow").hidden = on.length < 2;
+  if (on.length < 2) {
+    // Nothing to pick: odev's own default, unless the project names this very AI.
+    d.cli = project && on.includes(project) ? project : "";
+    return;
+  }
+  if (!on.includes(d.cli))
+    d.cli = on.includes(project) ? project : on.includes(state.prefs.lastCli) ? state.prefs.lastCli : on[0];
+  $("#wizAgent").replaceChildren(
+    ...on.map((a) => {
+      const b = el("button");
+      b.role = "radio";
+      b.setAttribute("aria-checked", a === d.cli);
+      const ic = svgIcon(a);
+      ic.classList.add(`a-${a}`);
+      b.append(ic, AGENT_LABEL[a]);
+      b.onclick = () => {
+        d.cli = a;
+        renderWizard();
+      };
+      return b;
+    }),
+  );
+}
+function renderWizCwd(d) {
+  const box = $("#wizCwds");
+  box.innerHTML = "";
+  // analyze / scaffold need a real folder: no playground for them.
+  const task = isTaskMode();
+  $("#wizCwdHint").textContent = T(task ? "wiz.cwd_hint_task" : "wiz.cwd_hint");
+  const options = task ? [] : [{ v: "", b: T("wiz.playground"), s: T("wiz.playground_sub") }];
+  // Few and small: the first message and its documents must stay in view without scrolling.
+  // odev's playground is the first option already: not again among the recent folders.
+  if (d.cwd && d.cwd === state.playground) d.cwd = "";
+  for (const f of recentFolders(6)
+    .filter((f) => f !== state.playground)
+    .slice(0, 5))
+    options.push({ v: f, b: baseName(f), s: shortPath(f) });
+  if (d.cwd && !options.some((o) => o.v === d.cwd)) options.push({ v: d.cwd, b: baseName(d.cwd), s: shortPath(d.cwd) });
+  for (const o of options) {
+    const c = el("button", "choice");
+    c.role = "radio";
+    c.setAttribute("aria-checked", o.v === d.cwd);
+    c.append(el("b", "", o.b));
+    c.title = o.v ? `${o.s}` : o.s;
+    c.onclick = () => {
+      setWizCwd(d, o.v);
+      renderWizard();
+    };
+    c.ondblclick = () => {
+      setWizCwd(d, o.v);
+      $("#wizNext").click();
+    };
+    workdirRisk(o.v).then((r) => {
+      if (!r?.risky) return;
+      c.classList.add("risky");
+      c.title = riskMessage(r);
+    });
+    box.append(c);
+  }
+  // "Choose another folder…" sits at the end of the row instead of under it.
+  const other = el("button", "choice other", T("wiz.other_folder"));
+  other.onclick = () => $("#wizPickCwd").click();
+  box.append(other);
+  // Extra folders or yolo already set: show them rather than hide them in the closed section.
+  if (d.dirs.length || d.yolo) $("#wizMore").open = true;
+}
+function renderWizAccess(d) {
+  renderDirList($("#wizDirs"), d.dirs, renderWizard);
+  const chips = $("#wizRecentDirs");
+  chips.innerHTML = "";
+  for (const f of recentFolders(10).filter((f) => f !== d.cwd && !d.dirs.includes(f))) {
+    const c = el("button", "chip", `+ ${baseName(f)}`);
+    c.title = f;
+    c.onclick = async () => {
+      if (await addDir(d.dirs, f)) renderWizard();
+    };
+    chips.append(c);
+  }
+  renderDirRisks($("#wizDirRisk"), d.dirs);
+}
+function renderWizFeed(d) {
+  const f = d.feed;
+  for (const [id, key] of [
+    ["feedUrl", "url"],
+    ["feedLogin", "login"],
+    ["feedDb", "db"],
+    ["feedScope", "scope"],
+    ["feedCompany", "company"],
+    ["feedWebsite", "website"],
+    ["feedTemplate", "template"],
+  ])
+    $(`#${id}`).value = f[key];
+  $$("#feedSize button").forEach((b) => b.setAttribute("aria-checked", b.dataset.val === f.size));
+  $("#wizNext").disabled = feedMissing(f);
+}
+$("#wizPickCwd").onclick = async () => {
+  const p = await pickDir();
+  if (p) {
+    setWizCwd(wiz.draft, p);
+    renderWizard();
+  }
+};
+$("#wizAddDir").onclick = async () => {
+  await addDir(wiz.draft.dirs, await pickDir());
+  renderWizard();
+};
+$$("#wizMode button").forEach(
+  (b) =>
+    (b.onclick = () => {
+      wiz.mode = b.dataset.mode;
+      wiz.step = 0;
+      renderWizard();
+    }),
+);
+$("#wizPrompt").oninput = (e) => (wiz.draft.prompt = e.target.value);
+$("#wizYolo").onchange = (e) => (wiz.draft.yolo = e.target.checked);
+for (const [id, key] of [
+  ["feedUrl", "url"],
+  ["feedLogin", "login"],
+  ["feedDb", "db"],
+  ["feedScope", "scope"],
+  ["feedCompany", "company"],
+  ["feedWebsite", "website"],
+  ["feedTemplate", "template"],
+])
+  $(`#${id}`).oninput = (e) => {
+    wiz.draft.feed[key] = e.target.value;
+    $("#wizNext").disabled = feedMissing(wiz.draft.feed);
+  };
+$$("#feedSize button").forEach((b) => (b.onclick = () => ((wiz.draft.feed.size = b.dataset.val), renderWizard())));
+$("#wizNext").onclick = async () => {
+  if ((wiz.mode === "conv" || isTaskMode()) && (await workdirRisk(wiz.draft.cwd))?.risky) return updateWizRisk();
+  if (wiz.mode === "feed" && feedMissing(wiz.draft.feed)) return;
+  if (isTaskMode()) {
+    if (!wiz.draft.cwd) return updateWizRisk();
+    closeWizard();
+    state.prefs.lastWizMode = wiz.mode;
+    savePrefs();
+    return runTask(T(`task.title_${wiz.mode}`), taskCommand(wiz.draft), undefined, wiz.draft.cwd);
+  }
+  closeWizard();
+  if (wiz.draft.cli) state.prefs.lastCli = wiz.draft.cli;
+  state.prefs.lastWizMode = wiz.mode;
+  savePrefs();
+  if (wiz.mode === "feed") {
+    const keep = { ...wiz.draft.feed };
+    delete keep.template;
+    state.prefs.lastFeed = keep;
+    savePrefs();
+    return runFeeder(wiz.draft.feed);
+  }
+  savePrefs();
+  if (wiz.draft.files.length) await stageWizFiles(wiz.draft);
+  state.current = { key: `new-${Date.now()}`, session: null, task: null, draft: wiz.draft };
+  await launch();
+};
+
+// ------------------------------------------------------------------ documents of a new conversation
+// Picked, dropped or pasted in the dialog; copied into the working folder at launch and
+// mentioned (@name) at the start of the first message.
+const LONG_PASTE = 1500;
+function renderWizFiles() {
+  const ul = $("#wizFiles");
+  ul.replaceChildren(
+    ...wiz.draft.files.map((f, i) => {
+      const li = el("li", "file-chip");
+      li.title = f.path || f.name;
+      li.append(svgIcon("file"), el("span", "fn", f.name));
+      const x = el("button", "fx", "✕");
+      x.type = "button";
+      x.setAttribute("aria-label", T("wiz.attach_remove", { name: f.name }));
+      x.onclick = () => {
+        wiz.draft.files.splice(i, 1);
+        renderWizFiles();
+      };
+      li.append(x);
+      return li;
+    }),
+  );
+  ul.hidden = !wiz.draft.files.length;
+}
+function addWizPaths(paths) {
+  for (const path of paths || []) {
+    if (wiz.draft.files.some((f) => f.path === path)) continue;
+    wiz.draft.files.push({ name: path.split(/[\\/]/).pop(), path });
+  }
+  renderWizFiles();
+}
+$("#wizAddFiles").onclick = async () => {
+  const picked = await dialog.open({ multiple: true, directory: false }).catch(() => null);
+  if (picked) addWizPaths(Array.isArray(picked) ? picked : [picked]);
+};
+// Pasted images become files; a long pasted text (a transcript, a spec) too, so the first
+// message stays a short request instead of pages of text.
+$("#wizPrompt").addEventListener("paste", async (e) => {
+  const cd = e.clipboardData;
+  const images = [...(cd?.files || [])];
+  if (images.length) {
+    e.preventDefault();
+    for (const f of images) {
+      const ext = (f.type.split("/")[1] || "png").replace("jpeg", "jpg");
+      const name = f.name && f.name !== "image.png" ? f.name : `${T("wiz.pasted_image")}.${ext}`;
+      wiz.draft.files.push({ name, data: new Uint8Array(await f.arrayBuffer()) });
+    }
+    return renderWizFiles();
+  }
+  const text = cd?.getData("text/plain") || "";
+  if (text.length < LONG_PASTE) return;
+  e.preventDefault();
+  const n = wiz.draft.files.filter((f) => f.data && f.text).length;
+  const base = T("wiz.pasted_name");
+  const name = n ? base.replace(/\.md$/, `-${n + 1}.md`) : base;
+  wiz.draft.files.push({ name, text: true, data: new TextEncoder().encode(text) });
+  renderWizFiles();
+  toast(T("wiz.pasted_as_file", { name }));
+});
+/** Copy the documents into the folder the conversation will run in; mention them first. */
+async function stageWizFiles(d) {
+  const chk = await invoke("check_workdir", { path: d.cwd || "~" }).catch(() => null);
+  const dir = chk ? (chk.risky ? chk.playground : chk.resolved) : d.cwd;
+  const names = [];
+  let failed = 0;
+  for (const f of d.files) {
+    try {
+      names.push(
+        f.path
+          ? await invoke("add_file", { src: f.path, dir })
+          : await invoke("write_file", { dir, name: f.name, data: Array.from(f.data) }),
+      );
+    } catch {
+      failed++;
+    }
+  }
+  if (failed) toast(T("wiz.files_failed", { n: failed }), true);
+  if (!names.length) return;
+  const mentions = names.map((n) => `@${n}`).join(" ");
+  d.prompt = `${mentions} ${d.prompt?.trim() || T("wiz.files_prompt")}`;
+  d.files = [];
+}
+/** Feed the demo database, then open a conversation about it in the playground. */
+function runFeeder(f) {
+  const label = f.company || f.scope || f.url;
+  runTask(T("feed.task", { label }), feederCommand(f), () => {
+    const prompt = T("feed.prompt", { url: f.url, label, scope: f.scope || "—" });
+    state.current = {
+      key: `new-${Date.now()}`,
+      session: null,
+      task: null,
+      draft: { cwd: "", dirs: [], model: "", db: "", version: "", prompt },
+    };
+    launch();
+  });
+}
+$("#newConv").onclick = () => openWizard();
+$("#emptyNew").onclick = () => openWizard();
+// Ctrl+Enter starts from anywhere in the dialog (the first message included).
+$("#wizard").addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !$("#wizNext").disabled) {
+    e.preventDefault();
+    $("#wizNext").click();
+  }
+});
+
+// ------------------------------------------------------------------ update menu
+const UPDATES = {
+  odev: ["upd.title_odev", "odev update"],
+  claude: ["upd.title_claude", "claude update"],
+  all: ["upd.title_all", "odev update && claude update"],
+};
+function toggleMenu(open) {
+  if (open) closeMenus();
+  $("#updMenu").hidden = !open;
+  $("#updBtn").setAttribute("aria-expanded", open);
+  if (open) $("#updMenu button").focus();
+}
+$("#updBtn").onclick = (e) => {
+  e.stopPropagation();
+  toggleMenu($("#updMenu").hidden);
+};
+$$("#updMenu [data-upd]").forEach(
+  (b) =>
+    (b.onclick = () => {
+      toggleMenu(false);
+      const [title, cmd] = UPDATES[b.dataset.upd];
+      runTask(T(title), cmd, () => {
+        statusVersions(true);
+      });
+    }),
+);
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".menu-wrap")) closeMenus();
+  if (!$("#dirsPop").hidden && !e.target.closest("#dirsPop, #dirsBtn")) $("#dirsPop").hidden = true;
+});
+
+// ------------------------------------------------------------------ settings modal
+const TABS = ["ui", "term", "keys", "adv", "hist", "system", "debug", "skills", "odev", "claude"];
+async function openTab(tab) {
+  $("#overlay").hidden = false;
+  // The editors' full screen is kept between openings (and launches); other tabs never use it.
+  setMdFull((tab === "claude" || tab === "skills") && !!state.prefs.mdFull);
+  $("#mdLayout").classList.toggle("no-hist", state.prefs.mdHist === false);
+  $("#toggleHist").setAttribute("aria-pressed", state.prefs.mdHist !== false);
+  for (const k of TABS) $(`#pane-${k}`).hidden = k !== tab;
+  $$("#overlay nav [data-tab]").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === tab));
+  if (tab === "ui" || tab === "term") syncPrefControls();
+  if (tab === "term") loadGhosttyThemes();
+  if (tab === "system") renderCheck(state.check) || runCheck();
+  if (tab === "keys") renderShortcuts();
+  if (tab === "adv") renderLaunchers();
+  if (tab === "hist") renderActivity();
+  if (tab === "debug") await loadDebug();
+  if (tab === "skills") await loadSkills();
+  if (tab === "odev") await loadCfg();
+  if (tab === "claude") await loadClaudeMd();
+}
+$$("#overlay nav [data-tab]").forEach((b) => (b.onclick = () => openTab(b.dataset.tab)));
+$("#openSettings").onclick = () => openTab("ui");
+$$("[data-close]").forEach((b) => (b.onclick = () => (b.closest(".overlay").hidden = true)));
+$$(".overlay").forEach((o) => o.addEventListener("click", (e) => e.target === o && (o.hidden = true)));
+$$("#prefTheme button").forEach((b) => (b.onclick = () => setPref("theme", b.dataset.val)));
+$$("#prefLang button").forEach((b) => (b.onclick = () => setPref("lang", b.dataset.val)));
+$("#prefFeeder").onchange = (e) => setPref("feeder", e.target.checked);
+// Ticked later ("forgotten" at setup): the assistant shows the documentation step to run.
+$("#prefDocs").onchange = (e) => {
+  setPref("docs", e.target.checked);
+  if (e.target.checked) openSetup();
+};
+$$("#prefDensity button").forEach((b) => (b.onclick = () => setPref("density", b.dataset.val)));
+$$("#prefStart button").forEach((b) => (b.onclick = () => setPref("startOn", b.dataset.val)));
+$$("#prefLabel button").forEach((b) => (b.onclick = () => setPref("label", b.dataset.val)));
+$$("#prefOpenAs button").forEach((b) => (b.onclick = () => setPref("openAs", b.dataset.val)));
+$$("#termCursor button").forEach((b) => (b.onclick = () => setPref("termCursor", b.dataset.val)));
+$("#termBlink").onchange = (e) => setPref("termBlink", e.target.checked);
+$$("[data-tcolor]").forEach((i) => (i.oninput = () => setPref(i.dataset.tcolor, i.value)));
+$("#termColorsReset").onclick = () => {
+  for (const k of ["termBg", "termFg", "termCursorColor"]) state.prefs[k] = "";
+  setPref("termOpacity", state.prefs.termOpacity);
+};
+$("#termOpacity").oninput = (e) => setPref("termOpacity", e.target.value);
+/** The Colours list: built-in schemes, then every Ghostty theme installed on this machine. */
+let ghosttyThemeNames = null;
+async function loadGhosttyThemes() {
+  if (ghosttyThemeNames) return;
+  ghosttyThemeNames = await invoke("ghostty_themes").catch(() => []);
+  const g = $("#ghosttyThemes");
+  g.replaceChildren(...ghosttyThemeNames.map((n) => new Option(n, `ghostty:${n}`)));
+  g.hidden = !ghosttyThemeNames.length;
+  syncTermThemeSelect();
+}
+function syncTermThemeSelect() {
+  const sel = $("#termThemeSel");
+  const v = state.prefs.termTheme || "app";
+  if (v.startsWith("ghostty:") && ![...sel.options].some((o) => o.value === v)) {
+    $("#ghosttyThemes").append(new Option(v.slice(8), v));
+    $("#ghosttyThemes").hidden = false;
+  }
+  sel.value = v;
+}
+/** Use a Ghostty theme: its colours are kept in the preferences, so startup needs no lookup. */
+async function useGhosttyTheme(name) {
+  const colors = await call("ghostty_theme", { name });
+  state.prefs.termColors = colors;
+  setPref("termTheme", `ghostty:${name}`);
+}
+$("#termThemeSel").onchange = (e) => {
+  const v = e.target.value;
+  if (v.startsWith("ghostty:")) useGhosttyTheme(v.slice(8)).catch(() => syncTermThemeSelect());
+  else setPref("termTheme", v);
+};
+/** Settings → Terminal from the user's Ghostty config (theme, font, size, cursor, padding). */
+$("#termGhostty").onclick = async () => {
+  const g = await call("ghostty_settings").catch(() => ({}));
+  if (!Object.keys(g).length) return toast(T("term.ghostty_none"), true);
+  const done = [];
+  // "light:A,dark:B" picks the one for the app's current theme.
+  let theme = g.theme || "";
+  if (theme.includes(":")) {
+    const parts = Object.fromEntries(theme.split(",").map((x) => x.split(":").map((y) => y.trim())));
+    theme = parts[isDark() ? "dark" : "light"] || Object.values(parts)[0] || "";
+  }
+  if (theme) {
+    try {
+      state.prefs.termColors = await invoke("ghostty_theme", { name: theme });
+      state.prefs.termTheme = `ghostty:${theme}`;
+      done.push(theme);
+    } catch {
+      /* theme file not found: keep the current scheme */
+    }
+  }
+  // Colours set in the config itself win over the theme's.
+  const own = Object.keys(g).filter((k) => k.startsWith("palette."));
+  if (own.length)
+    state.prefs.termColors = { ...(state.prefs.termColors || {}), ...Object.fromEntries(own.map((k) => [k, g[k]])) };
+  state.prefs.termBg = g.background || "";
+  state.prefs.termFg = g.foreground || "";
+  state.prefs.termCursorColor = g["cursor-color"] || "";
+  const op = Number(g["background-opacity"]);
+  if (op > 0 && op <= 1) {
+    state.prefs.termOpacity = String(Math.round(op * 20) * 5);
+    done.push(`${Math.round(op * 100)} %`);
+  }
+  if (g["font-family"]) state.prefs.termFont = g["font-family"];
+  if (g["font-family"]) done.push(g["font-family"]);
+  // Ghostty sizes are points; the terminal's are CSS pixels.
+  const pt = Number(g["font-size"]);
+  if (pt) state.prefs.fontSize = String(Math.round((pt * 4) / 3));
+  if (pt) done.push(`${pt} pt`);
+  if (["bar", "block", "underline"].includes(g["cursor-style"])) state.prefs.termCursor = g["cursor-style"];
+  if (g["cursor-style-blink"]) state.prefs.termBlink = g["cursor-style-blink"] !== "false";
+  const pad = Number(g["window-padding-x"]);
+  if (pad) state.prefs.termPadding = String(pad);
+  if (!done.length && !g["cursor-style"] && !pad) return toast(T("term.ghostty_none"), true);
+  savePrefs();
+  syncPrefControls();
+  toast(T("term.ghostty_done", { keys: done.join(", ") || "cursor" }));
+};
+$$("#prefAgents [data-agent]").forEach(
+  (c) => (c.onchange = () => setPref("agents", { ...(state.prefs.agents || {}), [c.dataset.agent]: c.checked })),
+);
+$$("#brandPresets [data-accent]").forEach(
+  (b) => (b.onclick = () => setBrand(b.dataset.accent ? { accent: b.dataset.accent, action: b.dataset.action } : null)),
+);
+$("#brandAccent").oninput = (e) => setBrand({ ...currentBrand(), accent: e.target.value });
+$("#brandAction").oninput = (e) => setBrand({ ...currentBrand(), action: e.target.value });
+$("#launcherDefault").onchange = (e) => {
+  const v = e.target.value.trim();
+  state.prefs.launcher = !v || v === DEFAULT_LAUNCHER ? null : v;
+  savePrefs();
+  renderLaunchers();
+};
+$("#launcherReset").onclick = () => {
+  state.prefs.launcher = null;
+  savePrefs();
+  renderLaunchers();
+};
+$("#launcherAdd").onclick = async () => {
+  const folder = await pickDir();
+  if (folder) addFolderLauncher(folder);
+};
+/** Settings → Advanced with a command row for `folder` (created from the default one), focused. */
+function addFolderLauncher(folder) {
+  const list = state.prefs.launchers || [];
+  if (!list.some((l) => l.folder === folder)) {
+    state.prefs.launchers = [...list, { folder, template: state.prefs.launcher || DEFAULT_LAUNCHER }];
+    savePrefs();
+  }
+  openTab("adv").then(() => {
+    const i = state.prefs.launchers.findIndex((l) => l.folder === folder);
+    const input = $$("#launcherList .launcher-row input")[i];
+    input?.focus();
+    input?.select();
+  });
+}
+$("#editorCmd").onchange = (e) => {
+  state.prefs.editorCmd = e.target.value.trim() || "code {dir}";
+  savePrefs();
+};
+$("#folderCmd").onchange = (e) => {
+  state.prefs.folderCmd = e.target.value.trim();
+  savePrefs();
+};
+$("#prefYolo").onchange = (e) => {
+  state.prefs.allowYolo = e.target.checked;
+  savePrefs();
+};
+$("#prefNotify").addEventListener("change", (e) => e.target.value !== "off" && askNotifyPermission());
+
+// ------------------------------------------------------------------ activity history
+// Every command the app runs for the user (fix and update tasks, git, AI commit messages,
+// editor), with its output: kept in this browser storage, newest first, 100 at most.
+const HIST_KEY = "odev-desk.history";
+const HIST_OUT_CAP = 20000;
+// eslint-disable-next-line no-control-regex -- matching terminal escape sequences is the point
+const stripAnsi = (s) => s.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*(\x07|\x1b\\)/g, "");
+function loadHistoryLog() {
+  try {
+    return JSON.parse(localStorage.getItem(HIST_KEY) || "[]");
+  } catch {
+    return [];
+  }
+}
+function logRun({ title, command, cwd, ok, output }) {
+  const out = stripAnsi(output || "");
+  const entry = {
+    at: Date.now(),
+    title,
+    command,
+    cwd,
+    ok,
+    output: out.length > HIST_OUT_CAP ? `${out.slice(-HIST_OUT_CAP)}` : out,
+  };
+  const list = [entry, ...loadHistoryLog()].slice(0, 100);
+  try {
+    localStorage.setItem(HIST_KEY, JSON.stringify(list));
+  } catch {
+    /* not kept */
+  }
+  if (!$("#pane-hist").hidden) renderActivity();
+}
+function renderActivity() {
+  const list = loadHistoryLog();
+  $("#histEmpty").hidden = list.length > 0;
+  $("#histList").replaceChildren(
+    ...list.map((h) => {
+      const d = el("details", "hist-run");
+      const sum = el("summary");
+      const st = h.ok === true ? "✓" : h.ok === false ? "✗" : "•";
+      sum.append(
+        el("span", `hr-st ${h.ok === true ? "ok" : h.ok === false ? "ko" : ""}`, st),
+        el("span", "hr-title", h.title),
+        el("span", "hr-when", new Date(h.at).toLocaleString(getLang())),
+      );
+      const cmd = el("code", "hr-cmd", h.command || "");
+      const out = el("pre", "hr-out", h.output || T("hist.no_output"));
+      const copy = el("button", "btn sm", T("hist.copy"));
+      copy.onclick = () => copyText(`$ ${h.command}\n${h.output}`, T("hist.copied"));
+      d.append(sum, h.cwd ? el("div", "hr-cwd mono", shortPath(h.cwd)) : "", cmd, out, copy);
+      return d;
+    }),
+  );
+}
+$("#histClear").onclick = () => {
+  try {
+    localStorage.removeItem(HIST_KEY);
+  } catch {
+    /* nothing kept */
+  }
+  renderActivity();
+};
+$("#sbHist").onclick = () => openTab("hist");
+// odev keeps its own command history (no output) in its database: shown as it is, in a task.
+$("#histOdev").onclick = () => {
+  $("#overlay").hidden = true;
+  runTask(T("hist.odev"), "odev history");
+};
+
+// ------------------------------------------------------------------ brand colours
+// Accent (buttons, selection) and action (links, live state) colours; the soft and hover
+// variants derive from them so both themes keep working.
+const BRAND_DEFAULT = { accent: "#714b67", action: "#017e84" };
+const currentBrand = () => state.prefs.brand || BRAND_DEFAULT;
+function applyBrand() {
+  // Only the two base colours are set: style.css derives every other shade (hover, soft,
+  // text, selection, logo) from them, in both themes.
+  const root = document.documentElement.style;
+  const b = state.prefs.brand;
+  if (!b) ["--accent", "--action"].forEach((v) => root.removeProperty(v));
+  else {
+    root.setProperty("--accent", b.accent);
+    root.setProperty("--action", b.action);
+  }
+  const cur = currentBrand();
+  $("#brandAccent").value = cur.accent;
+  $("#brandAction").value = cur.action;
+  $$("#brandPresets [data-accent]").forEach((x) =>
+    x.setAttribute(
+      "aria-checked",
+      b ? x.dataset.accent === b.accent && x.dataset.action === b.action : !x.dataset.accent,
+    ),
+  );
+}
+function setBrand(b) {
+  state.prefs.brand = b;
+  savePrefs();
+  applyTheme();
+}
+
+// ------------------------------------------------------------------ launchers (Settings → Advanced)
+function renderLaunchers() {
+  $("#launcherDefault").value = state.prefs.launcher || DEFAULT_LAUNCHER;
+  const list = state.prefs.launchers || [];
+  $("#launcherList").replaceChildren(
+    ...list.map((l, i) => {
+      const row = el("div", "launcher-row");
+      const folder = el("span", "mono lf", shortPath(l.folder));
+      folder.title = l.folder;
+      const input = el("input", "input mono");
+      input.value = l.template;
+      input.setAttribute("aria-label", T("adv.template_for", { folder: l.folder }));
+      input.onchange = () => {
+        list[i].template = input.value.trim();
+        savePrefs();
+        renderLaunchPreview();
+      };
+      const del = el("button", "icon-btn sm", "✕");
+      del.setAttribute("aria-label", T("adv.remove"));
+      del.onclick = () => {
+        list.splice(i, 1);
+        savePrefs();
+        renderLaunchers();
+      };
+      row.append(folder, input, del);
+      return row;
+    }),
+  );
+  $("#launcherNone").hidden = list.length > 0;
+  $("#editorCmd").value = state.prefs.editorCmd || "code {dir}";
+  $("#folderCmd").value = state.prefs.folderCmd || "";
+  $("#prefYolo").checked = !!state.prefs.allowYolo;
+  // Not even shown until the command line authorized yolo.
+  $("#prefYolo").closest(".field").hidden = !state.yoloOk;
+  renderLaunchPreview();
+}
+function renderLaunchPreview() {
+  const sample = {
+    session: { id: "7c1f…", agent: "claude" },
+    draft: { cwd: (state.prefs.launchers || [])[0]?.folder || "", dirs: [], model: "opus" },
+  };
+  $("#launcherPreview").textContent = launchLine(sample);
+}
+
+// ------------------------------------------------------------------ keyboard shortcuts
+// IDE-style shortcuts. Ctrl+N/K/P/B also mean something to the shell and to Claude's prompt
+// (readline), so in a terminal they need Shift, as in VS Code's terminal; the other ones work
+// everywhere and are kept from the terminal so they don't reach the conversation.
+const currentSession = () => state.current?.session;
+function moveInList(step) {
+  const ids = $$(".conv[data-id]").map((li) => li.dataset.id);
+  if (!ids.length) return;
+  const i = ids.indexOf(state.current?.key);
+  const s = state.sessions.find((x) => x.id === ids[(i + step + ids.length) % ids.length]);
+  if (s) openSession(s);
+}
+function cycleOpen(step) {
+  const keys = [...state.terms.keys()];
+  if (keys.length < 2) return;
+  const next = keys[(keys.indexOf(state.current?.key) + step + keys.length) % keys.length];
+  const s = state.sessions.find((x) => x.id === next);
+  const task = state.tasks.find((x) => x.key === next);
+  if (s) openSession(s);
+  else if (task) {
+    state.current = { key: task.key, session: null, task, draft: { dirs: [], model: "", cwd: "" } };
+    showCurrent();
+  }
+}
+function zoomTerminal(delta) {
+  const size = delta ? Math.min(22, Math.max(10, Number(state.prefs.fontSize || 13) + delta)) : 13;
+  setPref("fontSize", String(size));
+}
+function toggleSidebar() {
+  setPeek(false);
+  state.prefs.sideHidden = !state.prefs.sideHidden;
+  document.body.classList.toggle("no-side", state.prefs.sideHidden);
+  savePrefs();
+  requestAnimationFrame(applySideWidth);
+}
+$("#hideSide").onclick = toggleSidebar;
+
+// ------------------------------------------------------------------ header (Settings → Interface → Icons in the header)
+// As in GNOME Console: + (and ▾ for more) on the left, the title in the middle, the overview of
+// the open conversations and the ☰ menu on the right; tabs get their own row underneath.
+// File, Restart and Quit move into ☰, Folders and Git keep their button as an icon.
+// On Linux the header is the title bar too (client-side decorations, as GNOME apps): the system
+// one is turned off, the header drags the window (double-click maximises) and has its own ✕.
+// macOS keeps its own title bar and traffic lights.
+const CSD_OK = /Linux/.test(navigator.userAgent);
+function applyHeadLayout() {
+  const on = !!state.prefs.headIcons;
+  document.body.classList.toggle("head-icons", on);
+  document.body.classList.toggle("csd", on && CSD_OK);
+  if (on) $("#tabRow").append($("#tabbar"));
+  else $("#showSide").after($("#tabbar"));
+  if (CSD_OK)
+    try {
+      window.__TAURI__.window
+        .getCurrentWindow()
+        .setDecorations(!on)
+        .catch(() => document.body.classList.remove("csd"));
+    } catch {
+      document.body.classList.remove("csd");
+    }
+}
+$("#winClose").onclick = () => window.__TAURI__.window.getCurrentWindow().close();
+// Without the system title bar, GTK no longer resizes the window from its edges: do it here.
+$$(".win-resize [data-dir]").forEach(
+  (h) =>
+    (h.onmousedown = (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      window.__TAURI__.window
+        .getCurrentWindow()
+        .startResizeDragging(h.dataset.dir)
+        .catch(() => {});
+    }),
+);
+const currentCwd = () => state.current?.session?.cwd || state.current?.draft?.cwd || "";
+const usable = (sel) => !$(sel).hidden && !$(sel).disabled;
+$("#headNew").onclick = () => openWizard(PROJECT || undefined);
+$("#headNewMore").onclick = (e) => {
+  e.stopPropagation();
+  const cwd = currentCwd();
+  showMenu(
+    [
+      [T("list.new"), "Ctrl+N", () => openWizard(PROJECT || undefined)],
+      cwd && PROJECT !== cwd && [T("win.open_here", { name: baseName(cwd) }), "", () => openProjectWindow(cwd)],
+      [T("win.open_pick"), "", pickProjectWindow],
+    ],
+    $("#headNewMore"),
+  );
+};
+$("#mainMenuBtn").onclick = (e) => {
+  e.stopPropagation();
+  const cwd = currentCwd();
+  showMenu(
+    [
+      usable("#addFileBtn") && [T("menu.addfile"), "", () => $("#addFileBtn").click()],
+      !$("#renameBtn").hidden && [T("conv.rename"), "", startHeaderRename],
+      usable("#relaunch") && [T("menu.restart"), "", () => $("#relaunch").click()],
+      usable("#stopBtn") && [T("conv.stop"), "", () => $("#stopBtn").click()],
+      (cwd || PROJECT) && [T("proj.menu"), "", () => openProjectSettings(cwd || PROJECT)],
+      cwd && PROJECT !== cwd && [T("win.open_here", { name: baseName(cwd) }), "", () => openProjectWindow(cwd)],
+      [T("win.open_pick"), "", pickProjectWindow],
+      [T("menu.settings"), "", () => openTab("ui")],
+    ],
+    $("#mainMenuBtn"),
+  );
+};
+
+// Overview of the open conversations (the grid button), as GNOME Console's tab overview.
+function openOverview() {
+  const pop = $("#overview");
+  const keys = [...state.terms.keys()];
+  const cards = keys.map((key) => {
+    const t = state.terms.get(key);
+    const s = state.sessions.find((x) => x.id === key);
+    const card = el("button", "ov-card");
+    card.setAttribute("aria-current", state.current?.key === key);
+    if (t.waiting) card.classList.add("waiting");
+    if (!t.alive) card.classList.add("ended");
+    const head = el("span", "ov-t");
+    head.append(icon(s && s.agent in ICONS ? s.agent : "terminal", `tab-ic a-${s?.agent || "claude"}`), tabTitle(key));
+    if (t.alive && t.waiting) head.append(icon("bell", "tab-bell"));
+    else if (!t.alive) head.append(el("span", "tab-done", "✓"));
+    const cwd = tabCwd(key);
+    card.append(
+      head,
+      el("span", "ov-p", cwd ? shortPath(cwd) : ""),
+      el("span", "ov-s", !t.alive ? T("conv.ended") : t.waiting ? T("conv.waiting") : T("conv.working")),
+    );
+    card.onclick = () => {
+      pop.hidden = true;
+      openTabKey(key);
+    };
+    return card;
+  });
+  $("#ovGrid").replaceChildren(...(cards.length ? cards : [el("p", "ov-empty", T("overview.empty"))]));
+  pop.hidden = false;
+  ($(".ov-card[aria-current='true']", pop) || $(".ov-card", pop))?.focus();
+}
+$("#overviewBtn").onclick = (e) => {
+  e.stopPropagation();
+  if ($("#overview").hidden) openOverview();
+  else $("#overview").hidden = true;
+};
+$("#overview").onclick = (e) => e.target.id === "overview" && ($("#overview").hidden = true);
+$("#overview").onkeydown = (e) => {
+  if (e.key === "Escape") $("#overview").hidden = true;
+};
+
+// List hidden (Settings → Interface → Slide the list in): the pointer at the window's left edge
+// slides the list over the terminal, for a quick switch; it goes away once the pointer leaves it
+// or a conversation is opened.
+let peekTimer;
+function setPeek(on) {
+  clearTimeout(peekTimer);
+  document.body.classList.toggle("side-peek", on && !!state.prefs.sideHidden && !!state.prefs.sidePeek);
+}
+$("#sideEdge").onmouseenter = () => {
+  clearTimeout(peekTimer);
+  peekTimer = setTimeout(() => setPeek(true), 120);
+};
+$("#sideEdge").onmouseleave = () => !document.body.classList.contains("side-peek") && clearTimeout(peekTimer);
+$(".side").onmouseenter = () => clearTimeout(peekTimer);
+$(".side").onmouseleave = (e) => {
+  // Menus and popovers opened from the list sit outside it: keep the list while one is open.
+  if (!document.body.classList.contains("side-peek") || $(".menu:not([hidden])")) return;
+  if (e.relatedTarget?.closest?.("#sideEdge")) return;
+  peekTimer = setTimeout(() => setPeek(false), 250);
+};
+$("#showSide").onclick = toggleSidebar;
+const focusSearch = () => {
+  if (state.prefs.sideHidden) toggleSidebar();
+  $("#q").focus();
+  $("#q").select();
+};
+// [group, label key, keys shown, keys accepted outside a terminal, keys accepted in a terminal, action]
+const SHORTCUTS = [
+  ["sc.g_conv", "sc.new", "Ctrl+N", ["ctrl+n"], ["ctrl+shift+n"], () => openWizard(PROJECT || undefined)],
+  ["sc.g_conv", "sc.palette", "Ctrl+P", ["ctrl+p"], ["ctrl+shift+p"], () => openPalette()],
+  [
+    "sc.g_conv",
+    "sc.search",
+    "Ctrl+K · Ctrl+Shift+F",
+    ["ctrl+k", "ctrl+shift+f"],
+    ["ctrl+shift+k", "ctrl+shift+f"],
+    focusSearch,
+  ],
+  ["sc.g_conv", "sc.next", "Ctrl+PageDown", ["ctrl+pagedown"], ["ctrl+pagedown"], () => moveInList(1)],
+  ["sc.g_conv", "sc.prev", "Ctrl+PageUp", ["ctrl+pageup"], ["ctrl+pageup"], () => moveInList(-1)],
+  ["sc.g_conv", "sc.cycle", "Ctrl+Tab · Ctrl+Shift+Tab", ["ctrl+tab"], ["ctrl+tab"], () => cycleOpen(1)],
+  ["sc.g_conv", null, null, ["ctrl+shift+tab"], ["ctrl+shift+tab"], () => cycleOpen(-1)],
+  ["sc.g_conv", "sc.rename", "F2", ["f2"], ["f2"], () => currentSession() && startHeaderRename()],
+  ["sc.g_conv", "sc.restart", "Ctrl+Shift+R", ["ctrl+shift+r"], ["ctrl+shift+r"], () => state.current && relaunch()],
+  [
+    "sc.g_conv",
+    "sc.export",
+    "Ctrl+Shift+S",
+    ["ctrl+shift+s"],
+    ["ctrl+shift+s"],
+    () => currentSession() && exportSession(currentSession()),
+  ],
+  [
+    "sc.g_conv",
+    "sc.folders",
+    "Ctrl+Shift+O",
+    ["ctrl+shift+o"],
+    ["ctrl+shift+o"],
+    () => currentSession() && openDirsPop(),
+  ],
+  [
+    "sc.g_conv",
+    "sc.git",
+    "Ctrl+Shift+G",
+    ["ctrl+shift+g"],
+    ["ctrl+shift+g"],
+    () => !$("#gitBtn").disabled && $("#gitBtn").click(),
+  ],
+  ["sc.g_conv", "sc.editor", "Ctrl+Alt+E", ["ctrl+alt+e"], ["ctrl+alt+e"], () => openInEditor(curCwd())],
+  ["sc.g_conv", "sc.push", "Ctrl+Alt+P", ["ctrl+alt+p"], ["ctrl+alt+p"], () => !$("#quickPush").hidden && quickPush()],
+  ["sc.g_view", "sc.sidebar", "Ctrl+B", ["ctrl+b"], ["ctrl+shift+b"], toggleSidebar],
+  ["sc.g_view", "sc.zoom_in", "Ctrl+=", ["ctrl+=", "ctrl++"], ["ctrl+=", "ctrl++"], () => zoomTerminal(1)],
+  ["sc.g_view", "sc.zoom_out", "Ctrl+-", ["ctrl+-"], ["ctrl+-"], () => zoomTerminal(-1)],
+  ["sc.g_view", "sc.zoom_reset", "Ctrl+0", ["ctrl+0"], ["ctrl+0"], () => zoomTerminal(0)],
+  ["sc.g_app", "sc.settings", "Ctrl+,", ["ctrl+,"], ["ctrl+,"], () => openTab("ui")],
+  ["sc.g_app", "sc.help", "F1 · Ctrl+/", ["f1", "ctrl+/"], ["f1", "ctrl+/"], () => openTab("keys")],
+  ["sc.g_app", "sc.close", "Esc", [], [], null],
+];
+/** "ctrl+shift+n" for a key event (Cmd counts as Ctrl on macOS). */
+function comboOf(e) {
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key.toLowerCase().replace("arrow", "");
+  return [
+    (e.ctrlKey || e.metaKey) && "ctrl",
+    e.shiftKey && e.key.length > 1 && "shift",
+    e.shiftKey && /^[a-z]$/.test(k) && "shift",
+    e.altKey && "alt",
+    k,
+  ]
+    .filter(Boolean)
+    .join("+");
+}
+function shortcutFor(e, inTerminal) {
+  const combo = comboOf(e);
+  return SHORTCUTS.find((sc) => sc[5] && (inTerminal ? sc[4] : sc[3]).includes(combo));
+}
+/** For xterm's attachCustomKeyEventHandler: false keeps an app shortcut from reaching the shell. */
+const terminalKeyFilter = (e) => !(e.type === "keydown" && shortcutFor(e, true));
+
+document.addEventListener("contextmenu", (e) => {
+  if (!e.target.closest("input, textarea, [contenteditable], .xterm, .toastui-editor-defaultUI, pre"))
+    e.preventDefault();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    if ($(".modal.settings").classList.contains("full")) return $("[data-fullscreen]").click();
+    $$(".overlay").forEach((o) => (o.hidden = true));
+    closeSetup();
+    $("#dirsPop").hidden = true;
+    $("#gitPanel").hidden = true;
+    closeMenus();
+    return;
+  }
+  const inTerminal = !!e.target.closest?.(".xterm");
+  const inField = !inTerminal && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && !e.ctrlKey && !e.metaKey;
+  const sc = !inField && shortcutFor(e, inTerminal);
+  if (!sc) return;
+  e.preventDefault();
+  sc[5]();
+});
+
+function renderShortcuts() {
+  const groups = new Map();
+  for (const [g, label, keys] of SHORTCUTS) {
+    if (!label) continue;
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push([label, keys]);
+  }
+  const box = $("#keysList");
+  box.replaceChildren();
+  for (const [g, rows] of groups) {
+    const sec = el("section", "keys-sec");
+    sec.append(el("h4", "", T(g)));
+    for (const [label, keys] of rows) {
+      const row = el("div", "keys-row");
+      const kb = el("span", "keys-k");
+      keys.split(" · ").forEach((combo, i) => {
+        if (i) kb.append(el("span", "keys-or", T("sc.or")));
+        combo.split("+").forEach((part, j) => {
+          if (j) kb.append("+");
+          kb.append(el("kbd", "", part));
+        });
+      });
+      row.append(el("span", "", T(label)), kb);
+      sec.append(row);
+    }
+    box.append(sec);
+  }
+}
+
+// ------------------------------------------------------------------ system check
+async function runCheck() {
+  $("#sysList").replaceChildren(el("div", "loading", T("sys.running")));
+  $("#sbCheck").textContent = T("sb.checking");
+  $("#sbCheck").className = "sb";
+  try {
+    state.check = await invoke("check_system");
+  } catch (e) {
+    $("#sysList").innerHTML = "";
+    $("#sysList").append(el("div", "loading", T("sys.failed", { err: e })));
+    $("#sbCheck").textContent = T("sb.check_failed");
+    return;
+  }
+  renderCheck(state.check);
+  updateCheckBadges();
+}
+function renderCheck(c) {
+  if (!c) return false;
+  const os = c.os;
+  $("#sysOs").textContent =
+    `${os.name || os.id || os.family}${os.pkg_manager ? T("sys.pkg", { pm: os.pkg_manager }) : T("sys.no_pkg")}`;
+  const box = $("#sysList");
+  box.innerHTML = "";
+  const cats = new Map();
+  for (const ch of c.checks) {
+    if (!cats.has(ch.category)) cats.set(ch.category, []);
+    cats.get(ch.category).push(ch);
+  }
+  for (const [cat, list] of cats) {
+    const sec = el("section", "chk-sec");
+    const bad = list.filter((x) => !x.ok).length;
+    const h = el("h4");
+    h.append(el("span", "", T(`cat.${cat}`, {}, cat)), el("span", "", bad ? T("sys.to_fix", { n: bad }) : "OK"));
+    sec.append(h);
+    for (const ch of list) {
+      const row = el("div", `chk ${ch.ok ? "ok" : "ko"}`);
+      const label = T(`check.${ch.id}`, {}, ch.label);
+      row.append(el("span", "st", ch.ok ? "✓" : "✗"), el("span", "", label));
+      if (!ch.ok && ch.fix) {
+        const b = el("button", "btn sm fx", T("sys.fix"));
+        b.title = ch.fix;
+        b.onclick = () => fix(T("sys.fix_title", { label }), ch.fix);
+        row.append(b);
+      } else {
+        row.append(el("span", "fx"));
+      }
+      const d = el("span", "d", ch.detail || "");
+      d.title = ch.fix ? `${ch.detail}\n\n${T("sys.fix_cmd", { cmd: ch.fix })}` : ch.detail;
+      row.append(d);
+      sec.append(row);
+    }
+    box.append(sec);
+  }
+  $("#sysFixAll").hidden = !c.fix_all;
+  $("#sysFixAll").title = c.fix_all || "";
+  return true;
+}
+function fix(title, command) {
+  $("#overlay").hidden = true;
+  runTask(title, command, () => toast(T("sys.done")));
+}
+function updateCheckBadges() {
+  const c = state.check;
+  if (!c) return;
+  const bad = c.checks.filter((x) => !x.ok).length;
+  const sb = $("#sbCheck");
+  sb.textContent = bad ? tn("sb.check_bad", bad) : T("sb.check_ok");
+  sb.className = `sb ${bad ? "bad" : "ok"}`;
+  const badge = $("#navCheck");
+  badge.hidden = false;
+  badge.textContent = bad || "✓";
+  badge.className = `badge${bad ? "" : " ok"}`;
+}
+$("#sysRun").onclick = runCheck;
+$("#sysFixAll").onclick = () => state.check?.fix_all && fix(T("sys.fix_all_title"), state.check.fix_all);
+
+// ------------------------------------------------------------------ diagnostic
+let debugText = "";
+async function loadDebug() {
+  const box = $("#dbgSections");
+  box.replaceChildren(el("div", "loading", T("dbg.loading")));
+  try {
+    const info = await invoke("debug_info");
+    debugText = info.text;
+    box.innerHTML = "";
+    for (const s of info.sections) {
+      const sec = el("section");
+      sec.append(el("h4", "", T(`dbg.sec.${s.title}`, {}, s.title)), el("pre", "", s.lines.join("\n")));
+      box.append(sec);
+    }
+  } catch (e) {
+    box.innerHTML = "";
+    box.append(el("div", "loading", T("dbg.failed", { err: e })));
+  }
+}
+$("#dbgRefresh").onclick = loadDebug;
+$("#dbgCopy").onclick = async () => {
+  if (!debugText) await loadDebug();
+  try {
+    await navigator.clipboard.writeText(debugText);
+    toast(T("dbg.copied"));
+  } catch {
+    toast(T("copy.failed"), true);
+  }
+};
+
+// ------------------------------------------------------------------ update banner
+// odev and Claude Code cannot update themselves inside the sandbox: say when either has a new
+// version, at start and every 6 h. "Later" hides the banner until a newer version comes out.
+async function checkUpdates() {
+  let st;
+  try {
+    st = await invoke("update_status");
+  } catch {
+    return;
+  }
+  const items = [];
+  for (const [k, name] of [
+    ["odev", "odev"],
+    ["claude", "Claude Code"],
+  ]) {
+    const u = st[k];
+    if (u?.update_available && state.prefs.skipUpdate?.[k] !== u.latest) items.push({ k, name, ...u });
+  }
+  const bar = $("#updBanner");
+  bar.hidden = !items.length;
+  // The Update menu shows only when something can be updated: the bar stays minimal otherwise.
+  $("#updWrap").hidden = !Object.values(st).some((u) => u?.update_available);
+  if (!items.length) return;
+  const text = items
+    .map((u) => T("upd.banner_item", { name: u.name, latest: u.latest, current: u.current || "?" }))
+    .join(" · ");
+  const now = el("button", "btn sm primary", T("upd.now"));
+  now.onclick = () => {
+    bar.hidden = true;
+    const which = items.length > 1 ? "all" : items[0].k;
+    const [title, cmd] = UPDATES[which];
+    runTask(T(title), cmd, () => statusVersions(true));
+  };
+  const later = el("button", "btn sm", T("upd.later"));
+  later.onclick = () => {
+    state.prefs.skipUpdate = {
+      ...(state.prefs.skipUpdate || {}),
+      ...Object.fromEntries(items.map((u) => [u.k, u.latest])),
+    };
+    savePrefs();
+    bar.hidden = true;
+  };
+  bar.replaceChildren(el("span", "upd-ic", "⬆"), el("span", "upd-txt", T("upd.banner", { items: text })), now, later);
+}
+
+// ------------------------------------------------------------------ status bar
+let versions = null;
+async function statusVersions(force) {
+  if (versions && !force) return;
+  try {
+    versions = await invoke("status_info");
+  } catch {
+    return;
+  }
+  const parts = [
+    versions.os,
+    versions.odev && `odev ${versions.odev}`,
+    versions.claude && `Claude ${versions.claude}`,
+    `Desk ${versions.desk}`,
+  ];
+  $("#sbVersions").textContent = parts.filter(Boolean).join(" · ");
+}
+// ------------------------------------------------------------------ folders of a project
+// Right-click on a folder → Project folders: other folders every conversation working there
+// (or under it) can open, kept in the preferences (they are this machine's paths). A new
+// conversation starts with them ticked in the wizard; a saved one gets them at each start.
+function projectDirsFor(cwd) {
+  if (!cwd) return [];
+  const out = [...(groupSettingsFor(cwd).dirs || [])].filter((d) => d !== cwd);
+  for (const [project, dirs] of Object.entries(state.prefs.projectDirs || {}))
+    if (cwd === project || cwd.startsWith(`${project}/`))
+      for (const d of dirs) if (!out.includes(d) && d !== cwd) out.push(d);
+  return out;
+}
+/** Change the wizard's working folder: the old project's folders go, the new one's come. */
+function setWizCwd(d, cwd) {
+  const old = projectDirsFor(d.cwd);
+  d.dirs = d.dirs.filter((x) => !old.includes(x));
+  d.cwd = cwd;
+  for (const x of projectDirsFor(cwd)) if (!d.dirs.includes(x)) d.dirs.push(x);
+  const agent = agentFor(cwd);
+  if (agent && usableAgents().includes(agent)) d.cli = agent;
+  d.yolo = yoloFor(cwd);
+}
+// Right-click on a folder → Project settings: its other folders and its MCP servers, saved
+// together by the dialog's Save.
+const pdirs = { folder: "", group: null, dirs: [] };
+async function openProjectSettings(folder) {
+  if (!(await loadMcp(folder))) return;
+  pdirs.group = null;
+  $("#projTitle").textContent = T("proj.title");
+  $("#mcpSec").hidden = false;
+  pdirs.folder = folder;
+  pdirs.dirs = [...((state.prefs.projectDirs || {})[folder] || [])];
+  $("#projSub").textContent = shortPath(folder);
+  $("#mcpError").hidden = true;
+  // Its own launch command, if any; else the one it inherits (a parent folder's, or the default).
+  const own = (state.prefs.launchers || []).find((l) => l.folder === folder);
+  $("#plaunchCmd").value = own?.template || "";
+  $("#plaunchCmd").placeholder = inheritedLauncher(folder);
+  pdirs.agent = (state.prefs.projectAgent || {})[folder] || "";
+  renderProjectAgent();
+  renderLaunchPreviewFor();
+  renderProjectDirs();
+  renderMcp();
+  pdirs.yolo = (state.prefs.projectYolo || {})[folder];
+  renderProjectYolo();
+  $("#gcolorSec").hidden = true;
+  $("#projModal").hidden = false;
+}
+/** Group header → Settings of the group: what its folders inherit, but MCP (a repository's file). */
+function openGroupSettings(g) {
+  const gs = (state.prefs.groupSettings || {})[g.id] || {};
+  pdirs.group = g.id;
+  pdirs.folder = "";
+  pdirs.dirs = [...(gs.dirs || [])];
+  pdirs.agent = gs.agent || "";
+  $("#projTitle").textContent = T("gset.title");
+  $("#projSub").textContent = g.name;
+  $("#mcpSec").hidden = true;
+  $("#mcpError").hidden = true;
+  $("#plaunchCmd").value = gs.launcher || "";
+  $("#plaunchCmd").placeholder = editorInheritedLauncher();
+  renderProjectAgent();
+  renderLaunchPreviewFor();
+  renderProjectDirs();
+  pdirs.yolo = gs.yolo;
+  renderProjectYolo();
+  pdirs.color = gs.color || "";
+  renderGroupColor();
+  $("#projModal").hidden = false;
+}
+// Yolo by default: only offered once the command line authorized yolo. A folder can also say
+// no where its group says yes.
+function renderProjectYolo() {
+  $("#pyoloSec").hidden = !state.yoloOk;
+  if (!state.yoloOk) return;
+  const inherited = pdirs.group ? false : yoloFor(pdirs.folder, pdirs.folder);
+  const choices = [
+    [undefined, T(inherited ? "pyolo.inherit_on" : "pyolo.inherit_off")],
+    [true, T("pyolo.on")],
+    [false, T("pyolo.off")],
+  ].filter(([v]) => !(pdirs.group && v === false));
+  $("#pyoloPick").replaceChildren(
+    ...choices.map(([v, label]) => {
+      const b = el("button", "", label);
+      b.role = "radio";
+      b.setAttribute("aria-checked", pdirs.yolo === v || (v === undefined && pdirs.yolo == null));
+      b.onclick = () => {
+        pdirs.yolo = v;
+        renderProjectYolo();
+      };
+      return b;
+    }),
+  );
+}
+function saveProjectYolo() {
+  if (!state.yoloOk) return; // what the command line has not authorized stays as it was
+  const all = { ...(state.prefs.projectYolo || {}) };
+  if (pdirs.yolo == null) delete all[pdirs.folder];
+  else all[pdirs.folder] = pdirs.yolo;
+  state.prefs.projectYolo = all;
+}
+// A group's colour: its header and its folders' headers, instead of the accent colour.
+const GROUP_COLORS = ["#e5484d", "#f76b15", "#e2a100", "#30a46c", "#12a594", "#0090ff", "#8e4ec6", "#d6409f"];
+function renderGroupColor() {
+  $("#gcolorSec").hidden = false;
+  $("#gcolorPick").replaceChildren(
+    ...["", ...GROUP_COLORS].map((c) => {
+      const b = el("button", `swatch${c ? "" : " none"}`);
+      b.role = "radio";
+      b.setAttribute("aria-checked", pdirs.color === c);
+      b.setAttribute("aria-label", c || T("gcolor.none"));
+      b.title = c || T("gcolor.none");
+      if (c) b.style.background = c;
+      b.onclick = () => {
+        pdirs.color = c;
+        renderGroupColor();
+      };
+      return b;
+    }),
+  );
+}
+/** What the dialog's folder (or group) gets when left empty: a group, the global settings. */
+const editorInheritedLauncher = () =>
+  pdirs.group ? state.prefs.launcher || DEFAULT_LAUNCHER : inheritedLauncher(pdirs.folder);
+const editorInheritedAgent = () => (pdirs.group ? "" : agentFor(pdirs.folder, pdirs.folder));
+function saveGroupSettings() {
+  const all = { ...(state.prefs.groupSettings || {}) };
+  const template = $("#plaunchCmd").value.trim();
+  const old = (state.prefs.groupSettings || {})[pdirs.group] || {};
+  const gs = {
+    ...(pdirs.color && { color: pdirs.color }),
+    // What the command line has not authorized stays as it was.
+    ...((state.yoloOk ? pdirs.yolo : old.yolo) && { yolo: true }),
+    ...(pdirs.agent && { agent: pdirs.agent }),
+    ...(pdirs.dirs.length && { dirs: [...pdirs.dirs] }),
+    ...(template && template !== editorInheritedLauncher() && { launcher: template }),
+  };
+  if (Object.keys(gs).length) all[pdirs.group] = gs;
+  else delete all[pdirs.group];
+  state.prefs.groupSettings = all;
+  savePrefs();
+}
+function saveProjectDirs() {
+  const all = { ...(state.prefs.projectDirs || {}) };
+  if (pdirs.dirs.length) all[pdirs.folder] = [...pdirs.dirs];
+  else delete all[pdirs.folder];
+  state.prefs.projectDirs = all;
+  savePrefs();
+}
+function renderProjectDirs() {
+  const rerender = () => renderProjectDirs();
+  renderDirList($("#pdirsList"), pdirs.dirs, rerender);
+  const chips = $("#pdirsRecent");
+  chips.replaceChildren(
+    ...recentFolders(10)
+      .filter((f) => f !== pdirs.folder && !pdirs.dirs.includes(f))
+      .map((f) => {
+        const c = el("button", "chip", `+ ${baseName(f)}`);
+        c.title = f;
+        c.onclick = async () => (await addDir(pdirs.dirs, f)) && rerender();
+        return c;
+      }),
+  );
+  renderDirRisks($("#pdirsRisk"), pdirs.dirs);
+}
+/** The command `folder` gets without its own: a parent folder's, else the default one. */
+const inheritedLauncher = (folder) => launcherFor(folder, folder);
+function renderProjectAgent() {
+  const on = usableAgents();
+  // A project AI no longer installed or ticked still shows, to be changed.
+  const shown = pdirs.agent && !on.includes(pdirs.agent) ? [...on, pdirs.agent] : on;
+  const inherited = editorInheritedAgent();
+  const choices = [
+    ["", inherited ? T("pagent.inherit_from", { name: AGENT_LABEL[inherited] }) : T("pagent.inherit")],
+  ].concat(shown.map((a) => [a, AGENT_LABEL[a] || a]));
+  $("#pagentPick").replaceChildren(
+    ...choices.map(([a, label]) => {
+      const b = el("button");
+      b.role = "radio";
+      b.setAttribute("aria-checked", a === pdirs.agent);
+      if (a) {
+        const ic = svgIcon(a);
+        ic.classList.add(`a-${a}`);
+        b.append(ic);
+      }
+      b.append(label);
+      b.onclick = () => {
+        pdirs.agent = a;
+        renderProjectAgent();
+      };
+      return b;
+    }),
+  );
+  $("#pagentSec").hidden = shown.length < 2 && !pdirs.agent;
+}
+function saveProjectAgent() {
+  const all = { ...(state.prefs.projectAgent || {}) };
+  if (pdirs.agent) all[pdirs.folder] = pdirs.agent;
+  else delete all[pdirs.folder];
+  state.prefs.projectAgent = all;
+}
+function renderLaunchPreviewFor() {
+  const template = $("#plaunchCmd").value.trim() || editorInheritedLauncher();
+  const sample = { session: null, draft: { cwd: pdirs.folder, dirs: pdirs.dirs, model: "", prompt: "" } };
+  $("#plaunchPreview").textContent = `${shortPath(pdirs.folder)} $ ${renderLauncher(template, launchVals(sample))}`;
+}
+$("#plaunchCmd").oninput = renderLaunchPreviewFor;
+function saveProjectLauncher() {
+  const folder = pdirs.folder;
+  const template = $("#plaunchCmd").value.trim();
+  const list = (state.prefs.launchers || []).filter((l) => l.folder !== folder);
+  // The same as what it would inherit is no override.
+  if (template && template !== inheritedLauncher(folder)) list.push({ folder, template });
+  state.prefs.launchers = list;
+}
+$("#pdirsAdd").onclick = async () => {
+  if (await addDir(pdirs.dirs, await pickDir())) renderProjectDirs();
+};
+
+// ------------------------------------------------------------------ MCP servers of a folder
+// The folder's .mcp.json, as a list of servers: a local command (with its variables) or a
+// remote URL (with its headers). Fields the editor does not know are kept as they were.
+const mcp = { dir: "", config: null, rows: [] };
+/** "a b 'c d'" → ["a", "b", "c d"]: quotes group, nothing else is interpreted. */
+function splitArgs(line) {
+  const out = [];
+  for (const m of line.matchAll(/"((?:\\.|[^"])*)"|'([^']*)'|(\S+)/g)) out.push(m[1] ?? m[2] ?? m[3]);
+  return out;
+}
+const joinArgs = (args) =>
+  args.map((a) => (/^[\w@%+=:,./~-]+$/.test(a) ? a : `'${a.replace(/'/g, "'\\''")}'`)).join(" ");
+const kvText = (obj, sep) =>
+  Object.entries(obj || {})
+    .map(([k, v]) => `${k}${sep}${v}`)
+    .join("\n");
+function kvParse(text, sep) {
+  const out = {};
+  for (const line of text.split("\n")) {
+    const i = line.indexOf(sep);
+    if (i > 0) out[line.slice(0, i).trim()] = line.slice(i + sep.length).trim();
+  }
+  return out;
+}
+/** Read the folder's .mcp.json into the dialog's rows; false (and said) when it cannot be. */
+async function loadMcp(dir) {
+  try {
+    mcp.config = await invoke("read_project_mcp", { dir });
+  } catch (e) {
+    toast(String(e), true);
+    return false;
+  }
+  mcp.dir = dir;
+  mcp.rows = Object.entries(mcp.config.mcpServers || {}).map(([name, s]) => ({
+    name,
+    remote: !!s.url || s.type === "http" || s.type === "sse",
+    line: s.command ? joinArgs([s.command, ...(s.args || [])]) : "",
+    url: s.url || "",
+    kv: s.url ? kvText(s.headers, ": ") : kvText(s.env, "="),
+    rest: s,
+  }));
+  return true;
+}
+function renderMcp() {
+  const list = $("#mcpList");
+  if (!mcp.rows.length) return list.replaceChildren(el("p", "hint", T("mcp.empty")));
+  list.replaceChildren(
+    ...mcp.rows.map((r, i) => {
+      const card = el("div", "mcp-card");
+      const name = el("input", "input mcp-name");
+      name.value = r.name;
+      name.placeholder = T("mcp.name");
+      name.setAttribute("aria-label", T("mcp.name"));
+      name.oninput = () => (r.name = name.value);
+      const seg = el("div", "seg");
+      seg.role = "radiogroup";
+      for (const [remote, key] of [
+        [false, "mcp.local"],
+        [true, "mcp.remote"],
+      ]) {
+        const b = el("button", "", T(key));
+        b.role = "radio";
+        b.setAttribute("aria-checked", r.remote === remote);
+        b.onclick = () => {
+          r.remote = remote;
+          renderMcp();
+        };
+        seg.append(b);
+      }
+      const del = el("button", "icon-btn sm", "✕");
+      del.title = T("mcp.remove");
+      del.setAttribute("aria-label", T("mcp.remove"));
+      del.onclick = () => {
+        mcp.rows.splice(i, 1);
+        renderMcp();
+      };
+      const head = el("div", "mcp-head");
+      head.append(name, seg, del);
+      const main = el("input", "input mono");
+      main.value = r.remote ? r.url : r.line;
+      main.placeholder = T(r.remote ? "mcp.url_ph" : "mcp.cmd_ph");
+      main.setAttribute("aria-label", T(r.remote ? "mcp.url" : "mcp.cmd"));
+      main.oninput = () => (r.remote ? (r.url = main.value) : (r.line = main.value));
+      const kv = el("textarea", "input mono");
+      kv.rows = 2;
+      kv.value = r.kv;
+      kv.placeholder = T(r.remote ? "mcp.headers_ph" : "mcp.env_ph");
+      kv.setAttribute("aria-label", T(r.remote ? "mcp.headers" : "mcp.env"));
+      kv.oninput = () => (r.kv = kv.value);
+      card.append(head, main, kv);
+      return card;
+    }),
+  );
+}
+$("#mcpAdd").onclick = () => {
+  mcp.rows.push({ name: "", remote: false, line: "", url: "", kv: "", rest: {} });
+  renderMcp();
+  $$(".mcp-name").at(-1)?.focus();
+};
+$("#mcpSave").onclick = async () => {
+  if (pdirs.group) {
+    saveGroupSettings();
+    $("#projModal").hidden = true;
+    return toast(T("gset.saved"));
+  }
+  const servers = {};
+  for (const r of mcp.rows) {
+    const name = r.name.trim();
+    if (!name && !r.line.trim() && !r.url.trim()) continue; // a row left empty
+    // Fields of the other kind go: a server is either started or reached.
+    const { type } = r.rest;
+    const own = ["command", "args", "env", "url", "headers", "type"];
+    const rest = Object.fromEntries(Object.entries(r.rest).filter(([k]) => !own.includes(k)));
+    if (r.remote)
+      servers[name] = {
+        ...rest,
+        type: type === "sse" ? "sse" : "http",
+        url: r.url.trim(),
+        ...(r.kv.trim() && { headers: kvParse(r.kv, ":") }),
+      };
+    else {
+      const [cmd, ...cmdArgs] = splitArgs(r.line.trim());
+      servers[name] = {
+        ...rest,
+        ...(type === "stdio" && { type }),
+        command: cmd || "",
+        args: cmdArgs,
+        ...(r.kv.trim() && { env: kvParse(r.kv, "=") }),
+      };
+    }
+  }
+  try {
+    await call("save_project_mcp", { dir: mcp.dir, config: { ...mcp.config, mcpServers: servers } });
+  } catch (e) {
+    $("#mcpError").textContent = String(e);
+    $("#mcpError").hidden = false;
+    return;
+  }
+  saveProjectLauncher();
+  saveProjectAgent();
+  saveProjectYolo();
+  saveProjectDirs(); // saves the preferences, the launch command's and AI's included
+  $("#projModal").hidden = true;
+  // Running here already: folders and servers only reach a conversation when it starts.
+  const cwd = currentCwd();
+  const running =
+    state.current?.session &&
+    state.terms.get(state.current.key)?.alive &&
+    (cwd === mcp.dir || cwd.startsWith(`${mcp.dir}/`));
+  toast(T(running ? "proj.saved_restart" : "proj.saved"));
+};
+
+// ------------------------------------------------------------------ command palette
+// Ctrl+P (⌘P): one search over the open tabs, every conversation and the commands. A leading
+// ">" keeps the commands only, as in VS Code. Every conversation: the list may hold only a
+// page of them, so the palette fetches all of them (cached by the backend) when it opens.
+const pal = { all: null, items: [], sel: 0 };
+function paletteCommands() {
+  const cwd = currentCwd();
+  return [
+    ...SHORTCUTS.filter((sc) => sc[1] && sc[5] && sc[1] !== "sc.palette").map((sc) => ({
+      label: T(sc[1]),
+      hint: sc[2],
+      run: sc[5],
+    })),
+    { label: T("head.overview"), run: openOverview },
+    (cwd || PROJECT) && { label: T("proj.menu"), run: () => openProjectSettings(cwd || PROJECT) },
+    cwd && PROJECT !== cwd && { label: T("win.open_here", { name: baseName(cwd) }), run: () => openProjectWindow(cwd) },
+    { label: T("win.open_pick"), run: pickProjectWindow },
+  ].filter(Boolean);
+}
+function paletteItems(text) {
+  const commandsOnly = text.startsWith(">");
+  const q = (commandsOnly ? text.slice(1) : text).trim().toLowerCase();
+  const hit = (...texts) => !q || texts.some((t) => (t || "").toLowerCase().includes(q));
+  const out = [];
+  if (!commandsOnly) {
+    for (const key of state.terms.keys())
+      if (hit(tabTitle(key), tabCwd(key)))
+        out.push({
+          kind: "tab",
+          label: tabTitle(key),
+          mark: !state.terms.get(key).alive ? "done" : state.terms.get(key).waiting ? "bell" : "",
+          sub: shortPath(tabCwd(key)),
+          run: () => openTabKey(key),
+        });
+    let n = 0;
+    for (const s of pal.all || state.sessions) {
+      if (state.terms.has(s.id) || !hit(s.title, s.cwd)) continue;
+      out.push({ kind: "conv", label: s.title, sub: shortPath(s.cwd), run: () => openSession(s) });
+      if (++n >= 50) break;
+    }
+  }
+  for (const c of paletteCommands())
+    if (hit(c.label)) out.push({ kind: "cmd", label: c.label, sub: c.hint || "", run: c.run });
+  return out;
+}
+function renderPalette() {
+  pal.items = paletteItems($("#palQ").value);
+  pal.sel = Math.min(pal.sel, Math.max(0, pal.items.length - 1));
+  const list = $("#palList");
+  if (!pal.items.length) return list.replaceChildren(el("li", "pal-empty", T("pal.empty")));
+  list.replaceChildren(
+    ...pal.items.map((it, i) => {
+      const li = el("li", "pal-item");
+      li.role = "option";
+      li.setAttribute("aria-selected", i === pal.sel);
+      li.append(el("span", `pal-k ${it.kind}`, T(`pal.${it.kind}`)), el("span", "pal-l", it.label));
+      if (it.mark === "bell") li.append(icon("bell", "tab-bell"));
+      if (it.mark === "done") li.append(el("span", "tab-done", "✓"));
+      if (it.sub) li.append(el("span", "pal-s", it.sub));
+      li.onmousemove = () => {
+        if (pal.sel === i) return;
+        pal.sel = i;
+        $$("#palList .pal-item").forEach((x, j) => x.setAttribute("aria-selected", j === i));
+      };
+      li.onclick = () => runPalette(i);
+      return li;
+    }),
+  );
+  $("#palList .pal-item[aria-selected='true']")?.scrollIntoView({ block: "nearest" });
+}
+function openPalette(text = "") {
+  closeMenus();
+  $("#palette").hidden = false;
+  $("#palQ").value = text;
+  pal.sel = 0;
+  renderPalette();
+  $("#palQ").focus();
+  invoke("list_sessions", { offset: 0, limit: 100000, query: null })
+    .then((page) => {
+      pal.all = page.items.filter((x) => inProject(x.cwd));
+      if (!$("#palette").hidden) renderPalette();
+    })
+    .catch(() => {});
+}
+function closePalette() {
+  $("#palette").hidden = true;
+}
+function runPalette(i) {
+  const it = pal.items[i];
+  if (!it) return;
+  closePalette();
+  it.run();
+}
+$("#palQ").oninput = () => {
+  pal.sel = 0;
+  renderPalette();
+};
+$("#palQ").onkeydown = (e) => {
+  e.stopPropagation();
+  const n = pal.items.length;
+  if (e.key === "ArrowDown" && n) pal.sel = (pal.sel + 1) % n;
+  else if (e.key === "ArrowUp" && n) pal.sel = (pal.sel - 1 + n) % n;
+  else if (e.key === "Enter") return runPalette(pal.sel);
+  else if (e.key === "Escape") return closePalette();
+  else return;
+  e.preventDefault();
+  renderPalette();
+};
+$("#palette").onclick = (e) => e.target.id === "palette" && closePalette();
+
+// ------------------------------------------------------------------ status bar items
+// Right-click on the status bar: tick the items it shows. "Changes" is off until ticked there.
+const SB_ITEMS = [
+  ["sbLive", "sb.item_live"],
+  ["sbSession", "sb.item_session"],
+  ["sbDiff", "sb.item_diff"],
+  ["sbCheck", "sb.item_check"],
+  ["sbHist", "nav.hist"],
+  ["sbKeys", "sb.item_keys"],
+  ["sbVersions", "sb.item_versions"],
+];
+const sbShown = (id) => (id === "sbDiff" ? !!state.prefs.statusDiff : !(state.prefs.sbHidden || []).includes(id));
+function applySbItems() {
+  for (const [id] of SB_ITEMS) $(`#${id}`).classList.toggle("sb-off", !sbShown(id));
+}
+$("#statusbar").oncontextmenu = (e) => {
+  e.preventDefault();
+  showMenu(
+    SB_ITEMS.map(([id, key]) => [
+      `${sbShown(id) ? "✓" : "\u2003"} ${T(key)}`,
+      "",
+      () => {
+        if (id === "sbDiff") return setPref("statusDiff", !state.prefs.statusDiff);
+        const hidden = new Set(state.prefs.sbHidden || []);
+        if (hidden.has(id)) hidden.delete(id);
+        else hidden.add(id);
+        setPref("sbHidden", [...hidden]);
+      },
+    ]),
+    null,
+    e.clientX,
+    e.clientY,
+  );
+};
+
+// ------------------------------------------------------------------ uncommitted changes in the status bar
+// Files changed since the last commit in the open conversation's folder (+ lines − lines, and
+// new files), when ticked in the status bar's right-click menu. A click opens the Git panel.
+function diffDir() {
+  const cur = state.current;
+  if (!cur || cur.task) return "";
+  return cur.session ? gitCwd(cur.session) : cur.draft?.cwd || "";
+}
+async function updateSbDiff() {
+  const b = $("#sbDiff");
+  const dir = state.prefs.statusDiff ? diffDir() : "";
+  if (!dir) return (b.hidden = true);
+  const st = await invoke("git_diff_stat", { path: dir }).catch(() => null);
+  if (diffDir() !== dir) return; // another conversation opened meanwhile
+  b.hidden = !st;
+  if (!st) return;
+  const clean = !st.files && !st.untracked;
+  b.classList.toggle("dirty", !clean);
+  b.replaceChildren(
+    ...(clean
+      ? [el("span", "", T("sb.diff_clean"))]
+      : [
+          el("span", "", tn("sb.diff_files", st.files + st.untracked)),
+          el("span", "add", `+${st.insertions}`),
+          el("span", "del", `−${st.deletions}`),
+          ...(st.untracked ? [el("span", "new", tn("sb.diff_new", st.untracked))] : []),
+        ]),
+  );
+  b.title = T("sb.diff_tip", { dir: shortPath(dir) });
+}
+$("#sbDiff").onclick = () => {
+  const cur = state.current;
+  const dir = diffDir();
+  if (dir) openGitPanel(dir, cur?.session?.id);
+};
+setInterval(() => !document.hidden && state.prefs.statusDiff && updateSbDiff(), 5000);
+
+function updateStatusbar() {
+  const live = [...state.terms.values()].filter((t) => t.alive).length;
+  $("#sbLive").textContent = T("sb.live", { n: live });
+  $("#sbLive").className = `sb${live ? " ok" : ""}`;
+  const s = state.current?.session;
+  $("#sbSession").hidden = !s;
+  if (s) $("#sbSession").textContent = s.id;
+  updateSbDiff();
+}
+$("#sbSession").onclick = async () => {
+  const id = state.current?.session?.id;
+  if (!id) return;
+  try {
+    await navigator.clipboard.writeText(id);
+    toast(T("copy.session"));
+  } catch {
+    /* ignore */
+  }
+};
+$("#sbCheck").onclick = () => openTab("system");
+$("#sbVersions").onclick = () => openTab("debug");
+$("#sbKeys").onclick = () => openTab("keys");
+$("#sbLive").onclick = () => {
+  const live = [...state.terms.entries()].find(([, t]) => t.alive);
+  if (!live) return;
+  const s = state.sessions.find((x) => x.id === live[0]);
+  if (s) openSession(s);
+};
+
+// ------------------------------------------------------------------ markdown editor
+// Toast UI Editor, in WYSIWYG or source mode (the switch is at its bottom right; the last mode used
+// is kept). The text is saved untouched unless the user edits it: switching to WYSIWYG
+// normalises the Markdown (list markers, escapes), which must not show up as a change on its own.
+const editors = {};
+const isDark = () =>
+  document.documentElement.dataset.theme === "dark" || (state.prefs.theme === "system" && darkQuery.matches);
+function mdEditor(id) {
+  if (editors[id]) return editors[id];
+  const ed = new toastui.Editor({
+    el: $(`#${id}`),
+    height: "100%",
+    initialEditType: state.prefs.mdMode || "wysiwyg",
+    previewStyle: "tab",
+    usageStatistics: false,
+    frontMatter: true,
+    theme: isDark() ? "dark" : "light",
+    toolbarItems: [
+      ["heading", "bold", "italic", "strike"],
+      ["ul", "ol", "task", "quote"],
+      ["code", "codeblock", "link", "table", "hr"],
+    ],
+  });
+  const box = { ed, original: "", dirty: false, loading: false };
+  ed.on("change", () => !box.loading && (box.dirty = true));
+  ed.on("changeMode", (mode) => {
+    state.prefs.mdMode = mode;
+    savePrefs();
+  });
+  editors[id] = box;
+  return box;
+}
+function mdSet(id, text) {
+  const box = mdEditor(id);
+  box.loading = true;
+  box.original = text;
+  box.ed.setMarkdown(text, false);
+  box.dirty = false;
+  box.loading = false;
+}
+const mdGet = (id) => {
+  const box = mdEditor(id);
+  return box.dirty ? box.ed.getMarkdown() : box.original;
+};
+function mdTheme() {
+  const dark = isDark();
+  $$(".toastui-editor-defaultUI").forEach((e) => e.classList.toggle("toastui-editor-dark", dark));
+}
+
+// Editor width: the history column can be hidden, and the editor can take the whole window.
+$("#toggleHist").onclick = (e) => {
+  const shown = $("#mdLayout").classList.toggle("no-hist") === false;
+  e.currentTarget.setAttribute("aria-pressed", shown);
+  state.prefs.mdHist = shown;
+  savePrefs();
+};
+function setMdFull(full) {
+  $(".modal.settings").classList.toggle("full", full);
+  $$("[data-fullscreen]").forEach((x) => (x.textContent = full ? T("md.exit_full") : T("md.full_btn")));
+}
+$$("[data-fullscreen]").forEach(
+  (b) =>
+    (b.onclick = () => {
+      state.prefs.mdFull = !$(".modal.settings").classList.contains("full");
+      savePrefs();
+      setMdFull(state.prefs.mdFull);
+    }),
+);
+
+// ------------------------------------------------------------------ "Did you know?"
+// Tips on the home screen: Odev Desk features, then odev and Claude Code commands with a copy
+// button. They rotate every 15 s; "Next tip" moves on, and the position is kept between launches.
+const TIPS = [
+  ["tips.new"],
+  ["tips.rename"],
+  ["tips.search"],
+  ["tips.dirs"],
+  ["tips.update"],
+  ["tips.check"],
+  ["tips.notify"],
+  ["tips.export"],
+  ["hints.odev_ai_db", 'odev ai <database> "<prompt>"'],
+  ["hints.odev_ai_v", "odev ai -V 19.0"],
+  ["hints.odev_resume", "odev ai --resume"],
+  ["hints.odev_create", "odev create <database> -V 19.0"],
+  ["hints.odev_run", "odev run <database>"],
+  ["hints.odev_list", "odev list"],
+  ["hints.cc_rename", "/rename <title>"],
+  ["hints.cc_compact", "/compact"],
+  ["hints.cc_model", "/model"],
+  ["hints.cc_shell", "!<command>"],
+  ["hints.cc_mention", "@path/to/file"],
+];
+let dykTimer;
+function renderTip() {
+  const n = (((state.prefs.tip || 0) % TIPS.length) + TIPS.length) % TIPS.length;
+  const [key, cmd] = TIPS[n];
+  $("#dykText").textContent = T(key);
+  $("#dykCode").hidden = !cmd;
+  if (cmd) $("#dykCmd").textContent = cmd;
+  $("#dykDots").textContent = `${n + 1} / ${TIPS.length}`;
+  clearTimeout(dykTimer);
+  dykTimer = setTimeout(() => nextTip(), 15000);
+}
+function nextTip() {
+  state.prefs.tip = (state.prefs.tip || 0) + 1;
+  savePrefs();
+  if (!$("#empty").hidden) renderTip();
+}
+$("#dykNext").onclick = nextTip;
+$("#dykCopy").onclick = () => copyText($("#dykCmd").textContent, T("dyk.copied"));
+
+// ------------------------------------------------------------------ skills
+let skillData = { repos: [], skills: [] };
+async function loadSkills() {
+  skillData = await call("list_skills");
+  const sel = $("#repoFilter");
+  const keep = sel.value;
+  sel.innerHTML = "";
+  sel.add(new Option(T("skills.all"), ""));
+  for (const r of skillData.repos) sel.add(new Option(r.repo, r.repo));
+  sel.value = keep;
+  const missing = skillData.repos.filter((r) => !r.cloned).map((r) => r.repo);
+  $("#repoInfo").textContent = missing.length
+    ? T("skills.missing", { repos: missing.join(", ") })
+    : T("skills.count", { n: skillData.skills.length, repos: skillData.repos.length });
+  renderSkills();
+}
+function renderSkills() {
+  const f = $("#repoFilter").value;
+  const box = $("#skills");
+  box.innerHTML = "";
+  for (const s of skillData.skills.filter((s) => !f || s.repo === f)) {
+    const d = el("div", "skill");
+    d.innerHTML = `<input type="checkbox" class="switch"><span><span class="n"></span><span class="repo"></span></span><button class="btn sm"></button><span class="s"></span>`;
+    const sw = $("input", d);
+    sw.checked = s.enabled;
+    sw.setAttribute("aria-label", T("skills.enable", { name: s.name }));
+    $("button", d).textContent = T("skills.propose");
+    $(".n", d).textContent = s.name;
+    $(".repo", d).textContent = s.repo.split("/")[1];
+    $(".s", d).textContent = s.description;
+    sw.onchange = async () => {
+      try {
+        await call("set_skill_enabled", { name: s.name, enabled: sw.checked });
+        s.enabled = sw.checked;
+        toast(T(s.enabled ? "skills.on" : "skills.off", { name: s.name }));
+      } catch {
+        sw.checked = s.enabled;
+      }
+    };
+    $("button", d).onclick = () => editSkill(s);
+    box.append(d);
+  }
+}
+$("#repoFilter").onchange = renderSkills;
+let editing = null;
+async function editSkill(s) {
+  editing = s;
+  $("#skillEdit").hidden = false;
+  $("#skills").hidden = true;
+  $("#skillEditTitle").textContent = `${s.repo} · skills/${s.dir}/SKILL.md`;
+  mdSet("skillEd", await call("read_skill", { path: s.path }));
+  mdTheme();
+  $("#prTitle").value = "";
+  $("#prBody").value = "";
+  $("#prTitle").focus();
+}
+$("#cancelPr").onclick = () => {
+  $("#skillEdit").hidden = true;
+  $("#skills").hidden = false;
+};
+$("#sendPr").onclick = async () => {
+  const title = $("#prTitle").value.trim();
+  if (!title) return toast(T("skills.pr_need_title"), true);
+  const btn = $("#sendPr");
+  btn.disabled = true;
+  btn.textContent = T("skills.pr_sending");
+  try {
+    const url = await call("propose_skill_pr", {
+      repo: editing.repo,
+      dir: editing.dir,
+      content: mdGet("skillEd"),
+      title,
+      body: $("#prBody").value.trim() || title,
+    });
+    toast(T("skills.pr_done", { url }));
+    $("#cancelPr").click();
+  } catch {
+    /* toast already shown */
+  } finally {
+    btn.disabled = false;
+    btn.textContent = T("skills.pr_send");
+  }
+};
+
+// ------------------------------------------------------------------ odev.cfg
+const CHOICES = {
+  "update.mode": ["ask", "always", "never"],
+  "telemetry.enabled": ["true", "false"],
+  "ai.favorite_cli": ["claude", "copilot", "opencode-cli", "agy"],
+  "ai.favorite_model_claude": ["", "opus", "sonnet", "haiku"],
+  "ai.offer_github_access": ["ask", "always", "never"],
+};
+/** Keys shown by default, with a readable label; "Toutes les clés" shows the rest. */
+const USEFUL = new Set([
+  "paths.repositories",
+  "paths.dumps",
+  "paths.upgrade",
+  "update.mode",
+  "update.interval",
+  "ai.favorite_cli",
+  "ai.favorite_model_claude",
+  "ai.offer_github_access",
+  "plugins.enabled",
+  "skills.repositories",
+  "skills.disabled",
+  "telemetry.enabled",
+]);
+async function loadCfg() {
+  const sections = await call("read_odev_cfg");
+  const all = $("#cfgAll").checked;
+  const form = $("#cfg");
+  form.innerHTML = "";
+  let hidden = 0;
+  for (const sec of sections) {
+    const entries = sec.entries.filter(([k]) => all || USEFUL.has(`${sec.name}.${k}`));
+    hidden += sec.entries.length - entries.length;
+    if (!entries.length) continue;
+    form.append(el("div", "sec", `[${sec.name}]`));
+    for (const [k, v] of entries) {
+      const full = `${sec.name}.${k}`;
+      const id = `cfg-${sec.name}-${k}`;
+      const label = el("label");
+      label.htmlFor = id;
+      label.append(el("b", "", USEFUL.has(full) ? T(`cfg.${full}`) : k), el("small", "", full));
+      label.title = full;
+      let input;
+      const choices = CHOICES[full];
+      if (choices) {
+        input = document.createElement("select");
+        for (const c of new Set([...choices, v])) input.add(new Option(c || T("cfg.default"), c));
+      } else {
+        input = document.createElement("input");
+      }
+      input.className = "input";
+      input.id = id;
+      input.value = v;
+      input.dataset.section = sec.name;
+      input.dataset.key = k;
+      input.dataset.orig = v;
+      input.oninput = input.onchange = () => input.classList.toggle("changed", input.value !== input.dataset.orig);
+      form.append(label, input);
+    }
+  }
+  if (!all && hidden) form.append(el("p", "hint", tn("cfg.hidden", hidden)));
+}
+$("#cfgAll").onchange = loadCfg;
+$("#cfg").addEventListener("submit", (e) => e.preventDefault());
+$("#saveCfg").onclick = async () => {
+  const changed = $$("#cfg .input.changed");
+  if (!changed.length) return toast(T("cfg.nothing"));
+  for (const i of changed) {
+    await call("set_odev_cfg", { section: i.dataset.section, key: i.dataset.key, value: i.value });
+  }
+  toast(tn("cfg.saved", changed.length));
+  loadCfg();
+};
+
+// ------------------------------------------------------------------ CLAUDE.md
+let selectedVersion = null;
+async function loadClaudeMd() {
+  mdSet("mdEd", await call("read_claude_md"));
+  mdTheme();
+  await loadHistory();
+}
+function versionLabel(name) {
+  const m = name.match(/^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}:${m[6]}` : name;
+}
+async function loadHistory() {
+  const list = await call("list_claude_md_history");
+  const ul = $("#hist");
+  ul.innerHTML = "";
+  if (!list.length) ul.append(el("li", "meta", T("md.none")));
+  selectedVersion = null;
+  $("#restoreMd").disabled = true;
+  list.forEach((v, i) => {
+    const li = el("li");
+    li.tabIndex = 0;
+    li.append(
+      el("span", "when", versionLabel(v.name) + (i === 0 ? T("md.latest") : "")),
+      el("span", "meta", `${v.lines} lignes · ${v.size} o`),
+    );
+    li.onclick = () => {
+      selectedVersion = v.name;
+      $$("#hist li").forEach((x) => x.setAttribute("aria-selected", x === li));
+      $("#restoreMd").disabled = false;
+    };
+    ul.append(li);
+  });
+}
+$("#saveMd").onclick = async () => {
+  await call("save_claude_md", { content: mdGet("mdEd") });
+  toast(T("md.saved"));
+  loadHistory();
+};
+$("#restoreMd").onclick = async () => {
+  if (!selectedVersion) return;
+  mdSet("mdEd", await call("read_claude_md_version", { name: selectedVersion }));
+  editors.mdEd.dirty = true;
+  toast(T("md.loaded", { when: versionLabel(selectedVersion) }));
+};
+
+// ------------------------------------------------------------------ first-run setup
+// The backend's setup_plan lists what odev needs (packages, patched wkhtmltopdf, PostgreSQL,
+// odev itself, `odev setup`, the AI plugin, Claude Code), each with its done state and the
+// command that does it. The steps still to do run one by one in a terminal on the splash,
+// and the plan is checked again after each one: a step only counts as done once its check passes.
+const setup = { plan: null, running: false, current: null, failed: null, skipped: new Set(), term: null, ptyKey: null };
+
+async function loadPlan() {
+  try {
+    setup.plan = await invoke("setup_plan", { docs: !!state.prefs.docs });
+  } catch (e) {
+    toast(String(e), true);
+  }
+  renderSetup();
+  return setup.plan;
+}
+function setupStepState(st) {
+  if (st.done) return "done";
+  if (setup.current === st.id) return "run";
+  if (setup.failed === st.id) return "fail";
+  if (setup.skipped.has(st.id)) return "skipped";
+  return st.command ? "todo" : "manual";
+}
+const SETUP_ICONS = { done: "✓", run: "", fail: "✗", skipped: "–", manual: "!", todo: "" };
+function renderSetup() {
+  const plan = setup.plan;
+  if (!plan) return;
+  const steps = plan.steps;
+  const done = steps.filter((x) => x.done).length;
+  const pct = Math.round((done / steps.length) * 100);
+  $("#setupBar").style.width = `${pct}%`;
+  $("#setupProgress").setAttribute("aria-valuenow", pct);
+  $("#setupPct").textContent = T("setup.progress", { done, total: steps.length });
+  const cur = steps.find((x) => x.id === setup.current);
+  $("#setupNow").textContent = cur ? T("setup.step_now", { label: setupLabel(cur) }) : "";
+  $("#setupSteps").replaceChildren(
+    ...steps.map((st, i) => {
+      const stt = setupStepState(st);
+      const li = el("li", stt);
+      li.append(el("span", "ic", SETUP_ICONS[stt] || String(i + 1)), el("span", "nm", setupLabel(st)));
+      const detail = stt === "manual" ? `${st.detail} · ${T("setup.manual")}` : st.detail;
+      li.append(el("span", "dt", detail));
+      if (st.command && !st.done) li.title = st.command;
+      return li;
+    }),
+  );
+  const todo = steps.filter((x) => !x.done && x.command && !setup.skipped.has(x.id));
+  const go = $("#setupGo");
+  go.disabled = setup.running;
+  go.textContent = setup.running
+    ? T("setup.running")
+    : todo.length
+      ? done
+        ? T("setup.continue")
+        : T("setup.start")
+      : T("setup.finish");
+  $("#setupSkipStep").hidden = !setup.failed || setup.running;
+  $("#setupRecheck").disabled = setup.running;
+  const fail = $("#setupFail");
+  fail.hidden = !setup.failed;
+  if (setup.failed) fail.replaceChildren(el("b", "", T("setup.failed_title")), el("p", "", T("setup.failed")));
+}
+const setupLabel = (st) => T(`setup.step.${st.id}`, {}, st.label);
+
+function setupTerminal() {
+  if (setup.term) return setup.term;
+  const { term, fit, box } = createTerminal($("#setupTerm"));
+  term.onData((data) => setup.ptyKey && invoke("pty_write", { id: setup.ptyKey, data }).catch(() => {}));
+  term.onResize(
+    ({ cols, rows }) => setup.ptyKey && invoke("pty_resize", { id: setup.ptyKey, cols, rows }).catch(() => {}),
+  );
+  new ResizeObserver(() => fit.fit()).observe(box);
+  setup.term = { term, fit };
+  return setup.term;
+}
+
+/** Run one step's command in the splash terminal; resolves when the process ends. */
+async function runSetupStep(st) {
+  const { term, fit } = setupTerminal();
+  fit.fit();
+  const key = safeKey(`setup-${st.id}-${Date.now()}`);
+  term.write(`\r\n\x1b[1;35m▶ ${setupLabel(st)}\x1b[0m\r\n`);
+  let resolveEnd;
+  const ended = new Promise((resolve) => (resolveEnd = resolve));
+  // Both listeners are in place before the process starts, so no output or exit is missed.
+  const unExit = await listen(`pty-exit-${key}`, () => resolveEnd());
+  const unData = await listen(`pty-data-${key}`, (e) => term.write(new Uint8Array(e.payload)));
+  setup.ptyKey = key;
+  try {
+    const line = await call("pty_spawn_shell", {
+      id: key,
+      command: st.command,
+      cwd: null,
+      cols: term.cols,
+      rows: term.rows,
+    });
+    term.write(`\x1b[90m${line}\x1b[0m\r\n`);
+    term.focus();
+    await ended;
+  } catch {
+    term.write(`\x1b[31m${T("term.cmd_failed")}\x1b[0m\r\n`);
+  } finally {
+    setup.ptyKey = null;
+    unData();
+    unExit();
+  }
+}
+
+async function runSetup() {
+  if (setup.running) return;
+  setup.running = true;
+  setup.failed = null;
+  renderSetup();
+  for (;;) {
+    const plan = await loadPlan();
+    const st = plan?.steps.find((x) => !x.done && x.command && !setup.skipped.has(x.id));
+    if (!st) break;
+    setup.current = st.id;
+    renderSetup();
+    await runSetupStep(st);
+    setup.current = null;
+    const after = await loadPlan();
+    if (!after?.steps.find((x) => x.id === st.id)?.done) {
+      setup.failed = st.id;
+      break;
+    }
+  }
+  setup.running = false;
+  setup.current = null;
+  renderSetup();
+  if (!setup.failed) {
+    statusVersions(true);
+    runCheck();
+  }
+}
+
+function openSetup() {
+  $("#overlay").hidden = true;
+  $("#setup").hidden = false;
+  loadPlan();
+}
+function closeSetup() {
+  if (setup.running) return;
+  $("#setup").hidden = true;
+}
+$("#setupGo").onclick = () => {
+  const plan = setup.plan;
+  const todo = plan?.steps.some((x) => !x.done && x.command && !setup.skipped.has(x.id));
+  if (todo) runSetup();
+  else closeSetup();
+};
+$("#setupSkip").onclick = closeSetup;
+$("#setupRecheck").onclick = () => {
+  setup.failed = null;
+  loadPlan();
+};
+$("#setupSkipStep").onclick = () => {
+  setup.skipped.add(setup.failed);
+  setup.failed = null;
+  runSetup();
+};
+$("#openSetup").onclick = openSetup;
+$("#setupDocs").onchange = (e) => {
+  if (setup.running) return;
+  setPref("docs", e.target.checked);
+  loadPlan();
+};
+
+// ------------------------------------------------------------------ boot
+// An unexpected error (often in a handler nobody awaits) is shown rather than lost: otherwise a
+// click simply seems to do nothing.
+window.addEventListener("error", (e) => toast(T("err.unexpected", { msg: e.message }), true));
+window.addEventListener("unhandledrejection", (e) =>
+  toast(T("err.unexpected", { msg: String(e.reason?.message || e.reason) }), true),
+);
+(async () => {
+  state.prefs = loadPrefs();
+  setLang(state.prefs.lang);
+  applyI18n();
+  applyIcons();
+  renderTip();
+  syncPrefControls();
+  document.body.classList.toggle("no-side", !!state.prefs.sideHidden);
+  applySideWidth();
+  applyHeadLayout();
+  applySbItems();
+  if (PROJECT) {
+    document.title = `${baseName(PROJECT)} — Odev Desk`;
+    document.body.classList.add("project-window");
+  }
+  // Another window changed the preferences: follow them.
+  window.addEventListener("storage", (e) => {
+    if (e.key !== PREFS_KEY) return;
+    state.prefs = loadPrefs();
+    syncPrefControls();
+    applyHeadLayout();
+    document.body.classList.toggle("no-side", !!state.prefs.sideHidden);
+    renderList();
+  });
+  state.settings = await call("get_conv_settings").catch(() => ({}));
+  invoke("yolo_authorized")
+    .then((ok) => (state.yoloOk = !!ok))
+    .catch(() => {});
+  invoke("installed_agents")
+    .then((list) => {
+      state.installedAgents = list;
+      syncPrefControls();
+    })
+    .catch(() => {});
+  invoke("task_commands")
+    .then((tc) => (state.taskCommands = tc))
+    .catch(() => {});
+  await loadPage(true);
+  setInterval(refresh, 15000);
+  window.addEventListener("focus", refresh);
+  statusVersions();
+  // The checks, updates, last conversation and setup assistant belong to the main window.
+  if (PROJECT) return;
+  setTimeout(runCheck, 1500);
+  setTimeout(checkUpdates, 4000);
+  setInterval(checkUpdates, 6 * 3600 * 1000);
+  if (state.prefs.notify !== "off") askNotifyPermission();
+  // Start where the user left: reopen the conversation that was open at quit.
+  if (state.prefs.startOn === "last" && state.prefs.lastOpen) reopenLast();
+  // First run: odev missing, not configured, or its AI plugin off → setup assistant.
+  invoke("setup_plan", { docs: !!state.prefs.docs })
+    .then((plan) => {
+      setup.plan = plan;
+      if (plan.needed) openSetup();
+    })
+    .catch(() => {});
+})();

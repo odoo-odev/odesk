@@ -1,0 +1,628 @@
+//! Git state of a conversation's folder, and the few actions the Changes panel offers:
+//! stage, unstage, commit, push and fetch. Nothing else ever modifies a repository.
+
+mod exec;
+mod info;
+mod porcelain;
+pub mod pr;
+mod remote;
+mod usage;
+mod worktrees;
+
+use crate::odev::{self, CommitSuggestion};
+use crate::system::strip_ansi;
+use exec::{git, GitOut, Opts, COMMIT_TIMEOUT, NETWORK_TIMEOUT, WRITE_TIMEOUT};
+use porcelain::{GitFile, Parsed};
+use remote::GitRemote;
+use serde::Serialize;
+use std::collections::HashMap;
+use std::path::{Component, Path, PathBuf};
+use worktrees::{ConvWorktrees, Worktree};
+
+/// Bytes of diff sent to the UI.
+const DIFF_CAP: usize = 300 * 1024;
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct GitBrief {
+    root: String,
+    /// `None` when detached.
+    branch: Option<String>,
+    /// Short sha, `""` on an unborn branch.
+    head: String,
+    upstream: Option<String>,
+    ahead: u32,
+    behind: u32,
+    /// Changed, untracked and conflicted entries.
+    changes: u32,
+    /// Main working tree when `root` is a linked worktree (`git worktree add`, odev's
+    /// version worktrees), `None` for the main one.
+    main_repo: Option<String>,
+}
+
+#[derive(Serialize, Debug)]
+pub struct GitStatus {
+    root: String,
+    branch: Option<String>,
+    head: String,
+    upstream: Option<String>,
+    ahead: u32,
+    behind: u32,
+    files: Vec<GitFile>,
+    main_repo: Option<String>,
+}
+
+#[derive(Serialize, Debug)]
+pub struct GitRun {
+    ok: bool,
+    /// stdout and stderr, without ANSI escapes, capped to 100 KB.
+    output: String,
+}
+
+impl GitRun {
+    fn fail(output: impl Into<String>) -> Self {
+        GitRun {
+            ok: false,
+            output: output.into(),
+        }
+    }
+
+    fn from_out(out: &GitOut) -> Self {
+        let mut output = strip_ansi(&out.stdout_text());
+        if out.truncated {
+            output.push_str("\n… (output truncated)");
+        }
+        let err = String::from_utf8_lossy(&out.stderr);
+        if !err.trim().is_empty() {
+            output.push('\n');
+            output.push_str(err.trim());
+        }
+        GitRun {
+            ok: out.ok(),
+            output: output.trim().to_string(),
+        }
+    }
+}
+
+// ---------------------------------------------------------------- helpers
+
+fn checked_dir(path: &str) -> Result<&Path, String> {
+    let dir = Path::new(path);
+    if path.is_empty() || !dir.is_dir() {
+        return Err(format!("Not a folder: {path}"));
+    }
+    Ok(dir)
+}
+
+/// Top-level folder of the work tree containing `dir`.
+fn repo_root(dir: &Path) -> Result<String, String> {
+    let out = git(dir, &["rev-parse", "--show-toplevel"], &Opts::read());
+    let root = out.stdout_text().trim().to_string();
+    if !out.ok() || root.is_empty() {
+        return Err(format!("Not in a git repository: {}", dir.display()));
+    }
+    Ok(root)
+}
+
+/// Root of the repository containing `path`, which must be an existing folder.
+fn root_of(path: &str) -> Result<PathBuf, String> {
+    repo_root(checked_dir(path)?).map(PathBuf::from)
+}
+
+fn read_status(root: &Path) -> Result<Parsed, String> {
+    let args = [
+        "status",
+        "--porcelain=v2",
+        "--branch",
+        "-z",
+        "--untracked-files=normal",
+    ];
+    let out = git(root, &args, &Opts::read());
+    if !out.ok() {
+        return Err(out.error());
+    }
+    Ok(porcelain::parse(&out.stdout))
+}
+
+/// Main working tree of a linked worktree: its git dir differs from the common one, whose
+/// parent is the main tree (or the common dir itself for a bare repository).
+fn main_worktree(root: &Path) -> Option<String> {
+    let args = [
+        "rev-parse",
+        "--path-format=absolute",
+        "--git-dir",
+        "--git-common-dir",
+    ];
+    let out = git(root, &args, &Opts::read());
+    if !out.ok() {
+        return None;
+    }
+    let text = out.stdout_text();
+    let mut lines = text.lines().map(str::trim);
+    main_from_dirs(lines.next()?, lines.next()?)
+}
+
+fn main_from_dirs(git_dir: &str, common: &str) -> Option<String> {
+    if git_dir == common {
+        return None;
+    }
+    let common = Path::new(common);
+    let main = match common.file_name().is_some_and(|n| n == ".git") {
+        true => common.parent()?,
+        false => common,
+    };
+    Some(main.to_string_lossy().into_owned())
+}
+
+fn brief(root: &str, p: &Parsed) -> GitBrief {
+    GitBrief {
+        root: root.to_string(),
+        branch: p.branch.clone(),
+        head: p.head(),
+        upstream: p.upstream.clone(),
+        ahead: p.ahead,
+        behind: p.behind,
+        changes: p.files.len() as u32,
+        main_repo: main_worktree(Path::new(root)),
+    }
+}
+
+/// A path relative to the root, without `..`.
+fn check_file(file: &str) -> Result<(), String> {
+    let path = Path::new(file);
+    let bad = file.is_empty()
+        || path
+            .components()
+            .any(|c| !matches!(c, Component::Normal(_) | Component::CurDir));
+    match bad {
+        true => Err(format!("Invalid file path: {file}")),
+        false => Ok(()),
+    }
+}
+
+fn check_files(files: &[String]) -> Result<(), String> {
+    files.iter().try_for_each(|f| check_file(f))
+}
+
+/// Run a command changing the repository; its errors become `Err`.
+fn change(root: &Path, args: &[&str]) -> Result<(), String> {
+    let out = git(root, args, &Opts::write(WRITE_TIMEOUT));
+    info::invalidate(&root.to_string_lossy());
+    match out.ok() {
+        true => Ok(()),
+        false => match GitRun::from_out(&out).output {
+            text if text.is_empty() => Err(out.error()),
+            text => Err(text),
+        },
+    }
+}
+
+fn with_files<'a>(mut args: Vec<&'a str>, files: &'a [String]) -> Vec<&'a str> {
+    args.push("--");
+    args.extend(files.iter().map(String::as_str));
+    args
+}
+
+fn is_unborn(root: &Path) -> bool {
+    !git(
+        root,
+        &["rev-parse", "--verify", "-q", "HEAD"],
+        &Opts::read(),
+    )
+    .ok()
+}
+
+fn is_tracked(root: &Path, file: &str) -> Result<bool, String> {
+    let args = ["--literal-pathspecs", "ls-files", "--cached", "--", file];
+    let out = git(root, &args, &Opts::read());
+    match out.ok() {
+        true => Ok(!out.stdout.is_empty()),
+        false => Err(out.error()),
+    }
+}
+
+/// Cut `text` (already capped in bytes) at its last full line and say so.
+fn truncated(text: &str) -> String {
+    let end = text.rfind('\n').map_or(0, |i| i + 1);
+    format!("{}… (diff truncated)", &text[..end])
+}
+
+// ---------------------------------------------------------------- operations
+
+fn status(path: &str) -> Result<GitStatus, String> {
+    let root = root_of(path)?;
+    let p = read_status(&root)?;
+    Ok(GitStatus {
+        root: root.to_string_lossy().into_owned(),
+        head: p.head(),
+        branch: p.branch,
+        upstream: p.upstream,
+        ahead: p.ahead,
+        behind: p.behind,
+        files: p.files,
+        main_repo: main_worktree(&root),
+    })
+}
+
+fn diff(path: &str, file: &str, staged: bool) -> Result<String, String> {
+    check_file(file)?;
+    let root = root_of(path)?;
+    let untracked = !staged && !is_tracked(&root, file)?;
+    if untracked && root.join(file).is_dir() {
+        return Err(format!(
+            "{file} is an untracked folder: open its files one by one."
+        ));
+    }
+    let opts = Opts::read().cap(DIFF_CAP);
+    let out = if untracked {
+        let args = [
+            "diff",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-index",
+            "--",
+            "/dev/null",
+            file,
+        ];
+        git(&root, &args, &opts)
+    } else {
+        let mut args = vec!["--literal-pathspecs", "diff", "--no-color", "--no-ext-diff"];
+        if staged {
+            args.push("--cached");
+        }
+        git(&root, &with_files(args, &[file.to_string()]), &opts)
+    };
+    // `diff --no-index` exits with 1 when the files differ.
+    if !(out.ok() || (untracked && out.code == Some(1))) {
+        return Err(out.error());
+    }
+    let text = out.stdout_text();
+    Ok(if out.truncated {
+        truncated(&text)
+    } else {
+        text
+    })
+}
+
+fn stage(path: &str, files: &[String]) -> Result<(), String> {
+    check_files(files)?;
+    let root = root_of(path)?;
+    if files.is_empty() {
+        return Ok(());
+    }
+    change(
+        &root,
+        &with_files(vec!["--literal-pathspecs", "add", "-A"], files),
+    )
+}
+
+fn unstage(path: &str, files: &[String]) -> Result<(), String> {
+    check_files(files)?;
+    let root = root_of(path)?;
+    if files.is_empty() {
+        return Ok(());
+    }
+    let args = match is_unborn(&root) {
+        true => vec!["--literal-pathspecs", "rm", "--cached", "-r", "--quiet"],
+        false => vec!["--literal-pathspecs", "restore", "--staged"],
+    };
+    change(&root, &with_files(args, files))
+}
+
+/// Run `args` in the repository of `path` and forget its cached state.
+fn run(path: &str, args: &[&str], opts: Opts) -> GitRun {
+    let root = match root_of(path) {
+        Ok(root) => root,
+        Err(e) => return GitRun::fail(e),
+    };
+    let run = GitRun::from_out(&git(&root, args, &opts));
+    info::invalidate(&root.to_string_lossy());
+    run
+}
+
+fn commit(path: &str, message: &str) -> GitRun {
+    if message.trim().is_empty() {
+        return GitRun::fail("Write a commit message.");
+    }
+    let opts = Opts::write(COMMIT_TIMEOUT).stdin(message);
+    run(path, &["commit", "-F", "-"], opts)
+}
+
+fn push(path: &str) -> GitRun {
+    let root = match root_of(path) {
+        Ok(root) => root,
+        Err(e) => return GitRun::fail(e),
+    };
+    let upstream = ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"];
+    let has_upstream = git(&root, &upstream, &Opts::read()).ok();
+    let has_origin = git(&root, &["remote", "get-url", "origin"], &Opts::read()).ok();
+    let args: &[&str] = match (has_upstream, has_origin) {
+        (true, _) => &["push"],
+        (false, true) => &["push", "-u", "origin", "HEAD"],
+        (false, false) => {
+            return GitRun::fail("No upstream branch and no \"origin\" remote to push to.")
+        }
+    };
+    run(path, args, Opts::write(NETWORK_TIMEOUT))
+}
+
+// ---------------------------------------------------------------- commands
+
+/// Brief git state of each path (key: the path as given), `None` outside a work tree.
+#[tauri::command]
+pub async fn git_info(paths: Vec<String>) -> HashMap<String, Option<GitBrief>> {
+    tauri::async_runtime::spawn_blocking(move || info::collect(paths))
+        .await
+        .unwrap_or_default()
+}
+
+/// Size of what is not committed yet, for the status bar.
+#[derive(Serialize, Debug, Default, PartialEq)]
+pub struct DiffStat {
+    /// Tracked files changed (staged or not) since the last commit.
+    files: u32,
+    insertions: u32,
+    deletions: u32,
+    /// New files git does not track yet (ignored ones left out).
+    untracked: u32,
+}
+
+/// Empty tree: what an unborn branch (no commit yet) is compared with.
+const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
+/// Parse `git diff --numstat`: `added<TAB>deleted<TAB>path`, `-` for a binary file.
+fn parse_numstat(out: &str) -> DiffStat {
+    let mut stat = DiffStat::default();
+    for line in out.lines().filter(|l| !l.is_empty()) {
+        let mut cols = line.splitn(3, '\t');
+        let (Some(add), Some(del)) = (cols.next(), cols.next()) else {
+            continue;
+        };
+        stat.files += 1;
+        stat.insertions += add.parse().unwrap_or(0);
+        stat.deletions += del.parse().unwrap_or(0);
+    }
+    stat
+}
+
+fn diff_stat(path: &str) -> Result<DiffStat, String> {
+    let root = root_of(path)?;
+    let numstat = |base: &str| {
+        git(
+            &root,
+            &[
+                "diff",
+                base,
+                "--numstat",
+                "--no-color",
+                "--no-ext-diff",
+                "--no-renames",
+            ],
+            &Opts::read(),
+        )
+    };
+    let mut out = numstat("HEAD");
+    if !out.ok() {
+        out = numstat(EMPTY_TREE);
+    }
+    if !out.ok() {
+        return Err(out.error());
+    }
+    let mut stat = parse_numstat(&out.stdout_text());
+    let others = git(
+        &root,
+        &["ls-files", "--others", "--exclude-standard", "-z"],
+        &Opts::read(),
+    );
+    if others.ok() {
+        stat.untracked = others
+            .stdout_text()
+            .split('\0')
+            .filter(|p| !p.is_empty())
+            .count() as u32;
+    }
+    Ok(stat)
+}
+
+#[tauri::command]
+pub async fn git_diff_stat(path: String) -> Result<DiffStat, String> {
+    tauri::async_runtime::spawn_blocking(move || diff_stat(&path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn git_status(path: String) -> Result<GitStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || status(&path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Unified diff of `file` (relative to the root): the index's when `staged`.
+#[tauri::command]
+pub async fn git_diff(path: String, file: String, staged: bool) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || diff(&path, &file, staged))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn git_stage(path: String, files: Vec<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || stage(&path, &files))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn git_unstage(path: String, files: Vec<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || unstage(&path, &files))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// `git commit -F -`, hooks included.
+#[tauri::command]
+pub async fn git_commit(path: String, message: String) -> GitRun {
+    tauri::async_runtime::spawn_blocking(move || commit(&path, &message))
+        .await
+        .unwrap_or_else(|e| GitRun::fail(e.to_string()))
+}
+
+/// `git push`, setting `origin` as upstream when there is none.
+#[tauri::command]
+pub async fn git_push(path: String) -> GitRun {
+    tauri::async_runtime::spawn_blocking(move || push(&path))
+        .await
+        .unwrap_or_else(|e| GitRun::fail(e.to_string()))
+}
+
+#[tauri::command]
+pub async fn git_fetch(path: String) -> GitRun {
+    tauri::async_runtime::spawn_blocking(move || {
+        run(&path, &["fetch", "--prune"], Opts::write(NETWORK_TIMEOUT))
+    })
+    .await
+    .unwrap_or_else(|e| GitRun::fail(e.to_string()))
+}
+
+#[tauri::command]
+pub async fn git_remote(path: String) -> GitRemote {
+    tauri::async_runtime::spawn_blocking(move || match root_of(&path) {
+        Ok(root) => remote::remote(&root),
+        Err(_) => GitRemote::default(),
+    })
+    .await
+    .unwrap_or_default()
+}
+
+/// Worktrees of the repository containing `path`; `current` is the one holding `path`.
+#[tauri::command]
+pub async fn git_worktrees(path: String) -> Result<Vec<Worktree>, String> {
+    tauri::async_runtime::spawn_blocking(move || worktrees::of_path(&path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Whether the index of the repository `root` differs from `HEAD` (or, on an unborn
+/// branch, holds anything).
+fn has_staged(root: &Path) -> Result<bool, String> {
+    let out = git(root, &["diff", "--cached", "--quiet"], &Opts::read());
+    match out.code {
+        Some(0) => Ok(false),
+        Some(1) => Ok(true),
+        _ => Err(out.error()),
+    }
+}
+
+fn commit_message(path: &str) -> Result<CommitSuggestion, String> {
+    let root = root_of(path)?;
+    if !has_staged(&root)? {
+        return Err("Stage some changes first.".into());
+    }
+    odev::suggest_commit(&root)
+}
+
+/// Commit message for the staged changes of the repository containing `path`, written
+/// by `odev ai --headless` (up to 4 minutes).
+#[tauri::command]
+pub async fn generate_commit_message(path: String) -> Result<CommitSuggestion, String> {
+    tauri::async_runtime::spawn_blocking(move || commit_message(&path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Worktrees of the repository a conversation works in, with those it touched.
+#[tauri::command]
+pub async fn conversation_worktrees(id: String) -> Result<ConvWorktrees, String> {
+    tauri::async_runtime::spawn_blocking(move || worktrees::of_conversation(&id))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+
+    #[test]
+    fn main_repo_of_worktrees() {
+        assert_eq!(main_from_dirs("/r/.git", "/r/.git"), None);
+        assert_eq!(
+            main_from_dirs("/r/odoo/.git/worktrees/odoo2", "/r/odoo/.git").as_deref(),
+            Some("/r/odoo")
+        );
+        assert_eq!(
+            main_from_dirs("/r/bare.git/worktrees/w", "/r/bare.git").as_deref(),
+            Some("/r/bare.git")
+        );
+    }
+
+    use super::*;
+
+    #[test]
+    fn checks_file_paths() {
+        assert!(check_file("src/main.rs").is_ok());
+        assert!(check_file("./a b/c").is_ok());
+        assert!(check_file("").is_err());
+        assert!(check_file("/etc/passwd").is_err());
+        assert!(check_file("../x").is_err());
+        assert!(check_file("a/../../x").is_err());
+    }
+
+    #[test]
+    fn truncates_at_a_line() {
+        assert_eq!(truncated("a\nb\npartial"), "a\nb\n… (diff truncated)");
+        assert_eq!(truncated("nolines"), "… (diff truncated)");
+    }
+
+    #[test]
+    fn commit_message_needs_staged_changes() {
+        let dir = std::env::temp_dir().join(format!("odev-desk-staged-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.to_string_lossy().to_string();
+        assert!(commit_message(&path)
+            .unwrap_err()
+            .starts_with("Not in a git repository"));
+        let ok = std::process::Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(&dir)
+            .status()
+            .is_ok_and(|s| s.success());
+        if ok {
+            assert_eq!(
+                commit_message(&path).unwrap_err(),
+                "Stage some changes first."
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rejects_bad_paths() {
+        assert!(status("/nonexistent/odev-desk").is_err());
+        assert!(diff("/", "../x", false).is_err());
+        assert!(!commit("/tmp", "  \n").ok);
+        assert_eq!(commit("/tmp", "").output, "Write a commit message.");
+    }
+}
+
+#[cfg(test)]
+mod diff_stat_tests {
+    use super::*;
+
+    #[test]
+    fn numstat_counts_lines_and_binaries() {
+        let stat = parse_numstat("3\t1\tsrc/a.rs\n-\t-\timg.png\n10\t0\tdir with space/b.py\n");
+        assert_eq!(
+            stat,
+            DiffStat {
+                files: 3,
+                insertions: 13,
+                deletions: 1,
+                untracked: 0
+            }
+        );
+    }
+
+    #[test]
+    fn numstat_empty() {
+        assert_eq!(parse_numstat(""), DiffStat::default());
+    }
+}

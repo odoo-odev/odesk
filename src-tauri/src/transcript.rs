@@ -1,0 +1,174 @@
+//! What was said in a session: the user and assistant messages of a jsonl record,
+//! without tool results, meta records and injected `<…>` blocks. Used by the content
+//! search and the Markdown export.
+
+use serde_json::Value;
+
+const TOOL_SUMMARY_MAX: usize = 80;
+
+#[derive(Debug, PartialEq)]
+pub(crate) enum Block {
+    Text(String),
+    Tool { name: String, summary: String },
+}
+
+#[derive(Debug, PartialEq)]
+pub(crate) struct Message {
+    pub(crate) user: bool,
+    pub(crate) blocks: Vec<Block>,
+}
+
+/// Cheap test on the raw line: can this record hold a message at all?
+pub(crate) fn may_hold_message(line: &str) -> bool {
+    line.contains("\"type\":\"user\"") || line.contains("\"type\":\"assistant\"")
+}
+
+/// Cheap test on the raw line: can this record hold message text?
+pub(crate) fn may_hold_text(line: &str) -> bool {
+    may_hold_message(line)
+        && (line.contains("\"type\":\"text\"") || line.contains("\"content\":\""))
+}
+
+fn visible_text(text: &str, user: bool) -> Option<Block> {
+    let text = text.trim();
+    if text.is_empty() || (user && text.starts_with('<')) {
+        return None;
+    }
+    Some(Block::Text(text.to_string()))
+}
+
+fn one_line(s: &str, max: usize) -> String {
+    let flat = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.chars().count() <= max {
+        return flat;
+    }
+    let cut: String = flat.chars().take(max).collect();
+    format!("{}…", cut.trim_end())
+}
+
+/// The most telling argument of a tool call, on one short line.
+fn tool_summary(input: &Value) -> String {
+    const KEYS: &[&str] = &[
+        "command",
+        "file_path",
+        "path",
+        "pattern",
+        "url",
+        "query",
+        "skill",
+        "description",
+        "prompt",
+    ];
+    let preferred = KEYS
+        .iter()
+        .find_map(|k| input.get(*k).and_then(Value::as_str));
+    let any = || {
+        input
+            .as_object()
+            .and_then(|o| o.values().find_map(Value::as_str))
+    };
+    one_line(preferred.or_else(any).unwrap_or_default(), TOOL_SUMMARY_MAX)
+}
+
+fn part_block(part: &Value, user: bool) -> Option<Block> {
+    match part.get("type").and_then(Value::as_str)? {
+        "text" => visible_text(part.get("text").and_then(Value::as_str)?, user),
+        "tool_use" => Some(Block::Tool {
+            name: part.get("name").and_then(Value::as_str)?.to_string(),
+            summary: part.get("input").map(tool_summary).unwrap_or_default(),
+        }),
+        _ => None,
+    }
+}
+
+/// The message of a jsonl record, `None` for anything else or when nothing of it
+/// is shown (meta records, tool results, injected tags).
+pub(crate) fn parse_record(line: &str) -> Option<Message> {
+    let v: Value = serde_json::from_str(line).ok()?;
+    let user = match v.get("type").and_then(Value::as_str)? {
+        "user" => true,
+        "assistant" => false,
+        _ => return None,
+    };
+    if v.get("isMeta").and_then(Value::as_bool) == Some(true) {
+        return None;
+    }
+    let blocks: Vec<Block> = match v.get("message")?.get("content")? {
+        Value::String(s) => visible_text(s, user).into_iter().collect(),
+        Value::Array(parts) => parts.iter().filter_map(|p| part_block(p, user)).collect(),
+        _ => return None,
+    };
+    (!blocks.is_empty()).then_some(Message { user, blocks })
+}
+
+/// The conversation in Markdown: consecutive records of the same speaker share one
+/// heading, tool calls are one quoted line each.
+pub(crate) fn to_markdown<'a>(title: &str, lines: impl Iterator<Item = &'a str>) -> String {
+    let mut out = format!("# {}\n", one_line(title, 300));
+    let mut last_user = None;
+    for msg in lines
+        .filter(|l| may_hold_message(l))
+        .filter_map(parse_record)
+    {
+        if last_user != Some(msg.user) {
+            out.push_str(if msg.user {
+                "\n### You\n"
+            } else {
+                "\n### Claude\n"
+            });
+            last_user = Some(msg.user);
+        }
+        for block in msg.blocks {
+            match block {
+                Block::Text(t) => out.push_str(&format!("\n{t}\n")),
+                Block::Tool { name, summary } if summary.is_empty() => {
+                    out.push_str(&format!("\n> 🔧 {name}\n"))
+                }
+                Block::Tool { name, summary } => {
+                    out.push_str(&format!("\n> 🔧 {name}: {summary}\n"))
+                }
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const JSONL: &str = r#"{"type":"user","message":{"role":"user","content":"Fix the bug"}}
+{"type":"user","isMeta":true,"message":{"role":"user","content":"Caveat: meta"}}
+{"type":"user","message":{"role":"user","content":"<command-name>/clear</command-name>"}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"thinking","thinking":"hm"},{"type":"text","text":"Looking."}]}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Bash","input":{"command":"ls\n  -la","description":"List"}}]}}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","content":"secret output"}]}}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Done."}]}}
+{"type":"ai-title","aiTitle":"x"}
+{"type":"user","message":{"role":"user","content":[{"type":"text","text":"Thanks"}]}}"#;
+
+    #[test]
+    fn exports_markdown() {
+        let md = to_markdown("Bug hunt", JSONL.lines());
+        assert_eq!(
+            md,
+            "# Bug hunt\n\n### You\n\nFix the bug\n\n### Claude\n\nLooking.\n\n> 🔧 Bash: ls -la\n\nDone.\n\n### You\n\nThanks\n"
+        );
+    }
+
+    #[test]
+    fn prefilters_lines() {
+        let lines: Vec<&str> = JSONL.lines().collect();
+        assert!(may_hold_text(lines[0]));
+        assert!(!may_hold_text(lines[4]));
+        assert!(!may_hold_message(lines[7]));
+    }
+
+    #[test]
+    fn summarizes_tool_input() {
+        let input = serde_json::json!({"other": 1, "x": "a  b"});
+        assert_eq!(tool_summary(&input), "a b");
+        let long = serde_json::json!({"command": "x".repeat(100)});
+        assert_eq!(tool_summary(&long).chars().count(), TOOL_SUMMARY_MAX + 1);
+    }
+}

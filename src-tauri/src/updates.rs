@@ -1,0 +1,308 @@
+//! Whether newer odev and Claude Code releases are out. Everything is read-only:
+//! the odev checkout is never fetched nor changed.
+//!
+//! - odev: like `Odev.update` (odev/common/odev.py), an update is pending when the
+//!   release channel branch (`[update] release` in odev.cfg, `main` by default) has
+//!   commits the local checkout lacks, asked with `git ls-remote`; the version is
+//!   read from `odev/_version.py` on that branch on GitHub.
+//! - Claude Code: the version file of its release channel (`autoUpdatesChannel` in
+//!   `~/.claude/settings.json`, `latest` by default) used by the native installer,
+//!   or the npm dist-tag of the same name.
+
+use crate::config::cfg_get;
+use crate::pty::shell_quote;
+use crate::system::{odev_line, run_with, version_of, Out};
+use serde::Serialize;
+use std::cmp::Ordering;
+use std::collections::HashMap;
+use std::sync::Mutex;
+use std::thread;
+use std::time::{Duration, Instant};
+
+const STEP_TIMEOUT: Duration = Duration::from_millis(3500);
+const TTL: Duration = Duration::from_secs(3600);
+const OFFLINE_TTL: Duration = Duration::from_secs(300);
+const CLAUDE_RELEASES: &str = "https://downloads.claude.ai/claude-code-releases";
+
+/// Where the odev checkout is and what it is on, as `key=value` lines.
+const ODEV_REPO_SCRIPT: &str = r#"cd "$(dirname "$(readlink -f "$(command -v odev)")")" &&
+printf 'dir=%s\nbranch=%s\nurl=%s\n' "$(git rev-parse --show-toplevel)" "$(git symbolic-ref --short -q HEAD)" "$(git remote get-url origin)""#;
+
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+pub struct Upd {
+    current: Option<String>,
+    latest: Option<String>,
+    update_available: bool,
+}
+
+#[derive(Serialize, Clone)]
+pub struct UpdateStatus {
+    odev: Upd,
+    claude: Upd,
+}
+
+static CACHE: Mutex<Option<(Instant, UpdateStatus)>> = Mutex::new(None);
+
+// ---------------------------------------------------------------- versions
+
+/// `2.1.3` → ([2, 1, 3], no pre-release); `1.0.0-beta.2` → ([1, 0, 0], pre-release).
+fn parse_version(v: &str) -> Option<(Vec<u64>, Option<&str>)> {
+    let v = v.trim().trim_start_matches('v');
+    let (core, pre) = match v.split_once('-') {
+        Some((c, p)) => (c, Some(p)),
+        None => (v, None),
+    };
+    let nums = core
+        .split('.')
+        .map(|n| n.parse().ok())
+        .collect::<Option<Vec<u64>>>()?;
+    Some((nums, pre))
+}
+
+/// Semantic comparison; a release is newer than its pre-releases.
+fn compare_versions(a: &str, b: &str) -> Option<Ordering> {
+    let (an, ap) = parse_version(a)?;
+    let (bn, bp) = parse_version(b)?;
+    let len = an.len().max(bn.len());
+    let pad = |v: &[u64]| {
+        (0..len)
+            .map(|i| v.get(i).copied().unwrap_or(0))
+            .collect::<Vec<_>>()
+    };
+    Some(pad(&an).cmp(&pad(&bn)).then(match (ap, bp) {
+        (None, None) => Ordering::Equal,
+        (None, Some(_)) => Ordering::Greater,
+        (Some(_), None) => Ordering::Less,
+        (Some(x), Some(y)) => x.cmp(y),
+    }))
+}
+
+fn is_newer(latest: Option<&str>, current: Option<&str>) -> bool {
+    matches!(
+        (latest, current),
+        (Some(l), Some(c)) if compare_versions(l, c) == Some(Ordering::Greater)
+    )
+}
+
+/// The version on the last non-empty line, if it looks like one.
+fn version_line(out: &Out) -> Option<String> {
+    let line = out.text.lines().map(str::trim).rfind(|l| !l.is_empty())?;
+    parse_version(line).map(|_| line.to_string())
+}
+
+/// `__version__ = "4.35.0"` → `4.35.0`.
+fn python_version(text: &str) -> Option<String> {
+    let line = text
+        .lines()
+        .find(|l| l.trim_start().starts_with("__version__"))?;
+    let value = line.split_once('=')?.1.trim().trim_matches(['"', '\'']);
+    parse_version(value).map(|_| value.to_string())
+}
+
+/// `git@github.com:owner/repo.git` or `https://github.com/owner/repo` → `owner/repo`.
+fn github_slug(url: &str) -> Option<String> {
+    let rest = url
+        .trim()
+        .strip_prefix("git@github.com:")
+        .or_else(|| url.trim().strip_prefix("https://github.com/"))
+        .or_else(|| url.trim().strip_prefix("ssh://git@github.com/"))?;
+    let slug = rest.trim_end_matches('/').trim_end_matches(".git");
+    (slug.split('/').count() == 2).then(|| slug.to_string())
+}
+
+fn key_values(text: &str) -> HashMap<&str, &str> {
+    text.lines()
+        .filter_map(|l| l.trim().split_once('='))
+        .collect()
+}
+
+// ---------------------------------------------------------------- probes
+
+fn run_parallel(cmds: &[String]) -> Vec<Out> {
+    thread::scope(|s| {
+        let handles: Vec<_> = cmds
+            .iter()
+            .map(|c| s.spawn(move || run_with(c, STEP_TIMEOUT)))
+            .collect();
+        handles
+            .into_iter()
+            .map(|h| {
+                h.join().unwrap_or(Out {
+                    code: None,
+                    text: String::new(),
+                })
+            })
+            .collect()
+    })
+}
+
+fn claude_channel() -> String {
+    let path = dirs::home_dir()
+        .unwrap_or_default()
+        .join(".claude")
+        .join("settings.json");
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|v| v.get("autoUpdatesChannel")?.as_str().map(str::to_string))
+        .filter(|c| c == "stable" || c == "latest")
+        .unwrap_or_else(|| "latest".into())
+}
+
+fn claude_latest_cmd() -> String {
+    let ch = claude_channel();
+    format!(
+        "curl -fsSL -m 3 {CLAUDE_RELEASES}/{ch} || npm view @anthropic-ai/claude-code dist-tags.{ch}"
+    )
+}
+
+fn odev_channel() -> String {
+    cfg_get("update", "release").unwrap_or_else(|| "main".into())
+}
+
+/// Remote head of the channel branch and whether the checkout already has it.
+fn odev_remote_cmd(dir: &str, slug: &str, channel: &str) -> String {
+    let url = shell_quote(&format!("https://github.com/{slug}.git"));
+    let head = shell_quote(&format!("refs/heads/{channel}"));
+    format!(
+        "cd {} && sha=$(GIT_TERMINAL_PROMPT=0 git ls-remote {url} {head} | cut -f1) && [ -n \"$sha\" ] && \
+         if git merge-base --is-ancestor \"$sha\" HEAD 2>/dev/null; then echo behind=0; else echo behind=1; fi",
+        shell_quote(dir)
+    )
+}
+
+fn odev_version_cmd(slug: &str, channel: &str) -> String {
+    let url = format!("https://raw.githubusercontent.com/{slug}/{channel}/odev/_version.py");
+    format!("curl -fsSL -m 3 {}", shell_quote(&url))
+}
+
+/// Second step for odev, once its checkout is known.
+fn odev_upd(current: Option<String>, repo: &Out) -> Upd {
+    let info = key_values(&repo.text);
+    let slug = info.get("url").and_then(|u| github_slug(u));
+    let (Some(dir), Some(slug)) = (info.get("dir").filter(|d| !d.is_empty()), slug) else {
+        return Upd {
+            current,
+            ..Upd::default()
+        };
+    };
+    let channel = odev_channel();
+    let on_channel = info.get("branch") == Some(&channel.as_str());
+    let outs = run_parallel(&[
+        odev_version_cmd(&slug, &channel),
+        odev_remote_cmd(dir, &slug, &channel),
+    ]);
+    let latest = outs[0]
+        .ok()
+        .then(|| python_version(&outs[0].text))
+        .flatten();
+    let behind =
+        on_channel && outs[1].ok() && key_values(&outs[1].text).get("behind") == Some(&"1");
+    // Off the channel branch (a development checkout), `odev update` only pulls that
+    // branch and reports odev up to date: offering the channel's release there leads
+    // to a button that does nothing.
+    Upd {
+        update_available: on_channel && (behind || is_newer(latest.as_deref(), current.as_deref())),
+        current,
+        latest,
+    }
+}
+
+fn claude_upd(current: &Out, latest: &Out) -> Upd {
+    let current = current.ok().then(|| version_of(&current.text)).flatten();
+    let latest = latest.ok().then(|| version_line(latest)).flatten();
+    Upd {
+        update_available: is_newer(latest.as_deref(), current.as_deref()),
+        current,
+        latest,
+    }
+}
+
+fn compute_updates() -> UpdateStatus {
+    if let Some((at, status)) = CACHE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        let ttl = match (&status.odev.latest, &status.claude.latest) {
+            (Some(_), Some(_)) => TTL,
+            _ => OFFLINE_TTL,
+        };
+        if at.elapsed() < ttl {
+            return status.clone();
+        }
+    }
+    let outs = run_parallel(&[
+        "odev version".into(),
+        ODEV_REPO_SCRIPT.into(),
+        "claude --version".into(),
+        claude_latest_cmd(),
+    ]);
+    let odev_current = outs[0]
+        .ok()
+        .then(|| odev_line(&outs[0]).and_then(|l| version_of(&l)))
+        .flatten();
+    let status = UpdateStatus {
+        odev: odev_upd(odev_current, &outs[1]),
+        claude: claude_upd(&outs[2], &outs[3]),
+    };
+    *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), status.clone()));
+    status
+}
+
+/// Installed and latest versions of odev and Claude Code, cached for an hour.
+#[tauri::command]
+pub async fn update_status() -> UpdateStatus {
+    tauri::async_runtime::spawn_blocking(compute_updates)
+        .await
+        .unwrap_or(UpdateStatus {
+            odev: Upd::default(),
+            claude: Upd::default(),
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compares_versions() {
+        assert_eq!(compare_versions("2.1.10", "2.1.9"), Some(Ordering::Greater));
+        assert_eq!(compare_versions("4.35", "4.35.0"), Some(Ordering::Equal));
+        assert_eq!(
+            compare_versions("1.0.0-beta", "1.0.0"),
+            Some(Ordering::Less)
+        );
+        assert_eq!(compare_versions("v1.2.0", "1.10.0"), Some(Ordering::Less));
+        assert_eq!(compare_versions("x", "1.0"), None);
+        assert!(is_newer(Some("2.1.332"), Some("2.1.326")));
+        assert!(!is_newer(None, Some("1.0")));
+        assert!(!is_newer(Some("1.0"), None));
+    }
+
+    #[test]
+    fn reads_versions() {
+        assert_eq!(
+            python_version("# x\n__version__ = \"4.35.0\"\n").as_deref(),
+            Some("4.35.0")
+        );
+        let out = Out {
+            code: Some(0),
+            text: "motd\n2.1.332\n".into(),
+        };
+        assert_eq!(version_line(&out).as_deref(), Some("2.1.332"));
+        let html = Out {
+            code: Some(0),
+            text: "<html>".into(),
+        };
+        assert_eq!(version_line(&html), None);
+    }
+
+    #[test]
+    fn github_slugs() {
+        for url in [
+            "git@github.com:odoo-odev/odev.git",
+            "https://github.com/odoo-odev/odev",
+            "ssh://git@github.com/odoo-odev/odev.git",
+        ] {
+            assert_eq!(github_slug(url).as_deref(), Some("odoo-odev/odev"));
+        }
+        assert_eq!(github_slug("git@gitlab.com:a/b.git"), None);
+    }
+}

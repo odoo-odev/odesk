@@ -1,0 +1,1267 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Odev Desk</title>
+    <link rel="stylesheet" href="vendor/xterm.css" />
+    <link rel="stylesheet" href="vendor/toastui-editor.css" />
+    <link rel="stylesheet" href="vendor/toastui-editor-dark.css" />
+    <link rel="stylesheet" href="style.css" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <script>
+      // Theme and brand colours before the first paint: no flash from the default ones.
+      try {
+        const p = JSON.parse(localStorage.getItem("odev-desk.prefs") || "{}");
+        const r = document.documentElement;
+        if (p.theme === "light" || p.theme === "dark") r.dataset.theme = p.theme;
+        if (p.brand?.accent) r.style.setProperty("--accent", p.brand.accent);
+        if (p.brand?.action) r.style.setProperty("--action", p.brand.action);
+      } catch {
+        /* defaults */
+      }
+    </script>
+  </head>
+  <!-- Texts are English; data-i18n* attributes name keys of ui/i18n.js, applied at startup. -->
+  <body>
+    <!-- The logo, drawn in the accent colour (Settings → Interface → Brand colours). -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <linearGradient id="logoBg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" class="lg-light" />
+          <stop offset="0.55" class="lg-mid" />
+          <stop offset="1" class="lg-dark" />
+        </linearGradient>
+      </defs>
+      <symbol id="logo" viewBox="0 0 1024 1024">
+        <rect x="32" y="32" width="960" height="960" rx="216" fill="url(#logoBg)" />
+        <rect x="152" y="196" width="720" height="560" rx="64" fill="#1f1a22" />
+        <path d="M262 420 L392 520 L262 620" fill="none" stroke="#fff" stroke-width="64" stroke-linecap="round" stroke-linejoin="round" />
+        <rect x="452" y="578" width="196" height="56" rx="14" class="lg-action" />
+        <rect x="112" y="812" width="800" height="56" rx="28" fill="#fff" fill-opacity="0.75" />
+      </symbol>
+    </svg>
+    <div class="app">
+      <div class="side-edge" id="sideEdge" aria-hidden="true"></div>
+      <!-- No system title bar (body.csd): the window is resized from these edges and corners. -->
+      <div class="win-resize" aria-hidden="true">
+        <i data-dir="North"></i><i data-dir="South"></i><i data-dir="West"></i><i data-dir="East"></i><i data-dir="NorthWest"></i
+        ><i data-dir="NorthEast"></i><i data-dir="SouthWest"></i><i data-dir="SouthEast"></i>
+      </div>
+      <aside class="side">
+        <div class="side-head" data-tauri-drag-region>
+          <div class="brand">
+            <svg class="logo-img" aria-hidden="true"><use href="#logo" /></svg>
+            <span class="name">Odev Desk</span>
+            <button
+              class="icon-btn gear"
+              id="openSettings"
+              title="Settings (Ctrl+,)"
+              aria-label="Settings"
+              data-i18n-title="app.settings"
+              data-i18n-aria="set.title"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="20"
+                height="20"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="3" />
+                <path
+                  d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.830 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+                />
+              </svg>
+            </button>
+            <button
+              class="icon-btn"
+              id="hideSide"
+              data-icon="sidebar"
+              title="Hide the list (Ctrl+B)"
+              aria-label="Hide the list"
+              data-i18n-title="side.hide_tip"
+              data-i18n-aria="side.hide"
+            ></button>
+          </div>
+          <button class="btn primary" id="newConv" title="Ctrl+N" data-i18n="list.new">+ New conversation</button>
+          <input
+            class="input"
+            id="q"
+            type="search"
+            placeholder="Search…  (Ctrl+K)"
+            aria-label="Search conversations"
+            data-i18n-placeholder="list.search"
+            data-i18n-aria="list.search_aria"
+          />
+          <div class="list-tools" role="group" aria-label="List display" data-i18n-aria="list.tools">
+            <div class="menu-wrap" data-menu-pref="group">
+              <button class="tool-btn" aria-haspopup="menu" aria-expanded="false" title="Group by" data-i18n-title="list.group_by">
+                <span class="ti">▤</span><span class="tv"></span><span class="caret">▾</span>
+              </button>
+              <div class="menu sm left" role="menu" hidden>
+                <div class="menu-h" data-i18n="list.group_by">Group by</div>
+                <button role="menuitemradio" data-val="date" data-i18n="group.date">Date</button>
+                <button role="menuitemradio" data-val="folder" data-i18n="group.folder">Folder</button>
+                <button role="menuitemradio" data-val="agent" data-i18n="group.agent">Agent</button>
+                <button role="menuitemradio" data-val="none" data-i18n="group.none">No groups</button>
+              </div>
+            </div>
+            <div class="menu-wrap" data-menu-pref="sort">
+              <button class="tool-btn" aria-haspopup="menu" aria-expanded="false" title="Sort by" data-i18n-title="list.sort_by">
+                <span class="ti">⇅</span><span class="tv"></span><span class="caret">▾</span>
+              </button>
+              <div class="menu sm left" role="menu" hidden>
+                <div class="menu-h" data-i18n="list.sort_by">Sort by</div>
+                <button role="menuitemradio" data-val="recent" data-i18n="sort.recent">Most recent</button>
+                <button role="menuitemradio" data-val="old" data-i18n="sort.old">Oldest</button>
+                <button role="menuitemradio" data-val="title" data-i18n="sort.title">Title A → Z</button>
+              </div>
+            </div>
+            <span class="grow"></span>
+            <button
+              class="icon-btn sm"
+              id="expandAll"
+              title="Expand all"
+              aria-label="Expand all"
+              data-i18n-title="list.expand_all"
+              data-i18n-aria="list.expand_all"
+            >
+              ⊞
+            </button>
+            <button
+              class="icon-btn sm"
+              id="collapseAll"
+              title="Collapse all"
+              aria-label="Collapse all"
+              data-i18n-title="list.collapse_all"
+              data-i18n-aria="list.collapse_all"
+            >
+              ⊟
+            </button>
+          </div>
+        </div>
+        <ul class="convs" id="convs" role="listbox" aria-label="Conversations" data-i18n-aria="list.conversations"></ul>
+        <div
+          class="resizer"
+          id="resizer"
+          role="separator"
+          aria-orientation="vertical"
+          tabindex="0"
+          aria-label="List width (drag, or left/right arrows)"
+          title="Drag to widen · double-click: default width"
+          data-i18n-aria="list.resizer"
+          data-i18n-title="list.resizer_tip"
+        ></div>
+      </aside>
+
+      <main class="chat">
+        <div class="upd-banner" id="updBanner" role="status" hidden></div>
+        <div class="chat-head" data-tauri-drag-region>
+          <button
+            class="icon-btn"
+            id="showSide"
+            data-icon="sidebar"
+            title="Show the list (Ctrl+B)"
+            aria-label="Show the list"
+            data-i18n-title="side.show_tip"
+            data-i18n-aria="side.show"
+          ></button>
+          <div class="head-new head-only">
+            <button
+              class="icon-btn"
+              id="headNew"
+              data-icon="plus"
+              title="New conversation (Ctrl+N)"
+              aria-label="New conversation"
+              data-i18n-title="head.new_tip"
+              data-i18n-aria="list.new"
+            ></button>
+            <button
+              class="icon-btn caret"
+              id="headNewMore"
+              aria-haspopup="menu"
+              title="New window…"
+              aria-label="New window…"
+              data-i18n-title="head.new_more"
+              data-i18n-aria="head.new_more"
+            >
+              <span class="bi" data-icon="chevron"></span>
+            </button>
+          </div>
+          <div class="tabbar" id="tabbar" role="tablist" aria-label="Open conversations" data-i18n-aria="tabs.aria" hidden></div>
+          <div class="ttl-wrap" data-tauri-drag-region>
+            <div class="ttl" id="ttl" title="Double-click to rename" data-i18n-title="head.rename_tip">No conversation open</div>
+            <input class="input ttl-edit" id="ttlEdit" hidden aria-label="New title" data-i18n-aria="conv.new_title" />
+            <button
+              class="icon-btn"
+              id="renameBtn"
+              data-icon="pencil"
+              hidden
+              title="Rename"
+              aria-label="Rename the conversation"
+              data-i18n-title="conv.rename"
+              data-i18n-aria="head.rename_aria"
+            ></button>
+          </div>
+          <span class="pill" id="status" hidden></span>
+          <span class="pill warn" id="yoloPill" hidden title="Commands run without asking (odev ai -y)" data-i18n-title="head.yolo_tip"
+            >yolo</span
+          >
+          <button
+            class="btn sm"
+            id="dirsBtn"
+            disabled
+            aria-haspopup="dialog"
+            title="Folders Claude can open besides its working folder"
+            data-i18n-title="head.dirs_tip"
+          >
+            <span class="bi" data-icon="folder"></span><span class="lbl" data-i18n="head.dirs">Folders</span>
+            <span class="count" id="dirCount" hidden></span>
+          </button>
+          <button
+            id="addFileBtn"
+            disabled
+            title="Copy a file into the conversation's folder and mention it in the prompt (or drop it on the terminal)"
+            data-i18n-title="head.addfile_tip"
+            class="btn sm head-text"
+          >
+            <span class="bi" data-icon="file"></span><span data-i18n="head.addfile">File</span>
+          </button>
+          <button class="btn sm primary" id="quickPush" hidden title="Push (Ctrl+Alt+P)" data-i18n-title="git.quick_push"></button>
+          <button
+            class="btn sm"
+            id="gitBtn"
+            disabled
+            aria-haspopup="dialog"
+            title="Source control (Ctrl+Shift+G)"
+            data-i18n-title="git.tip"
+          >
+            <span class="bi head-only" data-icon="branch"></span><span class="lbl" data-i18n="git.btn">⎇ Git</span>
+            <span class="count warn" id="gitCount" hidden></span>
+          </button>
+          <button class="btn sm head-text" id="relaunch" disabled data-i18n="head.relaunch">↻ Restart</button>
+          <button
+            class="btn sm head-text"
+            id="stopBtn"
+            hidden
+            title="Quit this conversation's terminal (like /exit)"
+            data-i18n-title="head.stop_tip"
+          >
+            <span class="bi" data-icon="power"></span><span data-i18n="head.stop">Quit</span>
+          </button>
+          <div class="menu-wrap" id="updWrap" hidden>
+            <button class="btn sm" id="updBtn" aria-haspopup="menu" aria-expanded="false" data-i18n="head.update">⬆ Update ▾</button>
+            <div class="menu" id="updMenu" role="menu" hidden>
+              <button role="menuitem" data-upd="odev"><b data-i18n="upd.odev">odev + plugins</b><small>odev update</small></button>
+              <button role="menuitem" data-upd="claude">
+                <b data-i18n="upd.claude">Claude Code</b
+                ><small data-i18n="upd.claude_sub">claude update · it cannot update itself inside the sandbox</small>
+              </button>
+              <button role="menuitem" data-upd="all">
+                <b data-i18n="upd.all">Everything</b><small data-i18n="upd.all_sub">odev update, then claude update</small>
+              </button>
+            </div>
+          </div>
+          <button
+            class="icon-btn head-only"
+            id="overviewBtn"
+            data-icon="grid"
+            aria-haspopup="dialog"
+            title="Open conversations"
+            aria-label="Open conversations"
+            data-i18n-title="head.overview"
+            data-i18n-aria="head.overview"
+          ></button>
+          <button
+            class="icon-btn head-only"
+            id="mainMenuBtn"
+            data-icon="menu"
+            aria-haspopup="menu"
+            title="Main menu"
+            aria-label="Main menu"
+            data-i18n-title="head.menu"
+            data-i18n-aria="head.menu"
+          ></button>
+          <button
+            class="icon-btn csd-only win-close"
+            id="winClose"
+            data-icon="close"
+            title="Close the window"
+            aria-label="Close the window"
+            data-i18n-title="head.win_close"
+            data-i18n-aria="head.win_close"
+          ></button>
+        </div>
+        <div class="tabrow" id="tabRow" data-tauri-drag-region></div>
+        <div class="terms" id="terms">
+          <div class="empty" id="empty">
+            <div class="empty-card">
+              <h2 data-i18n="empty.title">Pick a conversation</h2>
+              <p data-i18n="empty.text">Clicking a conversation resumes it in odev ai, inside its sandbox.</p>
+              <button class="btn primary" id="emptyNew" data-i18n="list.new">+ New conversation</button>
+              <p class="keys" data-i18n="empty.keys">Ctrl+N new · Ctrl+K search · Ctrl+, settings · F1 all shortcuts</p>
+            </div>
+            <section class="dyk" id="dyk" aria-live="polite">
+              <header><span class="dyk-ic" aria-hidden="true">💡</span><b data-i18n="dyk.title">Did you know?</b></header>
+              <p class="dyk-text" id="dykText"></p>
+              <div class="dyk-code" id="dykCode" hidden>
+                <code id="dykCmd"></code>
+                <button
+                  class="icon-btn sm"
+                  id="dykCopy"
+                  title="Copy"
+                  data-i18n-title="dyk.copy"
+                  aria-label="Copy"
+                  data-i18n-aria="dyk.copy"
+                >
+                  ⧉
+                </button>
+              </div>
+              <footer>
+                <span class="dyk-dots" id="dykDots" aria-hidden="true"></span>
+                <button class="btn sm" id="dykNext" data-i18n="dyk.next">Next tip →</button>
+              </footer>
+            </section>
+          </div>
+        </div>
+      </main>
+
+      <footer class="statusbar" id="statusbar">
+        <button class="sb" id="sbLive" title="Open terminals" data-i18n-title="sb.live_tip">● 0 running</button>
+        <button class="sb mono" id="sbSession" hidden title="Copy the session id" data-i18n-title="sb.session_tip"></button>
+        <button class="sb sb-diff" id="sbDiff" hidden></button>
+        <span class="sb-gap"></span>
+        <button class="sb" id="sbCheck" title="Configuration check" data-i18n-title="sb.check_tip" data-i18n="sb.checking">
+          … checking
+        </button>
+        <button class="sb sb-ic" id="sbHist" data-icon="clock" title="Activity" data-i18n-title="nav.hist"></button>
+        <button class="sb sb-ic" id="sbKeys" data-icon="keyboard" title="Keyboard shortcuts (F1)" data-i18n-title="sc.title_f1"></button>
+        <button class="sb mono" id="sbVersions" title="Diagnostics" data-i18n-title="sb.versions_tip"></button>
+      </footer>
+    </div>
+
+    <!-- Command palette (Ctrl+P): tabs, conversations, commands -->
+    <div class="palette-back" id="palette" hidden>
+      <div class="palette" role="dialog" aria-label="Command palette" data-i18n-aria="sc.palette">
+        <input
+          class="input"
+          id="palQ"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="Tabs, conversations, commands… (> commands only)"
+          data-i18n-placeholder="pal.ph"
+          aria-controls="palList"
+        />
+        <ul class="pal-list" id="palList" role="listbox"></ul>
+      </div>
+    </div>
+
+    <!-- Overview of the open conversations (header grid button) -->
+    <div class="overview" id="overview" role="dialog" aria-label="Open conversations" data-i18n-aria="head.overview" hidden>
+      <div class="ov-grid" id="ovGrid"></div>
+    </div>
+
+    <!-- Folders popover for the open conversation -->
+    <div class="popover" id="dirsPop" role="dialog" aria-label="Conversation folders" data-i18n-aria="pop.title" hidden>
+      <div class="row between">
+        <h3 data-i18n="pop.title">Conversation folders</h3>
+        <button class="icon-btn sm" id="closeDirs" aria-label="Close" data-i18n-aria="set.close">✕</button>
+      </div>
+      <div class="lbl" data-i18n="pop.cwd">Working directory</div>
+      <div class="cwd mono" id="popCwd"></div>
+      <div class="lbl" data-i18n="pop.dirs">Other folders Claude can open</div>
+      <p class="hint" data-i18n="dirs.hint">Claude can read and change the files in them, as in its working folder.</p>
+      <ul class="dirs" id="popDirs"></ul>
+      <div id="popDirRisk" class="stack"></div>
+      <div class="row">
+        <button class="btn sm" id="popAddDir" data-i18n="pop.add">+ Add a folder…</button>
+        <select class="input auto" id="popRecent" aria-label="Add a recent folder" data-i18n-aria="pop.recent_aria"></select>
+      </div>
+      <div class="cmd" id="popCmd"></div>
+      <button class="btn primary" id="popApply" data-i18n="pop.apply">Save and restart</button>
+    </div>
+
+    <!-- Source control of the open conversation's folder -->
+    <aside class="git-panel" id="gitPanel" role="dialog" aria-labelledby="gitTitle" hidden>
+      <header class="git-head">
+        <div class="min0">
+          <h3 id="gitTitle" data-i18n="git.title">Source control</h3>
+          <div class="git-root mono" id="gitRoot"></div>
+          <div class="git-wt" id="gitWt" hidden></div>
+          <div class="git-wt-row" id="gitWtRow" hidden>
+            <label for="gitWtSel" data-i18n="git.wt_label">Worktree</label>
+            <select class="input" id="gitWtSel"></select>
+            <span class="hint" id="gitWtN"></span>
+          </div>
+          <div class="git-branch mono"><span id="gitBranch"></span> <span class="git-sync" id="gitSync"></span></div>
+        </div>
+        <div class="git-actions">
+          <div class="seg" id="gitTabs" role="tablist">
+            <button role="tab" data-tab="changes" data-i18n="git.tab_changes">Changes</button
+            ><button role="tab" data-tab="pr" data-i18n="git.tab_pr">Pull request</button>
+          </div>
+          <button
+            class="icon-btn"
+            id="gitRefresh"
+            data-icon="refresh"
+            title="Refresh"
+            data-i18n-title="git.refresh"
+            aria-label="Refresh"
+            data-i18n-aria="git.refresh"
+          ></button>
+          <button
+            class="icon-btn"
+            id="gitClose"
+            data-icon="close"
+            title="Close"
+            data-i18n-title="set.close"
+            aria-label="Close"
+            data-i18n-aria="set.close"
+          ></button>
+        </div>
+      </header>
+      <div class="git-body">
+        <div class="git-files">
+          <div class="git-sec">
+            <span data-i18n="git.staged">Staged</span> <span class="gc" id="gitStagedN">0</span>
+            <button class="btn sm" id="gitUnstageAll" data-i18n="git.unstage_all">− All</button>
+          </div>
+          <ul class="git-list" id="gitStaged"></ul>
+          <div class="git-sec">
+            <span data-i18n="git.changes">Changes</span> <span class="gc" id="gitChangesN">0</span>
+            <button class="btn sm" id="gitStageAll" data-i18n="git.stage_all">+ All</button>
+          </div>
+          <ul class="git-list" id="gitChanges"></ul>
+          <p class="hint" id="gitEmpty" data-i18n="git.empty">Nothing to commit: the working tree is clean.</p>
+        </div>
+        <pre class="git-diff" id="gitDiff" aria-label="Diff"></pre>
+      </div>
+      <footer class="git-foot">
+        <textarea
+          class="input"
+          id="gitMsg"
+          rows="3"
+          data-i18n-placeholder="git.msg_ph"
+          placeholder="Commit message (Ctrl+Enter to commit)"
+        ></textarea>
+        <div class="row">
+          <button class="btn primary" id="gitCommit" disabled data-i18n="git.commit">✓ Commit</button>
+          <button
+            class="btn gen"
+            id="gitGen"
+            title="Write the message with AI"
+            data-i18n-title="git.gen"
+            aria-label="Write the message with AI"
+            data-i18n-aria="git.gen"
+          >
+            ⚡
+          </button>
+          <button class="btn" id="gitPush" data-i18n="git.push">⬆ Push</button>
+          <button class="btn" id="gitFetch" data-i18n="git.fetch">⤓ Fetch</button>
+        </div>
+        <p class="hint warn-text" id="gitAccess" hidden></p>
+        <pre class="git-out" id="gitOut" hidden></pre>
+      </footer>
+      <!-- Pull request of the branch, through the GitHub CLI -->
+      <section class="git-pr" id="gitPr">
+        <p class="hint" id="prLoading" data-i18n="pr.loading">Asking GitHub…</p>
+        <p class="hint warn-text" id="prWarn" hidden></p>
+        <div class="pr-cur" id="prCur" hidden></div>
+        <div class="pr-form" id="prForm" hidden>
+          <div class="pr-branches">
+            <label for="prBase" data-i18n="pr.base">Into</label>
+            <input class="input mono" id="prBase" list="prBases" autocomplete="off" spellcheck="false" />
+            <datalist id="prBases"></datalist>
+            <span class="pr-arrow">←</span>
+            <span class="mono pr-head" id="prHead"></span>
+            <span class="hint" id="prCommitsN"></span>
+          </div>
+          <label for="prTitle" data-i18n="pr.title">Title</label>
+          <input class="input" id="prTitle" />
+          <div class="row between">
+            <label for="prBody" data-i18n="pr.body">Description</label>
+            <button class="btn sm" id="prFill" data-i18n="pr.fill">↺ Fill from the commits</button>
+          </div>
+          <textarea class="input mono" id="prBody"></textarea>
+          <div class="row">
+            <button class="btn primary" id="prCreate" data-i18n="pr.create">Create pull request</button>
+            <label class="pr-draft"><input type="checkbox" class="switch" id="prDraft" /> <span data-i18n="pr.draft">Draft</span></label>
+            <span class="hint" id="prPushHint" hidden data-i18n="pr.push_first">The branch is pushed first.</span>
+          </div>
+          <pre class="git-out" id="prOut" hidden></pre>
+        </div>
+      </section>
+    </aside>
+
+    <!-- New conversation wizard -->
+    <div class="overlay" id="wizard" hidden>
+      <div class="modal wiz" role="dialog" aria-modal="true" aria-labelledby="wizTitle">
+        <header class="modal-head">
+          <div>
+            <h2 id="wizTitle" data-i18n="wiz.title">New conversation</h2>
+            <p class="sub" data-i18n="wiz.sub">It starts in odev ai, inside its sandbox.</p>
+          </div>
+          <button class="icon-btn" data-close aria-label="Close" data-i18n-aria="wiz.close">✕</button>
+        </header>
+        <div class="wiz-mode">
+          <div class="seg" id="wizMode" role="radiogroup" aria-label="Mode" data-i18n-aria="wiz.mode">
+            <button role="radio" data-mode="conv" data-i18n="wiz.mode_conv">Conversation</button
+            ><button role="radio" data-mode="analyze" data-i18n="wiz.mode_analyze" hidden>Analyze a task</button
+            ><button role="radio" data-mode="scaffold" data-i18n="wiz.mode_scaffold" hidden>Write the module</button
+            ><button role="radio" data-mode="feed" data-i18n="wiz.mode_feed">Demo database (odoo-feeder)</button>
+          </div>
+        </div>
+        <div class="wiz-body">
+          <!-- The working folder: a conversation's, or where odev analyze / scaffold run. -->
+          <div class="wiz-folder" id="wizFolder">
+            <div class="wiz-agent" id="wizAgentRow" hidden>
+              <div class="lbl" data-i18n="wiz.agent">AI</div>
+              <div class="seg" id="wizAgent" role="radiogroup" aria-label="AI" data-i18n-aria="wiz.agent"></div>
+            </div>
+            <div class="lbl" data-i18n="wiz.step_cwd">Working folder</div>
+            <p class="hint" id="wizCwdHint">Claude works in this folder. It cannot be changed later for this conversation.</p>
+            <div class="choices" id="wizCwds"></div>
+            <div class="risk" id="wizRisk" role="alert" hidden></div>
+            <button class="btn sm" id="wizPickCwd" hidden data-i18n="wiz.pick_other">Choose another folder…</button>
+          </div>
+          <section class="wiz-step" data-step="cwd">
+            <label class="lbl" for="wizPrompt" data-i18n="wiz.prompt">First message (optional)</label>
+            <textarea class="input" id="wizPrompt" rows="3" data-i18n-placeholder="wiz.prompt_ph"></textarea>
+            <div class="attach" id="wizAttach">
+              <ul class="files" id="wizFiles" aria-live="polite"></ul>
+              <button class="link-btn" id="wizAddFiles" type="button">
+                <span class="bi" data-icon="file"></span><span data-i18n="wiz.attach">Attach documents</span>
+              </button>
+              <span class="hint" data-i18n="wiz.attach_hint">or drop them here · a long pasted text becomes a file</span>
+            </div>
+            <details class="wiz-more" id="wizMore">
+              <summary data-i18n="wiz.more">More options</summary>
+              <div class="wiz-more-body">
+                <div class="lbl" data-i18n="wiz.dirs">Other folders Claude can open (optional)</div>
+                <p class="hint" data-i18n="dirs.hint">Claude can read and change the files in them, as in its working folder.</p>
+                <ul class="dirs" id="wizDirs"></ul>
+                <div id="wizDirRisk" class="stack"></div>
+                <div class="chips" id="wizRecentDirs"></div>
+                <button class="btn sm" id="wizAddDir" data-i18n="wiz.add_dir">+ Add a folder…</button>
+                <label class="yolo-box" id="wizYoloBox" hidden>
+                  <input type="checkbox" id="wizYolo" />
+                  <span
+                    ><b data-i18n="wiz.yolo">Yolo mode</b>
+                    <span class="hint" data-i18n="wiz.yolo_sub"
+                      >Claude runs every command without asking first (odev ai -y). Still inside the sandbox.</span
+                    ></span
+                  >
+                </label>
+              </div>
+            </details>
+          </section>
+          <section class="wiz-step" data-step="task" hidden>
+            <ol class="task-steps">
+              <li data-i18n="task.step_copy">In your browser, open the task and copy its description (select it, then Ctrl+C).</li>
+              <li data-i18n="task.step_launch">Click Start: odev reads what you copied, with its images and links.</li>
+            </ol>
+            <label class="lbl" for="taskComment" data-i18n="task.comment">Note for the AI (optional)</label>
+            <textarea class="input" id="taskComment" rows="2" data-i18n-placeholder="task.comment_ph"></textarea>
+            <div class="cmd" id="taskCmd"></div>
+          </section>
+          <section class="wiz-step" data-step="feed" hidden>
+            <p class="hint" data-i18n="feed.hint">
+              odoo-feeder fills an Odoo demo database with realistic data for the prospect's industry. An odev ai conversation then opens to
+              go on with the demo.
+            </p>
+            <div class="form-grid">
+              <label for="feedUrl"><span data-i18n="feed.url">Odoo URL</span> *</label>
+              <input class="input" id="feedUrl" type="url" placeholder="https://mycompany.odoo.com" />
+              <label for="feedLogin"><span data-i18n="feed.login">Login</span> *</label>
+              <input class="input" id="feedLogin" placeholder="admin" />
+              <label for="feedDb" data-i18n="feed.db">Database</label>
+              <input class="input" id="feedDb" data-i18n-placeholder="feed.db_ph" />
+              <label for="feedScope"><span data-i18n="feed.scope">Industry</span> *</label>
+              <input class="input" id="feedScope" data-i18n-placeholder="feed.scope_ph" />
+              <label for="feedCompany" data-i18n="feed.company">Company</label>
+              <input class="input" id="feedCompany" />
+              <label for="feedWebsite" data-i18n="feed.website">Website</label>
+              <input class="input" id="feedWebsite" type="url" placeholder="https://" />
+              <span class="form-lbl" data-i18n="feed.size">Data volume</span>
+              <div class="seg" id="feedSize" role="radiogroup" aria-label="Data volume" data-i18n-aria="feed.size">
+                <button role="radio" data-val="small" data-i18n="feed.small">Small</button
+                ><button role="radio" data-val="medium" data-i18n="feed.medium">Medium</button
+                ><button role="radio" data-val="big" data-i18n="feed.big">Big</button>
+              </div>
+              <label for="feedTemplate" data-i18n="feed.template">Template</label>
+              <textarea class="input mono" id="feedTemplate" rows="5" data-i18n-placeholder="feed.template_ph"></textarea>
+            </div>
+            <p class="hint" data-i18n="feed.secret">
+              🔒 The API key (or password) is asked in the terminal: Odev Desk never sees or stores it.
+            </p>
+          </section>
+        </div>
+        <footer class="modal-foot">
+          <button class="btn" data-close data-i18n="wiz.cancel">Cancel</button>
+          <span class="grow"></span>
+          <button class="btn primary" id="wizNext" data-i18n="wiz.launch">▶ Start</button>
+        </footer>
+      </div>
+    </div>
+
+    <!-- Project settings: the folders and MCP servers of every conversation working in a folder -->
+    <div class="overlay" id="projModal" hidden>
+      <div class="modal mcp" role="dialog" aria-modal="true" aria-labelledby="projTitle">
+        <header class="modal-head">
+          <div>
+            <h2 id="projTitle" data-i18n="proj.title">Project settings</h2>
+            <p class="sub mono" id="projSub"></p>
+          </div>
+          <button class="icon-btn" data-close aria-label="Close" data-i18n-aria="set.close">✕</button>
+        </header>
+        <div class="mcp-body">
+          <section class="proj-sec" id="gcolorSec" hidden>
+            <h3 data-i18n="gcolor.title">Colour</h3>
+            <div class="swatches" id="gcolorPick" role="radiogroup" aria-label="Colour" data-i18n-aria="gcolor.title"></div>
+          </section>
+          <section class="proj-sec" id="pagentSec">
+            <h3 data-i18n="pagent.title">AI</h3>
+            <p class="hint" data-i18n="pagent.hint">
+              The AI its new conversations (and those of its sub-folders) start with; a saved conversation keeps its own. Only the installed
+              ones ticked in Settings → Interface are offered.
+            </p>
+            <div class="seg" id="pagentPick" role="radiogroup" aria-label="AI" data-i18n-aria="pagent.title"></div>
+          </section>
+          <section class="proj-sec">
+            <h3 data-i18n="pdirs.title">Other folders</h3>
+            <p class="hint" data-i18n="pdirs.hint">
+              Every conversation working in this folder can also open these ones: a new one starts with them ticked (untick them there for
+              it alone), a saved one gets them at its next start. Kept on this computer.
+            </p>
+            <ul class="dirs" id="pdirsList"></ul>
+            <div id="pdirsRisk" class="stack"></div>
+            <div class="chips" id="pdirsRecent"></div>
+            <button class="btn sm" id="pdirsAdd" data-i18n="wiz.add_dir">+ Add a folder…</button>
+          </section>
+          <section class="proj-sec" id="pyoloSec" hidden>
+            <h3>Yolo</h3>
+            <p class="hint" data-i18n="pyolo.hint">
+              Its conversations start with odev ai -y: every command runs without asking, still in the sandbox.
+            </p>
+            <div class="seg" id="pyoloPick" role="radiogroup" aria-label="Yolo"></div>
+          </section>
+          <section class="proj-sec" id="mcpSec">
+            <h3 data-i18n="mcp.title">MCP servers</h3>
+            <p class="hint" data-i18n="mcp.hint">
+              Kept on this computer (~/.config/odev/ai-mcp.json), never in the repository; a repository's own .mcp.json is not used. 
+            </p>
+
+            <div class="mcp-list" id="mcpList"></div>
+            <button class="btn sm" id="mcpAdd" data-i18n="mcp.add">+ Add a server</button>
+          </section>
+          <section class="proj-sec">
+            <h3 data-i18n="plaunch.title">Launch command</h3>
+            <p class="hint" data-i18n="plaunch.hint">
+              How its conversations (and those of its sub-folders) start. Empty: the command it inherits, shown greyed. Brackets drop a part
+              when its value is empty.
+            </p>
+            <input class="input mono" id="plaunchCmd" aria-label="Launch command" data-i18n-aria="plaunch.title" />
+            <p class="hint" data-i18n="adv.vars">
+              Values: {id} session to resume, {dirs} added folders, {model}, {db}, {version}, {prompt} (new conversations).
+            </p>
+            <div class="cmd" id="plaunchPreview"></div>
+          </section>
+          <div class="risk" id="mcpError" role="alert" hidden></div>
+        </div>
+        <footer class="modal-foot">
+          <button class="btn" data-close data-i18n="wiz.cancel">Cancel</button>
+          <span class="grow"></span>
+          <button class="btn primary" id="mcpSave" data-i18n="mcp.save">Save</button>
+        </footer>
+      </div>
+    </div>
+
+    <!-- Settings -->
+    <div class="overlay" id="overlay" hidden>
+      <div class="modal settings" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+        <header class="modal-head">
+          <div>
+            <h2 id="setTitle" data-i18n="set.title">Settings</h2>
+            <p class="sub" id="setSub" data-i18n="set.sub">Odev Desk, odev and Claude Code</p>
+          </div>
+          <button class="icon-btn" data-close aria-label="Close" data-i18n-aria="set.close">✕</button>
+        </header>
+        <div class="settings-body">
+          <nav role="tablist" aria-label="Sections" data-i18n-aria="set.nav">
+            <div class="nav-grp" data-i18n="nav.app">Application</div>
+            <button role="tab" data-tab="ui">
+              <span class="ico" data-icon="contrast"></span><span data-i18n="nav.ui">Interface</span>
+            </button>
+            <button role="tab" data-tab="term">
+              <span class="ico" data-icon="terminal"></span><span data-i18n="nav.term">Terminal</span>
+            </button>
+            <button role="tab" data-tab="keys">
+              <span class="ico" data-icon="keyboard"></span><span data-i18n="nav.keys">Shortcuts</span>
+            </button>
+            <button role="tab" data-tab="adv">
+              <span class="ico" data-icon="sliders"></span><span data-i18n="nav.adv">Advanced</span>
+            </button>
+            <button role="tab" data-tab="hist">
+              <span class="ico" data-icon="clock"></span><span data-i18n="nav.hist">Activity</span>
+            </button>
+            <div class="nav-grp" data-i18n="nav.odev_claude">odev &amp; Claude</div>
+            <button role="tab" data-tab="odev">
+              <span class="ico" data-icon="settings"></span><span data-i18n="nav.odev">odev config</span>
+            </button>
+            <button role="tab" data-tab="skills">
+              <span class="ico" data-icon="sparkles"></span><span data-i18n="nav.skills">Skills</span>
+            </button>
+            <button role="tab" data-tab="claude">
+              <span class="ico" data-icon="file"></span><span data-i18n="nav.claude">CLAUDE.md</span>
+            </button>
+            <div class="nav-grp" data-i18n="nav.machine">Machine</div>
+            <button role="tab" data-tab="system">
+              <span class="ico" data-icon="check"></span><span data-i18n="nav.system">Config check</span>
+              <span class="badge" id="navCheck" hidden></span>
+            </button>
+            <button role="tab" data-tab="debug">
+              <span class="ico" data-icon="activity"></span><span data-i18n="nav.debug">Diagnostics</span>
+            </button>
+          </nav>
+
+          <section class="pane" id="pane-ui" hidden>
+            <div class="pane-head">
+              <h3 data-i18n="ui.title">Interface</h3>
+              <p class="sub" data-i18n="ui.sub">Applied right away and kept between launches.</p>
+            </div>
+            <div class="card">
+              <div class="field">
+                <div><div class="f-lbl" data-i18n="ui.lang">Language</div></div>
+                <div class="seg" id="prefLang" role="radiogroup" aria-label="Language" data-i18n-aria="ui.lang">
+                  <button role="radio" data-val="en">English</button><button role="radio" data-val="fr">Français</button>
+                </div>
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.feeder">Demo databases (odoo-feeder)</div>
+                  <div class="f-sub" data-i18n="ui.feeder_sub">
+                    Adds “Demo database” to New conversation: fill an Odoo database with a prospect's data.
+                  </div>
+                </div>
+                <input type="checkbox" class="switch" id="prefFeeder" aria-label="Demo databases" data-i18n-aria="ui.feeder" />
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.docs">Odoo documentation</div>
+                  <div class="f-sub" data-i18n="ui.docs_sub">
+                    Download odoo/documentation next to the code, to write or check docs. Ticking it opens the setup assistant.
+                  </div>
+                </div>
+                <input type="checkbox" class="switch" id="prefDocs" aria-label="Odoo documentation" data-i18n-aria="ui.docs" />
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.notify">Notifications</div>
+                  <div class="f-sub" data-i18n="ui.notify_sub">When a conversation in the background waits for you.</div>
+                </div>
+                <select class="input auto" id="prefNotify" data-pref="notify" aria-label="Notifications" data-i18n-aria="ui.notify">
+                  <option value="claude" data-i18n="ui.notify_claude">When Claude asks</option>
+                  <option value="guess" data-i18n="ui.notify_guess">Also guess from a pause</option>
+                  <option value="off" data-i18n="ui.notify_off">Off</option>
+                </select>
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.theme">Theme</div>
+                  <div class="f-sub" data-i18n="ui.theme_sub">Odoo 19 colours, light or dark.</div>
+                </div>
+                <div class="seg" id="prefTheme" role="radiogroup" aria-label="Theme" data-i18n-aria="ui.theme">
+                  <button role="radio" data-val="system" data-i18n="ui.theme_system">System</button
+                  ><button role="radio" data-val="light" data-i18n="ui.theme_light">☀ Light</button
+                  ><button role="radio" data-val="dark" data-i18n="ui.theme_dark">☾ Dark</button>
+                </div>
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.start">On start</div>
+                  <div class="f-sub" data-i18n="ui.start_sub">Reopen the conversation that was open when you quit.</div>
+                </div>
+                <div class="seg" id="prefStart" role="radiogroup" aria-label="On start" data-i18n-aria="ui.start">
+                  <button role="radio" data-val="last" data-i18n="ui.start_last">Last conversation</button
+                  ><button role="radio" data-val="home" data-i18n="ui.start_home">Home screen</button>
+                </div>
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.brand">Brand colours</div>
+                  <div class="f-sub" data-i18n="ui.brand_sub">Accent and action colours, in both themes.</div>
+                </div>
+                <div class="brand-pick">
+                  <div class="seg" id="brandPresets" role="radiogroup" aria-label="Brand colours" data-i18n-aria="ui.brand">
+                    <button role="radio" data-accent="" data-i18n="ui.brand_default">Odoo</button
+                    ><button role="radio" data-accent="#71639e" data-action="#017e84">Community</button
+                    ><button role="radio" data-accent="#017e84" data-action="#714b67">Teal</button
+                    ><button role="radio" data-accent="#e46e78" data-action="#21b799">Coral</button>
+                  </div>
+                  <label class="swatch"><input type="color" id="brandAccent" /><span data-i18n="ui.brand_accent">Accent</span></label>
+                  <label class="swatch"><input type="color" id="brandAction" /><span data-i18n="ui.brand_action">Action</span></label>
+                </div>
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.agents">Conversations from</div>
+                  <div class="f-sub" data-i18n="ui.agents_sub">
+                    Copilot and Antigravity conversations are resumed through odev ai --cli. Group them with Group by → Agent.
+                  </div>
+                </div>
+                <div class="agent-pick" id="prefAgents">
+                  <label><input type="checkbox" data-agent="claude" /> Claude Code</label>
+                  <label><input type="checkbox" data-agent="copilot" /> Copilot</label>
+                  <label><input type="checkbox" data-agent="agy" /> Antigravity</label>
+                </div>
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.density">List density</div>
+                  <div class="f-sub" data-i18n="ui.density_sub">Condensed: one line per conversation, to see more of them.</div>
+                </div>
+                <div class="seg" id="prefDensity" role="radiogroup" aria-label="List density" data-i18n-aria="ui.density">
+                  <button role="radio" data-val="comfortable" data-i18n="ui.density_comfortable">Comfortable</button
+                  ><button role="radio" data-val="condensed" data-i18n="ui.density_condensed">Condensed</button>
+                </div>
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.open_as">Open conversations</div>
+                  <div class="f-sub" data-i18n="ui.open_as_sub">
+                    Grouped under “Active” at the top of the list, or as tabs above the terminal.
+                  </div>
+                </div>
+                <div class="seg" id="prefOpenAs" role="radiogroup" aria-label="Open conversations" data-i18n-aria="ui.open_as">
+                  <button role="radio" data-val="list" data-i18n="ui.open_list">In the list</button
+                  ><button role="radio" data-val="tabs" data-i18n="ui.open_tabs">Tabs</button>
+                </div>
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.head_icons">Icons in the header</div>
+                  <div class="f-sub" data-i18n="ui.head_icons_sub">
+                    New conversation, overview and menu as icons, as in GNOME Console; tabs on their own row.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  class="switch"
+                  data-pref-bool="headIcons"
+                  aria-label="Icons in the header"
+                  data-i18n-aria="ui.head_icons"
+                />
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.tab_path">Folder under the tabs</div>
+                  <div class="f-sub" data-i18n="ui.tab_path_sub">The folder each conversation works in, under its tab's title.</div>
+                </div>
+                <input
+                  type="checkbox"
+                  class="switch"
+                  data-pref-bool="tabPath"
+                  aria-label="Folder under the tabs"
+                  data-i18n-aria="ui.tab_path"
+                />
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.side_peek">Slide the list in</div>
+                  <div class="f-sub" data-i18n="ui.side_peek_sub">
+                    List hidden (Ctrl+B): point at the window's left edge to show it over the terminal.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  class="switch"
+                  data-pref-bool="sidePeek"
+                  aria-label="Slide the list in"
+                  data-i18n-aria="ui.side_peek"
+                />
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.label">Conversation name in the list</div>
+                  <div class="f-sub" data-i18n="ui.label_sub">Its title, or the folder it works in.</div>
+                </div>
+                <div class="seg" id="prefLabel" role="radiogroup" aria-label="Conversation name in the list" data-i18n-aria="ui.label">
+                  <button role="radio" data-val="title" data-i18n="ui.label_title">Title</button
+                  ><button role="radio" data-val="folder" data-i18n="ui.label_folder">Folder</button>
+                </div>
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.path">Path in the list</div>
+                  <div class="f-sub" data-i18n="ui.path_sub">Under each conversation's title.</div>
+                </div>
+                <select class="input auto" data-pref="path" aria-label="Path in the list" data-i18n-aria="ui.path">
+                  <option value="repo" data-i18n="ui.path_repo">Folder name</option>
+                  <option value="full" data-i18n="ui.path_full">Full path</option>
+                  <option value="hide" data-i18n="ui.path_hide">Hidden</option>
+                </select>
+              </div>
+            </div>
+            <p class="hint" data-i18n="ui.hint">Grouping and sorting are set at the top of the conversation list.</p>
+          </section>
+
+          <section class="pane" id="pane-term" hidden>
+            <div class="pane-head row between">
+              <div>
+                <h3 data-i18n="term.title">Terminal</h3>
+                <p class="sub" data-i18n="term.sub">Colours, font and cursor of the conversations' terminals. Applied right away.</p>
+              </div>
+              <button class="btn sm" id="termGhostty" data-i18n="term.ghostty">Import from Ghostty</button>
+            </div>
+            <div class="card">
+              <div class="field">
+                <div><div class="f-lbl" data-i18n="term.theme">Colours</div></div>
+                <select class="input auto" id="termThemeSel" aria-label="Colours" data-i18n-aria="term.theme">
+                  <option value="app" data-i18n="term.theme_app">Follow the app (light / dark)</option>
+                  <option value="catppuccin-mocha">Catppuccin Mocha</option>
+                  <option value="catppuccin-latte">Catppuccin Latte</option>
+                  <option value="tokyo-night">Tokyo Night</option>
+                  <option value="dracula">Dracula</option>
+                  <option value="github-light">GitHub Light</option>
+                  <optgroup id="ghosttyThemes" label="Ghostty" hidden></optgroup>
+                </select>
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="term.custom">Your colours</div>
+                  <div class="f-sub" data-i18n="term.custom_sub">Over the scheme above. Reset: the scheme's own colour.</div>
+                </div>
+                <div class="row tight term-colors">
+                  <label class="swatch"><input type="color" data-tcolor="termBg" /><span data-i18n="term.bg">Background</span></label>
+                  <label class="swatch"><input type="color" data-tcolor="termFg" /><span data-i18n="term.fg">Text</span></label>
+                  <label class="swatch"
+                    ><input type="color" data-tcolor="termCursorColor" /><span data-i18n="term.cursor_color">Cursor</span></label
+                  >
+                  <button class="btn sm" id="termColorsReset" data-i18n="term.reset">Reset</button>
+                </div>
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="term.opacity">Background opacity</div>
+                  <div class="f-sub" data-i18n="term.opacity_sub">
+                    Below 100 %, the desktop shows through the terminal (needs a compositor; no blur).
+                  </div>
+                </div>
+                <div class="row tight">
+                  <input
+                    type="range"
+                    id="termOpacity"
+                    min="50"
+                    max="100"
+                    step="5"
+                    aria-label="Background opacity"
+                    data-i18n-aria="term.opacity"
+                  />
+                  <span class="hint mono" id="termOpacityVal"></span>
+                </div>
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="term.font">Font</div>
+                  <div class="f-sub" data-i18n="term.font_sub">Any installed monospace font. Empty: JetBrains Mono.</div>
+                </div>
+                <input
+                  class="input auto mono"
+                  data-pref="termFont"
+                  list="termFonts"
+                  placeholder="JetBrains Mono"
+                  aria-label="Font"
+                  data-i18n-aria="term.font"
+                />
+                <datalist id="termFonts">
+                  <option value="JetBrainsMono Nerd Font"></option>
+                  <option value="JetBrains Mono"></option>
+                  <option value="Fira Code"></option>
+                  <option value="Cascadia Code"></option>
+                  <option value="Iosevka"></option>
+                  <option value="Source Code Pro"></option>
+                  <option value="Hack"></option>
+                  <option value="DejaVu Sans Mono"></option>
+                </datalist>
+              </div>
+              <div class="field">
+                <div><div class="f-lbl" data-i18n="ui.font">Text size</div></div>
+                <select class="input auto" data-pref="fontSize" aria-label="Text size" data-i18n-aria="ui.font">
+                  <option value="11">11</option>
+                  <option value="12">12</option>
+                  <option value="13">13</option>
+                  <option value="14">14</option>
+                  <option value="15">15</option>
+                  <option value="16">16</option>
+                  <option value="18">18</option>
+                  <option value="20">20</option>
+                </select>
+              </div>
+              <div class="field">
+                <div><div class="f-lbl" data-i18n="term.line">Line height</div></div>
+                <select class="input auto" data-pref="termLineHeight" aria-label="Line height" data-i18n-aria="term.line">
+                  <option value="1">1.0</option>
+                  <option value="1.1">1.1</option>
+                  <option value="1.15">1.15</option>
+                  <option value="1.2">1.2</option>
+                  <option value="1.3">1.3</option>
+                  <option value="1.4">1.4</option>
+                </select>
+              </div>
+              <div class="field">
+                <div><div class="f-lbl" data-i18n="term.cursor">Cursor</div></div>
+                <div class="row tight">
+                  <div class="seg" id="termCursor" role="radiogroup" aria-label="Cursor" data-i18n-aria="term.cursor">
+                    <button role="radio" data-val="bar" data-i18n="term.cursor_bar">Bar</button
+                    ><button role="radio" data-val="block" data-i18n="term.cursor_block">Block</button
+                    ><button role="radio" data-val="underline" data-i18n="term.cursor_underline">Underline</button>
+                  </div>
+                  <label class="row tight"
+                    ><input type="checkbox" class="switch" id="termBlink" /> <span class="hint" data-i18n="term.blink">Blink</span></label
+                  >
+                </div>
+              </div>
+              <div class="field">
+                <div><div class="f-lbl" data-i18n="term.padding">Padding</div></div>
+                <select class="input auto" data-pref="termPadding" aria-label="Padding" data-i18n-aria="term.padding">
+                  <option value="2">2</option>
+                  <option value="5">5</option>
+                  <option value="8">8</option>
+                  <option value="12">12</option>
+                  <option value="16">16</option>
+                </select>
+              </div>
+            </div>
+          </section>
+
+          <section class="pane" id="pane-keys" hidden>
+            <div class="pane-head">
+              <h3 data-i18n="sc.title">Keyboard shortcuts</h3>
+              <p class="sub" data-i18n="sc.sub">
+                In a terminal, Ctrl+N, Ctrl+K, Ctrl+P and Ctrl+B need Shift too: without it they go to the shell.
+              </p>
+            </div>
+            <div id="keysList" class="keys-grid"></div>
+          </section>
+
+          <section class="pane" id="pane-adv" hidden>
+            <div class="pane-head">
+              <h3 data-i18n="adv.title">Advanced</h3>
+              <p class="sub" data-i18n="adv.sub">How a conversation is started. Brackets drop a part when its value is empty.</p>
+            </div>
+            <div class="card adv-card">
+              <label class="f-lbl" for="launcherDefault" data-i18n="adv.default">Default command</label>
+              <div class="row">
+                <input class="input mono" id="launcherDefault" />
+                <button class="btn sm" id="launcherReset" data-i18n="adv.reset">Reset to odev ai</button>
+              </div>
+              <p class="hint" data-i18n="adv.vars">
+                Values: {id} session to resume, {dirs} added folders, {model}, {db}, {version}, {prompt} (new conversations).
+              </p>
+              <div class="f-lbl" data-i18n="adv.per_folder">Per folder</div>
+              <div id="launcherList" class="stack"></div>
+              <p class="hint" id="launcherNone" data-i18n="adv.none">No folder override: every folder uses the default command.</p>
+              <div><button class="btn sm" id="launcherAdd" data-i18n="adv.add">+ Command for a folder…</button></div>
+              <label class="f-lbl" for="editorCmd" data-i18n="adv.editor">Editor command</label>
+              <input class="input mono" id="editorCmd" placeholder="code {dir}" />
+              <p class="hint" data-i18n="adv.editor_hint">
+                Ctrl+Alt+E opens the conversation's folder with it ({dir}). E.g. code {dir}, pycharm {dir}, zed {dir}.
+              </p>
+              <label class="f-lbl" for="folderCmd" data-i18n="adv.folder">Folder command</label>
+              <input class="input mono" id="folderCmd" placeholder="File manager" data-i18n-placeholder="adv.folder_ph" />
+              <p class="hint" data-i18n="adv.folder_hint">
+                “Open folder location” runs it ({dir}). Empty: the file manager. E.g. nautilus {dir}, dolphin {dir}, ghostty
+                --working-directory={dir}.
+              </p>
+              <div class="f-lbl" data-i18n="adv.preview">Preview</div>
+              <div class="cmd" id="launcherPreview"></div>
+              <p class="callout-warn" data-i18n="adv.warn">
+                Only odev ai runs Claude in odev's sandbox. Another command runs as you, with your rights.
+              </p>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="adv.yolo">Offer yolo mode</div>
+                  <div class="f-sub" data-i18n="adv.yolo_sub">
+                    Adds a "yolo" box to New conversation (odev ai -y): Claude then runs every command without asking. Unticked each time.
+                  </div>
+                </div>
+                <input type="checkbox" class="switch" id="prefYolo" aria-label="Offer yolo mode" data-i18n-aria="adv.yolo" />
+              </div>
+            </div>
+          </section>
+
+          <section class="pane" id="pane-hist" hidden>
+            <div class="pane-head row between">
+              <div>
+                <h3 data-i18n="hist.title">Activity</h3>
+                <p class="sub" data-i18n="hist.sub">
+                  Commands run by the app for you, with their output: fixes, updates, git, AI commit messages.
+                </p>
+              </div>
+              <div class="row">
+                <button class="btn sm" id="histOdev" title="odev history" data-i18n="hist.odev">odev history</button
+                ><button class="btn sm" id="histClear" data-i18n="hist.clear">Clear</button>
+              </div>
+            </div>
+            <p class="hint" id="histEmpty" data-i18n="hist.empty">Nothing yet.</p>
+            <div id="histList" class="stack"></div>
+          </section>
+
+          <section class="pane" id="pane-system" hidden>
+            <div class="pane-head row between">
+              <div>
+                <h3 data-i18n="sys.title">Configuration check</h3>
+                <p class="sub" id="sysOs">…</p>
+              </div>
+              <div class="row">
+                <button class="btn sm" id="openSetup" data-i18n="setup.open">✦ Setup assistant</button
+                ><button class="btn sm" id="sysRun" data-i18n="sys.rerun">↻ Check again</button
+                ><button class="btn sm primary" id="sysFixAll" hidden data-i18n="sys.fix_all">Fix everything</button>
+              </div>
+            </div>
+            <div id="sysList" class="stack"></div>
+            <p class="hint" data-i18n="sys.hint">
+              “Fix” opens a terminal with the command: you see it before it runs and type your password if sudo asks for it.
+            </p>
+          </section>
+
+          <section class="pane" id="pane-debug" hidden>
+            <div class="pane-head row between">
+              <div>
+                <h3 data-i18n="dbg.title">Diagnostics</h3>
+                <p class="sub" data-i18n="dbg.sub">Attach to a ticket: system, versions, checks and odev config (secrets masked).</p>
+              </div>
+              <div class="row">
+                <button class="btn sm" id="dbgRefresh" data-i18n="dbg.refresh">↻ Refresh</button
+                ><button class="btn sm primary" id="dbgCopy" data-i18n="dbg.copy">Copy</button>
+              </div>
+            </div>
+            <div id="dbgSections" class="dbg"></div>
+          </section>
+
+          <section class="pane" id="pane-skills" hidden>
+            <div class="pane-head row between">
+              <h3 data-i18n="nav.skills">Skills</h3>
+              <select class="input auto" id="repoFilter"></select>
+            </div>
+            <div id="repoInfo" class="hint"></div>
+            <div id="skills" class="stack"></div>
+            <div id="skillEdit" class="stack grow" hidden>
+              <div class="row between">
+                <div class="lbl" id="skillEditTitle"></div>
+                <button class="btn sm" data-fullscreen title="Full screen" data-i18n-title="md.full" data-i18n="md.full_btn">
+                  ⤢ Full screen
+                </button>
+              </div>
+              <div class="md-shell">
+                <div class="md-ed" id="skillEd"></div>
+              </div>
+              <input class="input" id="prTitle" placeholder="Summary of the change (PR title)" data-i18n-placeholder="skills.pr_title" />
+              <textarea class="input" id="prBody" rows="3" placeholder="Why this change?" data-i18n-placeholder="skills.pr_body"></textarea>
+              <div class="row">
+                <button class="btn primary" id="sendPr" data-i18n="skills.pr_send">Create a draft PR</button
+                ><button class="btn" id="cancelPr" data-i18n="skills.pr_cancel">Cancel</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="pane" id="pane-odev" hidden>
+            <div class="pane-head row between">
+              <div>
+                <h3 data-i18n="cfg.title">odev config</h3>
+                <p class="sub mono">~/.config/odev/odev.cfg</p>
+              </div>
+              <label class="row tight"
+                ><input type="checkbox" class="switch" id="cfgAll" /> <span class="hint" data-i18n="cfg.all">All keys</span></label
+              >
+            </div>
+            <form class="cfg" id="cfg"></form>
+            <div class="row">
+              <button class="btn primary" id="saveCfg" data-i18n="cfg.save">Save</button
+              ><span class="hint" data-i18n="cfg.hint">[security] is never shown. A backup copy is made on the first save.</span>
+            </div>
+          </section>
+
+          <section class="pane" id="pane-claude" hidden>
+            <div class="pane-head row between">
+              <div>
+                <h3 data-i18n="md.title">Main CLAUDE.md</h3>
+                <p class="sub mono">~/.claude/CLAUDE.md</p>
+              </div>
+              <div class="row">
+                <button class="btn sm" id="toggleHist" aria-pressed="true" data-i18n="md.history_btn">History</button
+                ><button class="btn sm" data-fullscreen title="Full screen" data-i18n-title="md.full" data-i18n="md.full_btn">
+                  ⤢ Full screen
+                </button>
+              </div>
+            </div>
+            <div class="md" id="mdLayout">
+              <div class="md-ed" id="mdEd" aria-label="CLAUDE.md content" data-i18n-aria="md.aria"></div>
+              <div class="md-side">
+                <div class="lbl" data-i18n="md.history">History</div>
+                <ul class="hist" id="hist"></ul>
+              </div>
+            </div>
+            <div class="row">
+              <button class="btn primary" id="saveMd" data-i18n="md.save">Save</button
+              ><button class="btn" id="restoreMd" disabled data-i18n="md.restore">Load the selected version</button>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <!-- First-run setup: installs and configures what odev needs, step by step -->
+    <div class="splash" id="setup" role="dialog" aria-modal="true" aria-labelledby="setupTitle" hidden>
+      <div class="splash-card">
+        <header class="splash-head">
+          <svg class="logo-img big" aria-hidden="true"><use href="#logo" /></svg>
+          <div>
+            <h1 id="setupTitle" data-i18n="setup.title">Welcome to Odev Desk</h1>
+            <p class="sub" data-i18n="setup.sub">Let's get this machine ready to run odev and Odoo. Steps already done are skipped.</p>
+          </div>
+        </header>
+        <label class="setup-role">
+          <input type="checkbox" class="switch" id="setupDocs" />
+          <span data-i18n="setup.docs">Also download the Odoo documentation</span>
+          <span class="hint" data-i18n="setup.docs_hint">To write or check docs. Can be done later from Settings → Interface.</span>
+        </label>
+        <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="setupProgress">
+          <div class="bar" id="setupBar"></div>
+        </div>
+        <div class="progress-lbl"><span id="setupPct"></span><span id="setupNow"></span></div>
+        <div class="splash-body">
+          <ol class="setup-steps" id="setupSteps"></ol>
+          <div class="setup-side">
+            <div class="risk" id="setupFail" role="alert" hidden></div>
+            <div class="setup-term" id="setupTerm"></div>
+            <p class="hint" data-i18n="setup.term_hint">Commands run here: type when asked (sudo password, odev setup questions).</p>
+          </div>
+        </div>
+        <footer class="splash-foot">
+          <button class="btn" id="setupSkip" data-i18n="setup.skip">Skip for now</button>
+          <span class="grow"></span>
+          <button class="btn" id="setupSkipStep" hidden data-i18n="setup.skip_step">Skip this step</button>
+          <button class="btn" id="setupRecheck" data-i18n="setup.recheck">↻ Check again</button>
+          <button class="btn primary" id="setupGo" data-i18n="setup.start">Start setup</button>
+        </footer>
+      </div>
+    </div>
+
+    <div class="menu ctx" id="convMenu" role="menu" hidden></div>
+    <div class="toast" id="toast" hidden></div>
+
+    <script src="vendor/xterm.js"></script>
+    <script src="vendor/addon-fit.js"></script>
+    <script src="vendor/addon-webgl.js"></script>
+    <script src="vendor/addon-unicode11.js"></script>
+    <script src="vendor/toastui-editor-all.js"></script>
+    <script src="i18n.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

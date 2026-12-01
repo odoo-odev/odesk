@@ -1,0 +1,243 @@
+//! Running git directly: arguments as argv (never through a shell), stdin closed unless
+//! a commit message is fed, killed with its whole process group after a timeout.
+
+use std::io::{self, Read, Write};
+use std::os::unix::process::CommandExt;
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{self, Receiver};
+use std::thread;
+use std::time::{Duration, Instant};
+
+pub(super) const READ_TIMEOUT: Duration = Duration::from_secs(4);
+pub(super) const WRITE_TIMEOUT: Duration = Duration::from_secs(30);
+pub(super) const NETWORK_TIMEOUT: Duration = Duration::from_secs(120);
+pub(super) const COMMIT_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// Bytes kept from a read command (status, diff...).
+const READ_CAP: usize = 8 * 1024 * 1024;
+/// Bytes kept from the output of a commit, push or fetch.
+pub(super) const RUN_CAP: usize = 100 * 1024;
+
+/// The kept bytes of a pipe and whether some were dropped, once read.
+type Drained = Receiver<(Vec<u8>, bool)>;
+
+pub(super) struct Opts<'a> {
+    timeout: Duration,
+    /// Read-only command: no optional lock (`GIT_OPTIONAL_LOCKS=0`).
+    read_only: bool,
+    /// stdout and stderr in one stream, in the order they were written.
+    merged: bool,
+    stdin: Option<&'a str>,
+    cap: usize,
+}
+
+impl<'a> Opts<'a> {
+    pub(super) fn read() -> Self {
+        Opts {
+            timeout: READ_TIMEOUT,
+            read_only: true,
+            merged: false,
+            stdin: None,
+            cap: READ_CAP,
+        }
+    }
+
+    /// A command changing the repository, its output merged and capped to [`RUN_CAP`].
+    pub(super) fn write(timeout: Duration) -> Self {
+        Opts {
+            timeout,
+            read_only: false,
+            merged: true,
+            stdin: None,
+            cap: RUN_CAP,
+        }
+    }
+
+    pub(super) fn timeout(self, timeout: Duration) -> Self {
+        Opts { timeout, ..self }
+    }
+
+    pub(super) fn cap(self, cap: usize) -> Self {
+        Opts { cap, ..self }
+    }
+
+    pub(super) fn stdin(self, text: &'a str) -> Self {
+        Opts {
+            stdin: Some(text),
+            ..self
+        }
+    }
+}
+
+pub(super) struct GitOut {
+    /// Exit code, `None` when killed after the timeout or not started.
+    pub(super) code: Option<i32>,
+    /// stdout, or stdout and stderr interleaved for merged commands.
+    pub(super) stdout: Vec<u8>,
+    pub(super) stderr: Vec<u8>,
+    /// The output went over the cap and was cut.
+    pub(super) truncated: bool,
+}
+
+impl GitOut {
+    fn failed(text: String) -> Self {
+        GitOut {
+            code: None,
+            stdout: Vec::new(),
+            stderr: text.into_bytes(),
+            truncated: false,
+        }
+    }
+
+    pub(super) fn ok(&self) -> bool {
+        self.code == Some(0)
+    }
+
+    pub(super) fn stdout_text(&self) -> String {
+        String::from_utf8_lossy(&self.stdout).into_owned()
+    }
+
+    /// What went wrong, from stderr.
+    pub(super) fn error(&self) -> String {
+        let text = String::from_utf8_lossy(&self.stderr);
+        let text = text.trim();
+        match text
+            .lines()
+            .find(|l| l.starts_with("fatal:") || l.starts_with("error:"))
+        {
+            Some(line) => line.to_string(),
+            None if text.is_empty() => format!("git failed (code {})", self.code.unwrap_or(-1)),
+            None => text.to_string(),
+        }
+    }
+}
+
+fn command(program: &Path, dir: &Path, args: &[&str], opts: &Opts) -> Command {
+    let mut cmd = Command::new(program);
+    cmd.current_dir(dir)
+        .args(args)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("LC_ALL", "C")
+        .env("GH_PROMPT_DISABLED", "1")
+        .env("GH_NO_UPDATE_NOTIFIER", "1")
+        .env("NO_COLOR", "1")
+        .stdin(if opts.stdin.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .process_group(0);
+    if opts.read_only {
+        cmd.env("GIT_OPTIONAL_LOCKS", "0");
+    }
+    cmd
+}
+
+/// Keep the first `cap` bytes of `pipe`, then discard the rest so the child never blocks.
+fn drain(mut pipe: impl Read + Send + 'static, cap: usize) -> Drained {
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = pipe.by_ref().take(cap as u64 + 1).read_to_end(&mut buf);
+        let truncated = buf.len() > cap;
+        buf.truncate(cap);
+        let _ = tx.send((buf, truncated));
+        let _ = io::copy(&mut pipe, &mut io::sink());
+    });
+    rx
+}
+
+/// Start git, returning the child and the receivers of (stdout, stderr).
+fn spawn(
+    program: &Path,
+    dir: &Path,
+    args: &[&str],
+    opts: &Opts,
+) -> io::Result<(Child, Drained, Option<Drained>)> {
+    let mut cmd = command(program, dir, args, opts);
+    let merged = if opts.merged {
+        let (reader, writer) = io::pipe()?;
+        cmd.stdout(writer.try_clone()?).stderr(writer);
+        Some(reader)
+    } else {
+        cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+        None
+    };
+    let mut child = cmd.spawn()?;
+    // Drop our copies of the write ends, or the merged pipe never reaches EOF.
+    drop(cmd);
+    if let (Some(text), Some(mut stdin)) = (opts.stdin, child.stdin.take()) {
+        let text = text.to_string();
+        thread::spawn(move || {
+            let _ = stdin.write_all(text.as_bytes());
+        });
+    }
+    Ok(match merged {
+        Some(reader) => (child, drain(reader, opts.cap), None),
+        None => {
+            let out = drain(child.stdout.take().expect("piped stdout"), opts.cap);
+            let err = drain(child.stderr.take().expect("piped stderr"), opts.cap);
+            (child, out, Some(err))
+        }
+    })
+}
+
+/// Wait for `child` until `timeout`, then kill its process group. `None` on timeout.
+fn wait(child: &mut Child, timeout: Duration) -> Result<Option<i32>, ()> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return Ok(status.code()),
+            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(10)),
+            _ => {
+                // SAFETY: plain syscall on the group created for this child.
+                unsafe { libc::killpg(child.id() as libc::pid_t, libc::SIGKILL) };
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(());
+            }
+        }
+    }
+}
+
+fn collect(rx: &Drained) -> (Vec<u8>, bool) {
+    // A grandchild (a hook) that left the group may keep the pipe open: don't wait for it.
+    rx.recv_timeout(Duration::from_millis(300))
+        .unwrap_or_default()
+}
+
+/// Run `git args...` in `dir`.
+pub(super) fn git(dir: &Path, args: &[&str], opts: &Opts) -> GitOut {
+    program(Path::new("git"), dir, args, opts)
+}
+
+/// Run `program args...` in `dir` (argv, never through a shell).
+pub(super) fn program(program: &Path, dir: &Path, args: &[&str], opts: &Opts) -> GitOut {
+    let name = program
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    let (mut child, out, err) = match spawn(program, dir, args, opts) {
+        Ok(spawned) => spawned,
+        Err(e) => return GitOut::failed(format!("Cannot run {name}: {e}")),
+    };
+    let code = wait(&mut child, opts.timeout);
+    let (stdout, truncated) = collect(&out);
+    let stderr = err.map(|rx| collect(&rx).0).unwrap_or_default();
+    match code {
+        Ok(code) => GitOut {
+            code,
+            stdout,
+            stderr,
+            truncated,
+        },
+        Err(()) => GitOut {
+            code: None,
+            stdout,
+            stderr: format!("{name} timed out ({} s)", opts.timeout.as_secs()).into_bytes(),
+            truncated,
+        },
+    }
+}

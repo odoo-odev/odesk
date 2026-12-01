@@ -1,0 +1,277 @@
+//! Skills of the repositories odev syncs, and pull requests proposing changes to them.
+//!
+//! Repositories come from `[skills] repositories` in odev.cfg when set, otherwise the two
+//! PS/BS repositories. They are read from odev's own clones under `[paths] repositories`;
+//! a pull request is prepared in a throwaway git worktree, so the clone odev force-pulls
+//! is never touched.
+
+use crate::config::{cfg_get, set_odev_cfg};
+use chrono::Local;
+use serde::Serialize;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+const DEFAULT_REPOS: &[&str] = &["odoo-ps/ps-ai-skills", "odoo-ps/bs-ai-skills"];
+
+#[derive(Serialize)]
+pub struct Skill {
+    name: String,
+    dir: String,
+    description: String,
+    repo: String,
+    path: String,
+    enabled: bool,
+}
+
+#[derive(Serialize)]
+pub struct Repo {
+    repo: String,
+    cloned: bool,
+    path: String,
+}
+
+#[derive(Serialize)]
+pub struct SkillList {
+    repos: Vec<Repo>,
+    skills: Vec<Skill>,
+}
+
+fn repositories_root() -> PathBuf {
+    cfg_get("paths", "repositories")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            dirs::home_dir()
+                .unwrap_or_default()
+                .join("odoo")
+                .join("repositories")
+        })
+}
+
+fn repos() -> Vec<String> {
+    cfg_get("skills", "repositories")
+        .map(|v| {
+            v.split(',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect()
+        })
+        .filter(|v: &Vec<String>| !v.is_empty())
+        .unwrap_or_else(|| DEFAULT_REPOS.iter().map(|s| s.to_string()).collect())
+}
+
+fn disabled() -> Vec<String> {
+    cfg_get("skills", "disabled")
+        .map(|v| {
+            v.split(',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// A top-level value of the YAML front matter. Besides `key: value`, it reads the value on
+/// the indented lines after `key:` (plain or quoted, or a `>` / `|` block), joined with spaces.
+fn frontmatter(text: &str, key: &str) -> Option<String> {
+    let body = text.strip_prefix("---")?;
+    let end = body.find("\n---")?;
+    let mut lines = body[..end].lines().skip_while(|l| {
+        l.starts_with([' ', '\t']) || l.split_once(':').is_none_or(|(k, _)| k.trim_end() != key)
+    });
+    let (_, first) = lines.next()?.split_once(':')?;
+    let first = first.trim();
+    let mut parts: Vec<&str> = Vec::new();
+    if !matches!(first, "" | ">" | "|" | ">-" | "|-" | ">+" | "|+") {
+        parts.push(first);
+    }
+    if parts.is_empty() {
+        parts.extend(
+            lines
+                .take_while(|l| l.trim().is_empty() || l.starts_with([' ', '\t']))
+                .map(str::trim)
+                .filter(|l| !l.is_empty()),
+        );
+    }
+    let value = parts.join(" ");
+    let value = value.trim();
+    let unquoted = [('"', '"'), ('\'', '\'')]
+        .iter()
+        .find_map(|&(a, b)| value.strip_prefix(a)?.strip_suffix(b))
+        .unwrap_or(value);
+    (!unquoted.is_empty()).then(|| unquoted.to_string())
+}
+
+#[tauri::command]
+pub fn list_skills() -> SkillList {
+    let root = repositories_root();
+    let off = disabled();
+    let mut out = SkillList {
+        repos: vec![],
+        skills: vec![],
+    };
+    for repo in repos() {
+        let path = root.join(&repo);
+        out.repos.push(Repo {
+            repo: repo.clone(),
+            cloned: path.is_dir(),
+            path: path.display().to_string(),
+        });
+        let Ok(entries) = fs::read_dir(path.join("skills")) else {
+            continue;
+        };
+        let mut skills: Vec<Skill> = entries
+            .flatten()
+            .filter_map(|e| {
+                let file = e.path().join("SKILL.md");
+                let text = fs::read_to_string(&file).ok()?;
+                let dir = e.file_name().to_string_lossy().to_string();
+                let name = frontmatter(&text, "name").unwrap_or_else(|| dir.clone());
+                Some(Skill {
+                    enabled: !off.contains(&name) && !off.contains(&dir),
+                    description: frontmatter(&text, "description").unwrap_or_default(),
+                    path: file.display().to_string(),
+                    repo: repo.clone(),
+                    name,
+                    dir,
+                })
+            })
+            .collect();
+        skills.sort_by(|a, b| a.name.cmp(&b.name));
+        out.skills.extend(skills);
+    }
+    out
+}
+
+/// Add or remove a skill from `[skills] disabled`, which odev reads on its next sync.
+#[tauri::command]
+pub fn set_skill_enabled(name: String, enabled: bool) -> Result<(), String> {
+    let mut off = disabled();
+    off.retain(|s| s != &name);
+    if !enabled {
+        off.push(name);
+    }
+    set_odev_cfg("skills".into(), "disabled".into(), off.join(","))
+}
+
+#[tauri::command]
+pub fn read_skill(path: String) -> Result<String, String> {
+    let root = repositories_root();
+    if !Path::new(&path).starts_with(&root) {
+        return Err("path outside the odev repositories".into());
+    }
+    fs::read_to_string(path).map_err(|e| e.to_string())
+}
+
+fn run(dir: &Path, program: &str, args: &[&str]) -> Result<String, String> {
+    let out = Command::new(program)
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .map_err(|e| format!("{program}: {e}"))?;
+    if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    } else {
+        Err(format!(
+            "{program} {}: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&out.stderr).trim()
+        ))
+    }
+}
+
+/// Commit `content` as the new `skills/<dir>/SKILL.md` of `repo` on a new branch and open
+/// a draft pull request with `gh`. Returns the pull request URL.
+#[tauri::command]
+pub fn propose_skill_pr(
+    repo: String,
+    dir: String,
+    content: String,
+    title: String,
+    body: String,
+) -> Result<String, String> {
+    if !repos().contains(&repo) {
+        return Err(format!("{repo} is not a configured skills repository"));
+    }
+    if dir.contains('/') || dir.contains("..") || title.trim().is_empty() {
+        return Err("invalid skill or title".into());
+    }
+    let clone = repositories_root().join(&repo);
+    run(&clone, "git", &["fetch", "origin"])?;
+    let base = run(&clone, "git", &["rev-parse", "--abbrev-ref", "origin/HEAD"])
+        .unwrap_or_else(|_| "origin/main".into());
+    let base_branch = base.trim_start_matches("origin/").to_string();
+    let branch = format!("odev-desk/{dir}-{}", Local::now().format("%Y%m%d-%H%M%S"));
+    let worktree = std::env::temp_dir().join(branch.replace('/', "-"));
+    let wt = worktree.display().to_string();
+
+    run(
+        &clone,
+        "git",
+        &["worktree", "add", "-b", &branch, &wt, &base],
+    )?;
+    let result = (|| {
+        let file = worktree.join("skills").join(&dir).join("SKILL.md");
+        fs::create_dir_all(file.parent().unwrap()).map_err(|e| e.to_string())?;
+        fs::write(&file, &content).map_err(|e| e.to_string())?;
+        run(&worktree, "git", &["add", "-A"])?;
+        run(
+            &worktree,
+            "git",
+            &["commit", "-m", &format!("[IMP] {dir}: {title}")],
+        )?;
+        run(&worktree, "git", &["push", "-u", "origin", &branch])?;
+        run(
+            &worktree,
+            "gh",
+            &[
+                "pr",
+                "create",
+                "--draft",
+                "--repo",
+                &repo,
+                "--base",
+                &base_branch,
+                "--head",
+                &branch,
+                "--title",
+                &format!("[IMP] {dir}: {title}"),
+                "--body",
+                &body,
+            ],
+        )
+    })();
+    let _ = run(&clone, "git", &["worktree", "remove", "--force", &wt]);
+    if result.is_err() {
+        let _ = run(&clone, "git", &["branch", "-D", &branch]);
+    }
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::frontmatter;
+
+    #[test]
+    fn reads_front_matter_values() {
+        let one = "---\nname: a\ndescription: \"One line.\"\n---\nbody";
+        assert_eq!(frontmatter(one, "name").as_deref(), Some("a"));
+        assert_eq!(
+            frontmatter(one, "description").as_deref(),
+            Some("One line.")
+        );
+        let folded = "---\nname: b\ndescription:\n    \"Two\n    lines.\"\nother: x\n---\n";
+        assert_eq!(
+            frontmatter(folded, "description").as_deref(),
+            Some("Two lines.")
+        );
+        assert_eq!(frontmatter(folded, "other").as_deref(), Some("x"));
+        let block = "---\ndescription: >\n  Folded\n  text\n---\n";
+        assert_eq!(
+            frontmatter(block, "description").as_deref(),
+            Some("Folded text")
+        );
+        assert_eq!(frontmatter(block, "name"), None);
+        assert_eq!(frontmatter("no front matter", "name"), None);
+    }
+}

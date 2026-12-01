@@ -1,0 +1,16 @@
+# Polyscan (code quality, complexity & architecture) — https://github.com/polyscan-ai/polyscan
+# `npm run quality` for the HTML report; the pre-push hook runs `polyscan check`.
+
+[analysis]
+exclude = [
+  "node_modules/**",
+  "ui/vendor/**",
+  "src-tauri/target/**",
+  "src-tauri/gen/**",
+  "scripts/**",
+]
+
+[check]
+# Ratchet: the most complex function today (system.rs `compute_check`) is at 26.
+# Lower it whenever a refactor brings the worst function down; never raise it.
+max_complexity = 26

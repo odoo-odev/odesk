@@ -1,0 +1,1206 @@
+//! Checks of what odev and Odoo need on the machine, a debug report to paste in a
+//! ticket, and the short versions shown in the status bar.
+//!
+//! Every probe goes through the user's login shell (`$SHELL -lc`), like the terminals,
+//! with no stdin and a timeout, and the probes run in parallel threads.
+
+use crate::config::{odev_cfg_path, parse_cfg, HIDDEN_SECTIONS};
+use crate::wkhtmltopdf;
+use serde::Serialize;
+use std::collections::HashMap;
+use std::io::Read;
+use std::os::unix::process::CommandExt;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::sync::{mpsc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+const TIMEOUT: Duration = Duration::from_secs(6);
+const STATUS_TTL: Duration = Duration::from_secs(10 * 60);
+const DESK_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+// ---------------------------------------------------------------- running commands
+
+pub(crate) struct Out {
+    /// Exit code, `None` when killed after the timeout or not started.
+    pub(crate) code: Option<i32>,
+    /// stdout then stderr, without ANSI escapes.
+    pub(crate) text: String,
+}
+
+impl Out {
+    pub(crate) fn ok(&self) -> bool {
+        self.code == Some(0)
+    }
+
+    /// Exit code 127: the shell did not find the command.
+    fn not_found(&self) -> bool {
+        self.code == Some(127)
+    }
+
+    fn first_line(&self) -> String {
+        self.text
+            .lines()
+            .map(str::trim)
+            .find(|l| !l.is_empty())
+            .unwrap_or_default()
+            .to_string()
+    }
+
+    /// What went wrong, in a few words.
+    fn failure(&self) -> String {
+        match self.code {
+            Some(127) => "not found in PATH".into(),
+            _ => match self.first_line() {
+                l if l.is_empty() => format!("failed (code {})", self.code.unwrap_or(-1)),
+                l => l,
+            },
+        }
+    }
+}
+
+pub(crate) fn strip_ansi(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\x1b' => match chars.next() {
+                Some('[') => {
+                    for c in chars.by_ref() {
+                        if ('@'..='~').contains(&c) {
+                            break;
+                        }
+                    }
+                }
+                Some(']') => {
+                    for c in chars.by_ref() {
+                        if c == '\x07' || c == '\\' {
+                            break;
+                        }
+                    }
+                }
+                _ => {}
+            },
+            '\r' => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn drain(mut pipe: impl Read + Send + 'static) -> mpsc::Receiver<Vec<u8>> {
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = pipe.read_to_end(&mut buf);
+        let _ = tx.send(buf);
+    });
+    rx
+}
+
+/// Run `cmd` with `$SHELL -lc`, stdin closed, killed with its whole process group
+/// after [`TIMEOUT`].
+fn run(cmd: &str) -> Out {
+    run_with(cmd, TIMEOUT)
+}
+
+/// [`run`] with its own timeout.
+pub(crate) fn run_with(cmd: &str, timeout: Duration) -> Out {
+    run_in(cmd, timeout, None)
+}
+
+fn login_shell() -> String {
+    std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into())
+}
+
+/// [`run_with`] in the folder `cwd`.
+pub(crate) fn run_in(cmd: &str, timeout: Duration, cwd: Option<&Path>) -> Out {
+    let mut command = Command::new(login_shell());
+    command
+        .args(["-lc", cmd])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .env("NO_COLOR", "1")
+        .process_group(0);
+    if let Some(dir) = cwd {
+        command.current_dir(dir);
+    }
+    let spawned = command.spawn();
+    let mut child = match spawned {
+        Ok(c) => c,
+        Err(e) => {
+            return Out {
+                code: None,
+                text: e.to_string(),
+            }
+        }
+    };
+    let out = child.stdout.take().map(drain);
+    let err = child.stderr.take().map(drain);
+
+    let deadline = Instant::now() + timeout;
+    let mut timed_out = false;
+    let code = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status.code(),
+            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(15)),
+            _ => {
+                // SAFETY: plain syscall on the group created for this child.
+                unsafe { libc::killpg(child.id() as libc::pid_t, libc::SIGKILL) };
+                let _ = child.kill();
+                let _ = child.wait();
+                timed_out = true;
+                break None;
+            }
+        }
+    };
+
+    let mut bytes = Vec::new();
+    for rx in [out, err].into_iter().flatten() {
+        // A grandchild that left the group may keep the pipe open: don't wait for it.
+        if let Ok(b) = rx.recv_timeout(Duration::from_millis(300)) {
+            bytes.extend(b);
+        }
+    }
+    let text = strip_ansi(&String::from_utf8_lossy(&bytes))
+        .trim()
+        .to_string();
+    if timed_out {
+        return Out {
+            code,
+            text: format!("timed out ({} s)", timeout.as_secs()),
+        };
+    }
+    Out { code, text }
+}
+
+/// Run every `(key, command)` at once.
+fn run_all<'a>(cmds: &[(&'a str, String)]) -> HashMap<&'a str, Out> {
+    thread::scope(|s| {
+        let handles: Vec<_> = cmds
+            .iter()
+            .map(|(k, c)| (*k, s.spawn(move || run(c))))
+            .collect();
+        handles
+            .into_iter()
+            .map(|(k, h)| {
+                (
+                    k,
+                    h.join().unwrap_or(Out {
+                        code: None,
+                        text: String::new(),
+                    }),
+                )
+            })
+            .collect()
+    })
+}
+
+/// First version-looking token: `Python 3.13.1` → `3.13.1`, `v22.1.0` → `22.1.0`.
+pub(crate) fn version_of(text: &str) -> Option<String> {
+    text.split_whitespace()
+        .map(|t| {
+            t.trim_start_matches(['v', '('])
+                .trim_end_matches([',', ')', ';'])
+        })
+        .find(|t| t.starts_with(|c: char| c.is_ascii_digit()) && t.contains('.'))
+        .map(str::to_string)
+}
+
+/// Line of `odev version` carrying the version, without the `[i]` log prefix.
+pub(crate) fn odev_line(out: &Out) -> Option<String> {
+    out.text
+        .lines()
+        .map(|l| l.trim().trim_start_matches("[i]").trim())
+        .find(|l| l.contains("version"))
+        .map(str::to_string)
+}
+
+/// Start `command` with `$SHELL -lc` in its own session, detached from the app: no
+/// stdin or output, never waited for (a thread reaps it). In `cwd` when it is a folder.
+fn spawn_detached(command: &str, cwd: Option<&str>) -> Result<(), String> {
+    let mut cmd = Command::new(login_shell());
+    cmd.args(["-lc", command])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    if let Some(dir) = cwd.map(Path::new).filter(|d| d.is_dir()) {
+        cmd.current_dir(dir);
+    }
+    // SAFETY: setsid is async-signal-safe; it only fails if already a group leader,
+    // which a freshly forked child is not.
+    unsafe {
+        cmd.pre_exec(|| {
+            libc::setsid();
+            Ok(())
+        });
+    }
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("Could not start {command}: {e}"))?;
+    thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
+/// Start a program (e.g. `code '/path'` to open a folder in an editor) and leave it
+/// running on its own.
+#[tauri::command]
+pub fn open_detached(command: String, cwd: Option<String>) -> Result<(), String> {
+    spawn_detached(&command, cwd.as_deref())
+}
+
+/// `file://` URI of an absolute path, bytes outside the unreserved set percent-encoded.
+fn file_uri(path: &Path) -> String {
+    use std::os::unix::ffi::OsStrExt;
+    let mut out = String::from("file://");
+    for &b in path.as_os_str().as_bytes() {
+        if b.is_ascii_alphanumeric() || b"/-._~".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+/// The deepest existing folder or file of `path` (a deleted file shows its folder).
+fn existing_ancestor(path: &Path) -> Option<std::path::PathBuf> {
+    path.ancestors().find(|p| p.exists()).map(Path::to_path_buf)
+}
+
+/// Show `path` in the file manager: a folder is opened, a file is selected in its folder
+/// (Finder `open -R`; on Linux the FileManager1 D-Bus call Nautilus, Dolphin, Nemo… answer,
+/// else the folder is opened with xdg-open).
+#[tauri::command]
+pub fn reveal_path(path: String) -> Result<(), String> {
+    let target = existing_ancestor(Path::new(&path)).ok_or("This path does not exist.")?;
+    let spawn = |prog: &str, args: &[&std::ffi::OsStr]| {
+        Command::new(prog)
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("{prog}: {e}"))
+    };
+    if cfg!(target_os = "macos") {
+        let flag = std::ffi::OsStr::new(if target.is_dir() { "" } else { "-R" });
+        let args: Vec<&std::ffi::OsStr> = [flag, target.as_os_str()]
+            .into_iter()
+            .filter(|a| !a.is_empty())
+            .collect();
+        return spawn("open", &args);
+    }
+    if target.is_file() {
+        let item = format!("array:string:{}", file_uri(&target));
+        let shown = Command::new("dbus-send")
+            .args([
+                "--session",
+                "--dest=org.freedesktop.FileManager1",
+                "--type=method_call",
+                "/org/freedesktop/FileManager1",
+                "org.freedesktop.FileManager1.ShowItems",
+                &item,
+                "string:",
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success());
+        if shown {
+            return Ok(());
+        }
+    }
+    let dir = if target.is_dir() {
+        target.as_path()
+    } else {
+        target.parent().unwrap_or(&target)
+    };
+    spawn("xdg-open", &[dir.as_os_str()])
+}
+
+/// Open an http(s) link in the default browser.
+#[tauri::command]
+pub fn open_url(url: String) -> Result<(), String> {
+    let lower = url.to_ascii_lowercase();
+    if !(lower.starts_with("https://") || lower.starts_with("http://"))
+        || url.chars().any(char::is_whitespace)
+    {
+        return Err(format!("Not a web link: {url}"));
+    }
+    let prog = if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    Command::new(prog)
+        .arg(&url)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("{prog}: {e}"))
+}
+
+// ---------------------------------------------------------------- OS
+
+#[derive(Serialize, Clone)]
+pub struct OsInfo {
+    family: String,
+    id: String,
+    name: String,
+    version: String,
+    pkg_manager: Option<String>,
+}
+
+fn os_release() -> HashMap<String, String> {
+    std::fs::read_to_string("/etc/os-release")
+        .or_else(|_| std::fs::read_to_string("/usr/lib/os-release"))
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| l.split_once('='))
+        .map(|(k, v)| (k.trim().to_string(), v.trim().trim_matches('"').to_string()))
+        .collect()
+}
+
+fn detect_os() -> OsInfo {
+    if cfg!(target_os = "macos") {
+        let version = run("sw_vers -productVersion").first_line();
+        return OsInfo {
+            family: "macos".into(),
+            id: "macos".into(),
+            name: format!("macOS {version}").trim().to_string(),
+            version,
+            pkg_manager: Some("brew".into()),
+        };
+    }
+    let rel = os_release();
+    let get = |k: &str| rel.get(k).cloned().unwrap_or_default();
+    let id = get("ID");
+    let like = format!("{id} {}", get("ID_LIKE"));
+    let pkg_manager = like.split_whitespace().find_map(|t| match t {
+        "fedora" | "rhel" | "centos" => Some("dnf"),
+        "debian" | "ubuntu" => Some("apt"),
+        "arch" => Some("pacman"),
+        t if t.contains("suse") => Some("zypper"),
+        _ => None,
+    });
+    let version = get("VERSION_ID");
+    let name = match get("NAME") {
+        n if n.is_empty() => get("PRETTY_NAME"),
+        n => format!("{n} {version}").trim().to_string(),
+    };
+    OsInfo {
+        family: if cfg!(target_os = "linux") {
+            "linux"
+        } else {
+            "other"
+        }
+        .into(),
+        id,
+        name,
+        version,
+        pkg_manager: pkg_manager.map(str::to_string),
+    }
+}
+
+// ---------------------------------------------------------------- checks
+
+#[derive(Serialize, Clone)]
+pub struct Check {
+    id: String,
+    label: String,
+    category: String,
+    ok: bool,
+    detail: String,
+    fix: Option<String>,
+}
+
+#[derive(Serialize, Clone)]
+pub struct SystemCheck {
+    os: OsInfo,
+    checks: Vec<Check>,
+    fix_all: Option<String>,
+}
+
+const TOOLS: &str = "Tools";
+const POSTGRES: &str = "PostgreSQL";
+const LIBS: &str = "System libraries";
+const ODEV: &str = "Odev & Claude";
+
+/// Package managers, in the column order of [`PACKAGES`].
+const MANAGERS: [&str; 5] = ["dnf", "apt", "pacman", "zypper", "brew"];
+
+/// Packages providing each item, per package manager (space-separated, "" = none).
+#[rustfmt::skip]
+const PACKAGES: &[(&str, [&str; 5])] = &[
+    //                  dnf                    apt                  pacman               zypper                       brew
+    ("python3",        ["python3",             "python3",           "python",            "python3",                   "python"]),
+    ("venv",           ["python3",             "python3-venv",      "python",            "python3",                   "python"]),
+    ("virtualenv",     ["python3-virtualenv",  "python3-virtualenv","python-virtualenv", "python3-virtualenv",        "virtualenv"]),
+    ("git",            ["git",                 "git",               "git",               "git",                       "git"]),
+    ("curl",           ["curl",                "curl",              "curl",              "curl",                      "curl"]),
+    ("node",           ["nodejs npm",          "nodejs npm",        "nodejs npm",        "nodejs-default npm-default", "node"]),
+    ("psql",           ["postgresql",          "postgresql-client", "postgresql",        "postgresql",                "postgresql@16"]),
+    ("pg_server",      ["postgresql-server",   "postgresql",        "postgresql",        "postgresql-server",         "postgresql@16"]),
+    ("cc",             ["gcc",                 "build-essential",   "base-devel",        "gcc",                       ""]),
+    ("python_headers", ["python3-devel",       "python3-dev",       "python",            "python3-devel",             "python"]),
+    ("libpq",          ["libpq-devel",         "libpq-dev",         "postgresql-libs",   "postgresql-devel",          "libpq"]),
+    ("libxml2",        ["libxml2-devel",       "libxml2-dev",       "libxml2",           "libxml2-devel",             "libxml2"]),
+    ("libxslt",        ["libxslt-devel",       "libxslt1-dev",      "libxslt",           "libxslt-devel",             "libxslt"]),
+    ("ldap",           ["openldap-devel",      "libldap2-dev",      "libldap",           "openldap2-devel",           "openldap"]),
+    ("sasl",           ["cyrus-sasl-devel",    "libsasl2-dev",      "libsasl",           "cyrus-sasl-devel",          "cyrus-sasl"]),
+    ("libjpeg",        ["libjpeg-turbo-devel", "libjpeg-dev",       "libjpeg-turbo",     "libjpeg8-devel",            "jpeg-turbo"]),
+    ("gh",             ["gh",                  "gh",                "github-cli",        "gh",                        "gh"]),
+];
+
+/// Packages providing `item` for a package manager.
+fn packages(item: &str, pm: &str) -> Vec<&'static str> {
+    let Some(col) = MANAGERS.iter().position(|m| *m == pm) else {
+        return vec![];
+    };
+    PACKAGES
+        .iter()
+        .find(|(name, _)| *name == item)
+        .map(|(_, cols)| cols[col].split_whitespace().collect())
+        .unwrap_or_default()
+}
+
+fn install_cmd(pm: &str, pkgs: &[&str]) -> Option<String> {
+    let base = match pm {
+        "dnf" => "sudo dnf install -y",
+        "apt" => "sudo apt install -y",
+        "pacman" => "sudo pacman -S --needed --noconfirm",
+        "zypper" => "sudo zypper install -y",
+        "brew" => "brew install",
+        _ => return None,
+    };
+    (!pkgs.is_empty()).then(|| format!("{base} {}", pkgs.join(" ")))
+}
+
+/// Official odev install (README), idempotent: pulls when already cloned.
+pub(crate) const ODEV_INSTALL: &str = "test -d ~/odoo/repositories/odoo-odev/odev/.git \
+     && git -C ~/odoo/repositories/odoo-odev/odev pull --ff-only \
+     || git clone https://github.com/odoo-odev/odev.git ~/odoo/repositories/odoo-odev/odev \
+     && cd ~/odoo/repositories/odoo-odev/odev && ./install.sh";
+
+/// Fix that is not a package install, run after the packages.
+fn extra_fix(item: &str, pm: &str) -> Option<String> {
+    let s = match (item, pm) {
+        ("rtlcss", "brew") => "npm install -g rtlcss",
+        ("rtlcss", _) => "sudo npm install -g rtlcss",
+        ("pg_server", "dnf") => {
+            "sudo sh -c 'test -d /var/lib/pgsql/data/base || postgresql-setup --initdb' \
+             && sudo systemctl enable --now postgresql"
+        }
+        ("pg_server", "pacman") => {
+            "sudo -u postgres sh -c 'test -d /var/lib/postgres/data/base || initdb -D /var/lib/postgres/data' \
+             && sudo systemctl enable --now postgresql"
+        }
+        ("pg_server", "apt" | "zypper") => "sudo systemctl enable --now postgresql",
+        ("pg_server", "brew") => "brew services start postgresql@16",
+        ("pg_role", "brew") => "createuser -s \"$USER\"",
+        ("pg_role", "dnf" | "apt" | "pacman" | "zypper") => "sudo -u postgres createuser -s \"$USER\"",
+        ("cc", "brew") => "xcode-select --install",
+        ("odev", _) => return Some(format!("{ODEV_INSTALL} && odev setup")),
+        ("claude", _) => "curl -fsSL https://claude.ai/install.sh | bash",
+        _ => return None,
+    };
+    Some(s.to_string())
+}
+
+/// `parts` chained with `&&`, `None` when empty.
+fn chain(parts: Vec<String>) -> Option<String> {
+    (!parts.is_empty()).then(|| parts.join(" && "))
+}
+
+/// One package install of every package (deduplicated) then every extra command.
+pub(crate) fn combined_fix<'a>(
+    pm: &str,
+    pkgs: impl IntoIterator<Item = &'a str>,
+    extras: impl IntoIterator<Item = &'a String>,
+) -> Option<String> {
+    let mut all_pkgs: Vec<&str> = vec![];
+    for p in pkgs {
+        if !all_pkgs.contains(&p) {
+            all_pkgs.push(p);
+        }
+    }
+    let mut all_extras: Vec<String> = vec![];
+    for e in extras {
+        if !all_extras.contains(e) {
+            all_extras.push(e.clone());
+        }
+    }
+    chain(
+        install_cmd(pm, &all_pkgs)
+            .into_iter()
+            .chain(all_extras)
+            .collect(),
+    )
+}
+
+pub(crate) struct Item {
+    pub(crate) id: &'static str,
+    pub(crate) label: &'static str,
+    category: &'static str,
+    pub(crate) ok: bool,
+    pub(crate) detail: String,
+    /// Packages still to install (empty when ok, or installed but not working).
+    pub(crate) pkgs: Vec<&'static str>,
+    /// Command to run after the packages.
+    pub(crate) extra: Option<String>,
+}
+
+impl Item {
+    pub(crate) fn fix(&self, pm: &str) -> Option<String> {
+        combined_fix(pm, self.pkgs.iter().copied(), self.extra.iter())
+    }
+}
+
+/// Outputs of the probes, with what the fixes depend on.
+struct Ctx {
+    r: HashMap<&'static str, Out>,
+    rel: HashMap<String, String>,
+    pm: String,
+    empty: Out,
+}
+
+impl Ctx {
+    fn get(&self, k: &str) -> &Out {
+        self.r.get(k).unwrap_or(&self.empty)
+    }
+
+    fn rel(&self, k: &str) -> &str {
+        self.rel.get(k).map(String::as_str).unwrap_or_default()
+    }
+
+    fn wkhtmltopdf_fix(&self) -> Option<String> {
+        wkhtmltopdf::fix(
+            self.rel("ID"),
+            self.rel("VERSION_ID"),
+            self.rel("ID_LIKE"),
+            std::env::consts::ARCH,
+        )
+    }
+
+    /// Include directories searched for the LDAP and SASL headers.
+    fn header_prefixes(&self) -> Vec<String> {
+        let mut prefixes: Vec<String> = vec!["/usr/include".into(), "/usr/local/include".into()];
+        if !cfg!(target_os = "macos") {
+            return prefixes;
+        }
+        let brew = self.get("brew_prefix");
+        let brew = if brew.ok() {
+            brew.first_line()
+        } else {
+            "/opt/homebrew".into()
+        };
+        for f in ["openldap", "cyrus-sasl"] {
+            prefixes.push(format!("{brew}/opt/{f}/include"));
+        }
+        prefixes.push(format!("{brew}/include"));
+        if self.get("sdk").ok() {
+            prefixes.push(format!("{}/usr/include", self.get("sdk").first_line()));
+        }
+        prefixes
+    }
+}
+
+/// `(ok, detail)` of an item from the probe outputs.
+type Probe = fn(&Ctx, &str) -> (bool, String);
+
+/// Command printing its version: ok when it exits with 0.
+fn version_probe(c: &Ctx, id: &str) -> (bool, String) {
+    let out = c.get(id);
+    let detail = if out.ok() {
+        out.first_line()
+    } else {
+        out.failure()
+    };
+    (out.ok(), detail)
+}
+
+fn python_probe(c: &Ctx, id: &str) -> (bool, String) {
+    let py = c.get(id);
+    let ok = py.ok()
+        && version_of(&py.text)
+            .and_then(|v| {
+                let mut it = v.split('.').map(|n| n.parse::<u32>().unwrap_or(0));
+                Some((it.next()?, it.next()?))
+            })
+            .is_some_and(|v| v >= (3, 10));
+    let detail = match (py.ok(), ok) {
+        (true, true) => py.first_line(),
+        (true, false) => format!("{} (3.10 minimum)", py.first_line()),
+        _ => py.failure(),
+    };
+    (ok, detail)
+}
+
+fn venv_probe(c: &Ctx, id: &str) -> (bool, String) {
+    let venv = c.get(id);
+    let detail = if venv.ok() {
+        "available".into()
+    } else {
+        venv.failure()
+    };
+    (venv.ok(), detail)
+}
+
+/// Ok only for the "with patched qt" build Odoo needs.
+fn wkhtmltopdf_probe(c: &Ctx, id: &str) -> (bool, String) {
+    let out = c.get(id);
+    let patched = out.ok() && out.text.contains("with patched qt");
+    let detail = match (out.ok(), patched) {
+        (true, true) => out.first_line(),
+        (true, false) => format!(
+            "{} (not the patched-qt build)",
+            version_of(&out.text).unwrap_or_else(|| out.first_line())
+        ),
+        _ => out.failure(),
+    };
+    if patched || c.wkhtmltopdf_fix().is_some() {
+        return (patched, detail);
+    }
+    let page = wkhtmltopdf::RELEASE_PAGE;
+    (
+        false,
+        format!("{detail} — install the patched build by hand from {page}"),
+    )
+}
+
+fn pg_server_probe(c: &Ctx, _: &str) -> (bool, String) {
+    let ready = c.get("pg_isready");
+    let detail = if ready.not_found() {
+        ready.failure()
+    } else {
+        ready.first_line()
+    };
+    (ready.ok(), detail)
+}
+
+fn pg_role_probe(c: &Ctx, id: &str) -> (bool, String) {
+    let role = c.get(id);
+    let detail = match (role.ok(), c.get("pg_isready").ok()) {
+        (true, _) => format!(
+            "connection OK ({})",
+            std::env::var("USER").unwrap_or_default()
+        ),
+        (false, false) => "server unreachable".into(),
+        (false, true) => role.failure(),
+    };
+    (role.ok(), detail)
+}
+
+fn python_headers_probe(c: &Ctx, _: &str) -> (bool, String) {
+    let include = c.get("python_include");
+    if !include.ok() {
+        return (false, include.failure());
+    }
+    let py_h = Path::new(include.first_line().as_str()).join("Python.h");
+    match py_h.is_file() {
+        true => (true, py_h.display().to_string()),
+        false => (false, format!("{} not found", py_h.display())),
+    }
+}
+
+fn header_probe(c: &Ctx, header: &str) -> (bool, String) {
+    match c
+        .header_prefixes()
+        .iter()
+        .map(|p| Path::new(p).join(header))
+        .find(|p| p.is_file())
+    {
+        Some(p) => (true, p.display().to_string()),
+        None => (false, format!("{header} not found")),
+    }
+}
+
+fn ldap_probe(c: &Ctx, _: &str) -> (bool, String) {
+    header_probe(c, "ldap.h")
+}
+
+fn sasl_probe(c: &Ctx, _: &str) -> (bool, String) {
+    header_probe(c, "sasl/sasl.h")
+}
+
+fn odev_probe(c: &Ctx, id: &str) -> (bool, String) {
+    let odev = c.get(id);
+    if !odev.ok() {
+        return (false, odev.failure());
+    }
+    (true, odev_line(odev).unwrap_or_else(|| odev.first_line()))
+}
+
+fn gh_probe(c: &Ctx, id: &str) -> (bool, String) {
+    match version_probe(c, id) {
+        (false, detail) => (false, format!("{detail} — useful to propose skill changes")),
+        ok => ok,
+    }
+}
+
+/// Every item, in display order.
+#[rustfmt::skip]
+const ITEMS: &[(&str, &str, &str, Probe)] = &[
+    ("python3",        "Python 3 (≥ 3.10)",                         TOOLS,    python_probe),
+    ("venv",           "venv and ensurepip modules",                TOOLS,    venv_probe),
+    ("virtualenv",     "virtualenv (required by the odev install)", TOOLS,    version_probe),
+    ("git",            "git",                                       TOOLS,    version_probe),
+    ("curl",           "curl",                                      TOOLS,    version_probe),
+    ("wkhtmltopdf",    "wkhtmltopdf (patched qt, PDF reports)",     TOOLS,    wkhtmltopdf_probe),
+    ("node",           "Node.js",                                   TOOLS,    version_probe),
+    ("rtlcss",         "rtlcss (right-to-left languages)",          TOOLS,    version_probe),
+    ("psql",           "PostgreSQL client (psql)",                  POSTGRES, version_probe),
+    ("pg_server",      "PostgreSQL server running",                 POSTGRES, pg_server_probe),
+    ("pg_role",        "PostgreSQL role for the user",              POSTGRES, pg_role_probe),
+    ("cc",             "C compiler",                                LIBS,     version_probe),
+    ("python_headers", "Python headers (Python.h)",                 LIBS,     python_headers_probe),
+    ("libpq",          "libpq (psycopg2)",                          LIBS,     version_probe),
+    ("libxml2",        "libxml2 (lxml)",                            LIBS,     version_probe),
+    ("libxslt",        "libxslt (lxml)",                            LIBS,     version_probe),
+    ("ldap",           "OpenLDAP headers (python-ldap)",            LIBS,     ldap_probe),
+    ("sasl",           "SASL headers (python-ldap)",                LIBS,     sasl_probe),
+    ("libjpeg",        "libjpeg (Pillow)",                          LIBS,     version_probe),
+    ("odev",           "odev",                                      ODEV,     odev_probe),
+    ("claude",         "Claude Code",                               ODEV,     version_probe),
+    ("gh",             "GitHub CLI (gh, optional)",                 ODEV,     gh_probe),
+];
+
+/// Items left out of `fix_all`.
+const OPTIONAL: &[&str] = &["gh"];
+
+/// Server binary of PostgreSQL, wherever the distribution puts it (run by `sh`: no
+/// glob error whatever the login shell).
+const PG_BIN: &str = "sh -c 'command -v postgres \
+    || ls -d /usr/lib/postgresql/*/bin/postgres /usr/lib/postgresql*/bin/postgres \
+       /opt/homebrew/opt/postgresql@*/bin/postgres /usr/local/opt/postgresql@*/bin/postgres \
+       2>/dev/null | grep .'";
+
+const PROBES: &[(&str, &str)] = &[
+    ("python3", "python3 --version"),
+    ("venv", "python3 -c 'import venv, ensurepip'"),
+    ("virtualenv", "virtualenv --version"),
+    ("git", "git --version"),
+    ("curl", "curl --version"),
+    ("wkhtmltopdf", "wkhtmltopdf --version"),
+    ("node", "node --version"),
+    ("rtlcss", "rtlcss --version"),
+    ("psql", "psql --version"),
+    ("pg_isready", "pg_isready"),
+    ("pg_bin", PG_BIN),
+    ("pg_role", "psql -Xw -d postgres -tAc 'select 1'"),
+    ("cc", "cc --version"),
+    (
+        "python_include",
+        "python3 -c 'import sysconfig; print(sysconfig.get_paths()[\"include\"])'",
+    ),
+    (
+        "libpq",
+        "pkg-config --modversion libpq || pg_config --version",
+    ),
+    ("libxml2", "pkg-config --modversion libxml-2.0"),
+    ("libxslt", "pkg-config --modversion libxslt"),
+    ("libjpeg", "pkg-config --modversion libjpeg"),
+    ("brew_prefix", "brew --prefix"),
+    ("sdk", "xcrun --show-sdk-path"),
+    ("odev", "odev version"),
+    ("odev_path", "command -v odev"),
+    ("claude", "claude --version"),
+    ("gh", "gh --version"),
+];
+
+fn build_item(
+    c: &Ctx,
+    &(id, label, category, probe): &(&'static str, &'static str, &'static str, Probe),
+) -> Item {
+    let (ok, detail) = probe(c, id);
+    // A stopped server needs starting, not installing.
+    let installed = id == "pg_server" && c.get("pg_bin").ok();
+    let pkgs = if ok || installed {
+        vec![]
+    } else {
+        packages(id, &c.pm)
+    };
+    let extra = match (ok, id) {
+        (true, _) => None,
+        (false, "wkhtmltopdf") => c.wkhtmltopdf_fix(),
+        (false, _) => extra_fix(id, &c.pm),
+    };
+    Item {
+        id,
+        label,
+        category,
+        ok,
+        detail,
+        pkgs,
+        extra,
+    }
+}
+
+/// Result of one parallel pass of every probe.
+pub(crate) struct Probed {
+    pub(crate) os: OsInfo,
+    pub(crate) pm: String,
+    pub(crate) items: Vec<Item>,
+    r: HashMap<&'static str, Out>,
+}
+
+impl Probed {
+    pub(crate) fn item(&self, id: &str) -> Option<&Item> {
+        self.items.iter().find(|i| i.id == id)
+    }
+
+    /// Whether the probe `key` exited with 0.
+    pub(crate) fn probe_ok(&self, key: &str) -> bool {
+        self.r.get(key).is_some_and(Out::ok)
+    }
+}
+
+pub(crate) fn probe_system() -> Probed {
+    let macos = cfg!(target_os = "macos");
+    let probes: Vec<(&str, String)> = PROBES
+        .iter()
+        .filter(|(k, _)| macos || !matches!(*k, "brew_prefix" | "sdk"))
+        .map(|(k, c)| (*k, c.to_string()))
+        .collect();
+    let (os, r) = thread::scope(|s| {
+        let os = s.spawn(detect_os);
+        let r = run_all(&probes);
+        (os.join().unwrap_or_else(|_| detect_os()), r)
+    });
+    let ctx = Ctx {
+        r,
+        rel: if macos { HashMap::new() } else { os_release() },
+        pm: os.pkg_manager.clone().unwrap_or_default(),
+        empty: Out {
+            code: None,
+            text: String::new(),
+        },
+    };
+    let items = ITEMS.iter().map(|it| build_item(&ctx, it)).collect();
+    Probed {
+        os,
+        pm: ctx.pm,
+        items,
+        r: ctx.r,
+    }
+}
+
+fn compute_check() -> SystemCheck {
+    let p = probe_system();
+    let required: Vec<&Item> = p
+        .items
+        .iter()
+        .filter(|it| !OPTIONAL.contains(&it.id))
+        .collect();
+    let fix_all = combined_fix(
+        &p.pm,
+        required.iter().flat_map(|it| it.pkgs.iter().copied()),
+        required.iter().flat_map(|it| it.extra.iter()),
+    );
+    let checks = p
+        .items
+        .iter()
+        .map(|it| Check {
+            id: it.id.into(),
+            label: it.label.into(),
+            category: it.category.into(),
+            ok: it.ok,
+            detail: it.detail.clone(),
+            fix: it.fix(&p.pm),
+        })
+        .collect();
+    SystemCheck {
+        os: p.os,
+        checks,
+        fix_all,
+    }
+}
+
+/// Everything odev and Odoo need, grouped by category, with the command fixing each
+/// missing item and one command fixing them all.
+#[tauri::command]
+pub async fn check_system() -> SystemCheck {
+    tauri::async_runtime::spawn_blocking(compute_check)
+        .await
+        .expect("check_system")
+}
+
+// ---------------------------------------------------------------- debug report
+
+#[derive(Serialize)]
+pub struct DebugSection {
+    title: String,
+    lines: Vec<String>,
+}
+
+#[derive(Serialize)]
+pub struct DebugInfo {
+    text: String,
+    sections: Vec<DebugSection>,
+}
+
+fn is_secret(key: &str) -> bool {
+    let k = key.to_lowercase();
+    ["token", "secret", "password", "passwd", "key", "client_id"]
+        .iter()
+        .any(|s| k.contains(s))
+}
+
+fn cfg_lines() -> Vec<String> {
+    let Ok(text) = std::fs::read_to_string(odev_cfg_path()) else {
+        return vec![format!("{} not found", odev_cfg_path().display())];
+    };
+    let mut lines = Vec::new();
+    for section in parse_cfg(&text)
+        .into_iter()
+        .filter(|s| !HIDDEN_SECTIONS.contains(&s.name.as_str()))
+    {
+        lines.push(format!("[{}]", section.name));
+        for (k, v) in section.entries {
+            let v = if is_secret(&k) && !v.is_empty() {
+                "••••".to_string()
+            } else {
+                v
+            };
+            lines.push(format!("{k} = {v}"));
+        }
+    }
+    lines
+}
+
+fn compute_debug() -> DebugInfo {
+    let probes: Vec<(&str, String)> = [
+        ("kernel", "uname -r"),
+        ("odev", "odev version --show-plugins"),
+        ("claude", "claude --version"),
+        ("python3", "python3 --version"),
+        ("rustc", "rustc --version"),
+        ("node", "node --version"),
+        ("psql", "psql --version"),
+        (
+            "pg_server",
+            "psql -Xw -d postgres -tAc 'show server_version'",
+        ),
+        ("git", "git --version"),
+        ("gh", "gh --version"),
+    ]
+    .iter()
+    .map(|(k, c)| (*k, c.to_string()))
+    .collect();
+    let (check, r) = thread::scope(|s| {
+        let check = s.spawn(compute_check);
+        let r = run_all(&probes);
+        (check.join().unwrap_or_else(|_| compute_check()), r)
+    });
+    let empty = Out {
+        code: None,
+        text: String::new(),
+    };
+    let get = |k: &str| r.get(k).unwrap_or(&empty);
+    let ver = |k: &str| {
+        let o = get(k);
+        if o.ok() {
+            o.first_line()
+        } else if o.not_found() {
+            "not installed".into()
+        } else {
+            o.failure()
+        }
+    };
+    let env = |k: &str| std::env::var(k).unwrap_or_else(|_| "?".into());
+
+    let system = vec![
+        format!("OS: {}", check.os.name),
+        format!("Kernel: {}", ver("kernel")),
+        format!("Architecture: {}", std::env::consts::ARCH),
+        format!(
+            "Session: {} / {}",
+            env("XDG_CURRENT_DESKTOP"),
+            env("XDG_SESSION_TYPE")
+        ),
+    ];
+
+    let mut versions = vec![format!("Odev Desk: {DESK_VERSION}")];
+    let odev = get("odev");
+    if odev.ok() {
+        versions.push(format!(
+            "odev: {}",
+            odev_line(odev).unwrap_or_else(|| odev.first_line())
+        ));
+        versions.extend(
+            odev.text
+                .lines()
+                .map(str::trim)
+                .filter(|l| l.starts_with('•'))
+                .map(|l| format!("  {l}")),
+        );
+    } else {
+        versions.push(format!("odev: {}", ver("odev")));
+    }
+    versions.extend([
+        format!("Claude Code: {}", ver("claude")),
+        format!("Python: {}", ver("python3")),
+        format!("rustc: {}", ver("rustc")),
+        format!("Node.js: {}", ver("node")),
+        format!("PostgreSQL client: {}", ver("psql")),
+        format!("PostgreSQL server: {}", ver("pg_server")),
+        format!("git: {}", ver("git")),
+        format!("gh: {}", ver("gh")),
+    ]);
+
+    let checks = check
+        .checks
+        .iter()
+        .map(|c| {
+            format!(
+                "{} {} — {}",
+                if c.ok { "✓" } else { "✗" },
+                c.label,
+                c.detail
+            )
+        })
+        .collect();
+
+    let sections = vec![
+        DebugSection {
+            title: "System".into(),
+            lines: system,
+        },
+        DebugSection {
+            title: "Versions".into(),
+            lines: versions,
+        },
+        DebugSection {
+            title: "Checks".into(),
+            lines: checks,
+        },
+        DebugSection {
+            title: "odev config".into(),
+            lines: cfg_lines(),
+        },
+    ];
+
+    let mut text = format!(
+        "## Odev Desk — diagnostic report\n\nGenerated on {}\n",
+        chrono::Local::now().format("%Y-%m-%d %H:%M")
+    );
+    for s in &sections {
+        text.push_str(&format!("\n### {}\n\n", s.title));
+        if s.title == "odev config" {
+            text.push_str(&format!("```ini\n{}\n```\n", s.lines.join("\n")));
+        } else {
+            for l in &s.lines {
+                match l.strip_prefix("  ") {
+                    Some(sub) => {
+                        text.push_str(&format!("  - {}\n", sub.trim_start_matches('•').trim()))
+                    }
+                    None => text.push_str(&format!("- {l}\n")),
+                }
+            }
+        }
+    }
+    DebugInfo { text, sections }
+}
+
+/// Report of the machine, versions, checks and odev config (secrets masked), ready to
+/// paste in a ticket.
+#[tauri::command]
+pub async fn debug_info() -> DebugInfo {
+    tauri::async_runtime::spawn_blocking(compute_debug)
+        .await
+        .expect("debug_info")
+}
+
+// ---------------------------------------------------------------- status bar
+
+#[derive(Serialize, Clone)]
+pub struct StatusInfo {
+    os: String,
+    odev: Option<String>,
+    claude: Option<String>,
+    desk: String,
+}
+
+static STATUS: Mutex<Option<(Instant, StatusInfo)>> = Mutex::new(None);
+
+fn compute_status() -> StatusInfo {
+    if let Some((at, info)) = STATUS.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        if at.elapsed() < STATUS_TTL {
+            return info.clone();
+        }
+    }
+    let probes = [
+        ("odev", "odev version".to_string()),
+        ("claude", "claude --version".to_string()),
+    ];
+    let (os, r) = thread::scope(|s| {
+        let os = s.spawn(detect_os);
+        let r = run_all(&probes);
+        (os.join().unwrap_or_else(|_| detect_os()), r)
+    });
+    // "Fedora Linux 45" → "Fedora 45", "Debian GNU/Linux 12" → "Debian 12".
+    let short = os.name.split_whitespace().next().unwrap_or_default();
+    let info = StatusInfo {
+        os: format!("{short} {}", os.version).trim().to_string(),
+        odev: r
+            .get("odev")
+            .filter(|o| o.ok())
+            .and_then(|o| version_of(&odev_line(o)?)),
+        claude: r
+            .get("claude")
+            .filter(|o| o.ok())
+            .and_then(|o| version_of(&o.text)),
+        desk: DESK_VERSION.into(),
+    };
+    *STATUS.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), info.clone()));
+    info
+}
+
+/// Short versions for the status bar, cached for 10 minutes.
+#[tauri::command]
+pub async fn status_info() -> StatusInfo {
+    tauri::async_runtime::spawn_blocking(compute_status)
+        .await
+        .expect("status_info")
+}
+
+#[cfg(test)]
+mod tests {
+
+    #[test]
+    fn reveal_helpers() {
+        assert_eq!(
+            super::file_uri(std::path::Path::new("/a b/é.txt")),
+            "file:///a%20b/%C3%A9.txt"
+        );
+        assert_eq!(
+            super::existing_ancestor(std::path::Path::new("/tmp/odev-desk-nope/x.py")).as_deref(),
+            Some(std::path::Path::new("/tmp"))
+        );
+    }
+
+    use super::*;
+
+    #[test]
+    fn spawns_detached_in_a_folder() {
+        let dir = std::env::temp_dir().join(format!("odev-desk-detach-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        spawn_detached("touch made-here", dir.to_str()).unwrap();
+        let file = dir.join("made-here");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !file.exists() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert!(file.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

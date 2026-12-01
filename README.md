@@ -1,0 +1,32 @@
+# Odev Desk
+
+Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / Sales :
+conversations Claude listées depuis `~/.claude/projects`, terminal intégré qui lance
+`odev ai` (donc le sandbox bwrap / seatbelt d'odev), dossiers ajoutés par conversation,
+skills (activation + PR distante), édition d'`odev.cfg` et du `CLAUDE.md` principal avec historique.
+
+## Prérequis
+
+- odev installé et dans le PATH du shell de connexion
+- Rust : `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`
+- Node ≥ 18
+- Linux (Fedora) : `sudo dnf install webkit2gtk4.1-devel libsoup3-devel openssl-devel librsvg2-devel`
+- Linux (Debian/Ubuntu) : `sudo apt install libwebkit2gtk-4.1-dev libsoup-3.0-dev libssl-dev librsvg2-dev`
+- macOS : Xcode Command Line Tools
+- `gh auth login` pour proposer des modifications de skills
+
+## Lancer
+
+    npm install
+    npm run dev       # fenêtre de dev
+    npm run build     # .deb / .AppImage (Linux), .dmg (macOS)
+
+## Fichiers utilisés
+
+| Quoi                      | Où                                                                                                                              |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Conversations             | `~/.claude/projects/*/*.jsonl` (lecture seule)                                                                                  |
+| Réglages par conversation | `~/.config/odev-desk/conversations.json`                                                                                        |
+| Historique de CLAUDE.md   | `~/.config/odev-desk/claude-md-history/`                                                                                        |
+| Config odev               | `~/.config/odev/odev.cfg` (copie `odev.cfg.odev-desk.bak` au premier enregistrement)                                            |
+| Skills                    | `<paths.repositories>/<dépôt>/skills/*/SKILL.md`, dépôts lus dans `[skills] repositories` (défaut : ps-ai-skills, bs-ai-skills) |
