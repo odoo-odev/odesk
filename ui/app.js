@@ -1807,6 +1807,26 @@ function createTerminal(parent) {
   } catch {
     /* default widths */
   }
+  // Links (OSC 8 ones and plain URLs, Ctrl+click as in other terminals) open in the default
+  // browser: xterm's own handler asked for a confirmation and opened them in the app's webview.
+  const openLink = (e, uri) => {
+    if (e.button === 0 && (e.ctrlKey || e.metaKey))
+      call("open_url", { url: uri }).catch((err) => toast(String(err), true));
+  };
+  term.options.linkHandler = { activate: openLink, allowNonHttpProtocols: false };
+  term.registerLinkProvider({
+    provideLinks(y, done) {
+      const line = term.buffer.active.getLine(y - 1)?.translateToString(true) || "";
+      const links = [];
+      for (const m of line.matchAll(/https?:\/\/[^\s"'<>`]+[^\s"'<>`.,;:!?)\]]/g))
+        links.push({
+          text: m[0],
+          range: { start: { x: m.index + 1, y }, end: { x: m.index + m[0].length, y } },
+          activate: openLink,
+        });
+      done(links.length ? links : undefined);
+    },
+  });
   term.open(box);
   setGpu(term, !translucent());
   term.attachCustomKeyEventHandler((e) => terminalKeyFilter(e));
