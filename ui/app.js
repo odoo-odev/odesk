@@ -178,6 +178,7 @@ const PREF_DEFAULTS = {
   density: "comfortable",
   startOn: "last",
   lastOpen: null,
+  openIds: [], // the conversations running at quit, reopened with lastOpen at the next start
   pinnedFolders: [],
   brand: null,
   launcher: null,
@@ -891,6 +892,7 @@ function appendGroupRows(ul, g, showPath) {
 }
 
 function renderList() {
+  rememberOpenSet();
   const ul = $("#convs");
   const scroll = ul.scrollTop;
   moreObserver.disconnect();
@@ -1755,15 +1757,46 @@ function rememberOpen(id) {
   state.prefs.lastOpen = id;
   savePrefs();
 }
-/** Reopen the conversation open at quit, even when it is not in the first page of the list. */
+/**
+ * Keep the conversations running in this window in the preferences, to reopen them all at the
+ * next start. Not before that start's own reopening has read them: the empty list of a window
+ * just opened would overwrite them. New conversations (no session file yet) and tasks are left out.
+ */
+let openSetReady = false;
+function rememberOpenSet() {
+  if (PROJECT || !openSetReady) return;
+  const ids = [...state.terms.entries()]
+    .filter(([k, t]) => t.alive && !k.startsWith("task-") && !k.startsWith("new-"))
+    .map(([k]) => k);
+  if (JSON.stringify(ids) === JSON.stringify(state.prefs.openIds || [])) return;
+  state.prefs.openIds = ids;
+  savePrefs();
+}
+/**
+ * Reopen the conversations running at quit, the one that was shown last, so that it is the one
+ * on screen, even when they are not in the first page of the list.
+ */
 async function reopenLast() {
-  const id = state.prefs.lastOpen;
-  let s = state.sessions.find((x) => x.id === id);
-  if (!s) {
+  const last = state.prefs.lastOpen;
+  const ids = [...new Set([...(state.prefs.openIds || []).filter((id) => id !== last), last].filter(Boolean))];
+  let items = state.sessions;
+  if (ids.some((id) => !items.some((x) => x.id === id))) {
     const all = await invoke("list_sessions", { offset: 0, limit: 100000, query: null }).catch(() => null);
-    s = all?.items.find((x) => x.id === id);
+    if (all) items = all.items;
   }
-  if (s && $("#setup").hidden && !state.current) openSession(s);
+  try {
+    for (const id of ids) {
+      const s = items.find((x) => x.id === id);
+      if (!s || !$("#setup").hidden || state.terms.has(id)) continue;
+      // Something opened meanwhile (a click during the start): leave it on screen.
+      if (state.current && !ids.includes(state.current.key)) break;
+      state.current = { key: s.id, session: s, task: null, draft: { ...settingsFor(s.id), cwd: s.cwd || "" } };
+      await launch();
+    }
+  } finally {
+    openSetReady = true;
+    rememberOpenSet();
+  }
 }
 
 function updateStatus() {
@@ -5322,8 +5355,9 @@ window.addEventListener("unhandledrejection", (e) =>
   setTimeout(checkUpdates, 4000);
   setInterval(checkUpdates, 6 * 3600 * 1000);
   if (state.prefs.notify !== "off") askNotifyPermission();
-  // Start where the user left: reopen the conversation that was open at quit.
-  if (state.prefs.startOn === "last" && state.prefs.lastOpen) reopenLast();
+  // Start where the user left: reopen the conversations that were open at quit.
+  if (state.prefs.startOn === "last" && (state.prefs.lastOpen || state.prefs.openIds?.length)) reopenLast();
+  else openSetReady = true;
   // First run: odev missing, not configured, or its AI plugin off → setup assistant.
   invoke("setup_plan", { docs: !!state.prefs.docs })
     .then((plan) => {
