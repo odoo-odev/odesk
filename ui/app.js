@@ -1386,10 +1386,12 @@ function openFolderMenu(folder, x, y) {
     y,
   );
 }
+/** Put `text` on the clipboard, then say `done` (if given). The webview may refuse a copy that no
+ * click started (OSC 52 from the terminal): the system clipboard tool then does it. */
 async function copyText(text, done) {
   try {
-    await navigator.clipboard.writeText(text);
-    toast(done);
+    await navigator.clipboard.writeText(text).catch(() => invoke("copy_text", { text }));
+    if (done) toast(done);
   } catch {
     toast(T("copy.failed"), true);
   }
@@ -1858,6 +1860,14 @@ function createTerminal(parent) {
   return { term, fit, box };
 }
 
+/** Text of the clipboard: the system clipboard tool first, as WebKit's readText may ask for a
+ * confirmation click; the webview's own when no tool is there. */
+function pasteText() {
+  return invoke("paste_text")
+    .catch(() => navigator.clipboard.readText())
+    .catch(() => (toast(T("paste.failed"), true), ""));
+}
+
 async function ensureTerm(key, onExit) {
   let t = state.terms.get(key);
   if (t) {
@@ -1873,6 +1883,22 @@ async function ensureTerm(key, onExit) {
   // (as a paste and as an input). Right after a middle-click, the same text again is dropped.
   box.addEventListener("mousedown", (e) => {
     if (e.button === 1) t.midClick = { at: Date.now(), data: null };
+  });
+  // The webview's own menu copies the page's selection, and xterm's is not one: nothing was copied.
+  box.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const sel = term.getSelection();
+    showMenu(
+      [
+        sel && [T("term.copy"), "", () => copyText(sel)],
+        [T("term.paste"), "", () => pasteText().then((text) => (text && term.paste(text), term.focus()))],
+        [T("term.select_all"), "", () => (term.selectAll(), term.focus())],
+      ],
+      null,
+      e.clientX,
+      e.clientY,
+    );
   });
   term.onData((data) => {
     if (t.exited) return;
@@ -1913,10 +1939,7 @@ async function ensureTerm(key, onExit) {
     } catch {
       return true;
     }
-    navigator.clipboard
-      .writeText(text)
-      .catch(() => call("copy_text", { text }))
-      .catch((err) => toast(String(err), true));
+    copyText(text);
     return true;
   });
   term.onResize(({ cols, rows }) => invoke("pty_resize", { id: safeKey(key), cols, rows }).catch(() => {}));

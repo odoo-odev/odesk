@@ -397,6 +397,33 @@ pub fn copy_text(text: String) -> Result<(), String> {
     Err("No clipboard tool found (wl-copy, xclip or xsel).".into())
 }
 
+/// Text of the system clipboard, for the pastes the webview refuses (the terminal's Paste
+/// menu): pbpaste, else wl-paste, xclip or xsel.
+#[tauri::command]
+pub fn paste_text() -> Result<String, String> {
+    let tools: &[(&str, &[&str])] = if cfg!(target_os = "macos") {
+        &[("pbpaste", &[])]
+    } else {
+        &[
+            ("wl-paste", &["--no-newline"]),
+            ("xclip", &["-selection", "clipboard", "-o"]),
+            ("xsel", &["--clipboard", "--output"]),
+        ]
+    };
+    for (prog, args) in tools {
+        if let Some(out) = Command::new(prog)
+            .args(*args)
+            .stderr(Stdio::null())
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+        {
+            return Ok(String::from_utf8_lossy(&out.stdout).into_owned());
+        }
+    }
+    Err("No clipboard tool found (wl-paste, xclip or xsel).".into())
+}
+
 // ---------------------------------------------------------------- OS
 
 #[derive(Serialize, Clone)]

@@ -270,6 +270,10 @@ const I18N = {
 
     // terminals
     "term.ended": "── session ended · “Restart” to resume it ──",
+    "term.copy": "Copy",
+    "term.paste": "Paste",
+    "term.select_all": "Select all",
+    "paste.failed": "Could not paste: no clipboard access (install wl-clipboard or xclip).",
     "term.task_ended": "── done ──",
     "term.odev_failed": "Could not start odev. Is it installed and on the shell's PATH?",
     "term.cmd_failed": "Could not run the command.",
@@ -963,6 +967,10 @@ const I18N = {
     "sb.check_bad_other": "✗ {n} points de config",
     "sb.versions_tip": "Diagnostic",
     "term.ended": "── session terminée · « Relancer » pour la reprendre ──",
+    "term.copy": "Copier",
+    "term.paste": "Coller",
+    "term.select_all": "Tout sélectionner",
+    "paste.failed": "Impossible de coller : pas d’accès au presse-papiers (installez wl-clipboard ou xclip).",
     "term.task_ended": "── terminé ──",
     "term.odev_failed": "Impossible de lancer odev. Est-il installé et dans le PATH du shell ?",
     "term.cmd_failed": "Impossible de lancer la commande.",

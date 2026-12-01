@@ -80,6 +80,7 @@ pub fn run() {
             git::pr::git_pr_create,
             system::open_url,
             system::copy_text,
+            system::paste_text,
             git::conversation_worktrees,
             git::generate_commit_message,
             config::get_conv_settings,
