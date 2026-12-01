@@ -21,6 +21,11 @@ skills (activation + PR distante), édition d'`odev.cfg` et du `CLAUDE.md` princ
     npm run dev       # fenêtre de dev
     npm run build     # .deb / .AppImage (Linux), .dmg (macOS)
 
+En CI (`.forgejo/workflows/build.yml`), chaque push sur `main` publie le .rpm / .deb sur
+packages.soez.be et construit un .dmg universel (artefact `odev-desk-macos`) sur un runner
+macOS (label `macos`). Le .dmg n'est signé qu'ad hoc, sans notarisation : au premier lancement,
+clic droit → Ouvrir, ou `xattr -dr com.apple.quarantine "/Applications/Odev Desk.app"`.
+
 ## Fichiers utilisés
 
 | Quoi                      | Où                                                                                                                              |

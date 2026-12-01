@@ -2,6 +2,7 @@ name: odev-desk
 
 # Every push on main builds the .rpm and .deb and publishes them on
 # packages.soez.be, so colleagues get the update with a plain `dnf upgrade` / `apt upgrade`.
+# It also builds the macOS .dmg (job build-macos), kept as a build artifact.
 # Package version = tauri.conf.json "version", release/revision = this workflow's run number
 # (a rebuild without a version bump still ships as an upgrade).
 on:
@@ -107,3 +108,46 @@ jobs:
         if: always()
         run: |
           rm -rf ~/.gnupg ~/.rpmmacros || true
+
+  # Tauri builds a .dmg on macOS only: this job needs a Mac running forgejo-runner in host mode,
+  # registered with the label "macos" (e.g. `macos:host`). Without one it just waits in the queue,
+  # the Linux packages are not held back by it.
+  build-macos:
+    runs-on: macos
+    env:
+      CARGO_TERM_COLOR: never
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        run: |
+          set -e
+          command -v rustup >/dev/null || \
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build DMG
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          npm run vendor
+          # One .dmg for Apple Silicon and Intel Macs. Signed ad hoc ("-"): without an Apple
+          # Developer ID it is not notarized, so Gatekeeper asks to confirm the first opening.
+          npx tauri build --target universal-apple-darwin --bundles dmg --ci \
+            --config '{"bundle":{"macOS":{"signingIdentity":"-"}}}'
+          mkdir -p "$RUNNER_TEMP/publish"
+          cp -v src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg "$RUNNER_TEMP/publish/"
+
+      - name: Keep the DMG as a build artifact
+        uses: actions/upload-artifact@v3
+        with:
+          name: odev-desk-macos
+          path: ${{ runner.temp }}/publish/
