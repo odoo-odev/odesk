@@ -1837,7 +1837,16 @@ function createTerminal(parent) {
   });
   term.open(box);
   setGpu(term, !translucent());
-  term.attachCustomKeyEventHandler((e) => terminalKeyFilter(e));
+  term.attachCustomKeyEventHandler((e) => {
+    // xterm sends a bare CR for Shift/Ctrl+Enter, the same as Enter: they send ESC CR instead,
+    // the new line Claude Code expects (what its /terminal-setup binds Shift+Enter to).
+    if (e.key === "Enter" && (e.shiftKey || e.ctrlKey) && !e.altKey && !e.metaKey) {
+      if (e.type === "keydown") term.input("\x1b\r");
+      e.preventDefault();
+      return false;
+    }
+    return terminalKeyFilter(e);
+  });
   return { term, fit, box };
 }
 
