@@ -39,6 +39,17 @@ impl Out {
         self.code == Some(127)
     }
 
+    /// Line carrying the version, else the first one: wrappers (odev's `claude`) may log
+    /// something before it.
+    fn version_line(&self) -> String {
+        self.text
+            .lines()
+            .map(str::trim)
+            .find(|l| version_of(l).is_some())
+            .map(str::to_string)
+            .unwrap_or_else(|| self.first_line())
+    }
+
     fn first_line(&self) -> String {
         self.text
             .lines()
@@ -628,7 +639,8 @@ impl Ctx {
         )
     }
 
-    /// Include directories searched for the LDAP and SASL headers.
+    /// Include directories searched for the LDAP, SASL and (without pkg-config) the
+    /// libxml2, libxslt and libjpeg headers.
     fn header_prefixes(&self) -> Vec<String> {
         let mut prefixes: Vec<String> = vec!["/usr/include".into(), "/usr/local/include".into()];
         if !cfg!(target_os = "macos") {
@@ -658,11 +670,36 @@ type Probe = fn(&Ctx, &str) -> (bool, String);
 fn version_probe(c: &Ctx, id: &str) -> (bool, String) {
     let out = c.get(id);
     let detail = if out.ok() {
-        out.first_line()
+        out.version_line()
     } else {
         out.failure()
     };
     (out.ok(), detail)
+}
+
+/// Library asked to `pkg-config`; without `pkg-config` (not installed by default on some
+/// distributions), its header tells whether the library's development files are there.
+fn lib_probe(c: &Ctx, id: &str, header: &str) -> (bool, String) {
+    let out = c.get(id);
+    if !out.not_found() {
+        return version_probe(c, id);
+    }
+    match header_probe(c, header) {
+        (true, path) => (true, path),
+        (false, detail) => (false, format!("{detail} (pkg-config not found either)")),
+    }
+}
+
+fn libxml2_probe(c: &Ctx, id: &str) -> (bool, String) {
+    lib_probe(c, id, "libxml2/libxml/xmlversion.h")
+}
+
+fn libxslt_probe(c: &Ctx, id: &str) -> (bool, String) {
+    lib_probe(c, id, "libxslt/xslt.h")
+}
+
+fn libjpeg_probe(c: &Ctx, id: &str) -> (bool, String) {
+    lib_probe(c, id, "jpeglib.h")
 }
 
 fn python_probe(c: &Ctx, id: &str) -> (bool, String) {
@@ -801,11 +838,11 @@ const ITEMS: &[(&str, &str, &str, Probe)] = &[
     ("cc",             "C compiler",                                LIBS,     version_probe),
     ("python_headers", "Python headers (Python.h)",                 LIBS,     python_headers_probe),
     ("libpq",          "libpq (psycopg2)",                          LIBS,     version_probe),
-    ("libxml2",        "libxml2 (lxml)",                            LIBS,     version_probe),
-    ("libxslt",        "libxslt (lxml)",                            LIBS,     version_probe),
+    ("libxml2",        "libxml2 (lxml)",                            LIBS,     libxml2_probe),
+    ("libxslt",        "libxslt (lxml)",                            LIBS,     libxslt_probe),
     ("ldap",           "OpenLDAP headers (python-ldap)",            LIBS,     ldap_probe),
     ("sasl",           "SASL headers (python-ldap)",                LIBS,     sasl_probe),
-    ("libjpeg",        "libjpeg (Pillow)",                          LIBS,     version_probe),
+    ("libjpeg",        "libjpeg (Pillow)",                          LIBS,     libjpeg_probe),
     ("odev",           "odev",                                      ODEV,     odev_probe),
     ("claude",         "Claude Code",                               ODEV,     version_probe),
     ("gh",             "GitHub CLI (gh, optional)",                 ODEV,     gh_probe),
@@ -1212,6 +1249,20 @@ pub async fn status_info() -> StatusInfo {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn detail_is_the_version_line() {
+        let wrapped = super::Out {
+            code: Some(0),
+            text: "[i] Loading commands\n2.1.333 (Claude Code)\n".into(),
+        };
+        assert_eq!(wrapped.version_line(), "2.1.333 (Claude Code)");
+        let plain = super::Out {
+            code: Some(0),
+            text: "no version here\n".into(),
+        };
+        assert_eq!(plain.version_line(), "no version here");
+    }
 
     #[test]
     fn reveal_helpers() {
