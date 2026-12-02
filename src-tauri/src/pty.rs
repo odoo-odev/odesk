@@ -89,6 +89,12 @@ fn spawn(
     // Claude Code only sends its "waiting for you" notifications to terminals it knows; as
     // Ghostty it sends OSC 777, which the UI turns into the waiting dot and desktop notification.
     cmd.env("TERM_PROGRAM", "ghostty");
+    // Claude Code may pick its fullscreen renderer on its own (a server-side rollout): it then
+    // draws in the alternate screen, xterm keeps no scrollback and shows no scroll bar. The
+    // classic renderer, unless the user asked for one themselves.
+    if std::env::var_os("CLAUDE_CODE_NO_FLICKER").is_none() {
+        cmd.env("CLAUDE_CODE_NO_FLICKER", "0");
+    }
 
     let child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
     drop(pair.slave);
