@@ -1847,6 +1847,17 @@ function balanceMargins(term) {
   const spare = xt.clientWidth - pad - bar - grid;
   if (spare > 1) xt.style.paddingLeft = `${parseFloat(cs.paddingLeft) + Math.floor(spare / 2)}px`;
 }
+/** Size the scroll area and its position again from the buffer. Output written while the terminal
+ * was hidden (another tab shown) was measured at a height of 0: back on screen, the scroll area
+ * stayed too short and at the wrong place, with no scroll bar and no way down, until a key moved
+ * the terminal to its bottom. xterm only measures again when the buffer grows, which a full
+ * scrollback or an idle program never does. */
+function syncScrollArea(term) {
+  const vp = term._core?.viewport;
+  if (!vp || !term.element?.offsetParent) return;
+  if (typeof vp._innerRefresh === "function") vp._innerRefresh();
+  else vp.syncScrollArea?.(true);
+}
 function createTerminal(parent) {
   const box = el("div", "term");
   parent.append(box);
@@ -1871,6 +1882,7 @@ function createTerminal(parent) {
     if (xt) xt.style.paddingLeft = "";
     rawFit();
     balanceMargins(term);
+    syncScrollArea(term);
   };
   // Emoji and CJK take two cells, as Claude Code expects.
   try {
