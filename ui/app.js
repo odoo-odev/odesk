@@ -2977,8 +2977,11 @@ const wizStep = () => WIZ_STEPS[wiz.mode][wiz.step];
 // the client's repository from it, scaffold writes the module in it (its --path default).
 const isTaskMode = () => wiz.mode === "analyze" || wiz.mode === "scaffold";
 function taskCommand(d) {
-  const args = [wiz.mode, "--paste"];
-  if (d.taskComment?.trim()) args.push("--comment", d.taskComment.trim());
+  // The analysis command is `analysis` in today's plugins, `analyze` in older ones.
+  const name = wiz.mode === "analyze" ? state.taskCommands?.analyze || "analyze" : wiz.mode;
+  const args = [name, "--paste"];
+  // The note goes as the typed prompt, as for `odev ai`: odev puts the pasted task after it.
+  if (d.taskComment?.trim()) args.push(d.taskComment.trim());
   return `odev ${args.map(shq).join(" ")}`;
 }
 function renderWizTask(d) {
@@ -3137,7 +3140,7 @@ function renderWizard() {
   const d = wiz.draft;
   const step = wizStep();
   // The demo-database mode only when switched on in Settings → Interface; the task modes only
-  // when the installed odev has analyze / scaffold reading a pasted task.
+  // when the installed odev has analysis / scaffold reading a pasted task.
   const tc = state.taskCommands || {};
   $('#wizMode [data-mode="feed"]').hidden = !state.prefs.feeder;
   $('#wizMode [data-mode="analyze"]').hidden = !tc.analyze;

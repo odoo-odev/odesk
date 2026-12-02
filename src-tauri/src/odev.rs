@@ -357,11 +357,14 @@ mod tests {
 
 #[derive(Serialize, Default)]
 pub struct TaskCommands {
-    analyze: bool,
+    /// The command analysing a pasted task: `analysis` (odev-plugin-ai's alias since
+    /// November 2026), else `analyze` (the older scaffold plugin), `None` when neither.
+    analyze: Option<&'static str>,
     scaffold: bool,
 }
 
-/// Whether the installed odev has `analyze` / `scaffold` taking a pasted task (`--paste`).
+/// Whether the installed odev has `analysis` (or `analyze`) / `scaffold` taking a pasted
+/// task (`--paste`).
 /// Read from odev's own command index (`~/.config/odev/odev-commands.json`) and the
 /// source files it points at: the paste flag is not in the index.
 #[tauri::command]
@@ -396,7 +399,9 @@ pub fn task_commands() -> TaskCommands {
         })
     };
     TaskCommands {
-        analyze: pastes("analyze"),
+        analyze: ["analysis", "analyze"]
+            .into_iter()
+            .find(|name| pastes(name)),
         scaffold: pastes("scaffold"),
     }
 }
