@@ -1051,9 +1051,14 @@ function renderConv(s, showPath) {
 // ------------------------------------------------------------------ tabs (Settings → Interface → Open conversations)
 // One tab per terminal, in opening order, as in Ghostty: title, waiting dot, × to quit;
 // middle-click quits too. Ctrl+Tab / Ctrl+Shift+Tab already cycle through them.
-/** The folder a tab's conversation works in, shown under its title. */
+/** The folder a tab's conversation or task works in, shown under its title. */
 function tabCwd(key) {
-  return state.sessions.find((x) => x.id === key)?.cwd || state.pendingNew.find((x) => x.key === key)?.cwd || "";
+  return (
+    state.sessions.find((x) => x.id === key)?.cwd ||
+    state.pendingNew.find((x) => x.key === key)?.cwd ||
+    state.tasks.find((x) => x.key === key)?.cwd ||
+    ""
+  );
 }
 function tabTitle(key) {
   const s = state.sessions.find((x) => x.id === key);
@@ -1081,7 +1086,7 @@ function openTabKey(key) {
   const task = state.tasks.find((x) => x.key === key);
   const p = state.pendingNew.find((x) => x.key === key);
   state.current = task
-    ? { key, session: null, task, draft: { dirs: [], model: "", cwd: "" } }
+    ? { key, session: null, task, draft: { dirs: [], model: "", cwd: task.cwd || "" } }
     : { key, session: null, task: null, draft: p?.draft || { dirs: [], model: "", cwd: "" } };
   showCurrent();
 }
@@ -1174,7 +1179,7 @@ function renderTask(task) {
   };
   li.append(x);
   li.onclick = () => {
-    state.current = { key: task.key, session: null, task, draft: { dirs: [], model: "", cwd: "" } };
+    state.current = { key: task.key, session: null, task, draft: { dirs: [], model: "", cwd: task.cwd || "" } };
     showCurrent();
   };
   return li;
@@ -1231,7 +1236,10 @@ function fillGitBadge(b, g) {
 }
 async function requestGitInfo(force) {
   if (gitPending || document.hidden) return;
-  const cwds = [...new Set($$(".git[data-cwd]").map((b) => b.dataset.cwd))].filter((c) => force || !gitCache.has(c));
+  // The open folder too, shown in no badge when it is a task's: its quick push follows its commits.
+  const cwds = [...new Set([...$$(".git[data-cwd]").map((b) => b.dataset.cwd), curCwd()])].filter(
+    (c) => c && (force || !gitCache.has(c)),
+  );
   if (!cwds.length) return;
   gitPending = true;
   try {
@@ -2331,9 +2339,20 @@ function watchActivity(key, t, bytes) {
 // Source control of the open conversation's folder, without the AI: changes, diff, stage,
 // commit (hooks run as usual) and push — disabled when GitHub says the repository is read-only.
 const gitp = { path: null, status: null, remote: null, sel: null, busy: false, worktrees: [] };
+/** Folders whose git info the git button fetched itself, while the answer is pending. */
+const gitAsked = new Set();
 const curCwd = () => gitCwd(state.current?.session) || state.current?.draft?.cwd || "";
 function updateGitButton() {
-  const g = gitCache.get(curCwd());
+  const cwd = curCwd();
+  // A folder no badge of the list shows (a task's, a collapsed group's): fetched on its own.
+  if (cwd && !gitCache.has(cwd) && !gitAsked.has(cwd)) {
+    gitAsked.add(cwd);
+    invoke("git_info", { paths: [cwd] })
+      .then((res) => (gitCache.set(cwd, res[cwd] ?? null), curCwd() === cwd && updateGitButton()))
+      .catch(() => {})
+      .finally(() => gitAsked.delete(cwd));
+  }
+  const g = gitCache.get(cwd);
   // Quick push: odev's sandbox has no SSH key, so pushing happens here.
   const push = $("#quickPush");
   push.hidden = !g?.ahead;
@@ -3799,7 +3818,7 @@ function cycleOpen(step) {
   const task = state.tasks.find((x) => x.key === next);
   if (s) openSession(s);
   else if (task) {
-    state.current = { key: task.key, session: null, task, draft: { dirs: [], model: "", cwd: "" } };
+    state.current = { key: task.key, session: null, task, draft: { dirs: [], model: "", cwd: task.cwd || "" } };
     showCurrent();
   }
 }
@@ -4761,11 +4780,12 @@ $("#statusbar").oncontextmenu = (e) => {
 };
 
 // ------------------------------------------------------------------ uncommitted changes in the status bar
-// Files changed since the last commit in the open conversation's folder (+ lines − lines, and
-// new files), when ticked in the status bar's right-click menu. A click opens the Git panel.
+// Files changed since the last commit in the open conversation's or task's folder (+ lines −
+// lines, and new files), when ticked in the status bar's right-click menu. A click opens the
+// Git panel.
 function diffDir() {
   const cur = state.current;
-  if (!cur || cur.task) return "";
+  if (!cur) return "";
   return cur.session ? gitCwd(cur.session) : cur.draft?.cwd || "";
 }
 async function updateSbDiff() {
