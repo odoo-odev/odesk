@@ -21,8 +21,14 @@ struct SessionWatch(#[allow(dead_code)] Mutex<RecommendedWatcher>);
 /// Whether `event` on `path` may show a new conversation (or a renamed one, for the stores
 /// keeping titles in a file written again).
 fn relevant(kind: &EventKind, path: &Path) -> bool {
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-    let created = matches!(kind, EventKind::Create(_) | EventKind::Modify(ModifyKind::Name(_)));
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default();
+    let created = matches!(
+        kind,
+        EventKind::Create(_) | EventKind::Modify(ModifyKind::Name(_))
+    );
     let written = created || matches!(kind, EventKind::Modify(_));
     (created && name.ends_with(".jsonl") && !name.starts_with("events"))
         || (written && name == "workspace.yaml")
@@ -35,8 +41,14 @@ fn stores() -> Vec<(PathBuf, RecursiveMode)> {
     let home = dirs::home_dir().unwrap_or_default();
     [
         (crate::sessions::projects_dir(), RecursiveMode::Recursive),
-        (home.join(".copilot").join("session-state"), RecursiveMode::Recursive),
-        (home.join(".gemini").join("antigravity-cli"), RecursiveMode::NonRecursive),
+        (
+            home.join(".copilot").join("session-state"),
+            RecursiveMode::Recursive,
+        ),
+        (
+            home.join(".gemini").join("antigravity-cli"),
+            RecursiveMode::NonRecursive,
+        ),
     ]
     .into_iter()
     .filter(|(dir, _)| dir.is_dir())
