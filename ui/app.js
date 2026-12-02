@@ -3892,6 +3892,8 @@ $("#mainMenuBtn").onclick = (e) => {
   const cwd = currentCwd();
   showMenu(
     [
+      // With the command of Settings → Advanced, else in the file manager.
+      cwd && [T("menu.folder", { name: baseName(cwd) }), "", () => openFolder(cwd)],
       usable("#addFileBtn") && [T("menu.addfile"), "", () => $("#addFileBtn").click()],
       !$("#renameBtn").hidden && [T("conv.rename"), "", startHeaderRename],
       usable("#relaunch") && [T("menu.restart"), "", () => $("#relaunch").click()],
