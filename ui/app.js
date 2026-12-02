@@ -1766,7 +1766,37 @@ function showCurrent() {
       t.fit.fit();
       t.term.focus();
     });
+  // Shown from a tab, Ctrl+Tab or elsewhere: the list follows, as VS Code's explorer does.
+  const reveal = cur.key !== revealedKey;
+  revealedKey = cur.key;
+  if (reveal) unfoldTo(cur.key);
   renderList();
+  if (reveal) $("#convs .conv[aria-selected='true']")?.scrollIntoView({ block: "nearest" });
+}
+
+/** Last conversation the list was brought to: a group folded by hand afterwards stays folded. */
+let revealedKey = null;
+/** Unfold the groups holding conversation (or task) `key`: its own and the ones above it. */
+function unfoldTo(key) {
+  let main = null;
+  let space = null;
+  let found = null;
+  for (const g of groups()) {
+    if (g.main) main = g;
+    if (g.space) space = g;
+    if (g.main || g.space) continue;
+    if ([...g.items].some((x) => (g.task ? x.key : x.id) === key)) {
+      found = g;
+      break;
+    }
+  }
+  if (!found) return;
+  // Tasks and Active come before Main, Pinned before the groups: none of them is inside.
+  const keys = [found.key, main?.key, space?.key].filter(Boolean);
+  const folded = keys.filter((k) => state.prefs.collapsed[k]);
+  if (!folded.length) return;
+  for (const k of folded) delete state.prefs.collapsed[k];
+  savePrefs();
 }
 
 function rememberOpen(id) {
