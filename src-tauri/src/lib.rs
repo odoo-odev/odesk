@@ -145,7 +145,7 @@ pub fn run() {
             files::write_file,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Odev Desk");
+        .expect("error while running Odesk");
 }
 
 #[cfg(test)]

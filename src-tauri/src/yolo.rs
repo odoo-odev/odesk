@@ -1,5 +1,5 @@
 //! Whether yolo mode (`odev ai -y`) may be used at all: a flag file that only the command
-//! line writes (`odev-desk --yolo on|off|status`), never the app, and that nothing in the
+//! line writes (`odesk --yolo on|off|status`), never the app, and that nothing in the
 //! app points to. Without it the app offers no yolo anywhere, and starts nothing with -y.
 
 use std::fs;
@@ -19,7 +19,7 @@ pub fn yolo_authorized() -> bool {
     flag().exists()
 }
 
-/// `odev-desk --yolo on|off|status`, handled before any window opens: true when the
+/// `odesk --yolo on|off|status`, handled before any window opens: true when the
 /// command line was this one (the app then exits).
 pub fn handle_cli() -> bool {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -41,7 +41,7 @@ pub fn handle_cli() -> bool {
         },
         "status" => Ok(()),
         _ => {
-            eprintln!("usage: odev-desk --yolo on|off|status");
+            eprintln!("usage: odesk --yolo on|off|status");
             std::process::exit(2);
         }
     };

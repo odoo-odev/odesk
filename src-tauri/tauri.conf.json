@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Odev Desk",
+  "productName": "Odesk",
   "version": "0.2.0",
   "identifier": "com.odoo.odev-desk",
   "build": {
@@ -10,7 +10,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "Odev Desk",
+        "title": "Odesk",
         "width": 1280,
         "height": 800,
         "minWidth": 820,
@@ -32,6 +32,21 @@
       "icons/icon.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "linux": {
+      "deb": {
+        "replaces": ["odev-desk (<< 0.2.0)"],
+        "conflicts": ["odev-desk (<< 0.2.0)"],
+        "files": {
+          "/usr/bin/odev-desk": "compat/odev-desk"
+        }
+      },
+      "rpm": {
+        "obsoletes": ["odev-desk"],
+        "files": {
+          "/usr/bin/odev-desk": "compat/odev-desk"
+        }
+      }
+    }
   }
 }

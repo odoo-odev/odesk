@@ -1,4 +1,4 @@
-name: odev-desk
+name: odesk
 
 # Every push on main builds the .rpm and .deb and publishes them on
 # packages.soez.be, so colleagues get the update with a plain `dnf upgrade` / `apt upgrade`.
@@ -66,8 +66,11 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             src-tauri/target
-          key: odev-desk-cargo-${{ hashFiles('src-tauri/Cargo.lock') }}
-          restore-keys: odev-desk-cargo-
+          key: odesk-cargo-${{ hashFiles('src-tauri/Cargo.lock') }}
+          # The caches from before the rename (Odev Desk) still save a slow first build.
+          restore-keys: |
+            odesk-cargo-
+            odev-desk-cargo-
 
       - name: Build RPM & DEB
         shell: bash
@@ -89,12 +92,26 @@ jobs:
             sed -i -E "s/^Version: (.*)$/Version: \1-$REL/" /tmp/deb/DEBIAN/control
             dpkg-deb --root-owner-group -b /tmp/deb /tmp/publish/
           done
+          # Odev Desk is now Odesk. dnf follows the rpm's Obsoletes, but apt never moves to a
+          # package of another name: an empty odev-desk, newer than the last real one, pulls
+          # odesk in at the next `apt upgrade` (odesk Replaces odev-desk << 0.2.0 only).
+          VER=$(node -p 'require("./src-tauri/tauri.conf.json").version')
+          MAINT=$(dpkg-deb -f "$(ls "$B"/deb/*.deb | head -1)" Maintainer)
+          rm -rf /tmp/trans && mkdir -p /tmp/trans/DEBIAN
+          printf '%s\n' \
+            'Package: odev-desk' "Version: $VER-$REL" 'Architecture: all' \
+            'Section: oldlibs' 'Priority: optional' "Depends: odesk (>= $VER)" \
+            "Maintainer: $MAINT" \
+            'Description: transitional package: Odev Desk is now Odesk' \
+            ' It installs odesk, the same app under its new name.' \
+            > /tmp/trans/DEBIAN/control
+          dpkg-deb --root-owner-group -b /tmp/trans /tmp/publish/
           ls -l /tmp/publish
 
       - name: Keep the packages as build artifacts
         uses: actions/upload-artifact@v3
         with:
-          name: odev-desk-packages
+          name: odesk-packages
           path: /tmp/publish/
 
       - name: Publish & Sign Structured Repositories (DNF & APT)
@@ -149,5 +166,5 @@ jobs:
       - name: Keep the DMG as a build artifact
         uses: actions/upload-artifact@v3
         with:
-          name: odev-desk-macos
+          name: odesk-macos
           path: ${{ runner.temp }}/publish/

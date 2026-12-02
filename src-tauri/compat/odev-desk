@@ -1,0 +1,4 @@
+#!/bin/sh
+# Odev Desk is now Odesk: its former command (desktop shortcuts, scripts, `odev-desk --yolo on`)
+# still starts it.
+exec /usr/bin/odesk "$@"

@@ -1130,7 +1130,7 @@ fn compute_debug() -> DebugInfo {
         ),
     ];
 
-    let mut versions = vec![format!("Odev Desk: {DESK_VERSION}")];
+    let mut versions = vec![format!("Odesk: {DESK_VERSION}")];
     let odev = get("odev");
     if odev.ok() {
         versions.push(format!(
@@ -1191,7 +1191,7 @@ fn compute_debug() -> DebugInfo {
     ];
 
     let mut text = format!(
-        "## Odev Desk — diagnostic report\n\nGenerated on {}\n",
+        "## Odesk — diagnostic report\n\nGenerated on {}\n",
         chrono::Local::now().format("%Y-%m-%d %H:%M")
     );
     for s in &sections {

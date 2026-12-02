@@ -336,7 +336,7 @@ const I18N = {
 
     // settings
     "set.title": "Settings",
-    "set.sub": "Odev Desk, odev and Claude Code",
+    "set.sub": "Odesk, odev and Claude Code",
     "set.close": "Close",
     "set.nav": "Sections",
     "nav.app": "Application",
@@ -438,7 +438,7 @@ const I18N = {
     "md.loaded": "Version of {when} loaded. “Save” to restore it.",
 
     // first-run setup
-    "setup.title": "Welcome to Odev Desk",
+    "setup.title": "Welcome to Odesk",
     "setup.sub": "Let's get this machine ready to run odev and Odoo. Steps already done are skipped.",
     "setup.term_hint": "Commands run here: type when asked (sudo password, odev setup questions).",
     "setup.skip": "Skip for now",
@@ -447,7 +447,7 @@ const I18N = {
     "setup.start": "Start setup",
     "setup.continue": "Continue setup",
     "setup.running": "Setting up…",
-    "setup.finish": "All set: open Odev Desk",
+    "setup.finish": "All set: open Odesk",
     "setup.open": "✦ Setup assistant",
     "setup.progress": "{done} / {total} steps done",
     "setup.step_now": "Now: {label}",
@@ -513,7 +513,7 @@ const I18N = {
     "feed.template": "Template",
     "feed.template_ph":
       "Optional: the whole demo described in free text (apps, data size, configuration…). Replaces the industry.",
-    "feed.secret": "🔒 The API key (or password) is asked in the terminal: Odev Desk never sees or stores it.",
+    "feed.secret": "🔒 The API key (or password) is asked in the terminal: Odesk never sees or stores it.",
     "feed.after": "Then",
     "feed.after_text": "an odev ai conversation opens about this demo",
     "feed.task": "Demo data: {label}",
@@ -1029,7 +1029,7 @@ const I18N = {
     "risk.dir_warn":
       "⚠ {path} est un dossier personnel trop large : il ne sera pas ouvert à Claude. Retirez-le ou ajoutez un sous-dossier.",
     "set.title": "Réglages",
-    "set.sub": "Odev Desk, odev et Claude Code",
+    "set.sub": "Odesk, odev et Claude Code",
     "set.close": "Fermer",
     "set.nav": "Rubriques",
     "nav.app": "Application",
@@ -1134,7 +1134,7 @@ const I18N = {
     "rename.done": "Conversation renommée",
     "rename.reset": "Titre de Claude rétabli",
 
-    "setup.title": "Bienvenue dans Odev Desk",
+    "setup.title": "Bienvenue dans Odesk",
     "setup.sub": "Préparons cette machine pour faire tourner odev et Odoo. Les étapes déjà faites sont sautées.",
     "setup.term_hint":
       "Les commandes tournent ici : tapez quand on vous le demande (mot de passe sudo, questions d'odev setup).",
@@ -1144,7 +1144,7 @@ const I18N = {
     "setup.start": "Lancer l'installation",
     "setup.continue": "Continuer l'installation",
     "setup.running": "Installation…",
-    "setup.finish": "Tout est prêt : ouvrir Odev Desk",
+    "setup.finish": "Tout est prêt : ouvrir Odesk",
     "setup.open": "✦ Assistant d'installation",
     "setup.progress": "{done} / {total} étapes faites",
     "setup.step_now": "En cours : {label}",
@@ -1220,7 +1220,7 @@ const I18N = {
     "feed.template_ph":
       "Facultatif : toute la démo décrite en texte libre (apps, volume, configuration…). Remplace le secteur.",
     "feed.secret":
-      "🔒 La clé API (ou le mot de passe) est demandée dans le terminal : Odev Desk ne la voit ni ne la stocke jamais.",
+      "🔒 La clé API (ou le mot de passe) est demandée dans le terminal : Odesk ne la voit ni ne la stocke jamais.",
     "feed.after": "Ensuite",
     "feed.after_text": "une conversation odev ai s'ouvre sur cette démo",
     "feed.task": "Données de démo : {label}",

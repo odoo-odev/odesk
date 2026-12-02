@@ -1,4 +1,8 @@
-# Odev Desk
+# Odesk
+
+Anciennement « Odev Desk » : les installations existantes passent à Odesk par un simple
+`dnf upgrade` / `apt upgrade` (paquet `odesk`, la commande `odev-desk` lance toujours l'app),
+réglages et préférences conservés.
 
 Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / Sales :
 conversations Claude listées depuis `~/.claude/projects`, terminal intégré qui lance
@@ -22,9 +26,9 @@ skills (activation + PR distante), édition d'`odev.cfg` et du `CLAUDE.md` princ
     npm run build     # .deb / .AppImage (Linux), .dmg (macOS)
 
 En CI (`.forgejo/workflows/build.yml`), chaque push sur `main` publie le .rpm / .deb sur
-packages.soez.be et construit un .dmg universel (artefact `odev-desk-macos`) sur un runner
+packages.soez.be et construit un .dmg universel (artefact `odesk-macos`) sur un runner
 macOS (label `macos`). Le .dmg n'est signé qu'ad hoc, sans notarisation : au premier lancement,
-clic droit → Ouvrir, ou `xattr -dr com.apple.quarantine "/Applications/Odev Desk.app"`.
+clic droit → Ouvrir, ou `xattr -dr com.apple.quarantine "/Applications/Odesk.app"`.
 
 ## Fichiers utilisés
 

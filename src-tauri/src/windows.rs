@@ -37,7 +37,7 @@ pub async fn open_project_window(app: AppHandle, path: String) -> Result<(), Str
         .unwrap_or("~");
     let url = WebviewUrl::App(format!("index.html?project={}", encode(&path)).into());
     let builder = WebviewWindowBuilder::new(&app, label, url)
-        .title(format!("{name} — Odev Desk"))
+        .title(format!("{name} — Odesk"))
         .inner_size(1100.0, 760.0)
         .min_inner_size(820.0, 520.0);
     // As the main window (tauri.conf.json); macOS needs the private API feature for it.

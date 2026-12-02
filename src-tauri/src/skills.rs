@@ -201,7 +201,7 @@ pub fn propose_skill_pr(
     let base = run(&clone, "git", &["rev-parse", "--abbrev-ref", "origin/HEAD"])
         .unwrap_or_else(|_| "origin/main".into());
     let base_branch = base.trim_start_matches("origin/").to_string();
-    let branch = format!("odev-desk/{dir}-{}", Local::now().format("%Y%m%d-%H%M%S"));
+    let branch = format!("odesk/{dir}-{}", Local::now().format("%Y%m%d-%H%M%S"));
     let worktree = std::env::temp_dir().join(branch.replace('/', "-"));
     let wt = worktree.display().to_string();
 

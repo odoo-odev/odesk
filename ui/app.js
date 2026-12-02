@@ -1,4 +1,4 @@
-// Odev Desk front-end: plain JS on top of Tauri's global API and xterm.js.
+// Odesk front-end: plain JS on top of Tauri's global API and xterm.js.
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 const dialog = window.__TAURI__.dialog;
@@ -648,7 +648,7 @@ function agentFor(cwd, except) {
   return match?.[1] || groupSettingsFor(cwd).agent || "";
 }
 /** Yolo by default for a folder: its own (or a parent's) choice, else its group's. Only when the
- * command line authorized yolo (odev-desk --yolo on): the app itself never can. */
+ * command line authorized yolo (odesk --yolo on): the app itself never can. */
 function yoloFor(cwd, except) {
   if (!state.yoloOk || !cwd) return false;
   const match = Object.entries(state.prefs.projectYolo || {})
@@ -3032,7 +3032,7 @@ const wiz = { mode: "conv", step: 0, draft: null, targets: null };
 const wizStep = () => WIZ_STEPS[wiz.mode][wiz.step];
 
 // ------------------------------------------------------------------ task analysis / scaffold
-// Odev Desk only starts the command: odev reads the copied task from the clipboard itself. It
+// Odesk only starts the command: odev reads the copied task from the clipboard itself. It
 // runs in the working folder picked above it, as typed in a terminal there: analyze looks for
 // the client's repository from it, scaffold writes the module in it (its --path default).
 const isTaskMode = () => wiz.mode === "analyze" || wiz.mode === "scaffold";
@@ -4981,7 +4981,7 @@ $$("[data-fullscreen]").forEach(
 );
 
 // ------------------------------------------------------------------ "Did you know?"
-// Tips on the home screen: Odev Desk features, then odev and Claude Code commands with a copy
+// Tips on the home screen: Odesk features, then odev and Claude Code commands with a copy
 // button. They rotate every 15 s; "Next tip" moves on, and the position is kept between launches.
 const TIPS = [
   ["tips.new"],
@@ -5412,7 +5412,7 @@ window.addEventListener("unhandledrejection", (e) =>
   applyHeadLayout();
   applySbItems();
   if (PROJECT) {
-    document.title = `${baseName(PROJECT)} — Odev Desk`;
+    document.title = `${baseName(PROJECT)} — Odesk`;
     document.body.classList.add("project-window");
   }
   // Until the first page arrives: a line saying so rather than an empty list; and while the
