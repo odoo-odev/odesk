@@ -1831,15 +1831,22 @@ async function reopenLast() {
     if (all) items = all.items;
   }
   try {
-    for (const id of ids) {
-      const s = items.find((x) => x.id === id);
-      if (!s || !$("#setup").hidden || state.terms.has(id)) continue;
-      // Something opened meanwhile (a click during the start): leave it on screen.
-      if (state.current && !ids.includes(state.current.key)) break;
-      state.current = { key: s.id, session: s, task: null, draft: { ...settingsFor(s.id), cwd: s.cwd || "" } };
-      await launch();
-    }
+    const curs = ids
+      .map((id) => items.find((x) => x.id === id))
+      .filter((s) => s && !state.terms.has(s.id))
+      .map((s) => ({ key: s.id, session: s, task: null, draft: { ...settingsFor(s.id), cwd: s.cwd || "" } }));
+    if (!curs.length || !$("#setup").hidden) return;
+    // Something opened meanwhile (a click during the start) stays on screen; else the last shown.
+    const shown = state.current ? null : curs.at(-1);
+    if (shown) state.current = shown;
+    // All the tabs at once, in their order (each terminal is added before launch's first wait),
+    // rather than one after the other, each shown in turn while it starts.
+    const runs = curs.map((c) => launch(c, c !== shown));
+    for (const [k, t] of state.terms) t.el.hidden = k !== state.current.key;
+    if (shown) showCurrent();
+    await Promise.allSettled(runs);
   } finally {
+    document.body.classList.remove("starting");
     openSetReady = true;
     rememberOpenSet();
   }
@@ -2071,8 +2078,11 @@ async function ensureTerm(key, onExit) {
   return t;
 }
 
-async function launch() {
-  const cur = state.current;
+/**
+ * Start `cur` in its terminal. In the `background` (the start's reopening), it is not shown: it
+ * takes the size of the one on screen, and fits its own box once shown.
+ */
+async function launch(cur = state.current, background = false) {
   const key = cur.key;
   // The terminal (and its tab) first: whatever goes wrong next is written in it, rather than
   // leaving the previous conversation on screen with nothing said.
@@ -2080,8 +2090,15 @@ async function launch() {
     x.term.write(`\r\n\x1b[90m${T("term.ended")}\x1b[0m\r\n`);
     refresh();
   });
-  showCurrent();
-  t.fit.fit();
+  const shown = state.terms.get(state.current?.key);
+  if (background && shown && shown !== t) {
+    t.el.hidden = true;
+    shown.fit.fit();
+    t.term.resize(shown.term.cols, shown.term.rows);
+  } else {
+    showCurrent();
+    t.fit.fit();
+  }
   t.exited = false;
   try {
     if (cur.draft?.dirs?.length) cur.draft.dirs = await safeDirs(cur.draft.dirs);
@@ -2121,6 +2138,7 @@ async function launch() {
     t.term.write(`\x1b[31m${T("term.odev_failed")}\x1b[0m\r\n`);
     if (e) t.term.write(`\x1b[31m${String(e?.message || e)}\x1b[0m\r\n`);
   }
+  if (state.current?.key !== key) return;
   updateStatus();
   $("#relaunch").disabled = false;
 }
@@ -5397,6 +5415,12 @@ window.addEventListener("unhandledrejection", (e) =>
     document.title = `${baseName(PROJECT)} — Odev Desk`;
     document.body.classList.add("project-window");
   }
+  // Until the first page arrives: a line saying so rather than an empty list; and while the
+  // conversations of the last run are reopened, no "Pick a conversation" in between.
+  $("#convs").replaceChildren(el("li", "loader", T("list.loading")));
+  const reopening =
+    !PROJECT && state.prefs.startOn === "last" && !!(state.prefs.lastOpen || state.prefs.openIds?.length);
+  document.body.classList.toggle("starting", reopening);
   // Another window changed the preferences: follow them. WebKitGTK does not always deliver the
   // storage event to the other windows, so a window also re-reads them when it gets the focus:
   // otherwise it kept, and saved back on its next change, a list shown since hidden elsewhere.
@@ -5450,7 +5474,7 @@ window.addEventListener("unhandledrejection", (e) =>
   setInterval(checkUpdates, 6 * 3600 * 1000);
   if (state.prefs.notify !== "off") askNotifyPermission();
   // Start where the user left: reopen the conversations that were open at quit.
-  if (state.prefs.startOn === "last" && (state.prefs.lastOpen || state.prefs.openIds?.length)) reopenLast();
+  if (reopening) reopenLast();
   else openSetReady = true;
   // First run: odev missing, not configured, or its AI plugin off → setup assistant.
   invoke("setup_plan", { docs: !!state.prefs.docs })

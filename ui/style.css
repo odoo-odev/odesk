@@ -762,6 +762,10 @@ h3 {
   margin: 0;
   color: var(--muted);
 }
+/* Starting: the conversations of the last run are being reopened, none to pick yet */
+body.starting .empty-card {
+  visibility: hidden;
+}
 .empty-card .keys {
   font-size: 0.78rem;
 }
