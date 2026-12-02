@@ -519,8 +519,8 @@ mod tests {
     fn sees_a_session_opened_by_clear() {
         let path = std::env::temp_dir().join(format!("odev-desk-clr-{}.jsonl", std::process::id()));
         let caveat = r#"{"type":"user","isMeta":true,"message":{"content":"<local-command-caveat>x</local-command-caveat>"},"timestamp":"2026-12-01T11:24:07.676Z"}"#;
-        let clear = r#"{"type":"user","message":{"content":"<command-name>/clear</command-name>
-<command-args></command-args>"},"timestamp":"2026-12-01T11:24:07.662Z"}"#;
+        // One JSONL line: the newline inside the content is escaped, as Claude Code writes it.
+        let clear = r#"{"type":"user","message":{"content":"<command-name>/clear</command-name>\n<command-args></command-args>"},"timestamp":"2026-12-01T11:24:07.662Z"}"#;
         let ask = r#"{"type":"user","message":{"content":"hello"},"timestamp":"2026-12-01T11:25:00.000Z"}"#;
         fs::write(&path, format!("{caveat}\n{clear}\n{ask}\n")).unwrap();
         let mut scan = Scan::default();
