@@ -5382,6 +5382,20 @@ window.addEventListener("unhandledrejection", (e) =>
     .catch(() => {});
   await loadPage(true);
   setInterval(refresh, 15000);
+  // A conversation appeared in an agent's store (a new one, Claude's /clear or /new): read the
+  // list at once rather than at the next refresh. At most one read per half second, as
+  // Antigravity writes its database with every message; one arriving while the list is being
+  // read is read again after.
+  let soon = null;
+  const refreshSoon = () => {
+    if (soon) return;
+    soon = setTimeout(() => {
+      soon = null;
+      if (state.loading) refreshSoon();
+      else refresh();
+    }, 500);
+  };
+  listen("sessions-changed", refreshSoon);
   window.addEventListener("focus", refresh);
   statusVersions();
   // The checks, updates, last conversation and setup assistant belong to the main window.

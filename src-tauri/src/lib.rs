@@ -13,6 +13,7 @@ mod system;
 mod targets;
 mod transcript;
 mod updates;
+mod watch;
 mod windows;
 mod wkhtmltopdf;
 mod workdir;
@@ -45,6 +46,10 @@ pub fn run() {
             }
         })
         .manage(pty::PtyState::default())
+        .setup(|app| {
+            watch::start(app.handle());
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             sessions::list_sessions,
             sessions::rename_session,

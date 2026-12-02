@@ -51,7 +51,7 @@ pub(crate) struct SessionFile {
     pub(crate) size: u64,
 }
 
-fn projects_dir() -> PathBuf {
+pub(crate) fn projects_dir() -> PathBuf {
     dirs::home_dir()
         .unwrap_or_default()
         .join(".claude")
