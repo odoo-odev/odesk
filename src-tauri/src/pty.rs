@@ -18,9 +18,9 @@ struct Pty {
     child: Box<dyn Child + Send + Sync>,
     /// Label of the window showing this terminal: a conversation runs in one window only.
     owner: String,
-    /// Set when a new terminal takes this one's name (Restart): its reader thread then
-    /// sends nothing more, as its last output and its `pty-exit-<id>` would otherwise
-    /// reach the UI after the new terminal started, and end that one there.
+    /// Set when the terminal is killed or a new one takes its name (Restart): its reader
+    /// thread then sends nothing more, as its last output and its `pty-exit-<id>` would
+    /// otherwise reach the UI after the new terminal started, and end that one there.
     replaced: Arc<AtomicBool>,
 }
 
@@ -228,9 +228,13 @@ pub fn kill_owned_by(state: &PtyState, label: &str) {
     });
 }
 
+/// Stop terminal `id`, silently: the UI asks for it only to drop the terminal or to start it
+/// again under the same name (Restart). Its `pty-exit-<id>`, sent once the process is gone,
+/// would otherwise reach the new terminal and end it there: keys typed in it went nowhere.
 #[tauri::command]
 pub fn pty_kill(state: State<PtyState>, id: String) {
     if let Some(mut pty) = state.0.lock().unwrap().remove(&id) {
+        pty.replaced.store(true, Ordering::SeqCst);
         let _ = pty.child.kill();
     }
 }
