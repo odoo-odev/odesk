@@ -9,7 +9,31 @@ conversations Claude listées depuis `~/.claude/projects`, terminal intégré qu
 `odev ai` (donc le sandbox bwrap / seatbelt d'odev), dossiers ajoutés par conversation,
 skills (activation + PR distante), édition d'`odev.cfg` et du `CLAUDE.md` principal avec historique.
 
-## Prérequis
+## Installer
+
+Fedora : avec `dnf`, pas `rpm -i`, qui n'installe pas les dépendances (WebKitGTK :
+`libwebkit2gtk-4.1.so.0 is needed by odesk`) et ne connaît pas la clé de signature (`NOKEY`).
+Le dépôt donne aussi les mises à jour :
+
+    sudo tee /etc/yum.repos.d/soez-packages.repo <<'EOF'
+    [soez-packages]
+    name=SoEz Packages Repository
+    baseurl=https://packages.soez.be/fedora/
+    enabled=1
+    gpgcheck=1
+    gpgkey=https://packages.soez.be/RPM-GPG-KEY-soez
+    EOF
+    sudo dnf install odesk
+
+ou, pour un .rpm téléchargé : `sudo rpm --import https://packages.soez.be/RPM-GPG-KEY-soez`
+puis `sudo dnf install ./odesk-*.rpm`.
+
+WSL (WSLg) : l'échelle d'affichage de Windows est reprise au lancement (`GDK_SCALE`, entier :
+150 % et plus donnent 2). Pour une autre taille, lancer `GDK_SCALE=1 odesk` (ou 2, 3).
+
+## Développer
+
+### Prérequis
 
 - odev installé et dans le PATH du shell de connexion
 - Rust : `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`
@@ -19,7 +43,7 @@ skills (activation + PR distante), édition d'`odev.cfg` et du `CLAUDE.md` princ
 - macOS : Xcode Command Line Tools
 - `gh auth login` pour proposer des modifications de skills
 
-## Lancer
+### Lancer
 
     npm install
     npm run dev       # fenêtre de dev
