@@ -3042,6 +3042,7 @@ async function gitRun(cmd, extra = {}) {
   out.hidden = false;
   out.className = "git-out";
   out.textContent = T("git.running");
+  if (cmd === "git_push") showBp("out");
   const res = await runOut({
     title: T(`hist.${cmd}`),
     label: GIT_CMDS[cmd],
@@ -3076,6 +3077,8 @@ async function pushFolders(paths) {
   const btn = $("#quickPush");
   btn.disabled = true;
   btn.textContent = T("git.running");
+  // A push is watched: the panel shows its output as it goes (a passphrase, a hook, the URL).
+  showBp("out");
   const failed = [];
   for (const path of paths) {
     const res = await runOut({
