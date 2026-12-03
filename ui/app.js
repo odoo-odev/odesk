@@ -3042,7 +3042,8 @@ async function gitRun(cmd, extra = {}) {
   out.hidden = false;
   out.className = "git-out";
   out.textContent = T("git.running");
-  if (cmd === "git_push") showBp("out");
+  // What git and its hooks say, seen as it goes; a fetch only shows on a failure.
+  if (cmd !== "git_fetch") showBp("out");
   const res = await runOut({
     title: T(`hist.${cmd}`),
     label: GIT_CMDS[cmd],
@@ -3059,7 +3060,7 @@ async function gitRun(cmd, extra = {}) {
   updateGitButton();
 }
 $("#gitWtSel").onchange = (e) => switchWorktree(e.target.value);
-$("#gitOut").onclick = () => showBp("out");
+$("#gitOut").onclick = $("#prOut").onclick = () => showBp("out");
 const GIT_CMDS = { git_commit: "git commit -F -", git_push: "git push", git_fetch: "git fetch --prune" };
 /** Push the open conversation's folder, or pick among its linked folders with commits to push. */
 function quickPush() {
@@ -3572,31 +3573,56 @@ function fillPr() {
 $("#prBase").onchange = () => loadPrCommits(!prs.edited);
 $("#prTitle").oninput = $("#prBody").oninput = () => (prs.edited = true);
 $("#prFill").onclick = () => fillPr();
+/** A branch name safe to hand to git and gh: no option, no range, no odd character. */
+const validBranch = (b) => /^[\w./-]+$/.test(b) && !/^[-/.]/.test(b) && !b.includes("..");
+/**
+ * `gh pr create` for the current branch, pushed first when GitHub lacks its last commits (gh
+ * cannot push without asking), on GitHub under its upstream's name.
+ */
+function prScript({ base, title, body, draft }) {
+  const end = `ODESK_PR_${Date.now()}`;
+  return [
+    "branch=$(git symbolic-ref --quiet --short HEAD) || { echo 'Not on a branch (detached HEAD).' >&2; exit 1; }",
+    `[ "$branch" != ${shq(base)} ] || { echo ${shq(`The branch is the base itself: ${base}.`)} >&2; exit 1; }`,
+    `if [ "$(git rev-list --count '@{u}..HEAD' 2>/dev/null)" != 0 ]; then`,
+    gitScript("git_push"),
+    "fi || exit 1",
+    "up=$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null)",
+    'case "$up" in origin/*) head=${up#origin/} ;; *) head=$branch ;; esac',
+    `gh pr create --base ${shq(base)} --head "$head" --title ${shq(title)} --body-file -${draft ? " --draft" : ""} <<'${end}'`,
+    body,
+    end,
+  ].join("\n");
+}
 $("#prCreate").onclick = async () => {
   const btn = $("#prCreate");
   const args = {
-    path: gitp.path,
     base: $("#prBase").value.trim(),
     title: $("#prTitle").value,
     body: $("#prBody").value,
     draft: $("#prDraft").checked,
   };
-  btn.disabled = true;
   const out = $("#prOut");
   out.hidden = false;
   out.className = "git-out";
-  out.textContent = T("git.running");
-  let res;
-  try {
-    res = await invoke("git_pr_create", args);
-  } catch (e) {
-    res = { ok: false, output: String(e) };
+  if (!args.title.trim() || !validBranch(args.base)) {
+    out.classList.add("ko");
+    out.textContent = args.title.trim() ? T("pr.bad_base", { base: args.base }) : T("pr.no_title");
+    return;
   }
+  btn.disabled = true;
+  out.textContent = T("git.running");
+  // gh, and the push before it, in the Output panel: seen as it goes, a passphrase answered there.
+  showBp("out");
+  const res = await runOut({
+    title: T("hist.pr_create"),
+    label: `gh pr create --base ${args.base}${args.draft ? " --draft" : ""}`,
+    script: prScript(args),
+    cwd: gitp.path,
+  });
   btn.disabled = false;
-  const command = `gh pr create --base ${args.base}${args.draft ? " --draft" : ""}`;
-  logRun({ title: T("hist.pr_create"), command, cwd: gitp.path, ok: res.ok, output: res.output });
   out.classList.add(res.ok ? "ok" : "ko");
-  out.textContent = res.output || (res.ok ? T("git.done") : T("git.failed"));
+  out.textContent = `${lastLines(res.output) || (res.ok ? T("git.done") : T("git.failed"))}\n${T("git.see_output")}`;
   gitCache.delete(gitp.path);
   requestGitInfo(true);
   if (!res.ok) return;
