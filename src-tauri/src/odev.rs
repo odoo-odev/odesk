@@ -360,6 +360,9 @@ pub struct TaskCommands {
     /// The command analysing a pasted task: `analysis` (odev-plugin-ai's alias since
     /// November 2026), else `analyze` (the older scaffold plugin), `None` when neither.
     analyze: Option<&'static str>,
+    /// Whether that command takes a Ps-Tools task id (`--task`, odev-plugin-ai-ps-tools):
+    /// the analysis is then delivered to that task, and the session may write to it.
+    analyze_task: bool,
     scaffold: bool,
 }
 
@@ -379,7 +382,8 @@ pub fn task_commands() -> TaskCommands {
     else {
         return TaskCommands::default();
     };
-    let pastes = |name: &str| {
+    // Whether a source of `name` (or the shared module next to it) declares `flag`.
+    let declares = |name: &str, flag: &str| {
         commands[name]["sources"].as_array().is_some_and(|sources| {
             sources.iter().any(|s| {
                 let Some(path) = s["path"].as_str() else {
@@ -394,14 +398,16 @@ pub fn task_commands() -> TaskCommands {
                 ]
                 .into_iter()
                 .flatten()
-                .any(|p| std::fs::read_to_string(p).is_ok_and(|t| t.contains("--paste")))
+                .any(|p| std::fs::read_to_string(p).is_ok_and(|t| t.contains(flag)))
             })
         })
     };
+    let analyze = ["analysis", "analyze"]
+        .into_iter()
+        .find(|name| declares(name, "--paste"));
     TaskCommands {
-        analyze: ["analysis", "analyze"]
-            .into_iter()
-            .find(|name| pastes(name)),
-        scaffold: pastes("scaffold"),
+        analyze,
+        analyze_task: analyze.is_some_and(|name| declares(name, "\"--task\"")),
+        scaffold: declares("scaffold", "--paste"),
     }
 }

@@ -223,6 +223,10 @@ const I18N = {
     "wiz.mode_scaffold": "Write the module",
     "task.step_copy": "In your browser, open the task and copy its description (select it, then Ctrl+C).",
     "task.step_launch": "Click Start: odev reads what you copied, with its images and links.",
+    "task.id": "Ps-Tools task (optional)",
+    "task.id_ph": "e.g. 123456 or https://www.odoo.com/odoo/my-tasks/123456",
+    "task.id_hint":
+      "Its id or its link: the analysis is then written to that task on Ps-Tools. Without it, Ps-Tools is read-only and the analysis stays in the conversation.",
     "task.comment": "Note for the AI (optional)",
     "task.comment_ph": "e.g. the client runs 18.0 on Odoo.sh; keep it in one module",
     "task.title_analyze": "Task analysis",
@@ -928,6 +932,10 @@ const I18N = {
     "wiz.mode_scaffold": "Écrire le module",
     "task.step_copy": "Dans votre navigateur, ouvrez la tâche et copiez sa description (sélection puis Ctrl+C).",
     "task.step_launch": "Cliquez sur Lancer : odev lit ce que vous avez copié, images et liens compris.",
+    "task.id": "Tâche Ps-Tools (optionnel)",
+    "task.id_ph": "ex. 123456 ou https://www.odoo.com/odoo/my-tasks/123456",
+    "task.id_hint":
+      "Son id ou son lien : l'analyse est alors écrite sur cette tâche dans Ps-Tools. Sans elle, Ps-Tools est en lecture seule et l'analyse reste dans la conversation.",
     "task.comment": "Note pour l'IA (optionnel)",
     "task.comment_ph": "ex. le client est en 18.0 sur Odoo.sh ; tout dans un seul module",
     "task.title_analyze": "Analyse de tâche",

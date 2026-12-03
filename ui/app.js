@@ -3040,14 +3040,29 @@ function taskCommand(d) {
   // The analysis command is `analysis` in today's plugins, `analyze` in older ones.
   const name = wiz.mode === "analyze" ? state.taskCommands?.analyze || "analyze" : wiz.mode;
   const args = [name, "--paste"];
+  // Bound to a Ps-Tools task, the analysis is delivered there: the only session allowed to write.
+  const task = wiz.mode === "analyze" && state.taskCommands?.analyze_task && taskIdOf(d.taskId);
+  if (task) args.push("--task", task);
   // The note goes as the typed prompt, as for `odev ai`: odev puts the pasted task after it.
   if (d.taskComment?.trim()) args.push(d.taskComment.trim());
   return `odev ${args.map(shq).join(" ")}`;
 }
+// The task id, typed or pasted as its link (…/my-tasks/123456, …/project.task/123456, #id=123456).
+function taskIdOf(value) {
+  const v = (value || "").trim();
+  if (/^\d+$/.test(v)) return v;
+  return v.match(/(?:[?#&]id=|\/(?:tasks?|my-tasks|project\.task)\/)(\d+)/)?.[1] || "";
+}
 function renderWizTask(d) {
+  $("#taskIdBox").hidden = !(wiz.mode === "analyze" && state.taskCommands?.analyze_task);
+  $("#taskId").value = d.taskId || "";
   $("#taskComment").value = d.taskComment || "";
   $("#taskCmd").textContent = d.cwd ? `${shortPath(d.cwd)} $ ${taskCommand(d)}` : taskCommand(d);
 }
+$("#taskId").oninput = (e) => {
+  wiz.draft.taskId = e.target.value;
+  renderWizTask(wiz.draft);
+};
 $("#taskComment").oninput = (e) => {
   wiz.draft.taskComment = e.target.value;
   renderWizTask(wiz.draft);
