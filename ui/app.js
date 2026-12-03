@@ -1331,6 +1331,8 @@ function openConvMenu(s, anchorEl, x, y) {
       // The conversation's workspace, and where Claude went last when it left it (cd).
       s.cwd && [T("reveal.folder"), "", () => openFolder(s.cwd)],
       dir && dir !== s.cwd && [T("reveal.folder_last", { name: baseName(dir) }), "", () => openFolder(dir)],
+      s.cwd && [T("folder.terminal"), "", () => openTerminalIn(s.cwd)],
+      dir && dir !== s.cwd && [T("menu.terminal", { name: baseName(dir) }), "", () => openTerminalIn(dir)],
       s.cwd && PROJECT !== s.cwd && [T("win.open_here", { name: baseName(s.cwd) }), "", () => openProjectWindow(s.cwd)],
       s.cwd && [T("proj.menu"), "", () => openProjectSettings(s.cwd)],
       isClaude(s) && [T("conv.export"), "", () => exportSession(s)],
@@ -4677,7 +4679,10 @@ $("#mainMenuBtn").onclick = (e) => {
   showMenu(
     [
       // With the command of Settings → Advanced, else in the file manager.
-      cwd && [T("menu.folder", { name: baseName(cwd) }), "", () => openFolder(cwd)],
+      ...convFolders().flatMap((d) => [
+        [T("menu.folder", { name: baseName(d) }), "", () => openFolder(d)],
+        [T("menu.terminal", { name: baseName(d) }), "", () => openTerminalIn(d)],
+      ]),
       usable("#addFileBtn") && [T("menu.addfile"), "", () => $("#addFileBtn").click()],
       !$("#renameBtn").hidden && [T("conv.rename"), "", startHeaderRename],
       usable("#relaunch") && [T("menu.restart"), "", () => $("#relaunch").click()],
