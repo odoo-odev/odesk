@@ -1655,6 +1655,7 @@ function applySideWidth() {
   const w = Math.min(SIDE_MAX, Math.max(SIDE_MIN, state.prefs.sideWidth || PREF_DEFAULTS.sideWidth));
   document.documentElement.style.setProperty("--side-w", `${w}px`);
   state.terms.forEach((t) => !t.el.hidden && t.fit.fit());
+  if (dockOpen()) applyGitWidth();
 }
 $("#resizer").addEventListener("pointerdown", (e) => {
   const r = e.currentTarget;
@@ -1788,7 +1789,9 @@ function showCurrent() {
   $("#dirCount").hidden = !n;
   $("#dirCount").textContent = n;
   $("#dirsPop").hidden = true;
-  $("#gitPanel").hidden = true;
+  // The docked source control follows the conversation shown (the same one: read again only,
+  // the commit message being typed is kept).
+  if (dockOpen()) gitp.conv && gitp.root === (curCwd() || null) ? gitRefresh() : openGitPanel();
   updateGitButton();
   updateStatus();
   // Tasks and not-yet-saved conversations do not replace the conversation to reopen.
@@ -2445,6 +2448,11 @@ function attention(key, t) {
   }
 }
 function watchActivity(key, t, bytes) {
+  // Claude may have changed files: the docked source control reads them again once it is quiet.
+  if (dockOpen() && gitp.conv && key === state.current?.key) {
+    clearTimeout(gitp.soon);
+    gitp.soon = setTimeout(() => !gitp.busy && gitRefresh(), 1500);
+  }
   // With Claude's own signals, typing ends the wait (term.onData): a repaint is no answer.
   clearTimeout(t.quiet);
   if (state.prefs.notify !== "guess") return;
@@ -2462,9 +2470,26 @@ function watchActivity(key, t, bytes) {
 // ------------------------------------------------------------------ git panel
 // Source control of the open conversation's folder, without the AI: changes, diff, stage,
 // commit (hooks run as usual) and push — disabled when GitHub says the repository is read-only.
-const gitp = { path: null, status: null, remote: null, sel: null, busy: false, worktrees: [], linked: [] };
+const gitp = {
+  root: null, // the folder the panel was opened on: the open conversation's, or one of the list
+  conv: false, // opened for the open conversation: its linked folders too
+  sessionId: null,
+  repos: [], // { orig, path, status }: one per repository, `path` the worktree picked for it
+  path: null, // the repository the commit box, push and pull request act on
+  status: null,
+  remote: null,
+  sel: null, // { repo, file, staged }: the file whose diff is shown
+  open: new Map(), // repository -> expanded, when the user chose
+  override: new Map(), // repository -> worktree picked for it
+  showClean: false,
+  busy: false,
+  worktrees: [],
+  seq: 0,
+};
 /** Folders whose git info the git button fetched itself, while the answer is pending. */
 const gitAsked = new Set();
+/** Repositories inside a folder that is not one (a workspace of several clones), by folder. */
+const nestedRepos = new Map();
 const curCwd = () => gitCwd(state.current?.session) || state.current?.draft?.cwd || "";
 /**
  * The folders the open conversation works in: its own, then the ones linked to it (its
@@ -2477,29 +2502,61 @@ function convFolders() {
   const linked = [...(cur.draft?.dirs || []), ...projectDirsFor(cur.draft?.cwd || cur.session?.cwd || cwd)];
   return [...new Set([cwd, ...linked].filter(Boolean))];
 }
-/** The open conversation's folders with commits to push, and how many. */
-const foldersToPush = () =>
-  convFolders()
-    .map((path) => ({ path, n: gitCache.get(path)?.ahead || 0 }))
-    .filter((f) => f.n);
-function updateGitButton() {
-  const cwd = curCwd();
-  // A folder no badge of the list shows (a task's, a collapsed group's, a linked one): fetched
-  // on its own.
-  const missing = convFolders().filter((d) => !gitCache.has(d) && !gitAsked.has(d));
+/** The repositories of `folders`: each one that is a repository, else those inside it; once each. */
+function reposOf(folders) {
+  const seen = new Set();
+  const out = [];
+  for (const f of folders) {
+    const g = gitCache.get(f);
+    for (const p of g ? [f] : g === null ? nestedRepos.get(f) || [] : []) {
+      const root = gitCache.get(p)?.root || p;
+      if (seen.has(root)) continue;
+      seen.add(root);
+      out.push(p);
+    }
+  }
+  return out;
+}
+const convRepos = () => reposOf(convFolders());
+/**
+ * Learn what the git button and the panel need of `folders`: their git info and, for one that
+ * is no repository, the repositories inside it. `done` runs once something new is known.
+ */
+function fetchGitInfo(folders, done) {
+  const missing = folders.filter((d) => !gitCache.has(d) && !gitAsked.has(d));
   if (missing.length) {
     missing.forEach((d) => gitAsked.add(d));
     invoke("git_info", { paths: missing })
       .then((res) => {
         missing.forEach((d) => gitCache.set(d, res[d] ?? null));
-        if (missing.some((d) => convFolders().includes(d))) updateGitButton();
+        missing.forEach((d) => gitAsked.delete(d));
+        done();
       })
-      .catch(() => {})
-      .finally(() => missing.forEach((d) => gitAsked.delete(d)));
+      .catch(() => missing.forEach((d) => gitAsked.delete(d)));
   }
-  const g = gitCache.get(cwd);
+  for (const f of folders.filter((d) => gitCache.get(d) === null && !nestedRepos.has(d))) {
+    nestedRepos.set(f, []);
+    invoke("git_repos_in", { path: f })
+      .then((list) => {
+        nestedRepos.set(f, list);
+        if (list.length) fetchGitInfo(list, done);
+      })
+      .catch(() => {});
+  }
+}
+/** The open conversation's repositories with commits to push, and how many. */
+const foldersToPush = () =>
+  convRepos()
+    .map((path) => ({ path, n: gitCache.get(path)?.ahead || 0 }))
+    .filter((f) => f.n);
+function updateGitButton() {
+  fetchGitInfo(convFolders(), () => {
+    updateGitButton();
+    if (dockOpen() && gitp.conv) gitRefresh();
+  });
+  const repos = convRepos();
   // Quick push: odev's sandbox has no SSH key, so pushing happens here, for the conversation's
-  // folder and the ones linked to it.
+  // repositories: its folder's, its linked folders', and those inside them.
   const ahead = foldersToPush();
   const push = $("#quickPush");
   push.hidden = !ahead.length;
@@ -2508,28 +2565,155 @@ function updateGitButton() {
     push.textContent = ahead.length > 1 ? T("git.push_repos", { n, repos: ahead.length }) : T("git.push_n", { n });
     push.title = ahead.map((f) => `${shortPath(f.path)}  ↑${f.n}`).join("\n");
   }
-  const btn = $("#gitBtn");
-  btn.disabled = !g;
-  $("#gitCount").hidden = !g?.changes;
-  $("#gitCount").textContent = g?.changes || "";
+  const changes = repos.reduce((n, p) => n + (gitCache.get(p)?.changes || 0), 0);
+  $("#gitBtn").disabled = !repos.length && !dockOpen();
+  $("#gitCount").hidden = !changes;
+  $("#gitCount").textContent = changes || "";
 }
+
+// The panel is docked: a column of the window, beside the terminal, kept open from one
+// conversation to the next (and between launches) until it is closed.
+const dockOpen = () => !$("#gitPanel").hidden;
+const GIT_W = 380;
+function applyGitWidth() {
+  const panel = $("#gitPanel");
+  const w = Math.min(900, Math.max(260, state.prefs.gitWidth || GIT_W));
+  const side = document.body.classList.contains("no-side") ? 0 : state.prefs.sideWidth || 290;
+  // The diff beside the files, leaving the terminal 360 px at least.
+  const room = Math.max(0, window.innerWidth - side - w - 360);
+  const diff =
+    panel.classList.contains("diff-open") && !panel.classList.contains("diff-max")
+      ? Math.min(room, Math.max(280, state.prefs.gitDiffWidth || 560))
+      : 0;
+  document.documentElement.style.setProperty("--git-w", `${w}px`);
+  document.documentElement.style.setProperty("--git-col", `${w + diff}px`);
+  requestAnimationFrame(() => state.terms.forEach((t) => !t.el.hidden && t.fit.fit()));
+}
+function setDock(open) {
+  $("#gitPanel").hidden = !open;
+  document.body.classList.toggle("git-dock", open);
+  if (!open) closeDiff();
+  if (!!state.prefs.gitDock !== open) {
+    state.prefs.gitDock = open;
+    savePrefs();
+  }
+  applyGitWidth();
+  if (open && !gitp.repos.length) renderRepos();
+  updateGitButton();
+}
+$("#gitResizer").addEventListener("pointerdown", (e) => {
+  const r = e.currentTarget;
+  r.setPointerCapture(e.pointerId);
+  document.body.classList.add("resizing");
+  const move = (ev) => {
+    const total = Math.round(window.innerWidth - ev.clientX);
+    if ($("#gitPanel").classList.contains("diff-open") && !$("#gitPanel").classList.contains("diff-max"))
+      state.prefs.gitDiffWidth = total - (state.prefs.gitWidth || GIT_W);
+    else state.prefs.gitWidth = total;
+    applyGitWidth();
+  };
+  r.addEventListener("pointermove", move);
+  r.addEventListener(
+    "pointerup",
+    () => {
+      r.removeEventListener("pointermove", move);
+      document.body.classList.remove("resizing");
+      savePrefs();
+    },
+    { once: true },
+  );
+});
+$("#gitResizer").ondblclick = () => {
+  state.prefs.gitWidth = GIT_W;
+  state.prefs.gitDiffWidth = 0;
+  applyGitWidth();
+  savePrefs();
+};
+$("#gitResizer").onkeydown = (e) => {
+  const step = e.key === "ArrowLeft" ? 20 : e.key === "ArrowRight" ? -20 : 0;
+  if (!step) return;
+  state.prefs.gitWidth = (state.prefs.gitWidth || GIT_W) + step;
+  applyGitWidth();
+  savePrefs();
+};
+
+/**
+ * Open the panel on `path`: the open conversation's folder (then its linked folders too), or a
+ * folder of the list. Each repository gets its section; the first one is the one acted on.
+ */
 async function openGitPanel(path = curCwd(), sessionId = state.current?.session?.id) {
-  if (!path) return;
-  gitp.path = path;
-  gitp.sel = null;
+  gitp.root = path || null;
+  gitp.conv = !path || path === curCwd();
+  gitp.sessionId = gitp.conv ? sessionId : null;
+  gitp.repos = [];
+  gitp.path = null;
+  gitp.status = null;
   gitp.worktrees = [];
-  // The open conversation's other folders, to commit and push there too without a terminal.
-  gitp.linked = path === curCwd() ? convFolders().filter((d) => d !== path && gitCache.get(d)) : [];
+  gitp.override.clear();
+  gitp.showClean = false;
+  closeDiff();
   renderWorktrees();
-  $("#gitPanel").hidden = false;
   $("#gitOut").hidden = true;
   $("#gitMsg").value = "";
-  $("#gitDiff").replaceChildren(el("span", "diff-empty", T("git.pick_file")));
   prs.path = null;
+  setDock(true);
   setGitTab($("#gitPanel").dataset.tab || "changes");
   await gitRefresh();
+}
+const dockFolders = () => (gitp.conv ? convFolders() : [gitp.root].filter(Boolean));
+/** Read the status of every repository of the panel again, and redraw it. */
+async function gitRefresh() {
+  const folders = dockFolders();
+  fetchGitInfo(folders, () => dockOpen() && gitRefresh());
+  const repos = reposOf(folders).map((orig) => ({ orig, path: gitp.override.get(orig) || orig }));
+  const seq = ++gitp.seq;
+  const statuses = await Promise.all(repos.map((r) => invoke("git_status", { path: r.path }).catch(() => null)));
+  if (seq !== gitp.seq) return;
+  gitp.repos = repos.map((r, i) => ({ ...r, status: statuses[i] })).filter((r) => r.status);
+  // What the button and the push button show follows what was just read.
+  for (const r of gitp.repos) {
+    const g = gitCache.get(r.path);
+    if (g)
+      gitCache.set(r.path, { ...g, ahead: r.status.ahead, behind: r.status.behind, changes: r.status.files.length });
+  }
+  const active = gitp.repos.find((r) => r.path === gitp.path) || gitp.repos[0];
+  if (active && active.path !== gitp.path) setActive(active.path);
+  else gitp.status = active?.status || null;
+  if (!active) gitp.path = null;
+  const sel = gitp.sel;
+  const still = sel && gitp.repos.find((r) => r.path === sel.repo)?.status.files.some((f) => f.path === sel.file);
+  if (still) showDiff();
+  else if (sel) closeDiff();
+  renderRepos();
+  renderGitHead();
+  updateGitButton();
+}
+/** Make the repository at `path` the one the commit box, push and pull request act on. */
+function setActive(path) {
+  if (gitp.path === path) return;
+  gitp.path = path;
+  gitp.status = gitp.repos.find((r) => r.path === path)?.status || null;
+  gitp.worktrees = [];
+  renderWorktrees();
   loadRemote();
-  loadWorktrees(path, sessionId);
+  // The conversation's own repository: the worktrees it used come first.
+  const own = gitp.conv && path === gitp.repos[0]?.path;
+  loadWorktrees(path, own ? gitp.sessionId : null);
+  if (prTab()) loadPr();
+  renderRepos();
+  renderGitHead();
+}
+/** Work in another worktree of the repository acted on (picked in the selector, or the one the
+ * conversation works in). */
+function switchWorktree(path) {
+  const repo = gitp.repos.find((r) => r.path === gitp.path);
+  if (!repo || repo.path === path) return;
+  gitp.override.set(repo.orig, path);
+  gitp.path = path;
+  closeDiff();
+  loadRemote();
+  if (prTab()) loadPr();
+  gitRefresh();
 }
 function loadRemote() {
   gitp.remote = null;
@@ -2554,20 +2738,14 @@ async function loadWorktrees(path, sessionId) {
   if (gitp.path !== path) return;
   gitp.worktrees = list;
   const current = list.find((w) => w.current);
-  if (sessionId && current && current.path !== gitp.path) {
-    gitp.path = current.path;
-    await gitRefresh();
-    loadRemote();
-    if (prTab()) loadPr();
-  }
+  if (sessionId && current && current.path !== gitp.path) switchWorktree(current.path);
   renderWorktrees();
 }
 function renderWorktrees() {
   const sel = $("#gitWtSel");
-  const list = gitp.worktrees.length < 2 ? [] : gitp.worktrees;
-  const linked = gitp.linked.filter((d) => !list.some((w) => w.path === d));
-  $("#gitWtRow").hidden = !list.length && !linked.length;
-  if (!list.length && !linked.length) return;
+  const list = gitp.worktrees;
+  $("#gitWtRow").hidden = list.length < 2;
+  if (list.length < 2) return;
   // The open list of a native <select> is as wide as its longest option and is not clipped to
   // the window (WebKitGTK): long branch names and agent worktree paths overflowed the screen.
   // Labels are cut in the middle; the full path is in the option's tooltip.
@@ -2596,42 +2774,24 @@ function renderWorktrees() {
   // Other worktrees only when they hold changes: a repository can have dozens of clean ones.
   const other = list.filter((w) => !(w.used || w.current) && (w.changes || w.path === gitp.path));
   const hidden = list.length - used.length - other.length;
-  const linkedItems = linked.map((d) => {
-    const g = gitCache.get(d) || {};
-    return { path: d, branch: `${baseName(d)} · ${g.branch || ""}`, changes: g.changes };
-  });
-  // Out of a worktree list (or alone), the folder the panel opened on still has to be picked.
-  const own = !list.length && linked.length ? [{ path: gitp.path, branch: baseName(gitp.path), current: true }] : [];
   sel.replaceChildren(
-    ...[
-      own.length && group(T("git.wt_used"), own),
-      used.length && group(T("git.wt_used"), used),
-      other.length && group(T("git.wt_other"), other),
-      linkedItems.length && group(T("git.linked"), linkedItems),
-    ].filter(Boolean),
+    ...[used.length && group(T("git.wt_used"), used), other.length && group(T("git.wt_other"), other)].filter(Boolean),
   );
-  const all = [...own, ...list, ...linkedItems];
-  sel.value = all.some((w) => w.path === gitp.path) ? gitp.path : all[0].path;
+  sel.value = list.some((w) => w.path === gitp.path) ? gitp.path : list[0].path;
   $("#gitWtN").textContent = [
-    list.length ? T("git.wt_n", { n: list.length, used: used.length }) : "",
+    T("git.wt_n", { n: list.length, used: used.length }),
     hidden ? T("git.wt_hidden", { n: hidden }) : "",
   ]
     .filter(Boolean)
     .join(" · ");
 }
-async function gitRefresh() {
-  try {
-    gitp.status = await call("git_status", { path: gitp.path });
-  } catch {
-    return;
-  }
-  renderGitHead();
-  renderGitFiles();
-  if (gitp.sel) showDiff(gitp.sel.file, gitp.sel.staged);
-}
 function renderGitHead() {
   const st = gitp.status;
-  if (!st) return;
+  $(".git-target").hidden = !st;
+  if (!st) {
+    $("#gitCommit").disabled = $("#gitPush").disabled = true;
+    return;
+  }
   $("#gitRoot").textContent = shortPath(st.root);
   $("#gitRoot").title = st.root;
   $("#gitWt").hidden = !st.main_repo;
@@ -2651,16 +2811,17 @@ function renderGitHead() {
   $("#gitCommit").disabled = !staged || gitp.busy;
 }
 const statusLetter = (f, staged) => (f.conflicted ? "!" : f.untracked ? "U" : staged ? f.staged : f.unstaged) || "";
-function fileRow(f, staged) {
+function fileRow(repo, f, staged) {
   const row = el("li", "gf");
-  if (gitp.sel?.file === f.path && gitp.sel?.staged === staged) row.classList.add("sel");
+  const sel = gitp.sel;
+  if (sel?.repo === repo.path && sel.file === f.path && sel.staged === staged) row.classList.add("sel");
   const letter = statusLetter(f, staged);
   const dir = f.path.includes("/") ? f.path.slice(0, f.path.lastIndexOf("/") + 1) : "";
   row.append(el("span", `gs s-${letter}`, letter));
   const name = el("span", "gn");
   name.append(el("b", "", f.path.slice(dir.length)), el("small", "", dir));
   row.append(name);
-  const filePath = () => `${(gitp.status?.root || gitp.path).replace(/\/+$/, "")}/${f.path}`;
+  const filePath = () => `${(repo.status.root || repo.path).replace(/\/+$/, "")}/${f.path}`;
   const reveal = el("button", "icon-btn sm reveal");
   reveal.append(svgIcon("folder"));
   reveal.title = T("reveal.file");
@@ -2687,37 +2848,129 @@ function fileRow(f, staged) {
   act.setAttribute("aria-label", `${act.title} ${f.path}`);
   act.onclick = (e) => {
     e.stopPropagation();
-    gitAct(staged ? "git_unstage" : "git_stage", [f.path]);
+    gitAct(repo.path, staged ? "git_unstage" : "git_stage", [f.path]);
   };
   row.append(act);
   row.title = f.orig_path ? `${f.orig_path} → ${f.path}` : f.path;
   row.onclick = () => {
-    gitp.sel = { file: f.path, staged };
-    renderGitFiles();
-    showDiff(f.path, staged);
+    setActive(repo.path);
+    gitp.sel = { repo: repo.path, file: f.path, staged };
+    renderRepos();
+    showDiff();
   };
   return row;
 }
-function renderGitFiles() {
-  const files = gitp.status?.files || [];
-  const staged = files.filter((f) => f.staged);
-  const changes = files.filter((f) => f.unstaged || f.untracked || f.conflicted);
-  $("#gitStagedN").textContent = staged.length;
-  $("#gitChangesN").textContent = changes.length;
-  $("#gitStaged").replaceChildren(...staged.map((f) => fileRow(f, true)));
-  $("#gitChanges").replaceChildren(...changes.map((f) => fileRow(f, false)));
-  $("#gitEmpty").hidden = files.length > 0;
-  $("#gitStageAll").disabled = !changes.length;
-  $("#gitUnstageAll").disabled = !staged.length;
-  renderGitHead();
+/** "Staged" or "Changes" of a repository: title, count, and its all-at-once button. */
+function fileSection(repo, title, files, staged) {
+  const head = el("div", "git-sec");
+  const all = el("button", "btn sm", staged ? T("git.unstage_all") : T("git.stage_all"));
+  all.onclick = () =>
+    gitAct(
+      repo.path,
+      staged ? "git_unstage" : "git_stage",
+      files.map((f) => f.path),
+    );
+  head.append(el("span", "", title), el("span", "gc", files.length), all);
+  const list = el("ul", "git-list");
+  list.append(...files.map((f) => fileRow(repo, f, staged)));
+  return [head, list];
 }
-async function showDiff(file, staged) {
+const repoBusy = (r) => r.status.files.length > 0 || r.status.ahead > 0;
+/** One repository: its head (name, branch, ↑↓, changes), then its files when unfolded. */
+function repoSection(repo) {
+  const st = repo.status;
+  const active = repo.path === gitp.path;
+  const open = gitp.open.has(repo.path) ? gitp.open.get(repo.path) : st.files.length > 0 || active;
+  const sec = el("section", `git-repo${active ? " active" : ""}`);
+  const head = el("button", "git-repo-head");
+  head.append(
+    el("span", "chev", open ? "▾" : "▸"),
+    el("span", "rn", baseName(st.root || repo.path)),
+    el("span", "rb", `⎇ ${st.branch || st.head || ""}`),
+  );
+  const sync = [st.ahead && `↑${st.ahead}`, st.behind && `↓${st.behind}`].filter(Boolean).join(" ");
+  if (sync) head.append(el("span", "rs", sync));
+  if (st.files.length) head.append(el("span", "rc", st.files.length));
+  head.title = st.root || repo.path;
+  head.setAttribute("aria-expanded", String(open));
+  // A first click picks it (the commit box acts on it), the next ones fold it.
+  head.onclick = () => {
+    gitp.open.set(repo.path, active ? !open : true);
+    if (!active) setActive(repo.path);
+    renderRepos();
+  };
+  const dir = st.root || repo.path;
+  head.oncontextmenu = (e) => {
+    e.preventDefault();
+    showMenu(
+      [
+        [T("editor.open"), "", () => openInEditor(dir)],
+        [T("reveal.folder"), "", () => openFolder(dir)],
+        [T("folder.terminal"), "", () => openTerminalIn(dir)],
+        [T("folder.copy_path"), "", () => copyText(dir, T("copy.path"))],
+      ],
+      null,
+      e.clientX,
+      e.clientY,
+    );
+  };
+  sec.append(head);
+  if (!open) return sec;
+  const body = el("div", "git-repo-body");
+  const staged = st.files.filter((f) => f.staged);
+  const changes = st.files.filter((f) => f.unstaged || f.untracked || f.conflicted);
+  if (staged.length) body.append(...fileSection(repo, T("git.staged"), staged, true));
+  if (changes.length) body.append(...fileSection(repo, T("git.changes"), changes, false));
+  if (!st.files.length) body.append(el("p", "hint", T("git.empty")));
+  sec.append(body);
+  return sec;
+}
+/** The repositories: the conversation's own first, then those with changes or commits to push;
+ * the clean ones behind a "+ N clean". */
+function renderRepos() {
+  const box = $("#gitRepos");
+  const repos = gitp.repos;
+  if (!repos.length) {
+    const folders = dockFolders();
+    const key = !folders.length ? "git.no_conv" : folders.every((f) => gitCache.has(f)) ? "git.no_repo" : "git.running";
+    box.replaceChildren(el("p", "hint", T(key)));
+    return;
+  }
+  const [first, ...rest] = repos;
+  const busy = rest.filter(repoBusy);
+  const clean = rest.filter((r) => !repoBusy(r));
+  const shownClean = gitp.showClean ? clean : clean.filter((r) => r.path === gitp.path);
+  const items = [first, ...busy, ...shownClean].map(repoSection);
+  const hidden = clean.length - shownClean.length;
+  if (hidden || (gitp.showClean && clean.length)) {
+    const more = el("button", "git-more", hidden ? T("git.more_clean", { n: hidden }) : T("git.less_clean"));
+    more.onclick = () => {
+      gitp.showClean = !gitp.showClean;
+      renderRepos();
+    };
+    items.push(more);
+  }
+  box.replaceChildren(...items);
+}
+/** The diff of the picked file, beside the repositories. */
+async function showDiff() {
+  const s = gitp.sel;
+  if (!s) return;
+  const panel = $("#gitPanel");
+  if (!panel.classList.contains("diff-open")) {
+    panel.classList.add("diff-open");
+    $("#gitDiffWrap").hidden = false;
+    applyGitWidth();
+  }
+  $("#gitDiffName").textContent = `${baseName(s.repo)} · ${s.file}${s.staged ? ` · ${T("git.staged")}` : ""}`;
+  $("#gitDiffName").title = `${s.repo}/${s.file}`;
   let text;
   try {
-    text = await invoke("git_diff", { path: gitp.path, file, staged });
+    text = await invoke("git_diff", { path: s.repo, file: s.file, staged: s.staged });
   } catch (e) {
     text = String(e);
   }
+  if (gitp.sel !== s) return;
   const lines = text.split("\n").map((l) => {
     const cls = l.startsWith("@@")
       ? "dh"
@@ -2732,13 +2985,22 @@ async function showDiff(file, staged) {
   });
   $("#gitDiff").replaceChildren(...lines);
 }
-async function gitAct(cmd, files) {
+function closeDiff() {
+  gitp.sel = null;
+  const panel = $("#gitPanel");
+  if (!panel.classList.contains("diff-open")) return;
+  panel.classList.remove("diff-open", "diff-max");
+  $("#gitDiffWrap").hidden = true;
+  $("#gitDiff").replaceChildren();
+  applyGitWidth();
+}
+async function gitAct(path, cmd, files) {
   try {
-    await call(cmd, { path: gitp.path, files });
+    await call(cmd, { path, files });
   } catch {
     return;
   }
-  gitCache.delete(gitp.path);
+  gitCache.delete(path);
   await gitRefresh();
   requestGitInfo(true);
 }
@@ -2764,15 +3026,9 @@ async function gitRun(cmd, extra = {}) {
   gitCache.delete(gitp.path);
   await gitRefresh();
   requestGitInfo(true);
+  updateGitButton();
 }
-$("#gitWtSel").onchange = async (e) => {
-  gitp.path = e.target.value;
-  gitp.sel = null;
-  $("#gitDiff").replaceChildren();
-  await gitRefresh();
-  loadRemote();
-  if (prTab()) loadPr();
-};
+$("#gitWtSel").onchange = (e) => switchWorktree(e.target.value);
 const GIT_CMDS = { git_commit: "git commit -F -", git_push: "git push", git_fetch: "git fetch --prune" };
 /** Push the open conversation's folder, or pick among its linked folders with commits to push. */
 function quickPush() {
@@ -2871,26 +3127,28 @@ async function openInEditor(dir) {
     logRun({ title: T("hist.editor"), command, cwd: dir, ok: false, output: String(e) });
   }
 }
-$("#gitBtn").onclick = () => ($("#gitPanel").hidden ? openGitPanel() : ($("#gitPanel").hidden = true));
-$("#gitPanel").addEventListener("click", (e) => e.stopPropagation());
-$("#gitClose").onclick = () => ($("#gitPanel").hidden = true);
-$("#gitRefresh").onclick = () => (prTab() ? loadPr() : gitRefresh());
+$("#gitBtn").onclick = () => (dockOpen() ? setDock(false) : openGitPanel());
+$("#gitClose").onclick = () => setDock(false);
+$("#gitRefresh").onclick = () => {
+  if (prTab()) return loadPr();
+  // A clone added to the folder since: looked for again.
+  dockFolders().forEach((f) => nestedRepos.delete(f));
+  gitRefresh();
+};
+$("#gitDiffClose").onclick = () => {
+  closeDiff();
+  renderRepos();
+};
+$("#gitDiffMax").onclick = () => {
+  $("#gitPanel").classList.toggle("diff-max");
+  applyGitWidth();
+};
 $("#gitFetch").onclick = () => gitRun("git_fetch");
 $("#gitPush").onclick = () => gitRun("git_push");
 $("#gitCommit").onclick = () => gitRun("git_commit", { message: $("#gitMsg").value });
 $("#gitMsg").onkeydown = (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !$("#gitCommit").disabled) $("#gitCommit").click();
 };
-$("#gitStageAll").onclick = () =>
-  gitAct(
-    "git_stage",
-    gitp.status.files.filter((f) => f.unstaged || f.untracked).map((f) => f.path),
-  );
-$("#gitUnstageAll").onclick = () =>
-  gitAct(
-    "git_unstage",
-    gitp.status.files.filter((f) => f.staged).map((f) => f.path),
-  );
 
 // Pull request tab: the branch's pull request (gh pr view), or a form for gh pr create.
 const prs = { path: null, info: null, commits: [], edited: false, seq: 0 };
@@ -4231,7 +4489,7 @@ const SHORTCUTS = [
     "Ctrl+Shift+G",
     ["ctrl+shift+g"],
     ["ctrl+shift+g"],
-    () => !$("#gitBtn").disabled && $("#gitBtn").click(),
+    () => (dockOpen() || !$("#gitBtn").disabled) && $("#gitBtn").click(),
   ],
   ["sc.g_conv", "sc.editor", "Ctrl+Alt+E", ["ctrl+alt+e"], ["ctrl+alt+e"], () => openInEditor(curCwd())],
   ["sc.g_conv", "sc.push", "Ctrl+Alt+P", ["ctrl+alt+p"], ["ctrl+alt+p"], () => !$("#quickPush").hidden && quickPush()],
@@ -4273,7 +4531,10 @@ document.addEventListener("keydown", (e) => {
     $$(".overlay").forEach((o) => (o.hidden = true));
     closeSetup();
     $("#dirsPop").hidden = true;
-    $("#gitPanel").hidden = true;
+    if ($("#gitPanel").classList.contains("diff-max") && !e.target.closest?.(".xterm")) {
+      $("#gitPanel").classList.remove("diff-max");
+      applyGitWidth();
+    }
     closeMenus();
     return;
   }
@@ -5565,6 +5826,9 @@ window.addEventListener("unhandledrejection", (e) =>
   syncPrefControls();
   document.body.classList.toggle("no-side", !!state.prefs.sideHidden);
   applySideWidth();
+  // The source control left open at the last quit: open again, filled once a conversation shows.
+  if (state.prefs.gitDock) setDock(true);
+  window.addEventListener("resize", () => dockOpen() && applyGitWidth());
   state.wsl = await invoke("is_wsl").catch(() => false);
   applyHeadLayout();
   applySbItems();

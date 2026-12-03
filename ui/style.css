@@ -2060,30 +2060,6 @@ body.condensed .group {
   padding-top: 8px;
 }
 
-/* git panel */
-.git-panel {
-  position: fixed;
-  top: 46px;
-  right: 12px;
-  bottom: 40px;
-  width: min(980px, calc(100vw - 24px));
-  z-index: 7;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: var(--shadow);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-.git-head {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--line);
-  background: linear-gradient(120deg, var(--accent-soft), transparent 60%);
-}
 .git-root {
   font-size: 12px;
   color: var(--muted);
@@ -2096,12 +2072,6 @@ body.condensed .group {
 .git-sync {
   color: var(--action);
   margin-left: 6px;
-}
-.git-body {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(240px, 340px) minmax(0, 1fr);
 }
 .git-files {
   overflow: auto;
@@ -2321,36 +2291,7 @@ body.condensed .group {
   font: 12px var(--f-mono);
   padding: 4px 28px 4px 8px;
 }
-.git-head .min0 {
-  flex: 1;
-}
 
-/* git panel: centred, like the other dialogs */
-.git-panel {
-  left: 50%;
-  right: auto;
-  transform: translateX(-50%);
-  top: 56px;
-  bottom: 44px;
-  width: min(1240px, calc(100vw - 32px));
-}
-/* header: tabs, then refresh and close at the size of the other dialogs' buttons */
-.git-actions {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-}
-.git-actions .seg {
-  margin-right: 6px;
-}
-.git-actions .icon-btn {
-  width: 34px;
-  height: 34px;
-}
-.git-actions .icon-btn .i {
-  width: 20px;
-  height: 20px;
-}
 #gitTabs button[aria-selected="true"] {
   background: var(--accent);
   color: var(--on-accent);
@@ -3749,4 +3690,225 @@ body.csd .win-resize {
   right: 8px;
   top: 50%;
   margin-top: -7px;
+}
+
+/* ---------------------------------------------------------------- source control, docked */
+/* A third column of the app, beside the terminal: one section per repository, the diff of
+   the picked file beside them (or over the terminal, widened). */
+body.git-dock .app {
+  grid-template-columns: var(--side-w, 290px) minmax(0, 1fr) var(--git-col, 380px);
+}
+body.no-side.git-dock .app {
+  grid-template-columns: 0 minmax(0, 1fr) var(--git-col, 380px);
+}
+.git-panel {
+  grid-column: 3;
+  grid-row: 1;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+}
+.git-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  width: 8px;
+  cursor: col-resize;
+  z-index: 3;
+  touch-action: none;
+}
+.git-resizer:hover,
+.git-resizer:focus-visible,
+body.resizing .git-resizer {
+  background: linear-gradient(to right, transparent 3px, var(--action) 3px, var(--action) 5px, transparent 5px);
+  outline: none;
+}
+.git-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.git-head h3 {
+  margin: 0 auto 0 0;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.git-head .seg button {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+.git-head .icon-btn {
+  width: 28px;
+  height: 28px;
+}
+.git-head .icon-btn .i {
+  width: 16px;
+  height: 16px;
+}
+.git-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.git-panel.diff-open .git-body {
+  grid-template-columns: var(--git-w, 380px) minmax(0, 1fr);
+}
+.git-files {
+  border-right: 0;
+  padding: 4px 6px 8px;
+  gap: 2px;
+}
+.git-panel.diff-open .git-files {
+  border-right: 1px solid var(--line);
+}
+.git-diff-wrap {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--surface);
+}
+.git-diff-wrap[hidden] {
+  display: none;
+}
+.git-diff-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px 4px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.git-diff-head span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.git-diff-wrap .git-diff {
+  flex: 1;
+  min-height: 0;
+}
+/* Widened: the diff takes the terminal's room, the repositories stay on the right. */
+.git-panel.diff-max .git-diff-wrap {
+  position: fixed;
+  top: 0;
+  bottom: 26px;
+  left: var(--side-w, 290px);
+  right: var(--git-w, 380px);
+  z-index: 8;
+  border-left: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  box-shadow: var(--shadow);
+}
+body.no-side .git-panel.diff-max .git-diff-wrap {
+  left: 0;
+}
+.git-panel.diff-max .git-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+.git-target {
+  padding: 6px 10px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+.git-target .git-branch {
+  font-size: 12px;
+  margin-top: 2px;
+}
+.git-target .git-wt-row select {
+  max-width: 100%;
+  min-width: 0;
+  flex: 1;
+}
+/* one repository */
+.git-repo {
+  border-radius: 6px;
+}
+.git-repo + .git-repo {
+  margin-top: 2px;
+}
+.git-repo-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--fg);
+  font: 600 12.5px var(--f-ui);
+  cursor: pointer;
+  text-align: left;
+}
+.git-repo-head:hover {
+  background: var(--surface-2);
+}
+.git-repo.active > .git-repo-head {
+  box-shadow: inset 2px 0 0 var(--action);
+  background: var(--surface-2);
+}
+.git-repo-head .chev {
+  width: 10px;
+  color: var(--muted);
+  flex: none;
+}
+.git-repo-head .rn {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.git-repo-head .rb {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 11.5px var(--f-mono);
+  color: var(--muted);
+}
+.git-repo-head .rs {
+  font: 400 11.5px var(--f-mono);
+  color: var(--action);
+  flex: none;
+}
+.git-repo-head .rc {
+  font: 600 11px var(--f-mono);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0 6px;
+  flex: none;
+}
+.git-repo-body {
+  padding: 0 0 4px 12px;
+}
+.git-repo-body .hint {
+  margin: 4px 6px;
+  font-size: 12px;
+}
+.git-more {
+  margin: 6px 4px 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 4px 6px;
+}
+.git-more:hover {
+  color: var(--fg);
 }

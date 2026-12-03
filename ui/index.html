@@ -331,6 +331,123 @@
         </div>
       </main>
 
+      <!-- Source control of the open conversation's repositories: docked on the right -->
+      <aside class="git-panel" id="gitPanel" aria-labelledby="gitTitle" hidden>
+        <div
+          class="git-resizer"
+          id="gitResizer"
+          role="separator"
+          aria-orientation="vertical"
+          tabindex="0"
+          aria-label="Source control width (drag, or left/right arrows)"
+          title="Drag to widen · double-click: default width"
+          data-i18n-aria="git.resizer"
+          data-i18n-title="list.resizer_tip"
+        ></div>
+        <header class="git-head">
+          <h3 id="gitTitle" data-i18n="git.title">Source control</h3>
+          <div class="seg" id="gitTabs" role="tablist">
+            <button role="tab" data-tab="changes" data-i18n="git.tab_changes">Changes</button
+            ><button role="tab" data-tab="pr" data-i18n="git.tab_pr">Pull request</button>
+          </div>
+          <button
+            class="icon-btn"
+            id="gitRefresh"
+            data-icon="refresh"
+            title="Refresh"
+            data-i18n-title="git.refresh"
+            aria-label="Refresh"
+            data-i18n-aria="git.refresh"
+          ></button>
+          <button
+            class="icon-btn"
+            id="gitClose"
+            data-icon="close"
+            title="Close"
+            data-i18n-title="set.close"
+            aria-label="Close"
+            data-i18n-aria="set.close"
+          ></button>
+        </header>
+        <div class="git-body">
+          <div class="git-files" id="gitRepos"></div>
+          <div class="git-diff-wrap" id="gitDiffWrap" hidden>
+            <div class="git-diff-head">
+              <span class="mono" id="gitDiffName"></span>
+              <button class="icon-btn sm" id="gitDiffMax" title="Wider" data-i18n-title="git.diff_max">⤢</button>
+              <button class="icon-btn sm" id="gitDiffClose" data-icon="close" title="Close" data-i18n-title="set.close"></button>
+            </div>
+            <pre class="git-diff" id="gitDiff" aria-label="Diff"></pre>
+          </div>
+        </div>
+        <!-- The repository the commit box, push and pull request act on -->
+        <div class="git-target">
+          <div class="git-root mono" id="gitRoot"></div>
+          <div class="git-wt" id="gitWt" hidden></div>
+          <div class="git-wt-row" id="gitWtRow" hidden>
+            <label for="gitWtSel" data-i18n="git.wt_label">Worktree</label>
+            <select class="input" id="gitWtSel"></select>
+            <span class="hint" id="gitWtN"></span>
+          </div>
+          <div class="git-branch mono"><span id="gitBranch"></span> <span class="git-sync" id="gitSync"></span></div>
+        </div>
+        <footer class="git-foot">
+          <textarea
+            class="input"
+            id="gitMsg"
+            rows="3"
+            data-i18n-placeholder="git.msg_ph"
+            placeholder="Commit message (Ctrl+Enter to commit)"
+          ></textarea>
+          <div class="row">
+            <button class="btn primary" id="gitCommit" disabled data-i18n="git.commit">✓ Commit</button>
+            <button
+              class="btn gen"
+              id="gitGen"
+              title="Write the message with AI"
+              data-i18n-title="git.gen"
+              aria-label="Write the message with AI"
+              data-i18n-aria="git.gen"
+            >
+              ⚡
+            </button>
+            <button class="btn" id="gitPush" data-i18n="git.push">⬆ Push</button>
+            <button class="btn" id="gitFetch" data-i18n="git.fetch">⤓ Fetch</button>
+          </div>
+          <p class="hint warn-text" id="gitAccess" hidden></p>
+          <pre class="git-out" id="gitOut" hidden></pre>
+        </footer>
+        <!-- Pull request of the branch, through the GitHub CLI -->
+        <section class="git-pr" id="gitPr">
+          <p class="hint" id="prLoading" data-i18n="pr.loading">Asking GitHub…</p>
+          <p class="hint warn-text" id="prWarn" hidden></p>
+          <div class="pr-cur" id="prCur" hidden></div>
+          <div class="pr-form" id="prForm" hidden>
+            <div class="pr-branches">
+              <label for="prBase" data-i18n="pr.base">Into</label>
+              <input class="input mono" id="prBase" list="prBases" autocomplete="off" spellcheck="false" />
+              <datalist id="prBases"></datalist>
+              <span class="pr-arrow">←</span>
+              <span class="mono pr-head" id="prHead"></span>
+              <span class="hint" id="prCommitsN"></span>
+            </div>
+            <label for="prTitle" data-i18n="pr.title">Title</label>
+            <input class="input" id="prTitle" />
+            <div class="row between">
+              <label for="prBody" data-i18n="pr.body">Description</label>
+              <button class="btn sm" id="prFill" data-i18n="pr.fill">↺ Fill from the commits</button>
+            </div>
+            <textarea class="input mono" id="prBody"></textarea>
+            <div class="row">
+              <button class="btn primary" id="prCreate" data-i18n="pr.create">Create pull request</button>
+              <label class="pr-draft"><input type="checkbox" class="switch" id="prDraft" /> <span data-i18n="pr.draft">Draft</span></label>
+              <span class="hint" id="prPushHint" hidden data-i18n="pr.push_first">The branch is pushed first.</span>
+            </div>
+            <pre class="git-out" id="prOut" hidden></pre>
+          </div>
+        </section>
+      </aside>
+
       <footer class="statusbar" id="statusbar">
         <button class="sb" id="sbLive" title="Open terminals" data-i18n-title="sb.live_tip">● 0 running</button>
         <button class="sb mono" id="sbSession" hidden title="Copy the session id" data-i18n-title="sb.session_tip"></button>
@@ -385,118 +502,6 @@
       <div class="cmd" id="popCmd"></div>
       <button class="btn primary" id="popApply" data-i18n="pop.apply">Save and restart</button>
     </div>
-
-    <!-- Source control of the open conversation's folder -->
-    <aside class="git-panel" id="gitPanel" role="dialog" aria-labelledby="gitTitle" hidden>
-      <header class="git-head">
-        <div class="min0">
-          <h3 id="gitTitle" data-i18n="git.title">Source control</h3>
-          <div class="git-root mono" id="gitRoot"></div>
-          <div class="git-wt" id="gitWt" hidden></div>
-          <div class="git-wt-row" id="gitWtRow" hidden>
-            <label for="gitWtSel" data-i18n="git.wt_label">Worktree</label>
-            <select class="input" id="gitWtSel"></select>
-            <span class="hint" id="gitWtN"></span>
-          </div>
-          <div class="git-branch mono"><span id="gitBranch"></span> <span class="git-sync" id="gitSync"></span></div>
-        </div>
-        <div class="git-actions">
-          <div class="seg" id="gitTabs" role="tablist">
-            <button role="tab" data-tab="changes" data-i18n="git.tab_changes">Changes</button
-            ><button role="tab" data-tab="pr" data-i18n="git.tab_pr">Pull request</button>
-          </div>
-          <button
-            class="icon-btn"
-            id="gitRefresh"
-            data-icon="refresh"
-            title="Refresh"
-            data-i18n-title="git.refresh"
-            aria-label="Refresh"
-            data-i18n-aria="git.refresh"
-          ></button>
-          <button
-            class="icon-btn"
-            id="gitClose"
-            data-icon="close"
-            title="Close"
-            data-i18n-title="set.close"
-            aria-label="Close"
-            data-i18n-aria="set.close"
-          ></button>
-        </div>
-      </header>
-      <div class="git-body">
-        <div class="git-files">
-          <div class="git-sec">
-            <span data-i18n="git.staged">Staged</span> <span class="gc" id="gitStagedN">0</span>
-            <button class="btn sm" id="gitUnstageAll" data-i18n="git.unstage_all">− All</button>
-          </div>
-          <ul class="git-list" id="gitStaged"></ul>
-          <div class="git-sec">
-            <span data-i18n="git.changes">Changes</span> <span class="gc" id="gitChangesN">0</span>
-            <button class="btn sm" id="gitStageAll" data-i18n="git.stage_all">+ All</button>
-          </div>
-          <ul class="git-list" id="gitChanges"></ul>
-          <p class="hint" id="gitEmpty" data-i18n="git.empty">Nothing to commit: the working tree is clean.</p>
-        </div>
-        <pre class="git-diff" id="gitDiff" aria-label="Diff"></pre>
-      </div>
-      <footer class="git-foot">
-        <textarea
-          class="input"
-          id="gitMsg"
-          rows="3"
-          data-i18n-placeholder="git.msg_ph"
-          placeholder="Commit message (Ctrl+Enter to commit)"
-        ></textarea>
-        <div class="row">
-          <button class="btn primary" id="gitCommit" disabled data-i18n="git.commit">✓ Commit</button>
-          <button
-            class="btn gen"
-            id="gitGen"
-            title="Write the message with AI"
-            data-i18n-title="git.gen"
-            aria-label="Write the message with AI"
-            data-i18n-aria="git.gen"
-          >
-            ⚡
-          </button>
-          <button class="btn" id="gitPush" data-i18n="git.push">⬆ Push</button>
-          <button class="btn" id="gitFetch" data-i18n="git.fetch">⤓ Fetch</button>
-        </div>
-        <p class="hint warn-text" id="gitAccess" hidden></p>
-        <pre class="git-out" id="gitOut" hidden></pre>
-      </footer>
-      <!-- Pull request of the branch, through the GitHub CLI -->
-      <section class="git-pr" id="gitPr">
-        <p class="hint" id="prLoading" data-i18n="pr.loading">Asking GitHub…</p>
-        <p class="hint warn-text" id="prWarn" hidden></p>
-        <div class="pr-cur" id="prCur" hidden></div>
-        <div class="pr-form" id="prForm" hidden>
-          <div class="pr-branches">
-            <label for="prBase" data-i18n="pr.base">Into</label>
-            <input class="input mono" id="prBase" list="prBases" autocomplete="off" spellcheck="false" />
-            <datalist id="prBases"></datalist>
-            <span class="pr-arrow">←</span>
-            <span class="mono pr-head" id="prHead"></span>
-            <span class="hint" id="prCommitsN"></span>
-          </div>
-          <label for="prTitle" data-i18n="pr.title">Title</label>
-          <input class="input" id="prTitle" />
-          <div class="row between">
-            <label for="prBody" data-i18n="pr.body">Description</label>
-            <button class="btn sm" id="prFill" data-i18n="pr.fill">↺ Fill from the commits</button>
-          </div>
-          <textarea class="input mono" id="prBody"></textarea>
-          <div class="row">
-            <button class="btn primary" id="prCreate" data-i18n="pr.create">Create pull request</button>
-            <label class="pr-draft"><input type="checkbox" class="switch" id="prDraft" /> <span data-i18n="pr.draft">Draft</span></label>
-            <span class="hint" id="prPushHint" hidden data-i18n="pr.push_first">The branch is pushed first.</span>
-          </div>
-          <pre class="git-out" id="prOut" hidden></pre>
-        </div>
-      </section>
-    </aside>
 
     <!-- New conversation wizard -->
     <div class="overlay" id="wizard" hidden>
