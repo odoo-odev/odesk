@@ -17,6 +17,7 @@ mod watch;
 mod windows;
 mod wkhtmltopdf;
 mod workdir;
+mod wsl;
 mod yolo;
 
 /// Command-line options that do their work and exit instead of opening the app.
@@ -53,6 +54,7 @@ fn add_local_bin_to_path() {
 
 pub fn run() {
     add_local_bin_to_path();
+    wsl::set_display_scale();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
@@ -143,6 +145,7 @@ pub fn run() {
             files::add_file,
             odev::task_commands,
             files::write_file,
+            wsl::is_wsl,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Odesk");

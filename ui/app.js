@@ -3931,19 +3931,22 @@ $("#hideSide").onclick = toggleSidebar;
 // File, Restart and Quit move into ☰, Folders and Git keep their button as an icon.
 // On Linux the header is the title bar too (client-side decorations, as GNOME apps): the system
 // one is turned off, the header drags the window (double-click maximises) and has its own ✕.
-// macOS keeps its own title bar and traffic lights.
-const CSD_OK = /Linux/.test(navigator.userAgent);
+// macOS keeps its own title bar and traffic lights, and so does WSL (state.wsl), whose window
+// sits among Windows ones. The first-run setup covers the header: the system title bar is back
+// while it is shown, or the window could be neither moved nor closed.
+const csdOk = () => /Linux/.test(navigator.userAgent) && !state.wsl;
 function applyHeadLayout() {
   const on = !!state.prefs.headIcons;
+  const csd = on && csdOk() && $("#setup").hidden;
   document.body.classList.toggle("head-icons", on);
-  document.body.classList.toggle("csd", on && CSD_OK);
+  document.body.classList.toggle("csd", csd);
   if (on) $("#tabRow").append($("#tabbar"));
   else $("#showSide").after($("#tabbar"));
-  if (CSD_OK)
+  if (/Linux/.test(navigator.userAgent))
     try {
       window.__TAURI__.window
         .getCurrentWindow()
-        .setDecorations(!on)
+        .setDecorations(!csd)
         .catch(() => document.body.classList.remove("csd"));
     } catch {
       document.body.classList.remove("csd");
@@ -5391,11 +5394,13 @@ async function runSetup() {
 function openSetup() {
   $("#overlay").hidden = true;
   $("#setup").hidden = false;
+  applyHeadLayout();
   loadPlan();
 }
 function closeSetup() {
   if (setup.running) return;
   $("#setup").hidden = true;
+  applyHeadLayout();
 }
 $("#setupGo").onclick = () => {
   const plan = setup.plan;
@@ -5436,6 +5441,7 @@ window.addEventListener("unhandledrejection", (e) =>
   syncPrefControls();
   document.body.classList.toggle("no-side", !!state.prefs.sideHidden);
   applySideWidth();
+  state.wsl = await invoke("is_wsl").catch(() => false);
   applyHeadLayout();
   applySbItems();
   if (PROJECT) {
