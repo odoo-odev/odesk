@@ -2175,8 +2175,12 @@ async function launch(cur = state.current, background = false) {
   $("#relaunch").disabled = false;
 }
 
-/** Run a shell command (fix, update…) in its own terminal, listed under "Tâches". */
-async function runTask(title, command, after, cwd = "") {
+/**
+ * Run a shell command (fix, update…) in its own terminal, listed under "Tâches". With `conv`
+ * (an analysis or a scaffold: `odev ai` under another name), the agent's session file turns
+ * it into a conversation like any other, in its folder's group, once it appears.
+ */
+async function runTask(title, command, after, cwd = "", { conv = false } = {}) {
   const key = `task-${Date.now()}`;
   const task = { key, title, command, cwd };
   state.tasks.unshift(task);
@@ -2199,6 +2203,11 @@ async function runTask(title, command, after, cwd = "") {
     });
     t.term.write(`\x1b[90m${line}\x1b[0m\r\n`);
     t.alive = !t.exited;
+    if (conv) {
+      const draft = { dirs: [], model: "", cwd, cli: "claude" };
+      state.pendingNew.push({ key, cwd, started: Date.now() / 1000 - 5, draft, task: true });
+      watchNew();
+    }
   } catch {
     t.term.write(`\x1b[31m${T("term.cmd_failed")}\x1b[0m\r\n`);
   }
@@ -2265,6 +2274,11 @@ function watchNew() {
   if (state.watchingNew) return;
   state.watchingNew = true;
   const tick = async () => {
+    // A task's agent works where odev puts it (the client's repository it found), not
+    // necessarily in the folder the task was started from: ask the terminal, each time, as
+    // odev itself answers until the agent is started.
+    for (const p of state.pendingNew.filter((x) => x.task))
+      p.agentCwd = (await invoke("pty_cwd", { id: safeKey(p.key) }).catch(() => null)) || p.agentCwd;
     await refresh();
     if (state.pendingNew.length) setTimeout(tick, 2000);
     else state.watchingNew = false;
@@ -2278,7 +2292,7 @@ function adoptNewSessions() {
       (s) =>
         s.mtime >= p.started &&
         !state.terms.has(s.id) &&
-        (!p.cwd || s.cwd === p.cwd) &&
+        (!p.cwd || s.cwd === p.cwd || (!!p.agentCwd && s.cwd === p.agentCwd)) &&
         // Started with a given AI: not another one's conversation in the same folder.
         (!p.draft?.cli || (s.agent || "claude") === p.draft.cli),
     );
@@ -2289,15 +2303,18 @@ function adoptNewSessions() {
     if (!t) return false;
     state.terms.delete(p.key);
     state.terms.set(match.id, t);
+    // An analysis or scaffold is now a conversation: out of "Tasks", into its folder's group.
+    if (p.task) state.tasks = state.tasks.filter((x) => x.key !== p.key);
     // Event names keep the original key: the PTY was spawned under it.
     const kept = { dirs: p.draft.dirs, model: p.draft.model, yolo: !!p.draft.yolo };
     invoke("set_conv_settings", { id: match.id, settings: kept }).catch(() => {});
     state.settings[match.id] = kept;
+    // Shown or not, its PTY stays under the original key: closing it must still kill it.
+    t.respawnKey = p.key;
+    t.key = match.id;
     if (state.current?.key === p.key) {
       state.current = { key: match.id, session: match, task: null, draft: { ...p.draft, cwd: match.cwd || p.cwd } };
       rememberOpen(match.id);
-      t.respawnKey = p.key;
-      t.key = match.id;
       $("#ttl").textContent = match.title;
       $("#renameBtn").hidden = false;
     }
@@ -3428,7 +3445,7 @@ $("#wizNext").onclick = async () => {
     closeWizard();
     state.prefs.lastWizMode = wiz.mode;
     savePrefs();
-    return runTask(T(`task.title_${wiz.mode}`), taskCommand(wiz.draft), undefined, wiz.draft.cwd);
+    return runTask(T(`task.title_${wiz.mode}`), taskCommand(wiz.draft), undefined, wiz.draft.cwd, { conv: true });
   }
   closeWizard();
   if (wiz.draft.cli) state.prefs.lastCli = wiz.draft.cli;
