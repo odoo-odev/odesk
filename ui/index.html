@@ -563,14 +563,16 @@
           <section class="wiz-step" data-step="task" hidden>
             <ol class="task-steps">
               <li data-i18n="task.step_copy">In your browser, open the task and copy its description (select it, then Ctrl+C).</li>
-              <li data-i18n="task.step_launch">Click Start: odev reads what you copied, with its images and links.</li>
+              <li data-i18n="task.step_launch">
+                Click Start: odev reads what you copied, with its images and links, and the task it was copied from.
+              </li>
             </ol>
             <div id="taskIdBox" hidden>
-              <label class="lbl" for="taskId" data-i18n="task.id">Ps-Tools task (optional)</label>
+              <label class="lbl" for="taskId" data-i18n="task.id">Another Ps-Tools task (optional)</label>
               <input class="input" id="taskId" inputmode="numeric" data-i18n-placeholder="task.id_ph" />
               <p class="hint" data-i18n="task.id_hint">
-                Its id or its link: the analysis is then written to that task on Ps-Tools. Without it, Ps-Tools is read-only and the
-                analysis stays in the conversation.
+                The task is found from the page you copy the description on. Fill this only to deliver the analysis to another task, and
+                copy the description last.
               </p>
             </div>
             <label class="lbl" for="taskComment" data-i18n="task.comment">Note for the AI (optional)</label>
