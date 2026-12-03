@@ -1,12 +1,14 @@
 /* Palettes from Odoo 19's backend: web/primary_variables.scss (light) and
    web_enterprise/primary_variables.dark.scss (dark). */
 :root {
-  --bg: #ffffff;
-  --side: #f8f9fa;
+  /* Off-white rather than Odoo's pure white: a whole window of #fff glares, and the list,
+     the main area and the cards on it no longer stood apart. Cards and fields stay white. */
+  --bg: #f5f5f7;
+  --side: #ececef;
   --surface: #ffffff;
-  --surface-2: #f1f3f5;
-  --line: #dee2e6;
-  --line-strong: #ced4da;
+  --surface-2: #e8e8ec;
+  --line: #d9dadf;
+  --line-strong: #c4c6cc;
   --fg: #212529;
   --muted: #6c757d;
   --faint: #adb5bd;
@@ -23,7 +25,7 @@
   --ok: #28a745;
   --warn: #c88400;
   --danger: #dc3545;
-  --term-bg: #ffffff;
+  --term-bg: #fafafb;
   --term-fg: #212529;
   /* AI brand colours on their icons: Claude orange, Copilot purple, Antigravity (Gemini) electric blue */
   --ai-claude: #d9622b;
