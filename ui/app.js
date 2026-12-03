@@ -829,6 +829,19 @@ function appendFolderButtons(h, folder) {
   h.append(pin);
 }
 
+/** Back to the first page of group `g` (and of the groups inside it, for a space or the main one). */
+function forgetShown(g) {
+  if (g.main) return groupShown.clear();
+  groupShown.delete(g.key);
+  if (!g.space) return;
+  // Its folders, dates or agents: the groups that follow it, up to the next space.
+  const all = groups();
+  for (const x of all.slice(all.findIndex((x) => x.key === g.key) + 1)) {
+    if (x.space) break;
+    groupShown.delete(x.key);
+  }
+}
+
 /** Header row of a group: chevron, label (or rename input), count, actions, collapse toggle. */
 function groupHeader(g, closed) {
   const h = el("li", `group ${g.cls || ""}${closed ? " closed" : ""}`);
@@ -858,6 +871,8 @@ function groupHeader(g, closed) {
   if (state.prefs.group === "folder" && g.key.startsWith("folder:") && g.key.length > 7)
     appendFolderButtons(h, g.key.slice(7));
   const toggle = () => {
+    // Folded, a group starts again from its first page when reopened.
+    if (!closed) forgetShown(g);
     state.prefs.collapsed[g.key] = !closed;
     if (closed) delete state.prefs.collapsed[g.key];
     savePrefs();
@@ -911,6 +926,11 @@ function renderList() {
     if (closed || g.main || g.space) continue;
     appendGroupRows(ul, g, showPath);
   }
+  // Scrolling loads more only at the very end of the list: a "N more" with other groups after
+  // it loaded itself as it went by, so the next group could not be reached before the whole of
+  // this one was shown (hundreds of rows, kept until the app restarts). Those are clicked.
+  const last = ul.lastElementChild;
+  if (last?.classList.contains("more")) requestAnimationFrame(() => last.isConnected && moreObserver.observe(last));
   const l = el("li", "loader");
   l.textContent =
     state.sessions.length < state.total
@@ -940,7 +960,6 @@ function moreRow(key, limit, rest) {
     renderList();
   };
   li.onkeydown = (e) => e.key === "Enter" && li.click();
-  requestAnimationFrame(() => li.isConnected && moreObserver.observe(li));
   return li;
 }
 
@@ -1601,6 +1620,7 @@ function setAllGroups(collapse) {
     .filter((g) => g.label !== null)
     .map((g) => g.key);
   state.prefs.collapsed = collapse ? Object.fromEntries(keys.map((k) => [k, true])) : {};
+  if (collapse) groupShown.clear();
   savePrefs();
   renderList();
 }
