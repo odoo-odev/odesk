@@ -816,6 +816,20 @@ function appendFolderButtons(h, folder) {
     openWizard(folder);
   };
   h.append(add);
+  for (const [icon, title, fn] of [
+    ["terminal", T("folder.terminal"), () => openTerminalIn(folder)],
+    ["folder", T("reveal.folder"), () => openFolder(folder)],
+  ]) {
+    const b = el("button", "gpin");
+    b.append(svgIcon(icon));
+    b.title = title;
+    b.setAttribute("aria-label", title);
+    b.onclick = (e) => {
+      e.stopPropagation();
+      fn();
+    };
+    h.append(b);
+  }
   const pinnedF = (state.prefs.pinnedFolders || []).includes(folder);
   if (pinnedF) h.classList.add("pinned-folder");
   const pin = el("button", `gpin${pinnedF ? " on" : ""}`);
@@ -1410,6 +1424,7 @@ function openFolderMenu(folder, x, y) {
       gitCache.get(folder) && [T("git.open"), "", () => openGitPanel(folder)],
       [T("editor.open"), "", () => openInEditor(folder)],
       [T("reveal.folder"), "", () => openFolder(folder)],
+      [T("folder.terminal"), "", () => openTerminalIn(folder)],
       [T("folder.copy_path"), "", () => copyText(folder, T("copy.path"))],
       [T("proj.menu"), "", () => openProjectSettings(folder)],
       ...groupList()
@@ -2781,6 +2796,10 @@ async function openFolder(dir) {
   } catch (e) {
     logRun({ title: T("hist.folder"), command, cwd: dir, ok: false, output: String(e) });
   }
+}
+/** A shell in its own tab, in `dir`: for what the conversation cannot do (git, odev…). */
+function openTerminalIn(dir) {
+  if (dir) runTask(T("task.terminal", { name: baseName(dir) }), 'exec "${SHELL:-bash}" -i', undefined, dir);
 }
 /** Open a folder in the user's editor (Settings → Advanced, default `code {dir}`). */
 async function openInEditor(dir) {
