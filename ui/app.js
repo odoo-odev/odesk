@@ -2462,25 +2462,52 @@ function watchActivity(key, t, bytes) {
 // ------------------------------------------------------------------ git panel
 // Source control of the open conversation's folder, without the AI: changes, diff, stage,
 // commit (hooks run as usual) and push — disabled when GitHub says the repository is read-only.
-const gitp = { path: null, status: null, remote: null, sel: null, busy: false, worktrees: [] };
+const gitp = { path: null, status: null, remote: null, sel: null, busy: false, worktrees: [], linked: [] };
 /** Folders whose git info the git button fetched itself, while the answer is pending. */
 const gitAsked = new Set();
 const curCwd = () => gitCwd(state.current?.session) || state.current?.draft?.cwd || "";
+/**
+ * The folders the open conversation works in: its own, then the ones linked to it (its
+ * extra folders, and those of its group and project), which it may commit in as well.
+ */
+function convFolders() {
+  const cur = state.current;
+  if (!cur) return [];
+  const cwd = curCwd();
+  const linked = [...(cur.draft?.dirs || []), ...projectDirsFor(cur.draft?.cwd || cur.session?.cwd || cwd)];
+  return [...new Set([cwd, ...linked].filter(Boolean))];
+}
+/** The open conversation's folders with commits to push, and how many. */
+const foldersToPush = () =>
+  convFolders()
+    .map((path) => ({ path, n: gitCache.get(path)?.ahead || 0 }))
+    .filter((f) => f.n);
 function updateGitButton() {
   const cwd = curCwd();
-  // A folder no badge of the list shows (a task's, a collapsed group's): fetched on its own.
-  if (cwd && !gitCache.has(cwd) && !gitAsked.has(cwd)) {
-    gitAsked.add(cwd);
-    invoke("git_info", { paths: [cwd] })
-      .then((res) => (gitCache.set(cwd, res[cwd] ?? null), curCwd() === cwd && updateGitButton()))
+  // A folder no badge of the list shows (a task's, a collapsed group's, a linked one): fetched
+  // on its own.
+  const missing = convFolders().filter((d) => !gitCache.has(d) && !gitAsked.has(d));
+  if (missing.length) {
+    missing.forEach((d) => gitAsked.add(d));
+    invoke("git_info", { paths: missing })
+      .then((res) => {
+        missing.forEach((d) => gitCache.set(d, res[d] ?? null));
+        if (missing.some((d) => convFolders().includes(d))) updateGitButton();
+      })
       .catch(() => {})
-      .finally(() => gitAsked.delete(cwd));
+      .finally(() => missing.forEach((d) => gitAsked.delete(d)));
   }
   const g = gitCache.get(cwd);
-  // Quick push: odev's sandbox has no SSH key, so pushing happens here.
+  // Quick push: odev's sandbox has no SSH key, so pushing happens here, for the conversation's
+  // folder and the ones linked to it.
+  const ahead = foldersToPush();
   const push = $("#quickPush");
-  push.hidden = !g?.ahead;
-  if (g?.ahead) push.textContent = T("git.push_n", { n: g.ahead });
+  push.hidden = !ahead.length;
+  if (ahead.length) {
+    const n = ahead.reduce((sum, f) => sum + f.n, 0);
+    push.textContent = ahead.length > 1 ? T("git.push_repos", { n, repos: ahead.length }) : T("git.push_n", { n });
+    push.title = ahead.map((f) => `${shortPath(f.path)}  ↑${f.n}`).join("\n");
+  }
   const btn = $("#gitBtn");
   btn.disabled = !g;
   $("#gitCount").hidden = !g?.changes;
@@ -2491,6 +2518,8 @@ async function openGitPanel(path = curCwd(), sessionId = state.current?.session?
   gitp.path = path;
   gitp.sel = null;
   gitp.worktrees = [];
+  // The open conversation's other folders, to commit and push there too without a terminal.
+  gitp.linked = path === curCwd() ? convFolders().filter((d) => d !== path && gitCache.get(d)) : [];
   renderWorktrees();
   $("#gitPanel").hidden = false;
   $("#gitOut").hidden = true;
@@ -2535,9 +2564,10 @@ async function loadWorktrees(path, sessionId) {
 }
 function renderWorktrees() {
   const sel = $("#gitWtSel");
-  const list = gitp.worktrees;
-  $("#gitWtRow").hidden = list.length < 2;
-  if (list.length < 2) return;
+  const list = gitp.worktrees.length < 2 ? [] : gitp.worktrees;
+  const linked = gitp.linked.filter((d) => !list.some((w) => w.path === d));
+  $("#gitWtRow").hidden = !list.length && !linked.length;
+  if (!list.length && !linked.length) return;
   // The open list of a native <select> is as wide as its longest option and is not clipped to
   // the window (WebKitGTK): long branch names and agent worktree paths overflowed the screen.
   // Labels are cut in the middle; the full path is in the option's tooltip.
@@ -2566,12 +2596,24 @@ function renderWorktrees() {
   // Other worktrees only when they hold changes: a repository can have dozens of clean ones.
   const other = list.filter((w) => !(w.used || w.current) && (w.changes || w.path === gitp.path));
   const hidden = list.length - used.length - other.length;
+  const linkedItems = linked.map((d) => {
+    const g = gitCache.get(d) || {};
+    return { path: d, branch: `${baseName(d)} · ${g.branch || ""}`, changes: g.changes };
+  });
+  // Out of a worktree list (or alone), the folder the panel opened on still has to be picked.
+  const own = !list.length && linked.length ? [{ path: gitp.path, branch: baseName(gitp.path), current: true }] : [];
   sel.replaceChildren(
-    ...[used.length && group(T("git.wt_used"), used), other.length && group(T("git.wt_other"), other)].filter(Boolean),
+    ...[
+      own.length && group(T("git.wt_used"), own),
+      used.length && group(T("git.wt_used"), used),
+      other.length && group(T("git.wt_other"), other),
+      linkedItems.length && group(T("git.linked"), linkedItems),
+    ].filter(Boolean),
   );
-  sel.value = list.some((w) => w.path === gitp.path) ? gitp.path : list[0].path;
+  const all = [...own, ...list, ...linkedItems];
+  sel.value = all.some((w) => w.path === gitp.path) ? gitp.path : all[0].path;
   $("#gitWtN").textContent = [
-    T("git.wt_n", { n: list.length, used: used.length }),
+    list.length ? T("git.wt_n", { n: list.length, used: used.length }) : "",
     hidden ? T("git.wt_hidden", { n: hidden }) : "",
   ]
     .filter(Boolean)
@@ -2732,22 +2774,39 @@ $("#gitWtSel").onchange = async (e) => {
   if (prTab()) loadPr();
 };
 const GIT_CMDS = { git_commit: "git commit -F -", git_push: "git push", git_fetch: "git fetch --prune" };
-async function quickPush() {
-  const path = curCwd();
+/** Push the open conversation's folder, or pick among its linked folders with commits to push. */
+function quickPush() {
+  const ahead = foldersToPush();
+  if (ahead.length < 2) return pushFolders(ahead.length ? ahead.map((f) => f.path) : [curCwd()]);
+  showMenu(
+    [
+      ...ahead.map((f) => [`${baseName(f.path)}  ↑${f.n}`, shortPath(f.path), () => pushFolders([f.path])]),
+      [T("git.push_all", { n: ahead.length }), "", () => pushFolders(ahead.map((f) => f.path))],
+    ],
+    $("#quickPush"),
+  );
+}
+async function pushFolders(paths) {
   const btn = $("#quickPush");
   btn.disabled = true;
   btn.textContent = T("git.running");
-  let res;
-  try {
-    res = await invoke("git_push", { path });
-  } catch (e) {
-    res = { ok: false, output: String(e) };
+  const failed = [];
+  for (const path of paths) {
+    let res;
+    try {
+      res = await invoke("git_push", { path });
+    } catch (e) {
+      res = { ok: false, output: String(e) };
+    }
+    logRun({ title: T("hist.git_push"), command: "git push", cwd: path, ok: res.ok, output: res.output });
+    if (!res.ok) failed.push(baseName(path));
+    gitCache.delete(path);
   }
   btn.disabled = false;
-  logRun({ title: T("hist.git_push"), command: "git push", cwd: path, ok: res.ok, output: res.output });
-  toast(res.ok ? T("git.pushed") : T("git.push_failed"), !res.ok);
-  gitCache.delete(path);
+  if (!failed.length) toast(T("git.pushed"));
+  else toast(paths.length > 1 ? `${T("git.push_failed")} ${failed.join(", ")}` : T("git.push_failed"), true);
   requestGitInfo(true);
+  updateGitButton();
 }
 $("#quickPush").onclick = quickPush;
 /** AI-written commit message (odoo_commit_message_guidelines skill, odev ai --headless). */
