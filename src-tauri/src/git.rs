@@ -3,6 +3,7 @@
 
 mod exec;
 mod info;
+mod nested;
 mod porcelain;
 pub mod pr;
 mod remote;
@@ -421,6 +422,19 @@ fn diff_stat(path: &str) -> Result<DiffStat, String> {
             .count() as u32;
     }
     Ok(stat)
+}
+
+/// The repositories inside `path` when it is not one itself (see [`nested`]); none when it is.
+#[tauri::command]
+pub async fn git_repos_in(path: String) -> Vec<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if root_of(&path).is_ok() {
+            return Vec::new();
+        }
+        nested::find(Path::new(&path))
+    })
+    .await
+    .unwrap_or_default()
 }
 
 #[tauri::command]

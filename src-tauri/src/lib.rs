@@ -96,6 +96,7 @@ pub fn run() {
             windows::focus_window,
             pty::pty_cwd,
             git::git_info,
+            git::git_repos_in,
             git::git_status,
             git::git_diff_stat,
             agents::installed_agents,
