@@ -1965,10 +1965,11 @@ function createTerminal(parent) {
 
 /** Text of the clipboard: the system clipboard tool first, as WebKit's readText may ask for a
  * confirmation click; the webview's own when no tool is there. */
-function pasteText() {
+/** The clipboard for the terminal's Paste menu: { text, image } (see paste_text). */
+function readClip() {
   return invoke("paste_text")
-    .catch(() => navigator.clipboard.readText())
-    .catch(() => (toast(T("paste.failed"), true), ""));
+    .catch(() => navigator.clipboard.readText().then((text) => ({ text, image: false })))
+    .catch(() => (toast(T("paste.failed"), true), { text: "", image: false }));
 }
 
 async function ensureTerm(key, onExit) {
@@ -1995,7 +1996,18 @@ async function ensureTerm(key, onExit) {
     showMenu(
       [
         sel && [T("term.copy"), "", () => copyText(sel)],
-        [T("term.paste"), "", () => pasteText().then((text) => (text && term.paste(text), term.focus()))],
+        [
+          T("term.paste"),
+          "",
+          () =>
+            readClip().then((clip) => {
+              // An image (a screenshot): Ctrl+V, for Claude Code to read it from the clipboard.
+              if (clip.image && !t.exited)
+                invoke("pty_write", { id: safeKey(t.respawnKey || key), data: "\x16" }).catch(() => {});
+              else if (clip.text) term.paste(clip.text);
+              term.focus();
+            }),
+        ],
         [T("term.select_all"), "", () => (term.selectAll(), term.focus())],
       ],
       null,

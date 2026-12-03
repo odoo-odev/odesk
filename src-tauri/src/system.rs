@@ -362,8 +362,10 @@ pub fn open_url(url: String) -> Result<(), String> {
 
 /// Put `text` on the system clipboard, for the copies the webview refuses (one asked by the
 /// program in a terminal, OSC 52, comes with no click): pbcopy, else wl-copy, xclip or xsel.
+/// Async, as every clipboard command here: a sync command runs on the main thread, which also
+/// answers the clipboard requests for what the app itself copied.
 #[tauri::command]
-pub fn copy_text(text: String) -> Result<(), String> {
+pub async fn copy_text(text: String) -> Result<(), String> {
     use std::io::Write;
     let tools: &[(&str, &[&str])] = if cfg!(target_os = "macos") {
         &[("pbcopy", &[])]
@@ -397,31 +399,111 @@ pub fn copy_text(text: String) -> Result<(), String> {
     Err("No clipboard tool found (wl-copy, xclip or xsel).".into())
 }
 
-/// Text of the system clipboard, for the pastes the webview refuses (the terminal's Paste
-/// menu): pbpaste, else wl-paste, xclip or xsel.
-#[tauri::command]
-pub fn paste_text() -> Result<String, String> {
-    let tools: &[(&str, &[&str])] = if cfg!(target_os = "macos") {
-        &[("pbpaste", &[])]
-    } else {
-        &[
-            ("wl-paste", &["--no-newline"]),
-            ("xclip", &["-selection", "clipboard", "-o"]),
-            ("xsel", &["--clipboard", "--output"]),
-        ]
-    };
-    for (prog, args) in tools {
-        if let Some(out) = Command::new(prog)
-            .args(*args)
-            .stderr(Stdio::null())
-            .output()
-            .ok()
-            .filter(|o| o.status.success())
-        {
-            return Ok(String::from_utf8_lossy(&out.stdout).into_owned());
+/// What the terminal's Paste menu pastes: the clipboard's text, or `image` when it holds an
+/// image and no text (a screenshot), which the terminal hands over as Ctrl+V: Claude Code
+/// reads the image from the clipboard itself, as when Ctrl+V is typed.
+#[derive(Serialize)]
+pub struct Clip {
+    text: String,
+    image: bool,
+}
+
+/// How long a clipboard tool may take: the clipboard's owner answers it, and one that never
+/// does (a hung app) would leave the Paste menu waiting forever.
+const CLIP_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// Standard output of a clipboard tool, None when it is missing, fails or times out.
+fn clip_output(prog: &str, args: &[&str]) -> Option<Vec<u8>> {
+    let mut child = Command::new(prog)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let out = drain(child.stdout.take()?);
+    let deadline = Instant::now() + CLIP_TIMEOUT;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => break,
+            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(10)),
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+            _ => return None,
         }
     }
-    Err("No clipboard tool found (wl-paste, xclip or xsel).".into())
+    out.recv_timeout(Duration::from_millis(300)).ok()
+}
+
+/// Whether the clipboard types listed (one per line) hold text, and an image.
+fn clip_kinds(types: &str) -> (bool, bool) {
+    let types: Vec<&str> = types.lines().map(str::trim).collect();
+    let text = types.iter().any(|t| {
+        t.starts_with("text/plain") || matches!(*t, "UTF8_STRING" | "STRING" | "TEXT" | "text")
+    });
+    let image = types.iter().any(|t| t.starts_with("image/"));
+    (text, image)
+}
+
+/// The clipboard for the terminal's Paste menu (see [`Clip`]): pbpaste, else wl-paste,
+/// xclip or xsel. Only text is read, never an image's bytes, which came out as garbage text.
+#[tauri::command]
+pub async fn paste_text() -> Result<Clip, String> {
+    let text = |bytes: Vec<u8>| String::from_utf8_lossy(&bytes).into_owned();
+    if cfg!(target_os = "macos") {
+        let out = clip_output("pbpaste", &[]).ok_or("pbpaste failed")?;
+        // pbpaste gives nothing for an image: Ctrl+V lets Claude Code look for one.
+        return Ok(Clip {
+            image: out.is_empty(),
+            text: text(out),
+        });
+    }
+    let listers: &[(&str, &[&str], &[&str])] = &[
+        (
+            "wl-paste",
+            &["--list-types"],
+            &["--no-newline", "--type", "text/plain;charset=utf-8"],
+        ),
+        (
+            "xclip",
+            &["-selection", "clipboard", "-t", "TARGETS", "-o"],
+            &["-selection", "clipboard", "-t", "UTF8_STRING", "-o"],
+        ),
+    ];
+    for (prog, list, read) in listers {
+        let Some(types) = clip_output(prog, list) else {
+            continue;
+        };
+        let (has_text, has_image) = clip_kinds(&String::from_utf8_lossy(&types));
+        if !has_text {
+            return Ok(Clip {
+                text: String::new(),
+                image: has_image,
+            });
+        }
+        // Some apps offer text/plain without the charset: then the plain one.
+        let out = clip_output(prog, read)
+            .or_else(|| {
+                (*prog == "wl-paste")
+                    .then(|| clip_output(prog, &["--no-newline", "--type", "text/plain"]))
+                    .flatten()
+            })
+            .ok_or_else(|| format!("{prog} failed"))?;
+        return Ok(Clip {
+            text: text(out),
+            image: false,
+        });
+    }
+    // xsel lists no types: text only.
+    clip_output("xsel", &["--clipboard", "--output"])
+        .map(|out| Clip {
+            text: text(out),
+            image: false,
+        })
+        .ok_or_else(|| "No clipboard tool found (wl-paste, xclip or xsel).".into())
 }
 
 // ---------------------------------------------------------------- OS
@@ -1276,6 +1358,23 @@ pub async fn status_info() -> StatusInfo {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn clip_kinds_tells_text_from_image() {
+        // A screenshot (Wayland), a browser's "Copy image", text from an editor (X11).
+        assert_eq!(super::clip_kinds("image/png\n"), (false, true));
+        assert_eq!(super::clip_kinds("text/html\nimage/png\n"), (false, true));
+        assert_eq!(
+            super::clip_kinds("TARGETS\nUTF8_STRING\nSTRING\n"),
+            (true, false)
+        );
+        // An office suite: the text and a picture of it.
+        assert_eq!(
+            super::clip_kinds("text/plain;charset=utf-8\nimage/png\n"),
+            (true, true)
+        );
+        assert_eq!(super::clip_kinds(""), (false, false));
+    }
 
     #[test]
     fn detail_is_the_version_line() {
