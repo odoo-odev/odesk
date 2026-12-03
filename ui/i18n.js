@@ -99,6 +99,8 @@ const I18N = {
     "ui.tab_path_sub": "The folder each conversation works in, under its tab's title.",
     "ui.side_peek": "Slide the list in",
     "ui.side_peek_sub": "List hidden (Ctrl+B): point at the window's left edge to show it over the terminal.",
+    "ui.side_peek_edge": "Width of the edge",
+    "ui.side_peek_edge_sub": "How far from the window's left edge the pointer slides the list in.",
     "tabs.aria": "Open conversations",
     "ui.feeder": "Demo databases (odoo-feeder)",
     "ui.feeder_sub": "Adds “Demo database” to New conversation: fill an Odoo database with a prospect's data.",
@@ -836,6 +838,8 @@ const I18N = {
     "ui.side_peek": "Faire glisser la liste",
     "ui.side_peek_sub":
       "Liste masquée (Ctrl+B) : pointer le bord gauche de la fenêtre l'affiche par-dessus le terminal.",
+    "ui.side_peek_edge": "Largeur du bord",
+    "ui.side_peek_edge_sub": "Jusqu'où, depuis le bord gauche de la fenêtre, le pointeur fait glisser la liste.",
     "tabs.aria": "Conversations ouvertes",
     "ui.feeder": "Bases de démo (odoo-feeder)",
     "ui.feeder_sub":

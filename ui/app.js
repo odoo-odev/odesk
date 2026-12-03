@@ -200,6 +200,7 @@ const PREF_DEFAULTS = {
   openAs: "list", // running conversations: "list" (Active group) or "tabs" (above the terminal)
   tabPath: true, // the folder name under each tab's title
   sidePeek: true, // list hidden: pointing at the left edge slides it over the terminal
+  sidePeekEdge: "6", // the width in px of that edge strip
   headIcons: true, // GNOME-style header: + and ▾ on the left, overview and ☰ menu on the right
   statusDiff: false, // the open conversation's uncommitted changes in the status bar
   sbHidden: [], // status bar items turned off from its right-click menu
@@ -542,6 +543,11 @@ function applyTheme() {
     i.closest(".swatch").classList.toggle("set", !!state.prefs[key]);
   });
   $("#termOpacity").value = state.prefs.termOpacity || "100";
+  const edge = state.prefs.sidePeekEdge || PREF_DEFAULTS.sidePeekEdge;
+  document.documentElement.style.setProperty("--peek-edge", `${edge}px`);
+  $("#sidePeekEdge").value = edge;
+  $("#sidePeekEdge").disabled = !state.prefs.sidePeek;
+  $("#sidePeekEdgeVal").textContent = `${edge} px`;
   $("#termOpacityVal").textContent = `${state.prefs.termOpacity || 100} %`;
   $("#termBlink").checked = state.prefs.termBlink !== false;
   $$("#prefAgents [data-agent]").forEach((c) => {
@@ -3763,6 +3769,8 @@ $("#taskComment").oninput = (e) => {
 };
 
 function openWizard(cwd) {
+  // By default, in the folder of the conversation open, else the window's project.
+  if (cwd === undefined) cwd = currentCwd() || PROJECT || undefined;
   // Where odev's playground is, to merge it with the "odev playground" choice.
   if (state.playground === undefined) {
     state.playground = null;
@@ -4291,6 +4299,7 @@ $("#termColorsReset").onclick = () => {
   setPref("termOpacity", state.prefs.termOpacity);
 };
 $("#termOpacity").oninput = (e) => setPref("termOpacity", e.target.value);
+$("#sidePeekEdge").oninput = (e) => setPref("sidePeekEdge", e.target.value);
 /** The Colours list: built-in schemes, then every Ghostty theme installed on this machine. */
 let ghosttyThemeNames = null;
 async function loadGhosttyThemes() {
@@ -4660,13 +4669,13 @@ $$(".win-resize [data-dir]").forEach(
 );
 const currentCwd = () => state.current?.session?.cwd || state.current?.draft?.cwd || "";
 const usable = (sel) => !$(sel).hidden && !$(sel).disabled;
-$("#headNew").onclick = () => openWizard(PROJECT || undefined);
+$("#headNew").onclick = () => openWizard();
 $("#headNewMore").onclick = (e) => {
   e.stopPropagation();
   const cwd = currentCwd();
   showMenu(
     [
-      [T("list.new"), "Ctrl+N", () => openWizard(PROJECT || undefined)],
+      [T("list.new"), "Ctrl+N", () => openWizard()],
       cwd && PROJECT !== cwd && [T("win.open_here", { name: baseName(cwd) }), "", () => openProjectWindow(cwd)],
       [T("win.open_pick"), "", pickProjectWindow],
     ],
@@ -4765,7 +4774,7 @@ const focusSearch = () => {
 };
 // [group, label key, keys shown, keys accepted outside a terminal, keys accepted in a terminal, action]
 const SHORTCUTS = [
-  ["sc.g_conv", "sc.new", "Ctrl+N", ["ctrl+n"], ["ctrl+shift+n"], () => openWizard(PROJECT || undefined)],
+  ["sc.g_conv", "sc.new", "Ctrl+N", ["ctrl+n"], ["ctrl+shift+n"], () => openWizard()],
   ["sc.g_conv", "sc.palette", "Ctrl+P", ["ctrl+p"], ["ctrl+shift+p"], () => openPalette()],
   [
     "sc.g_conv",

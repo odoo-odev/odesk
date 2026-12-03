@@ -3159,7 +3159,7 @@ body.no-side .side-edge {
   left: 0;
   top: 48px; /* below the header: its buttons sit near the edge */
   bottom: 0;
-  width: 6px;
+  width: var(--peek-edge, 6px);
   z-index: 40;
 }
 /* the outer pixels resize the window (body.csd), the strip after them slides the list in */

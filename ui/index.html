@@ -930,6 +930,26 @@
               </div>
               <div class="field">
                 <div>
+                  <div class="f-lbl" data-i18n="ui.side_peek_edge">Width of the edge</div>
+                  <div class="f-sub" data-i18n="ui.side_peek_edge_sub">
+                    How far from the window's left edge the pointer slides the list in.
+                  </div>
+                </div>
+                <div class="row tight">
+                  <input
+                    type="range"
+                    id="sidePeekEdge"
+                    min="2"
+                    max="48"
+                    step="2"
+                    aria-label="Width of the edge"
+                    data-i18n-aria="ui.side_peek_edge"
+                  />
+                  <span class="hint mono" id="sidePeekEdgeVal"></span>
+                </div>
+              </div>
+              <div class="field">
+                <div>
                   <div class="f-lbl" data-i18n="ui.label">Conversation name in the list</div>
                   <div class="f-sub" data-i18n="ui.label_sub">Its title, or the folder it works in.</div>
                 </div>
