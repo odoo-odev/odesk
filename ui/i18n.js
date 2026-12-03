@@ -336,6 +336,9 @@ const I18N = {
     "risk.dir_refused":
       "{path} is a broad personal folder: Claude could change or delete anything in it. Add a sub-folder instead, or attach the files you need.",
     "risk.dir_dropped": "Not opened to Claude, too broad: {paths}. Add a sub-folder instead.",
+    "risk.dir_is_cwd": "{path} is already the working directory: Claude can change it.",
+    "risk.dir_plugins_ro":
+      "The odev plugins inside stay read-only for Claude (odev protects them): {paths}. To let it change one, add that folder itself.",
     "risk.dir_warn":
       "⚠ {path} is a broad personal folder: it will not be opened to Claude. Remove it, or add a sub-folder.",
 
@@ -1036,6 +1039,9 @@ const I18N = {
     "risk.dir_refused":
       "{path} est un dossier personnel trop large : Claude pourrait modifier ou supprimer tout ce qu'il contient. Ajoutez plutôt un sous-dossier, ou joignez les fichiers utiles.",
     "risk.dir_dropped": "Non ouvert à Claude, trop large : {paths}. Ajoutez plutôt un sous-dossier.",
+    "risk.dir_is_cwd": "{path} est déjà le dossier de travail : Claude peut le modifier.",
+    "risk.dir_plugins_ro":
+      "Les plugins odev qu'il contient restent en lecture seule pour Claude (odev les protège) : {paths}. Pour qu'il en modifie un, ajoutez ce dossier lui-même.",
     "risk.dir_warn":
       "⚠ {path} est un dossier personnel trop large : il ne sera pas ouvert à Claude. Retirez-le ou ajoutez un sous-dossier.",
     "set.title": "Réglages",

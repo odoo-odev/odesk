@@ -16,6 +16,10 @@ pub struct WorkdirCheck {
     reason: Option<String>,
     resolved: String,
     playground: String,
+    /// odev plugins inside `path`: odev ai mounts them read-only over it, whatever the folder's
+    /// own mode, as the agent must not change code odev runs outside its sandbox. Only one of
+    /// them, added itself, is read-write.
+    readonly_inside: Vec<String>,
 }
 
 /// `path` made absolute with `.` and `..` folded, without touching the filesystem.
@@ -123,6 +127,22 @@ fn risk_reason(
     }
 }
 
+/// Folders of the odev plugins (the links of `<config>/odev/plugins`) strictly inside `target`.
+fn plugins_inside(target: &Path, config_home: &Path) -> Vec<String> {
+    let Ok(entries) = fs::read_dir(config_home.join("odev/plugins")) else {
+        return vec![];
+    };
+    let mut found: Vec<String> = entries
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_symlink()))
+        .filter_map(|e| fs::canonicalize(e.path()).ok())
+        .filter(|p| p != target && p.starts_with(target))
+        .map(|p| p.display().to_string())
+        .collect();
+    found.sort();
+    found
+}
+
 fn check(path: &str, home: &Path, config_home: &Path, cwd: &Path) -> WorkdirCheck {
     let home = resolve(home);
     let target = resolve(&cwd.join(expand_tilde(path.trim(), &home)));
@@ -133,6 +153,7 @@ fn check(path: &str, home: &Path, config_home: &Path, cwd: &Path) -> WorkdirChec
         reason: reason.map(str::to_string),
         resolved: target.display().to_string(),
         playground: odev.join("playground").display().to_string(),
+        readonly_inside: plugins_inside(&target, config_home),
     }
 }
 
@@ -261,6 +282,32 @@ mod tests {
         assert!(!c.risky);
         assert_eq!(c.resolved, h.0.join("Documents/new").display().to_string());
         assert_eq!(reason(&h.check("relative/../Documents")), Some("user_dir"));
+    }
+
+    #[test]
+    fn plugins_inside_are_listed() {
+        let h = FakeHome::new(false);
+        let repos = h.0.join("Documents/project/odoo-odev");
+        for p in ["odev-plugin-ai", "odev-plugin-project", "other"] {
+            fs::create_dir_all(repos.join(p)).unwrap();
+        }
+        let links = h.0.join(".config/odev/plugins");
+        fs::create_dir_all(&links).unwrap();
+        for p in ["odev-plugin-ai", "odev-plugin-project"] {
+            std::os::unix::fs::symlink(repos.join(p), links.join(p)).unwrap();
+        }
+        let ai = repos.join("odev-plugin-ai").display().to_string();
+        let project = repos.join("odev-plugin-project").display().to_string();
+        assert_eq!(
+            h.check("~/Documents/project").readonly_inside,
+            vec![ai.clone(), project]
+        );
+        // The plugin itself, or a folder beside it: nothing mounted over it.
+        assert!(h.check(&ai).readonly_inside.is_empty());
+        assert!(h
+            .check("~/Documents/project/odoo-odev/other")
+            .readonly_inside
+            .is_empty());
     }
 
     #[test]

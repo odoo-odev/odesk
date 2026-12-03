@@ -3011,13 +3011,13 @@ try {
 $("#dirsBtn").onclick = () => ($("#dirsPop").hidden ? openDirsPop() : ($("#dirsPop").hidden = true));
 $("#closeDirs").onclick = () => ($("#dirsPop").hidden = true);
 $("#popAddDir").onclick = async () => {
-  await addDir(state.current.draft.dirs, await pickDir());
+  await addDir(state.current.draft.dirs, await pickDir(), state.current.draft.cwd || state.current.session?.cwd);
   renderDirsPop();
 };
 $("#popRecent").onchange = async (e) => {
   const d = e.target.value;
   e.target.value = "";
-  await addDir(state.current.draft.dirs, d);
+  await addDir(state.current.draft.dirs, d, state.current.draft.cwd || state.current.session?.cwd);
   renderDirsPop();
 };
 $("#popApply").onclick = async () => {
@@ -3136,13 +3136,22 @@ const workdirCache = new Map();
 /** Add `path` to the extra folders `dirs`, unless it is a broad personal folder (home, Downloads,
  * Documents…, odev's home): odev ai binds extra folders read-write, so the agent could change
  * or delete anything in them. A sub-folder, or the documents attached to the conversation, do. */
-async function addDir(dirs, path) {
+async function addDir(dirs, path, cwd = "") {
   if (!path || dirs.includes(path)) return false;
-  const r = await workdirRisk(path);
+  const [r, w] = await Promise.all([workdirRisk(path), workdirRisk(cwd)]);
   if (r?.risky) {
     toast(T("risk.dir_refused", { path: shortPath(r.resolved) }), true);
     return false;
   }
+  // The working directory again: nothing more is opened, and its odev plugins stay read-only.
+  if (r && w && r.resolved === w.resolved) {
+    toast(T("risk.dir_is_cwd", { path: shortPath(r.resolved) }), true);
+    return false;
+  }
+  // odev ai mounts its plugins read-only over any folder holding them: adding the parent of
+  // one (odoo-odev for odev-plugin-ai) does not let Claude change it, only adding it does.
+  if (r?.readonly_inside?.length)
+    toast(T("risk.dir_plugins_ro", { paths: r.readonly_inside.map(shortPath).join(", ") }), true);
   dirs.push(path);
   return true;
 }
@@ -3335,7 +3344,7 @@ function renderWizAccess(d) {
     const c = el("button", "chip", `+ ${baseName(f)}`);
     c.title = f;
     c.onclick = async () => {
-      if (await addDir(d.dirs, f)) renderWizard();
+      if (await addDir(d.dirs, f, d.cwd)) renderWizard();
     };
     chips.append(c);
   }
@@ -3364,7 +3373,7 @@ $("#wizPickCwd").onclick = async () => {
   }
 };
 $("#wizAddDir").onclick = async () => {
-  await addDir(wiz.draft.dirs, await pickDir());
+  await addDir(wiz.draft.dirs, await pickDir(), wiz.draft.cwd);
   renderWizard();
 };
 $$("#wizMode button").forEach(
