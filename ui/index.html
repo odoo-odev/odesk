@@ -329,6 +329,33 @@
             </section>
           </div>
         </div>
+        <!-- Bottom panel: what Odesk runs on this machine (Output) and shells (Terminal) -->
+        <section class="bpanel" id="bpanel" hidden>
+          <div
+            class="bp-resizer"
+            id="bpResizer"
+            role="separator"
+            aria-orientation="horizontal"
+            tabindex="0"
+            aria-label="Panel height (drag, or up/down arrows)"
+            data-i18n-aria="bp.resizer"
+          ></div>
+          <header class="bp-head">
+            <div class="bp-tabs" id="bpTabs" role="tablist"></div>
+            <button
+              class="icon-btn sm"
+              id="bpNew"
+              title="New terminal"
+              data-i18n-title="bp.new"
+              aria-label="New terminal"
+              data-i18n-aria="bp.new"
+            >
+              +
+            </button>
+            <button class="icon-btn sm" id="bpHide" data-icon="close" title="Hide (Ctrl+J)" data-i18n-title="bp.hide"></button>
+          </header>
+          <div class="bp-body" id="bpBody"></div>
+        </section>
       </main>
 
       <!-- Source control of the open conversation's repositories: docked on the right -->
@@ -452,6 +479,7 @@
         <button class="sb" id="sbLive" title="Open terminals" data-i18n-title="sb.live_tip">● 0 running</button>
         <button class="sb mono" id="sbSession" hidden title="Copy the session id" data-i18n-title="sb.session_tip"></button>
         <button class="sb sb-diff" id="sbDiff" hidden></button>
+        <button class="sb" id="sbOut" hidden title="Output (Ctrl+J)" data-i18n-title="sb.out_tip"></button>
         <span class="sb-gap"></span>
         <button class="sb" id="sbCheck" title="Configuration check" data-i18n-title="sb.check_tip" data-i18n="sb.checking">
           … checking

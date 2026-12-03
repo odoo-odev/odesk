@@ -2205,7 +2205,7 @@ async function runTask(title, command, after, cwd = "", { conv = false } = {}) {
   state.current = { key, session: null, task, draft: { dirs: [], model: "", cwd } };
   const t = await ensureTerm(key, (x) => {
     x.term.write(`\r\n\x1b[90m${T("term.task_ended")}\x1b[0m\r\n`);
-    logRun({ title, command, cwd, ok: null, output: x.log || "" });
+    logRun({ title, command, cwd, ok: null, output: x.log || "", echo: false });
     after?.();
   });
   showCurrent();
@@ -3004,7 +3004,29 @@ async function gitAct(path, cmd, files) {
   await gitRefresh();
   requestGitInfo(true);
 }
-/** Commit / push / fetch: the output of git (and of the hooks) shows under the buttons. */
+/** The end of a command's output, as a terminal shows it (progress lines rewritten by \r). */
+const lastLines = (s, n = 6) =>
+  stripAnsi(s || "")
+    .split("\n")
+    .map((l) => l.split("\r").filter(Boolean).pop() || "")
+    .filter((l) => l.trim())
+    .slice(-n)
+    .join("\n");
+/** The shell script of a commit, push or fetch, as the panel's buttons run them. */
+function gitScript(cmd, { message = "" } = {}) {
+  if (cmd === "git_fetch") return "git fetch --prune";
+  if (cmd === "git_push")
+    // No upstream yet: pushed to origin under the same name, and tracked.
+    return [
+      "if git rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1; then git push",
+      "elif git remote get-url origin >/dev/null 2>&1; then git push -u origin HEAD",
+      `else echo 'No upstream branch and no "origin" remote to push to.' >&2; false; fi`,
+    ].join("\n");
+  const end = `ODESK_MSG_${Date.now()}`;
+  return `git commit -F - <<'${end}'\n${message}\n${end}`;
+}
+/** Commit / push / fetch, in the Output panel: git and its hooks write there as they run, and
+ * may ask (a passphrase); the end of it shows under the buttons. */
 async function gitRun(cmd, extra = {}) {
   gitp.busy = true;
   renderGitHead();
@@ -3012,16 +3034,15 @@ async function gitRun(cmd, extra = {}) {
   out.hidden = false;
   out.className = "git-out";
   out.textContent = T("git.running");
-  let res;
-  try {
-    res = await invoke(cmd, { path: gitp.path, ...extra });
-  } catch (e) {
-    res = { ok: false, output: String(e) };
-  }
-  logRun({ title: T(`hist.${cmd}`), command: GIT_CMDS[cmd], cwd: gitp.path, ok: res.ok, output: res.output });
+  const res = await runOut({
+    title: T(`hist.${cmd}`),
+    label: GIT_CMDS[cmd],
+    script: gitScript(cmd, extra),
+    cwd: gitp.path,
+  });
   gitp.busy = false;
   out.classList.add(res.ok ? "ok" : "ko");
-  out.textContent = res.output || (res.ok ? T("git.done") : T("git.failed"));
+  out.textContent = `${lastLines(res.output) || (res.ok ? T("git.done") : T("git.failed"))}\n${T("git.see_output")}`;
   if (res.ok && cmd === "git_commit") $("#gitMsg").value = "";
   gitCache.delete(gitp.path);
   await gitRefresh();
@@ -3029,6 +3050,7 @@ async function gitRun(cmd, extra = {}) {
   updateGitButton();
 }
 $("#gitWtSel").onchange = (e) => switchWorktree(e.target.value);
+$("#gitOut").onclick = () => showBp("out");
 const GIT_CMDS = { git_commit: "git commit -F -", git_push: "git push", git_fetch: "git fetch --prune" };
 /** Push the open conversation's folder, or pick among its linked folders with commits to push. */
 function quickPush() {
@@ -3048,13 +3070,12 @@ async function pushFolders(paths) {
   btn.textContent = T("git.running");
   const failed = [];
   for (const path of paths) {
-    let res;
-    try {
-      res = await invoke("git_push", { path });
-    } catch (e) {
-      res = { ok: false, output: String(e) };
-    }
-    logRun({ title: T("hist.git_push"), command: "git push", cwd: path, ok: res.ok, output: res.output });
+    const res = await runOut({
+      title: T("hist.git_push"),
+      label: "git push",
+      script: gitScript("git_push"),
+      cwd: path,
+    });
     if (!res.ok) failed.push(baseName(path));
     gitCache.delete(path);
   }
@@ -3112,10 +3133,296 @@ async function openFolder(dir) {
     logRun({ title: T("hist.folder"), command, cwd: dir, ok: false, output: String(e) });
   }
 }
-/** A shell in its own tab, in `dir`: for what the conversation cannot do (git, odev…). */
+/** A shell on this machine in `dir`, in the bottom panel: for what the conversation cannot do. */
 function openTerminalIn(dir) {
-  if (dir) runTask(T("task.terminal", { name: baseName(dir) }), 'exec "${SHELL:-bash}" -i', undefined, dir);
+  if (dir) openBpTerm(dir);
 }
+
+// ------------------------------------------------------------------ bottom panel
+// Under the conversation's terminal, as in VS Code: Output, a terminal on this machine where
+// what Odesk runs for the user (push, fetch, commit and its hooks) writes live and may ask
+// (an SSH passphrase, a key to touch), and shells, one tab each. Ctrl+J shows or hides it; it
+// shows by itself when a command fails or waits for an answer.
+// The exit status a command run in Output prints as it ends.
+// eslint-disable-next-line no-control-regex
+const EXIT_OSC = /\x1b\]7770;(\d+)\x07/g;
+const bp = { tab: "out", out: null, terms: [], run: null, queue: Promise.resolve(), seq: 0, sbTimer: null };
+const bpOpen = () => !$("#bpanel").hidden;
+const BP_H = 220;
+function applyBpHeight() {
+  const h = Math.min(window.innerHeight - 220, Math.max(90, state.prefs.bpHeight || BP_H));
+  document.documentElement.style.setProperty("--bp-h", `${h}px`);
+}
+/** A terminal of the panel: fitted to its box whenever the box changes size. */
+function bpTerminal(key) {
+  // xterm measures its characters as it opens: in a panel still hidden (no layout) it would
+  // measure nothing. Opened in the panel laid out off screen, then put back as it was.
+  const panel = $("#bpanel");
+  const wasHidden = panel.hidden;
+  if (wasHidden) {
+    panel.style.cssText = "position:fixed;left:-10000px;top:0;width:800px;visibility:hidden";
+    panel.hidden = false;
+  }
+  const { term, fit, box } = createTerminal($("#bpBody"));
+  if (wasHidden) {
+    panel.hidden = true;
+    panel.style.cssText = "";
+  }
+  box.hidden = true;
+  new ResizeObserver(() => !box.hidden && fit.fit()).observe(box);
+  box.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const sel = term.getSelection();
+    showMenu(
+      [
+        sel && [T("term.copy"), "", () => copyText(sel)],
+        key !== "out" && [T("term.paste"), "", () => readClip().then((c) => c.text && term.paste(c.text))],
+        [T("term.select_all"), "", () => term.selectAll()],
+        key === "out" && [T("bp.clear"), "", () => term.clear()],
+      ],
+      null,
+      e.clientX,
+      e.clientY,
+    );
+  });
+  return { key, term, fit, box };
+}
+/** The Output terminal, made the first time something is written there. */
+function outTerm() {
+  if (bp.out) return bp.out;
+  bp.out = bpTerminal("out");
+  const { term } = bp.out;
+  // Typing goes to the command running, to answer it.
+  term.onData((data) => bp.run && invoke("pty_write", { id: bp.run.id, data }).catch(() => {}));
+  term.onResize(({ cols, rows }) => bp.run && invoke("pty_resize", { id: bp.run.id, cols, rows }).catch(() => {}));
+  term.write(`\x1b[90m${T("bp.out_hint")}\x1b[0m\r\n`);
+  return bp.out;
+}
+function renderBpTabs() {
+  const tabs = [
+    { key: "out", name: T("bp.out"), busy: !!bp.run },
+    ...bp.terms.map((t) => ({ key: t.key, name: t.name, title: t.cwd, ended: !t.alive, close: true })),
+  ];
+  $("#bpTabs").replaceChildren(
+    ...tabs.map((x) => {
+      const b = el("button", `bp-tab${x.key === bp.tab ? " on" : ""}${x.ended ? " ended" : ""}`);
+      b.role = "tab";
+      b.setAttribute("aria-selected", String(x.key === bp.tab));
+      if (x.busy) b.append(el("span", "bp-dot"));
+      b.append(el("span", "", x.name));
+      if (x.title) b.title = x.title;
+      if (x.close) {
+        const c = el("span", "bp-x", "×");
+        c.title = T("bp.close");
+        c.onclick = (e) => {
+          e.stopPropagation();
+          closeBpTerm(x.key);
+        };
+        b.append(c);
+        b.onauxclick = (e) => e.button === 1 && closeBpTerm(x.key);
+      }
+      b.onclick = () => showBp(x.key);
+      return b;
+    }),
+  );
+}
+/** Show the panel on tab `tab`: "out", or a terminal's key. */
+function showBp(tab = bp.tab) {
+  if (tab === "out" || !bp.terms.some((t) => t.key === tab)) tab = "out";
+  if (tab === "out") outTerm();
+  bp.tab = tab;
+  applyBpHeight();
+  $("#bpanel").hidden = false;
+  const all = [bp.out, ...bp.terms].filter(Boolean);
+  all.forEach((t) => (t.box.hidden = t.key !== tab));
+  renderBpTabs();
+  // Failed or done: the status bar has said it, the panel now shows it.
+  if (tab === "out" && !bp.run) setSbOut(null);
+  const cur = all.find((t) => t.key === tab);
+  requestAnimationFrame(() => cur?.fit.fit());
+  return cur;
+}
+function hideBp() {
+  $("#bpanel").hidden = true;
+  state.terms.get(state.current?.key)?.term.focus();
+}
+const toggleBp = () => (bpOpen() ? hideBp() : showBp());
+/** The status bar's word on the last command: running, failed (until looked at), or done. */
+function setSbOut(s) {
+  const b = $("#sbOut");
+  clearTimeout(bp.sbTimer);
+  b.hidden = !s;
+  if (!s) return;
+  b.textContent = `${s.state === "run" ? "⟳" : s.state === "ok" ? "✓" : "✗"} ${s.label}`;
+  b.classList.toggle("err", s.state === "ko");
+  b.title = `${s.cwd ? `${shortPath(s.cwd)}\n` : ""}${T("sb.out_tip")}`;
+  if (s.state === "ok") bp.sbTimer = setTimeout(() => (b.hidden = true), 5000);
+}
+$("#sbOut").onclick = () => showBp("out").term.focus();
+
+/**
+ * Run `script` (sh) in `cwd`, in the Output terminal, after the commands before it. Resolves to
+ * { ok, output } once it ends: ok is its exit status, printed by the script itself as it ends
+ * (OSC 7770), the terminal of a shell telling nothing of it.
+ */
+function runOut({ title, label, script, cwd }) {
+  const job = bp.queue.then(
+    () =>
+      new Promise((resolve) => {
+        (async () => {
+          const { term } = outTerm();
+          const id = `out-${Date.now()}-${++bp.seq}`;
+          term.write(`\r\n\x1b[1;36m$ ${label}\x1b[0m  \x1b[90m${shortPath(cwd)}\x1b[0m\r\n`);
+          let output = "";
+          let quiet;
+          const dec = new TextDecoder();
+          const un = [];
+          bp.run = { id };
+          setSbOut({ state: "run", label, cwd });
+          renderBpTabs();
+          const finish = (ok, extra = "") => {
+            clearTimeout(quiet);
+            un.forEach((u) => u());
+            // Ended: the PTY is let go of (its entry stays until killed).
+            invoke("pty_kill", { id }).catch(() => {});
+            if (extra) term.write(`\x1b[31m${extra}\x1b[0m\r\n`);
+            term.write(ok ? `\x1b[32m✓ ${T("git.done")}\x1b[0m\r\n` : `\x1b[31m✗ ${T("git.failed")}\x1b[0m\r\n`);
+            bp.run = null;
+            renderBpTabs();
+            setSbOut({ state: ok ? "ok" : "ko", label, cwd });
+            // A failure is shown, not just said.
+            if (!ok) showBp("out");
+            else if (bpOpen() && bp.tab === "out") setSbOut(null);
+            const clean = output.replace(EXIT_OSC, "");
+            logRun({ title, command: label, cwd, ok, output: clean + extra, echo: false });
+            resolve({ ok, output: clean + extra });
+          };
+          un.push(
+            await listen(`pty-data-${id}`, (e) => {
+              const bytes = new Uint8Array(e.payload);
+              term.write(bytes);
+              output += dec.decode(bytes, { stream: true });
+              // Nothing more for a while, on a line not ended: it waits for an answer, show it.
+              clearTimeout(quiet);
+              quiet = setTimeout(() => {
+                if (bp.run?.id === id && !/\n\s*$/.test(output)) showBp("out").term.focus();
+              }, 1500);
+            }),
+          );
+          un.push(
+            await listen(`pty-exit-${id}`, () => {
+              const code = [...output.matchAll(EXIT_OSC)].pop()?.[1];
+              finish(code === "0");
+            }),
+          );
+          const wrapped = `${script}\nprintf '\\033]7770;%s\\007' "$?"`;
+          try {
+            await invoke("pty_spawn_shell", {
+              id,
+              command: `exec /bin/sh -c ${shq(wrapped)}`,
+              cwd: cwd || null,
+              cols: term.cols,
+              rows: term.rows,
+            });
+          } catch (e) {
+            finish(false, String(e));
+          }
+        })();
+      }),
+  );
+  bp.queue = job.catch(() => {});
+  return job;
+}
+/** A command Odesk ran another way (an editor, gh, odev ai…): written in Output, as it ended. */
+function outBlock({ command, cwd, ok, output }) {
+  const { term } = outTerm();
+  term.write(`\r\n\x1b[1;36m$ ${command || ""}\x1b[0m  \x1b[90m${shortPath(cwd || "")}\x1b[0m\r\n`);
+  const text = (output || "").replace(/\r?\n/g, "\r\n").trimEnd();
+  if (text) term.write(`${text}\r\n`);
+  if (ok === true) term.write(`\x1b[32m✓ ${T("git.done")}\x1b[0m\r\n`);
+  if (ok === false) {
+    term.write(`\x1b[31m✗ ${T("git.failed")}\x1b[0m\r\n`);
+    setSbOut({ state: "ko", label: command || "", cwd });
+  }
+}
+
+/** A shell on this machine in `dir`, in a tab of the panel. */
+async function openBpTerm(dir) {
+  const key = `bt-${Date.now()}-${++bp.seq}`;
+  const t = { ...bpTerminal(key), name: baseName(dir) || "~", cwd: dir, alive: true, un: [] };
+  bp.terms.push(t);
+  const { term } = t;
+  term.onData((data) => t.alive && invoke("pty_write", { id: key, data }).catch(() => {}));
+  term.onResize(({ cols, rows }) => invoke("pty_resize", { id: key, cols, rows }).catch(() => {}));
+  t.un.push(await listen(`pty-data-${key}`, (e) => term.write(new Uint8Array(e.payload))));
+  t.un.push(
+    await listen(`pty-exit-${key}`, () => {
+      t.alive = false;
+      term.write(`\r\n\x1b[90m${T("term.task_ended")}\x1b[0m\r\n`);
+      renderBpTabs();
+    }),
+  );
+  showBp(key);
+  t.fit.fit();
+  try {
+    await call("pty_spawn_shell", {
+      id: key,
+      command: 'exec "$SHELL" -i',
+      cwd: dir || null,
+      cols: term.cols,
+      rows: term.rows,
+    });
+  } catch {
+    term.write(`\x1b[31m${T("term.cmd_failed")}\x1b[0m\r\n`);
+  }
+  term.focus();
+}
+function closeBpTerm(key) {
+  const t = bp.terms.find((x) => x.key === key);
+  if (!t) return;
+  t.un.forEach((u) => u());
+  invoke("pty_kill", { id: key }).catch(() => {});
+  t.term.dispose();
+  t.box.remove();
+  bp.terms = bp.terms.filter((x) => x !== t);
+  if (bp.tab === key) showBp("out");
+  else renderBpTabs();
+}
+$("#bpNew").onclick = () => openBpTerm(curCwd());
+$("#bpHide").onclick = hideBp;
+$("#bpResizer").addEventListener("pointerdown", (e) => {
+  const r = e.currentTarget;
+  r.setPointerCapture(e.pointerId);
+  document.body.classList.add("resizing-v");
+  const bottom = $("#bpanel").getBoundingClientRect().bottom;
+  const move = (ev) => {
+    state.prefs.bpHeight = Math.round(bottom - ev.clientY);
+    applyBpHeight();
+  };
+  r.addEventListener("pointermove", move);
+  r.addEventListener(
+    "pointerup",
+    () => {
+      r.removeEventListener("pointermove", move);
+      document.body.classList.remove("resizing-v");
+      savePrefs();
+    },
+    { once: true },
+  );
+});
+$("#bpResizer").ondblclick = () => {
+  state.prefs.bpHeight = BP_H;
+  applyBpHeight();
+  savePrefs();
+};
+$("#bpResizer").onkeydown = (e) => {
+  const step = e.key === "ArrowUp" ? 20 : e.key === "ArrowDown" ? -20 : 0;
+  if (!step) return;
+  state.prefs.bpHeight = (state.prefs.bpHeight || BP_H) + step;
+  applyBpHeight();
+  savePrefs();
+};
 /** Open a folder in the user's editor (Settings → Advanced, default `code {dir}`). */
 async function openInEditor(dir) {
   if (!dir) return;
@@ -4139,7 +4446,9 @@ function loadHistoryLog() {
     return [];
   }
 }
-function logRun({ title, command, cwd, ok, output }) {
+function logRun({ title, command, cwd, ok, output, echo = true }) {
+  // Not blind: what Odesk ran also shows in the bottom panel's Output.
+  if (echo) outBlock({ command, cwd, ok, output });
   const out = stripAnsi(output || "");
   const entry = {
     at: Date.now(),
@@ -4493,6 +4802,7 @@ const SHORTCUTS = [
   ],
   ["sc.g_conv", "sc.editor", "Ctrl+Alt+E", ["ctrl+alt+e"], ["ctrl+alt+e"], () => openInEditor(curCwd())],
   ["sc.g_conv", "sc.push", "Ctrl+Alt+P", ["ctrl+alt+p"], ["ctrl+alt+p"], () => !$("#quickPush").hidden && quickPush()],
+  ["sc.g_view", "sc.panel", "Ctrl+J", ["ctrl+j"], ["ctrl+shift+j"], toggleBp],
   ["sc.g_view", "sc.sidebar", "Ctrl+B", ["ctrl+b"], ["ctrl+shift+b"], toggleSidebar],
   ["sc.g_view", "sc.zoom_in", "Ctrl+=", ["ctrl+=", "ctrl++"], ["ctrl+=", "ctrl++"], () => zoomTerminal(1)],
   ["sc.g_view", "sc.zoom_out", "Ctrl+-", ["ctrl+-"], ["ctrl+-"], () => zoomTerminal(-1)],
@@ -5230,6 +5540,7 @@ const SB_ITEMS = [
   ["sbLive", "sb.item_live"],
   ["sbSession", "sb.item_session"],
   ["sbDiff", "sb.item_diff"],
+  ["sbOut", "sb.item_out"],
   ["sbCheck", "sb.item_check"],
   ["sbHist", "nav.hist"],
   ["sbKeys", "sb.item_keys"],

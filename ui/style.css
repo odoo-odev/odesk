@@ -3912,3 +3912,111 @@ body.no-side .git-panel.diff-max .git-diff-wrap {
 .git-more:hover {
   color: var(--fg);
 }
+
+/* ---------------------------------------------------------------- bottom panel */
+/* Under the conversation's terminal, as VS Code's: Output (what Odesk runs on this machine:
+   push, fetch, commit with its hooks…) and shells, each in a tab. */
+.bpanel {
+  flex: none;
+  height: var(--bp-h, 220px);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  border-top: 1px solid var(--line);
+  background: var(--term-surface, var(--term-bg));
+  min-height: 0;
+}
+.bp-resizer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -4px;
+  height: 8px;
+  cursor: row-resize;
+  z-index: 3;
+  touch-action: none;
+}
+.bp-resizer:hover,
+.bp-resizer:focus-visible,
+body.resizing-v .bp-resizer {
+  background: linear-gradient(to bottom, transparent 3px, var(--action) 3px, var(--action) 5px, transparent 5px);
+  outline: none;
+}
+body.resizing-v {
+  cursor: row-resize;
+  user-select: none;
+}
+body.resizing-v .terms,
+body.resizing-v .bp-body {
+  pointer-events: none;
+}
+.bp-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.bp-tabs {
+  display: flex;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+}
+.bp-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: 12px var(--f-ui);
+  padding: 5px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.bp-tab:hover {
+  color: var(--fg);
+}
+.bp-tab.on {
+  color: var(--fg);
+  border-bottom-color: var(--action);
+}
+.bp-tab.ended {
+  opacity: 0.6;
+}
+.bp-tab .bp-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--action);
+}
+.bp-tab .bp-x {
+  opacity: 0.6;
+  padding: 0 2px;
+}
+.bp-tab .bp-x:hover {
+  opacity: 1;
+}
+.bp-head .icon-btn {
+  width: 24px;
+  height: 24px;
+}
+.bp-head .icon-btn .i {
+  width: 14px;
+  height: 14px;
+}
+.bp-body {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+#sbOut.err {
+  color: var(--danger, #d9534f);
+}
+#gitOut {
+  cursor: pointer;
+}
