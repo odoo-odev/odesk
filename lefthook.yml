@@ -3,6 +3,8 @@
 # Every tool is pinned in package.json, except two system binaries:
 #   - cargo (rustup, ~/.cargo/bin is added to PATH below if the shell lacks it)
 #   - gitleaks (`sudo dnf install gitleaks` / `brew install gitleaks`)
+# Their hooks are skipped, and say so, where they are not installed (a sandbox, a machine
+# without Rust): the CI runs the same checks before it builds the packages.
 
 no_tty: true
 
@@ -25,12 +27,17 @@ pre-commit:
       stage_fixed: true
     rustfmt:
       glob: "*.rs"
+      skip: &no-cargo
+        - run: '! PATH="$HOME/.cargo/bin:$PATH" command -v cargo >/dev/null'
       run: PATH="$HOME/.cargo/bin:$PATH" cargo fmt --manifest-path src-tauri/Cargo.toml
       stage_fixed: true
     clippy:
       glob: "{*.rs,src-tauri/Cargo.toml}"
+      skip: *no-cargo
       run: PATH="$HOME/.cargo/bin:$PATH" cargo clippy --quiet --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
     gitleaks:
+      skip:
+        - run: "! command -v gitleaks >/dev/null"
       run: gitleaks git --staged --redact --no-banner
 
 pre-push:
@@ -44,4 +51,5 @@ pre-push:
     prettier-all:
       run: npx --no-install prettier --check .
     rust:
+      skip: *no-cargo
       run: PATH="$HOME/.cargo/bin:$PATH" cargo fmt --manifest-path src-tauri/Cargo.toml --check && PATH="$HOME/.cargo/bin:$PATH" cargo clippy --quiet --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
