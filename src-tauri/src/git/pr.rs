@@ -1,9 +1,10 @@
-//! Pull requests of the current branch, through the GitHub CLI: the open one if any, and
-//! `gh pr create` (after pushing the branch when GitHub does not have its last commits).
+//! Pull requests of the current branch, through the GitHub CLI: the open one if any, the
+//! bases and commits the creation form offers (`gh pr create` itself runs in the UI's Output
+//! terminal, where the push before it can ask for a passphrase).
 
-use super::exec::{git, program, Opts, NETWORK_TIMEOUT};
+use super::exec::{git, program, Opts};
 use super::remote::github_slug;
-use super::{push, root_of, GitRun};
+use super::root_of;
 use crate::system::run_with;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -98,16 +99,6 @@ fn read_lines(root: &Path, args: &[&str]) -> Vec<String> {
 
 fn current_branch(root: &Path) -> Option<String> {
     read_lines(root, &["symbolic-ref", "--quiet", "--short", "HEAD"]).pop()
-}
-
-/// Branch of `origin` the current branch tracks (`origin/x` → `x`).
-fn upstream_branch(root: &Path) -> Option<String> {
-    let up = read_lines(
-        root,
-        &["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
-    )
-    .pop()?;
-    up.strip_prefix("origin/").map(str::to_string)
 }
 
 fn origin_branches(root: &Path) -> Vec<String> {
@@ -264,63 +255,6 @@ fn commits(path: &str, base: &str) -> Result<Vec<Commit>, String> {
         .collect())
 }
 
-fn create(path: &str, base: &str, title: &str, body: &str, draft: bool) -> GitRun {
-    if title.trim().is_empty() {
-        return GitRun::fail("Write a title.");
-    }
-    if !valid_branch(base) {
-        return GitRun::fail(format!("Invalid base branch: {base}"));
-    }
-    let root = match root_of(path) {
-        Ok(root) => root,
-        Err(e) => return GitRun::fail(e),
-    };
-    let Some(branch) = current_branch(&root) else {
-        return GitRun::fail("Not on a branch (detached HEAD).");
-    };
-    if branch == base {
-        return GitRun::fail(format!("The branch is the base itself: {base}."));
-    }
-    // gh cannot push without a prompt: push first when GitHub lacks the last commits.
-    let unpushed = read_lines(&root, &["rev-list", "--count", "@{u}..HEAD"]).pop();
-    let mut log = String::new();
-    if unpushed.as_deref() != Some("0") {
-        let pushed = push(path);
-        log = pushed.output.clone();
-        if !pushed.ok {
-            return pushed;
-        }
-    }
-    let head = upstream_branch(&root).unwrap_or(branch);
-    let mut args = vec![
-        "pr",
-        "create",
-        "--base",
-        base,
-        "--head",
-        head.as_str(),
-        "--title",
-        title,
-        "--body-file",
-        "-",
-    ];
-    if draft {
-        args.push("--draft");
-    }
-    let run = match gh(&root, &args, Opts::write(NETWORK_TIMEOUT).stdin(body)) {
-        Ok(out) => GitRun::from_out(&out),
-        Err(e) => GitRun::fail(e),
-    };
-    super::info::invalidate(&root.to_string_lossy());
-    match log.is_empty() {
-        true => run,
-        false => GitRun {
-            ok: run.ok,
-            output: format!("{log}\n\n{}", run.output),
-        },
-    }
-}
-
 #[tauri::command]
 pub async fn git_pr_info(path: String) -> Result<PrInfo, String> {
     tauri::async_runtime::spawn_blocking(move || info(&path))
@@ -333,20 +267,6 @@ pub async fn git_pr_commits(path: String, base: String) -> Result<Vec<Commit>, S
     tauri::async_runtime::spawn_blocking(move || commits(&path, &base))
         .await
         .map_err(|e| e.to_string())?
-}
-
-/// `gh pr create` for the current branch, pushed first when needed.
-#[tauri::command]
-pub async fn git_pr_create(
-    path: String,
-    base: String,
-    title: String,
-    body: String,
-    draft: bool,
-) -> GitRun {
-    tauri::async_runtime::spawn_blocking(move || create(&path, &base, &title, &body, draft))
-        .await
-        .unwrap_or_else(|e| GitRun::fail(e.to_string()))
 }
 
 #[cfg(test)]

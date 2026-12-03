@@ -113,7 +113,6 @@ pub fn run() {
             git::git_worktrees,
             git::pr::git_pr_info,
             git::pr::git_pr_commits,
-            git::pr::git_pr_create,
             system::open_url,
             system::copy_text,
             system::paste_text,
