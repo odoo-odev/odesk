@@ -2373,22 +2373,26 @@ function watchNew() {
   };
   setTimeout(tick, 2000);
 }
-/** Tie a conversation started here to the session file Claude created for it. */
+/** Tie a conversation started here to the session file/row created for it. */
 function adoptNewSessions() {
   state.pendingNew = state.pendingNew.filter((p) => {
-    const match = state.sessions.find(
-      (s) =>
-        s.mtime >= p.started &&
-        !state.terms.has(s.id) &&
-        (!p.cwd || s.cwd === p.cwd || (!!p.agentCwd && s.cwd === p.agentCwd)) &&
-        // Started with a given AI: not another one's conversation in the same folder.
-        (!p.draft?.cli || (s.agent || "claude") === p.draft.cli),
-    );
-    if (!match) return Date.now() / 1000 - p.started < 600;
     const t = state.terms.get(p.key);
     // Its terminal is gone: storing it under the session id would leave an empty entry that
     // breaks every later redraw of the tabs.
     if (!t) return false;
+    const pCwd = normalizeProfilePath(p.cwd);
+    const aCwd = normalizeProfilePath(p.agentCwd);
+    const match = state.sessions.find((s) => {
+      const sCwd = normalizeProfilePath(s.cwd);
+      return (
+        s.mtime >= p.started &&
+        !state.terms.has(s.id) &&
+        (!pCwd || sCwd === pCwd || (!!aCwd && sCwd === aCwd)) &&
+        // Started with a given AI: not another one's conversation in the same folder.
+        (!p.draft?.cli || (s.agent || "claude") === p.draft.cli)
+      );
+    });
+    if (!match) return true;
     state.terms.delete(p.key);
     state.terms.set(match.id, t);
     // An analysis or scaffold is now a conversation: out of "Tasks", into its folder's group.
@@ -2403,8 +2407,9 @@ function adoptNewSessions() {
     if (state.current?.key === p.key) {
       state.current = { key: match.id, session: match, task: null, draft: { ...p.draft, cwd: match.cwd || p.cwd } };
       rememberOpen(match.id);
+      syncCurrentProfile(state.current);
       $("#ttl").textContent = match.title;
-      $("#renameBtn").hidden = false;
+      $("#renameBtn").hidden = !isClaude(match);
     }
     return false;
   });
