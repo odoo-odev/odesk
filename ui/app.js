@@ -2147,6 +2147,9 @@ function createTerminal(parent) {
     }
     return terminalKeyFilter(e);
   });
+  // WebKitGTK can drop focus from xterm's hidden textarea on paste (e.g. context menu):
+  // restore focus right away so the first Enter is never swallowed.
+  box.addEventListener("paste", () => requestAnimationFrame(() => term.focus()));
   return { term, fit, box };
 }
 
@@ -4883,6 +4886,9 @@ $("#headNewMore").onclick = (e) => {
     $("#headNewMore"),
   );
 };
+function openShellTerminal(cwd) {
+  runTask(T("menu.terminal"), "${SHELL:-/bin/sh}", undefined, cwd || undefined);
+}
 $("#mainMenuBtn").onclick = (e) => {
   e.stopPropagation();
   const cwd = currentCwd();
@@ -4894,13 +4900,15 @@ $("#mainMenuBtn").onclick = (e) => {
         [T("menu.terminal", { name: baseName(d) }), "", () => openTerminalIn(d)],
       ]),
       usable("#addFileBtn") && [T("menu.addfile"), "", () => $("#addFileBtn").click()],
-      !$("#renameBtn").hidden && [T("conv.rename"), "", startHeaderRename],
-      usable("#relaunch") && [T("menu.restart"), "", () => $("#relaunch").click()],
+      !$("#renameBtn").hidden && [T("conv.rename"), "F2", startHeaderRename],
+      usable("#relaunch") && [T("menu.restart"), "Ctrl+Shift+R", () => $("#relaunch").click()],
       usable("#stopBtn") && [T("conv.stop"), "", () => $("#stopBtn").click()],
+      [T("menu.terminal"), "Ctrl+Alt+T", () => openShellTerminal(cwd || PROJECT)],
+      (cwd || PROJECT) && [T("editor.open"), "Ctrl+Alt+E", () => openInEditor(cwd || PROJECT)],
       (cwd || PROJECT) && [T("proj.menu"), "", () => openProjectSettings(cwd || PROJECT)],
       cwd && PROJECT !== cwd && [T("win.open_here", { name: baseName(cwd) }), "", () => openProjectWindow(cwd)],
       [T("win.open_pick"), "", pickProjectWindow],
-      [T("menu.settings"), "", () => openTab("ui")],
+      [T("menu.settings"), "Ctrl+,", () => openTab("ui")],
     ],
     $("#mainMenuBtn"),
   );
@@ -5016,6 +5024,7 @@ const SHORTCUTS = [
     () => (dockOpen() || !$("#gitBtn").disabled) && $("#gitBtn").click(),
   ],
   ["sc.g_conv", "sc.editor", "Ctrl+Alt+E", ["ctrl+alt+e"], ["ctrl+alt+e"], () => openInEditor(curCwd())],
+  ["sc.g_conv", "sc.terminal", "Ctrl+Alt+T", ["ctrl+alt+t"], ["ctrl+alt+t"], () => openShellTerminal(curCwd())],
   ["sc.g_conv", "sc.push", "Ctrl+Alt+P", ["ctrl+alt+p"], ["ctrl+alt+p"], () => !$("#quickPush").hidden && quickPush()],
   ["sc.g_view", "sc.panel", "Ctrl+J", ["ctrl+j"], ["ctrl+shift+j"], toggleBp],
   ["sc.g_view", "sc.sidebar", "Ctrl+B", ["ctrl+b"], ["ctrl+shift+b"], toggleSidebar],

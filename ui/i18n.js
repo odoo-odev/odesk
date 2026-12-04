@@ -39,6 +39,7 @@ const I18N = {
     "menu.folder": "Open folder “{name}”",
     "menu.terminal": "Terminal in “{name}”",
     "menu.settings": "Settings",
+    "menu.terminal": "Open terminal",
     "win.open_here": "Open “{name}” in a new window",
     "win.open_pick": "New window for a folder…",
     "proj.menu": "Project settings…",
@@ -702,6 +703,7 @@ const I18N = {
     "adv.editor_hint":
       "Ctrl+Alt+E opens the conversation's folder with it ({dir}). E.g. code {dir}, pycharm {dir}, zed {dir}.",
     "sc.editor": "Open the folder in the editor",
+    "sc.terminal": "Open terminal",
     "sc.push": "Push the open conversation's repository",
     "git.quick_push": "Push (Ctrl+Alt+P)",
     "git.pushed": "Pushed",
@@ -792,6 +794,7 @@ const I18N = {
     "menu.folder": "Ouvrir le dossier « {name} »",
     "menu.terminal": "Terminal dans « {name} »",
     "menu.settings": "Réglages",
+    "menu.terminal": "Ouvrir un terminal",
     "win.open_here": "Ouvrir « {name} » dans une nouvelle fenêtre",
     "win.open_pick": "Nouvelle fenêtre pour un dossier…",
     "proj.menu": "Réglages du projet…",
@@ -1453,6 +1456,7 @@ const I18N = {
     "adv.editor_hint":
       "Ctrl+Alt+E ouvre le dossier de la conversation avec elle ({dir}). Ex. code {dir}, pycharm {dir}, zed {dir}.",
     "sc.editor": "Ouvrir le dossier dans l'éditeur",
+    "sc.terminal": "Ouvrir un terminal",
     "sc.push": "Pousser le dépôt de la conversation ouverte",
     "git.quick_push": "Push (Ctrl+Alt+P)",
     "git.pushed": "Poussé",
