@@ -1,0 +1,365 @@
+//! Root-directory profiles stored in `~/.config/odev-desk/profiles.json`.
+//!
+//! Each profile binds a set of root folders (e.g. `~/odoo`, `~/perso`) to workspace
+//! defaults: launcher template, accent colour, Odoo UI toggle, commit prompt, skills
+//! directories, and `CLAUDE.md` path. A conversation's profile is resolved from its
+//! working directory by longest matching root.
+
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+use std::fs;
+use std::path::{Component, Path, PathBuf};
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Profile {
+    /// Stable identifier (e.g. `"odoo"`, `"perso"`). Derived from `name` if omitted.
+    #[serde(default)]
+    pub id: String,
+    /// Display name shown in the UI (e.g. `"Odoo"`, `"Perso"`).
+    pub name: String,
+    /// Root directories belonging to this profile (supports `~` expansion).
+    #[serde(default)]
+    pub roots: Vec<String>,
+    /// Default launcher command template for this profile (e.g. `"odev ai"`, `"sarang -y"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launcher: Option<String>,
+    /// Optional accent colour (CSS hex, e.g. `"#714b67"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accent: Option<String>,
+    /// Whether Odoo-specific UI controls are enabled for this profile.
+    #[serde(default = "default_true")]
+    pub odoo_features: bool,
+    /// Optional custom commit-message prompt for this profile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit_prompt: Option<String>,
+    /// Optional skills directories for this profile (supports `~` expansion).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skills_dirs: Vec<String>,
+    /// Optional path to the `CLAUDE.md` file for this profile (supports `~` expansion).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claude_md: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum ProfilesFile {
+    List(Vec<Profile>),
+    Wrapped { profiles: Vec<Profile> },
+}
+
+fn profiles_file() -> PathBuf {
+    crate::config::desk_dir().join("profiles.json")
+}
+
+fn slugify(name: &str) -> String {
+    let mut slug = String::new();
+    let mut prev_dash = false;
+    for ch in name.chars() {
+        if ch.is_ascii_alphanumeric() {
+            slug.push(ch.to_ascii_lowercase());
+            prev_dash = false;
+        } else if !prev_dash && !slug.is_empty() {
+            slug.push('-');
+            prev_dash = true;
+        }
+    }
+    slug.trim_end_matches('-').to_string()
+}
+
+fn clean_opt(value: Option<String>) -> Option<String> {
+    value
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+fn clean_vec(values: Vec<String>) -> Vec<String> {
+    values
+        .into_iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+fn is_valid_id(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
+}
+
+fn normalize_profile(mut profile: Profile) -> Result<Profile, String> {
+    profile.name = profile.name.trim().to_string();
+    if profile.name.is_empty() {
+        return Err("Profile name cannot be empty.".into());
+    }
+    profile.id = profile.id.trim().to_lowercase();
+    if profile.id.is_empty() {
+        profile.id = slugify(&profile.name);
+    }
+    if !is_valid_id(&profile.id) {
+        return Err(format!("Invalid profile id: {}", profile.id));
+    }
+    profile.roots = clean_vec(profile.roots);
+    profile.skills_dirs = clean_vec(profile.skills_dirs);
+    profile.launcher = clean_opt(profile.launcher);
+    profile.accent = clean_opt(profile.accent);
+    profile.commit_prompt = clean_opt(profile.commit_prompt);
+    profile.claude_md = clean_opt(profile.claude_md);
+    Ok(profile)
+}
+
+fn expand_home_with(raw: &str, home: Option<&Path>) -> PathBuf {
+    if raw == "~" {
+        return home
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| PathBuf::from("~"));
+    }
+    if let (Some(rest), Some(h)) = (raw.strip_prefix("~/"), home) {
+        return h.join(rest);
+    }
+    PathBuf::from(raw)
+}
+
+fn normalize_path(raw: &str, home: Option<&Path>) -> Option<PathBuf> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let expanded = expand_home_with(trimmed, home);
+    let mut normalized = PathBuf::new();
+    for comp in expanded.components() {
+        if comp != Component::CurDir {
+            normalized.push(comp.as_os_str());
+        }
+    }
+    if normalized.as_os_str().is_empty() {
+        None
+    } else {
+        Some(normalized)
+    }
+}
+
+fn resolve_in(profiles: &[Profile], cwd: &str, home: Option<&Path>) -> Option<Profile> {
+    let target = normalize_path(cwd, home)?;
+    let mut best: Option<(usize, &Profile)> = None;
+    for profile in profiles {
+        for root in &profile.roots {
+            let Some(norm_root) = normalize_path(root, home) else {
+                continue;
+            };
+            if target.starts_with(&norm_root) {
+                let score = norm_root.as_os_str().len();
+                if best.is_none_or(|(best_len, _)| score > best_len) {
+                    best = Some((score, profile));
+                }
+            }
+        }
+    }
+    best.map(|(_, p)| p.clone())
+}
+
+/// Resolve the profile matching `cwd` from an already-loaded slice of profiles.
+pub(crate) fn resolve_profile_in(profiles: &[Profile], cwd: &str) -> Option<Profile> {
+    let home = dirs::home_dir();
+    resolve_in(profiles, cwd, home.as_deref())
+}
+
+fn read_profiles_at(path: &Path) -> Result<Vec<Profile>, String> {
+    let text = match fs::read_to_string(path) {
+        Ok(s) => s,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e.to_string()),
+    };
+    if text.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    let raw = match serde_json::from_str::<ProfilesFile>(&text).map_err(|e| e.to_string())? {
+        ProfilesFile::List(list) | ProfilesFile::Wrapped { profiles: list } => list,
+    };
+    raw.into_iter().map(normalize_profile).collect()
+}
+
+fn write_profiles_at(path: &Path, profiles: &[Profile]) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let text = serde_json::to_string_pretty(profiles).map_err(|e| e.to_string())?;
+    fs::write(path, format!("{text}\n")).map_err(|e| e.to_string())
+}
+
+/// Load all configured profiles, falling back to an empty list on read/parse error.
+pub(crate) fn load_profiles() -> Vec<Profile> {
+    read_profiles_at(&profiles_file()).unwrap_or_default()
+}
+
+fn upsert_profile_at(path: &Path, profile: Profile) -> Result<Profile, String> {
+    let normalized = normalize_profile(profile)?;
+    let mut all = read_profiles_at(path)?;
+    if let Some(existing) = all.iter_mut().find(|p| p.id == normalized.id) {
+        *existing = normalized.clone();
+    } else {
+        all.push(normalized.clone());
+    }
+    write_profiles_at(path, &all)?;
+    Ok(normalized)
+}
+
+fn replace_profiles_at(path: &Path, profiles: Vec<Profile>) -> Result<Vec<Profile>, String> {
+    let mut seen = HashSet::new();
+    let mut normalized = Vec::with_capacity(profiles.len());
+    for profile in profiles {
+        let p = normalize_profile(profile)?;
+        if !seen.insert(p.id.clone()) {
+            return Err(format!("Duplicate profile id: {}", p.id));
+        }
+        normalized.push(p);
+    }
+    write_profiles_at(path, &normalized)?;
+    Ok(normalized)
+}
+
+fn delete_profile_at(path: &Path, id: &str) -> Result<bool, String> {
+    let mut all = read_profiles_at(path)?;
+    let before = all.len();
+    all.retain(|p| p.id != id);
+    let removed = all.len() != before;
+    if removed {
+        write_profiles_at(path, &all)?;
+    }
+    Ok(removed)
+}
+
+/// List all profiles configured in `~/.config/odev-desk/profiles.json`.
+#[tauri::command]
+pub fn list_profiles() -> Result<Vec<Profile>, String> {
+    read_profiles_at(&profiles_file())
+}
+
+/// Return a single profile by its `id`, if it exists.
+#[tauri::command]
+pub fn get_profile(id: String) -> Result<Option<Profile>, String> {
+    let all = read_profiles_at(&profiles_file())?;
+    Ok(all.into_iter().find(|p| p.id == id))
+}
+
+/// Create or update a profile in `~/.config/odev-desk/profiles.json`.
+#[tauri::command]
+pub fn save_profile(profile: Profile) -> Result<Profile, String> {
+    upsert_profile_at(&profiles_file(), profile)
+}
+
+/// Replace the full ordered list of profiles in `~/.config/odev-desk/profiles.json`.
+#[tauri::command]
+pub fn save_profiles(profiles: Vec<Profile>) -> Result<Vec<Profile>, String> {
+    replace_profiles_at(&profiles_file(), profiles)
+}
+
+/// Delete a profile by `id` from `~/.config/odev-desk/profiles.json`.
+#[tauri::command]
+pub fn delete_profile(id: String) -> Result<bool, String> {
+    delete_profile_at(&profiles_file(), &id)
+}
+
+/// Resolve the profile matching `cwd` by longest matching root.
+#[tauri::command]
+pub fn resolve_profile(cwd: String) -> Result<Option<Profile>, String> {
+    let all = read_profiles_at(&profiles_file())?;
+    Ok(resolve_profile_in(&all, &cwd))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample(id: &str, name: &str, roots: &[&str]) -> Profile {
+        Profile {
+            id: id.into(),
+            name: name.into(),
+            roots: roots.iter().map(|s| (*s).into()).collect(),
+            launcher: None,
+            accent: None,
+            odoo_features: true,
+            commit_prompt: None,
+            skills_dirs: vec![],
+            claude_md: None,
+        }
+    }
+
+    #[test]
+    fn resolves_longest_matching_root_and_respects_boundaries() {
+        let home = Path::new("/home/alice");
+        let profiles = vec![
+            sample("perso", "Perso", &["~/perso/"]),
+            sample("odoo", "Odoo", &["~/odoo", "~/perso/odoo-client"]),
+        ];
+
+        let p1 = resolve_in(&profiles, "/home/alice/perso/odev-desk", Some(home));
+        assert_eq!(p1.as_ref().map(|p| p.id.as_str()), Some("perso"));
+
+        let p2 = resolve_in(&profiles, "~/perso/odoo-client/custom", Some(home));
+        assert_eq!(p2.as_ref().map(|p| p.id.as_str()), Some("odoo"));
+
+        // Sibling directory sharing a string prefix must not match.
+        let p3 = resolve_in(&profiles, "/home/alice/perso2/app", Some(home));
+        assert!(p3.is_none());
+
+        // Exact root match works.
+        let p4 = resolve_in(&profiles, "/home/alice/odoo", Some(home));
+        assert_eq!(p4.as_ref().map(|p| p.id.as_str()), Some("odoo"));
+    }
+
+    #[test]
+    fn parses_wrapped_and_list_formats_with_defaults() {
+        let dir = std::env::temp_dir().join(format!("odev-desk-profiles-{}", std::process::id()));
+        let file = dir.join("profiles.json");
+        let _ = fs::remove_dir_all(&dir);
+
+        assert!(read_profiles_at(&file).unwrap().is_empty());
+
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            &file,
+            r#"{"profiles":[{"name":"Perso Dev","roots":["~/perso"],"launcher":"sarang -y","odoo_features":false}]}"#,
+        )
+        .unwrap();
+        let loaded = read_profiles_at(&file).unwrap();
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].id, "perso-dev");
+        assert!(!loaded[0].odoo_features);
+        assert_eq!(loaded[0].launcher.as_deref(), Some("sarang -y"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn crud_round_trip_and_validation() {
+        let name = format!("odev-desk-profiles-crud-{}", std::process::id());
+        let dir = std::env::temp_dir().join(name);
+        let file = dir.join("profiles.json");
+        let _ = fs::remove_dir_all(&dir);
+
+        let saved = upsert_profile_at(&file, sample("", "Odoo", &["~/odoo"])).unwrap();
+        assert_eq!(saved.id, "odoo");
+
+        let mut updated = saved.clone();
+        updated.accent = Some("#714b67".into());
+        upsert_profile_at(&file, updated).unwrap();
+        let all = read_profiles_at(&file).unwrap();
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].accent.as_deref(), Some("#714b67"));
+
+        let dup_list = vec![sample("a", "A", &[]), sample("a", "A2", &[])];
+        let dup = replace_profiles_at(&file, dup_list);
+        assert!(dup.is_err());
+
+        assert!(delete_profile_at(&file, "odoo").unwrap());
+        assert!(!delete_profile_at(&file, "odoo").unwrap());
+        assert!(read_profiles_at(&file).unwrap().is_empty());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

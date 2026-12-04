@@ -13,7 +13,7 @@ fn home() -> PathBuf {
 
 /// Still named after Odev Desk, as Odesk was first called: the settings of earlier
 /// installs stay where they are (as the app identifier does, which keeps the WebView's data).
-fn desk_dir() -> PathBuf {
+pub(crate) fn desk_dir() -> PathBuf {
     home().join(".config").join("odev-desk")
 }
 

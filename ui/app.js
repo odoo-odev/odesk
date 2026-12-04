@@ -16,6 +16,8 @@ const state = {
   query: "",
   loading: false,
   settings: {}, // per-conversation settings, keyed by session id
+  profiles: [], // root-directory profiles from ~/.config/odev-desk/profiles.json
+  currentProfile: null, // resolved profile for the active conversation
   terms: new Map(), // key -> { term, fit, el, alive }
   current: null, // { key, session|null, task|null, draft settings }
   pendingNew: [], // new conversations waiting for their session file to appear
@@ -1702,7 +1704,7 @@ function settingsFor(id) {
   return { dirs: [], model: "", yolo: false, ...(state.settings[id] || {}) };
 }
 
-/** Launcher template for a folder: the most specific folder override, else the default one.
+/** Launcher template for a folder: folder override, group override, profile default, else global default.
  * `except` leaves one folder's own override out: what that folder inherits. */
 function launcherFor(cwd, except) {
   const match = (state.prefs.launchers || [])
@@ -1715,7 +1717,13 @@ function launcherFor(cwd, except) {
         (cwd === l.folder || cwd.startsWith(`${l.folder.replace(/\/+$/, "")}/`)),
     )
     .sort((a, b) => b.folder.length - a.folder.length)[0];
-  return match?.template || groupSettingsFor(cwd).launcher || state.prefs.launcher || DEFAULT_LAUNCHER;
+  return (
+    match?.template ||
+    groupSettingsFor(cwd).launcher ||
+    profileForCwd(cwd)?.launcher ||
+    state.prefs.launcher ||
+    DEFAULT_LAUNCHER
+  );
 }
 /** Fill a template: {values} are shell-quoted; a [segment] whose value is empty is dropped. */
 function renderLauncher(template, vals) {
@@ -1780,8 +1788,62 @@ function showSession(s) {
   if (!state.terms.get(s.id)?.alive) launch();
 }
 
+function profileById(id) {
+  return id ? state.profiles.find((p) => p.id === id) || null : null;
+}
+
+function normalizeProfilePath(p) {
+  if (!p) return "";
+  const s = shortPath(p.trim()).replace(/\/+/g, "/");
+  return s.length > 1 ? s.replace(/\/+$/, "") : s;
+}
+
+function profileForCwd(cwd) {
+  const target = normalizeProfilePath(cwd);
+  if (!target || !state.profiles.length) return null;
+  let best = null;
+  let bestLen = -1;
+  for (const profile of state.profiles) {
+    for (const root of profile.roots || []) {
+      const norm = normalizeProfilePath(root);
+      if (!norm) continue;
+      const prefix = norm === "/" ? "/" : `${norm}/`;
+      if ((target === norm || target.startsWith(prefix)) && norm.length > bestLen) {
+        best = profile;
+        bestLen = norm.length;
+      }
+    }
+  }
+  return best;
+}
+
+async function loadProfiles() {
+  state.profiles = await call("list_profiles").catch(() => []);
+}
+
+function setCurrentProfile(profile) {
+  state.currentProfile = profile || null;
+  document.body.dataset.profile = state.currentProfile?.id || "";
+}
+
+function syncCurrentProfile(cur) {
+  if (!cur || cur.task) return setCurrentProfile(null);
+  const cwd = cur.draft?.cwd || cur.session?.cwd || cur.session?.last_cwd || "";
+  const direct = profileById(cur.session?.profile) || profileForCwd(cwd);
+  if (direct) return setCurrentProfile(direct);
+  if (!cwd) return setCurrentProfile(null);
+  setCurrentProfile(null);
+  const key = cur.key;
+  invoke("resolve_profile", { cwd })
+    .then((profile) => {
+      if (state.current?.key === key) setCurrentProfile(profile);
+    })
+    .catch(() => {});
+}
+
 function showCurrent() {
   const cur = state.current;
+  syncCurrentProfile(cur);
   endHeaderRename(false);
   $("#ttl").textContent = cur.task ? cur.task.title : cur.session ? cur.session.title : T("head.new");
   $("#renameBtn").hidden = !cur.session || !isClaude(cur.session);
@@ -6212,6 +6274,7 @@ window.addEventListener("unhandledrejection", (e) =>
   window.addEventListener("focus", followPrefs);
   document.addEventListener("visibilitychange", () => !document.hidden && followPrefs());
   state.settings = await call("get_conv_settings").catch(() => ({}));
+  await loadProfiles();
   invoke("yolo_authorized")
     .then((ok) => (state.yoloOk = !!ok))
     .catch(() => {});

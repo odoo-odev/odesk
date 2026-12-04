@@ -60,6 +60,7 @@ clic droit → Ouvrir, ou `xattr -dr com.apple.quarantine "/Applications/Odesk.a
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | Conversations             | `~/.claude/projects/*/*.jsonl` (lecture seule)                                                                                  |
 | Réglages par conversation | `~/.config/odev-desk/conversations.json`                                                                                        |
+| Profils par dossiers      | `~/.config/odev-desk/profiles.json`                                                                                             |
 | Historique de CLAUDE.md   | `~/.config/odev-desk/claude-md-history/`                                                                                        |
 | Config odev               | `~/.config/odev/odev.cfg` (copie `odev.cfg.odev-desk.bak` au premier enregistrement)                                            |
 | Skills                    | `<paths.repositories>/<dépôt>/skills/*/SKILL.md`, dépôts lus dans `[skills] repositories` (défaut : ps-ai-skills, bs-ai-skills) |

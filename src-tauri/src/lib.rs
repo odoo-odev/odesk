@@ -4,6 +4,7 @@ mod files;
 mod git;
 mod mcp;
 mod odev;
+mod profiles;
 mod pty;
 mod search;
 mod sessions;
@@ -120,6 +121,12 @@ pub fn run() {
             git::generate_commit_message,
             config::get_conv_settings,
             config::set_conv_settings,
+            profiles::list_profiles,
+            profiles::get_profile,
+            profiles::save_profile,
+            profiles::save_profiles,
+            profiles::delete_profile,
+            profiles::resolve_profile,
             config::read_odev_cfg,
             config::set_odev_cfg,
             config::read_claude_md,

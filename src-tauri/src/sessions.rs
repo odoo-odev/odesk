@@ -37,6 +37,8 @@ pub struct Session {
     /// When the conversation opens with `/clear`: the time of that command. Claude Code
     /// then went on in a new session file, and the terminal of the cleared one is this one's.
     pub(crate) cleared_at: Option<String>,
+    /// Resolved profile id from `~/.config/odev-desk/profiles.json`, if any root matches.
+    pub(crate) profile: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -333,6 +335,7 @@ fn summarize(file: &SessionFile, cache: &mut Cache) -> Session {
         size: file.size,
         agent: "claude".into(),
         cleared_at: scan.cleared_at,
+        profile: None,
     }
 }
 
@@ -362,6 +365,16 @@ impl Entry<'_> {
     }
 }
 
+fn attach_profile(mut s: Session, profiles: &[crate::profiles::Profile]) -> Session {
+    s.profile = s
+        .cwd
+        .as_deref()
+        .or(s.last_cwd.as_deref())
+        .and_then(|cwd| crate::profiles::resolve_profile_in(profiles, cwd))
+        .map(|p| p.id);
+    s
+}
+
 /// One page of the sessions of every agent CLI (Claude Code, Copilot CLI, Antigravity
 /// CLI), most recently used first. With a query, titles and working directories are
 /// matched case-insensitively.
@@ -369,6 +382,7 @@ impl Entry<'_> {
 pub fn list_sessions(offset: usize, limit: usize, query: Option<String>) -> Page {
     let files = scan();
     let others = agents::sessions();
+    let profiles = crate::profiles::load_profiles();
     let mut guard = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     let cache = guard.get_or_insert_with(HashMap::new);
     if cache.len() > files.len() {
@@ -396,7 +410,12 @@ pub fn list_sessions(offset: usize, limit: usize, query: Option<String>) -> Page
                 .collect();
             let total = hits.len();
             Page {
-                items: hits.into_iter().skip(offset).take(limit).collect(),
+                items: hits
+                    .into_iter()
+                    .skip(offset)
+                    .take(limit)
+                    .map(|s| attach_profile(s, &profiles))
+                    .collect(),
                 total,
             }
         }
@@ -406,7 +425,7 @@ pub fn list_sessions(offset: usize, limit: usize, query: Option<String>) -> Page
                 .into_iter()
                 .skip(offset)
                 .take(limit)
-                .map(|e| e.session(cache))
+                .map(|e| attach_profile(e.session(cache), &profiles))
                 .collect(),
         },
     }
