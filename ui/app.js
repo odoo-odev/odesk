@@ -2713,11 +2713,15 @@ function fetchGitInfo(folders, done) {
       .catch(() => {});
   }
 }
-/** The open conversation's repositories with commits to push, and how many. */
+const isUnpublished = (g) => !!(g && g.branch && g.head && !g.upstream);
+/** The open conversation's repositories with commits to push (or an unpublished branch). */
 const foldersToPush = () =>
   convRepos()
-    .map((path) => ({ path, n: gitCache.get(path)?.ahead || 0 }))
-    .filter((f) => f.n);
+    .map((path) => {
+      const g = gitCache.get(path);
+      return { path, n: g?.ahead || 0, publish: isUnpublished(g), branch: g?.branch || "" };
+    })
+    .filter((f) => f.n || f.publish);
 function updateGitButton() {
   fetchGitInfo(convFolders(), () => {
     updateGitButton();
@@ -2730,9 +2734,14 @@ function updateGitButton() {
   const push = $("#quickPush");
   push.hidden = !ahead.length;
   if (ahead.length) {
-    const n = ahead.reduce((sum, f) => sum + f.n, 0);
-    push.textContent = ahead.length > 1 ? T("git.push_repos", { n, repos: ahead.length }) : T("git.push_n", { n });
-    push.title = ahead.map((f) => `${shortPath(f.path)}  ↑${f.n}`).join("\n");
+    const n = ahead.reduce((sum, f) => sum + (f.n || 1), 0);
+    push.textContent =
+      ahead.length > 1
+        ? T("git.push_repos", { n, repos: ahead.length })
+        : ahead[0].publish
+          ? T("git.publish")
+          : T("git.push_n", { n: ahead[0].n });
+    push.title = ahead.map((f) => `${shortPath(f.path)}  ${f.publish ? `${f.branch} → origin` : `↑${f.n}`}`).join("\n");
   }
   const changes = repos.reduce((n, p) => n + (gitCache.get(p)?.changes || 0), 0);
   $("#gitBtn").disabled = !repos.length && !dockOpen();
@@ -3229,7 +3238,11 @@ function quickPush() {
   if (ahead.length < 2) return pushFolders(ahead.length ? ahead.map((f) => f.path) : [curCwd()]);
   showMenu(
     [
-      ...ahead.map((f) => [`${baseName(f.path)}  ↑${f.n}`, shortPath(f.path), () => pushFolders([f.path])]),
+      ...ahead.map((f) => [
+        `${baseName(f.path)}  ${f.publish ? T("git.publish_short") : `↑${f.n}`}`,
+        shortPath(f.path),
+        () => pushFolders([f.path]),
+      ]),
       [T("git.push_all", { n: ahead.length }), "", () => pushFolders(ahead.map((f) => f.path))],
     ],
     $("#quickPush"),

@@ -619,6 +619,8 @@ const I18N = {
     "git.commit": "✓ Commit",
     "git.push": "⬆ Push",
     "git.push_n": "⬆ Push ({n})",
+    "git.publish": "⬆ Publish",
+    "git.publish_short": "⬆ new branch",
     "bp.out": "Output",
     "bp.out_hint":
       "What Odesk runs on this machine (push, fetch, commit and its hooks…) shows here, and you can answer it.",
@@ -1373,6 +1375,8 @@ const I18N = {
     "git.commit": "✓ Commit",
     "git.push": "⬆ Push",
     "git.push_n": "⬆ Push ({n})",
+    "git.publish": "⬆ Publier",
+    "git.publish_short": "⬆ nouvelle branche",
     "bp.out": "Sortie",
     "bp.out_hint":
       "Ce qu'Odesk lance sur cette machine (push, fetch, commit et ses hooks…) s'affiche ici, et vous pouvez y répondre.",
