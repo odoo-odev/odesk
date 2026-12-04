@@ -714,20 +714,7 @@ function groups() {
   const others = items.length - live.length;
   if (live.length && others)
     out.push({ key: "main", label: T("group.main"), cls: "main", main: true, items: { length: others } });
-  const pinnedFolders = (state.prefs.pinnedFolders || []).filter((f) => rest.some((s) => s.cwd === f));
-  if (pins.length || pinnedFolders.length) {
-    out.push({ key: "pinned", label: T("group.pinned"), cls: "pinned", icon: "pin", items: pins });
-    for (const f of pinnedFolders)
-      out.push({
-        key: `pinned:folder:${f}`,
-        folder: f,
-        under: "pinned",
-        label: baseName(f),
-        tip: shortPath(f),
-        cls: "folder",
-        items: rest.filter((s) => s.cwd === f),
-      });
-  }
+  pinnedSection(out, pins, rest);
   // Profiles set (Settings → Profiles): grouped by profile, they are the sections; by folder,
   // the folders alone. The user's own groups are not shown: a folder decides its profile.
   if (state.profiles.length) {
@@ -740,6 +727,27 @@ function groups() {
     subGroups(out, rest, "");
     return out;
   }
+  ownGroupSections(out, rest, activeProfile);
+  return out;
+}
+/** Pinned, at the top: the pinned conversations, then each pinned folder that has some. */
+function pinnedSection(out, pins, rest) {
+  const pinnedFolders = (state.prefs.pinnedFolders || []).filter((f) => rest.some((s) => s.cwd === f));
+  if (!pins.length && !pinnedFolders.length) return;
+  out.push({ key: "pinned", label: T("group.pinned"), cls: "pinned", icon: "pin", items: pins });
+  for (const f of pinnedFolders)
+    out.push({
+      key: `pinned:folder:${f}`,
+      folder: f,
+      under: "pinned",
+      label: baseName(f),
+      tip: shortPath(f),
+      cls: "folder",
+      items: rest.filter((s) => s.cwd === f),
+    });
+}
+/** Default and the user's own groups, each with its header over its sub-groups, in its colour. */
+function ownGroupSections(out, rest, activeProfile) {
   const filter = groupList().some((g) => g.id === state.prefs.groupFilter) ? state.prefs.groupFilter : null;
   for (const g of groupList()) {
     if (filter && g.id !== filter) continue;
@@ -760,7 +768,6 @@ function groups() {
     subGroups(out, mine, `${g.id}:`);
     if (color) for (const entry of out.slice(from)) entry.color = color;
   }
-  return out;
 }
 /**
  * With profiles, the list's sections: one per profile in the order of Settings → Profiles, then
