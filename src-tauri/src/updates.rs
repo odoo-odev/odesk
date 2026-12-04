@@ -345,7 +345,10 @@ mod tests {
             json_version(r#"{"version":"1.5.24","url":"https://example.com"}"#).as_deref(),
             Some("1.5.24")
         );
-        assert_eq!(json_version(r#"{"version":"1.0.120"}"#).as_deref(), Some("1.0.120"));
+        assert_eq!(
+            json_version(r#"{"version":"1.0.120"}"#).as_deref(),
+            Some("1.0.120")
+        );
         assert_eq!(json_version(r#"{"version":"nope"}"#), None);
         assert_eq!(json_version("<html>"), None);
     }

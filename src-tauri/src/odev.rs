@@ -332,9 +332,7 @@ fn parse_github_releases(text: &str) -> Vec<ReleaseEntry> {
 }
 
 fn git_log_entries(dir: &Path) -> Vec<ReleaseEntry> {
-    let cmd = format!(
-        "git log -n {RELEASE_LIMIT} --no-merges --pretty=format:%h%x09%cs%x09%s"
-    );
+    let cmd = format!("git log -n {RELEASE_LIMIT} --no-merges --pretty=format:%h%x09%cs%x09%s");
     let out = run_in(&cmd, RELEASE_TIMEOUT, Some(dir));
     if out.ok() {
         parse_git_log(&out.text)
