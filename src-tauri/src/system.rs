@@ -648,6 +648,9 @@ pub(crate) const ODEV_INSTALL: &str = "test -d ~/odoo/repositories/odoo-odev/ode
      || git clone https://github.com/odoo-odev/odev.git ~/odoo/repositories/odoo-odev/odev \
      && cd ~/odoo/repositories/odoo-odev/odev && ./install.sh";
 
+/// rtk's hook in Claude Code's global settings: Bash outputs filtered before they reach Claude.
+const RTK_HOOK: &str = "rtk init -g --auto-patch";
+
 /// Fix that is not a package install, run after the packages.
 fn extra_fix(item: &str, pm: &str) -> Option<String> {
     let s = match (item, pm) {
@@ -668,6 +671,15 @@ fn extra_fix(item: &str, pm: &str) -> Option<String> {
         ("cc", "brew") => "xcode-select --install",
         ("odev", _) => return Some(format!("{ODEV_INSTALL} && odev setup")),
         ("claude", _) => "curl -fsSL https://claude.ai/install.sh | bash",
+        // Installed, its hook not set: only the hook. Else the official install (~/.local/bin).
+        ("rtk_hook", _) => RTK_HOOK,
+        ("rtk", "brew") => return Some(format!("brew install rtk && {RTK_HOOK}")),
+        ("rtk", _) => {
+            return Some(format!(
+                "curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh \
+                 && ~/.local/bin/{RTK_HOOK}"
+            ))
+        }
         _ => return None,
     };
     Some(s.to_string())
@@ -923,6 +935,20 @@ fn odev_probe(c: &Ctx, id: &str) -> (bool, String) {
     (true, odev_line(odev).unwrap_or_else(|| odev.first_line()))
 }
 
+/// rtk installed, and hooked into Claude Code (`rtk init -g`): installed alone, it saves nothing.
+fn rtk_probe(c: &Ctx, id: &str) -> (bool, String) {
+    match version_probe(c, id) {
+        (false, detail) => (
+            false,
+            format!("{detail} — fewer tokens spent on command outputs"),
+        ),
+        (true, version) if !c.get("rtk_hook").ok() => {
+            (false, format!("{version} — not hooked into Claude Code"))
+        }
+        ok => ok,
+    }
+}
+
 fn gh_probe(c: &Ctx, id: &str) -> (bool, String) {
     match version_probe(c, id) {
         (false, detail) => (false, format!("{detail} — useful to propose skill changes")),
@@ -955,10 +981,11 @@ const ITEMS: &[(&str, &str, &str, Probe)] = &[
     ("odev",           "odev",                                      ODEV,     odev_probe),
     ("claude",         "Claude Code",                               ODEV,     version_probe),
     ("gh",             "GitHub CLI (gh, optional)",                 ODEV,     gh_probe),
+    ("rtk",            "rtk (fewer tokens, optional)",              ODEV,     rtk_probe),
 ];
 
 /// Items left out of `fix_all`.
-const OPTIONAL: &[&str] = &["gh"];
+const OPTIONAL: &[&str] = &["gh", "rtk"];
 
 /// Server binary of PostgreSQL, wherever the distribution puts it (run by `sh`: no
 /// glob error whatever the login shell).
@@ -998,6 +1025,8 @@ const PROBES: &[(&str, &str)] = &[
     ("odev_path", "command -v odev"),
     ("claude", "claude --version"),
     ("gh", "gh --version"),
+    ("rtk", "rtk --version"),
+    ("rtk_hook", "grep -q 'rtk hook' ~/.claude/settings.json"),
 ];
 
 fn build_item(
@@ -1015,6 +1044,7 @@ fn build_item(
     let extra = match (ok, id) {
         (true, _) => None,
         (false, "wkhtmltopdf") => c.wkhtmltopdf_fix(),
+        (false, "rtk") if c.get("rtk").ok() => extra_fix("rtk_hook", &c.pm),
         (false, _) => extra_fix(id, &c.pm),
     };
     Item {
