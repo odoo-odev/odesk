@@ -4465,7 +4465,10 @@ async function openTab(tab) {
   if (tab === "hist") renderActivity();
   if (tab === "debug") await loadDebug();
   if (tab === "skills") await loadSkills();
-  if (tab === "odev") await loadCfg();
+  if (tab === "odev") {
+    await loadCfg();
+    loadOdevReleaseNotes();
+  }
   if (tab === "claude") await loadClaudeMd();
 }
 $$("#overlay nav [data-tab]").forEach((b) => (b.onclick = () => openTab(b.dataset.tab)));
@@ -6115,6 +6118,42 @@ $("#saveCfg").onclick = async () => {
   toast(tn("cfg.saved", changed.length));
   loadCfg();
 };
+
+async function loadOdevReleaseNotes() {
+  const box = $("#odevRelNotes");
+  if (!box) return;
+  box.replaceChildren(el("p", "hint", T("rel.loading")));
+  const list = await call("odev_release_notes").catch(() => []);
+  if (!list.length) return box.replaceChildren(el("p", "hint", T("rel.empty")));
+  box.replaceChildren(
+    ...list.map((c, idx) => {
+      const det = el("details", "rel-card");
+      if (idx === 0) det.open = true;
+      const sum = el("summary", "rel-head");
+      sum.append(el("b", "", c.name));
+      if (c.version) sum.append(el("span", "rel-ver mono", c.version));
+      if (c.branch) sum.append(el("span", "rel-branch mono", c.branch));
+      det.append(sum);
+      if (!c.entries?.length) {
+        det.append(el("p", "hint", T("rel.no_entries")));
+        return det;
+      }
+      const ul = el("ul", "rel-entries");
+      for (const e of c.entries) {
+        const li = el("li", "rel-row");
+        li.append(
+          el("span", "rel-sha mono", e.version),
+          el("span", "rel-date mono", e.date),
+          el("span", "rel-msg", e.summary),
+        );
+        ul.append(li);
+      }
+      det.append(ul);
+      return det;
+    }),
+  );
+}
+$("#refreshRelNotes").onclick = loadOdevReleaseNotes;
 
 // ------------------------------------------------------------------ CLAUDE.md
 let selectedVersion = null;

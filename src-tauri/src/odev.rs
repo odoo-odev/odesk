@@ -258,9 +258,198 @@ pub(crate) fn suggest_commit(root: &Path) -> Result<CommitSuggestion, String> {
     })
 }
 
+// ---------------------------------------------------------------- release notes
+
+const RELEASE_TIMEOUT: Duration = Duration::from_secs(6);
+const RELEASE_LIMIT: usize = 15;
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct ReleaseEntry {
+    pub version: String,
+    pub date: String,
+    pub summary: String,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct ComponentReleaseNotes {
+    pub name: String,
+    pub version: Option<String>,
+    pub branch: Option<String>,
+    pub source: String,
+    pub entries: Vec<ReleaseEntry>,
+}
+
+fn parse_git_log(text: &str) -> Vec<ReleaseEntry> {
+    text.lines()
+        .filter_map(|line| {
+            let mut parts = line.splitn(3, '\t');
+            let version = parts.next()?.trim();
+            let date = parts.next()?.trim();
+            let summary = parts.next()?.trim();
+            if version.is_empty() || summary.is_empty() {
+                return None;
+            }
+            Some(ReleaseEntry {
+                version: version.to_string(),
+                date: date.to_string(),
+                summary: summary.to_string(),
+            })
+        })
+        .collect()
+}
+
+fn parse_github_releases(text: &str) -> Vec<ReleaseEntry> {
+    let Ok(serde_json::Value::Array(items)) = serde_json::from_str::<serde_json::Value>(text)
+    else {
+        return Vec::new();
+    };
+    items
+        .into_iter()
+        .filter_map(|item| {
+            let tag = item.get("tag_name").and_then(|v| v.as_str())?.trim();
+            let name = item
+                .get("name")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty() && *s != tag);
+            let body_first = item
+                .get("body")
+                .and_then(|v| v.as_str())
+                .and_then(|b| b.lines().map(str::trim).find(|l| !l.is_empty()));
+            let summary = name.or(body_first).unwrap_or(tag).to_string();
+            let date = item
+                .get("published_at")
+                .and_then(|v| v.as_str())
+                .map(|s| s.chars().take(10).collect())
+                .unwrap_or_default();
+            Some(ReleaseEntry {
+                version: tag.to_string(),
+                date,
+                summary,
+            })
+        })
+        .collect()
+}
+
+fn git_log_entries(dir: &Path) -> Vec<ReleaseEntry> {
+    let cmd = format!(
+        "git log -n {RELEASE_LIMIT} --no-merges --pretty=format:%h%x09%cs%x09%s"
+    );
+    let out = run_in(&cmd, RELEASE_TIMEOUT, Some(dir));
+    if out.ok() {
+        parse_git_log(&out.text)
+    } else {
+        Vec::new()
+    }
+}
+
+fn github_release_entries(slug: &str) -> Vec<ReleaseEntry> {
+    if slug.split('/').count() != 2 {
+        return Vec::new();
+    }
+    let cmd = format!(
+        "gh api {} 2>/dev/null",
+        shell_quote(&format!("repos/{slug}/releases?per_page=8"))
+    );
+    let out = run_with(&cmd, RELEASE_TIMEOUT);
+    if out.ok() {
+        parse_github_releases(&out.text)
+    } else {
+        Vec::new()
+    }
+}
+
+fn find_plugin_dir(slug: &str) -> Option<std::path::PathBuf> {
+    let short = slug.rsplit('/').next().unwrap_or(slug);
+    let home = dirs::home_dir().unwrap_or_default();
+    let plugins_dir = home.join(".config").join("odev").join("plugins");
+    let repos_dir = crate::config::cfg_get("paths", "repositories")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| home.join("odoo").join("repositories"));
+    [
+        plugins_dir.join(short),
+        plugins_dir.join(slug),
+        repos_dir.join(slug),
+        repos_dir.join(short),
+    ]
+    .into_iter()
+    .find(|p| p.join(".git").exists())
+}
+
+fn odev_checkout_notes(plugins_out: Option<&str>) -> Option<ComponentReleaseNotes> {
+    let script = r#"cd "$(dirname "$(readlink -f "$(command -v odev)")")" && printf '%s\n%s\n' "$(git rev-parse --show-toplevel)" "$(git symbolic-ref --short -q HEAD)""#;
+    let out = run_with(script, RELEASE_TIMEOUT);
+    if !out.ok() {
+        return None;
+    }
+    let mut lines = out.text.lines().map(str::trim);
+    let dir = lines.next().filter(|s| !s.is_empty())?;
+    let branch = lines.next().filter(|s| !s.is_empty()).map(str::to_string);
+    let version = plugins_out
+        .and_then(|t| t.lines().find(|l| l.contains("odev version")))
+        .and_then(crate::system::version_of);
+    let entries = git_log_entries(Path::new(dir));
+    Some(ComponentReleaseNotes {
+        name: "odev".into(),
+        version,
+        branch,
+        source: "git".into(),
+        entries,
+    })
+}
+
+fn collect_release_notes() -> Vec<ComponentReleaseNotes> {
+    let plugins_out = probe_plugins();
+    let mut all = Vec::new();
+    if let Some(odev) = odev_checkout_notes(plugins_out.as_deref()) {
+        all.push(odev);
+    }
+    if let Some(text) = plugins_out {
+        for plugin in parse_plugins(&text) {
+            let (source, entries) = match find_plugin_dir(&plugin.name) {
+                Some(dir) => ("git".to_string(), git_log_entries(&dir)),
+                None => ("github".to_string(), github_release_entries(&plugin.name)),
+            };
+            all.push(ComponentReleaseNotes {
+                name: plugin.name,
+                version: plugin.version,
+                branch: plugin.branch,
+                source,
+                entries,
+            });
+        }
+    }
+    all
+}
+
+/// Recent changes / release notes of `odev` and its loaded plugins.
+#[tauri::command]
+pub async fn odev_release_notes() -> Vec<ComponentReleaseNotes> {
+    tauri::async_runtime::spawn_blocking(collect_release_notes)
+        .await
+        .unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_release_note_sources() {
+        let git = parse_git_log("abc1234\t2026-12-01\t[IMP] ai: add sandbox\nbadline\n");
+        assert_eq!(git.len(), 1);
+        assert_eq!(git[0].version, "abc1234");
+        assert_eq!(git[0].date, "2026-12-01");
+        assert_eq!(git[0].summary, "[IMP] ai: add sandbox");
+
+        let gh = parse_github_releases(
+            r#"[{"tag_name":"v1.4.0","name":"Release 1.4","published_at":"2026-12-02T10:00:00Z","body":"Notes"}]"#,
+        );
+        assert_eq!(gh.len(), 1);
+        assert_eq!(gh[0].version, "v1.4.0");
+        assert_eq!(gh[0].date, "2026-12-02");
+        assert_eq!(gh[0].summary, "Release 1.4");
+    }
 
     #[test]
     fn parses_plugin_lines() {

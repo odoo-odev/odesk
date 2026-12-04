@@ -4094,3 +4094,59 @@ body.resizing-v .bp-body {
 #gitOut {
   cursor: pointer;
 }
+
+/* Release notes (Settings → odev) */
+.rel-notes {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.rel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rel-card {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 12px;
+  background: var(--bg-2);
+}
+.rel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+}
+.rel-ver,
+.rel-branch {
+  font-size: 0.75rem;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.rel-entries {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rel-row {
+  display: grid;
+  grid-template-columns: 72px 84px 1fr;
+  gap: 8px;
+  font-size: 0.82rem;
+  align-items: baseline;
+}
+.rel-sha {
+  color: var(--accent-fg, var(--accent));
+}
+.rel-date {
+  color: var(--muted);
+}

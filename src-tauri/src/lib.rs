@@ -151,6 +151,7 @@ pub fn run() {
             workdir::check_workdir,
             files::add_file,
             odev::task_commands,
+            odev::odev_release_notes,
             files::write_file,
             wsl::is_wsl,
         ])

@@ -1263,6 +1263,16 @@
               <button class="btn primary" id="saveCfg" data-i18n="cfg.save">Save</button
               ><span class="hint" data-i18n="cfg.hint">[security] is never shown. A backup copy is made on the first save.</span>
             </div>
+            <div class="rel-notes">
+              <div class="pane-head row between">
+                <div>
+                  <h3 data-i18n="rel.title">Release notes (odev &amp; plugins)</h3>
+                  <p class="sub" data-i18n="rel.sub">Recent commits and releases from your local odev and plugins.</p>
+                </div>
+                <button class="btn sm" id="refreshRelNotes" data-i18n="rel.refresh">Refresh</button>
+              </div>
+              <div class="rel-list" id="odevRelNotes"></div>
+            </div>
           </section>
 
           <section class="pane" id="pane-claude" hidden>
