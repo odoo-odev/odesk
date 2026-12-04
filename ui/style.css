@@ -2476,13 +2476,15 @@ body.condensed .group {
   cursor: pointer;
   font-size: 11px;
   padding: 0 2px;
-  opacity: 0;
   flex: none;
 }
+/* Hidden until hovered: out of the layout, the folder name and its branch get the whole row. */
+.group .gpin:not(.on) {
+  display: none;
+}
 .group:hover .gpin,
-.group .gpin:focus-visible,
-.group .gpin.on {
-  opacity: 1;
+.group:focus-within .gpin {
+  display: inline-grid;
 }
 .group .gpin {
   color: var(--faint);
@@ -2817,6 +2819,13 @@ nav .ico {
 }
 .conv.has-quit .t {
   padding-right: 52px;
+}
+/* one line: the time sits after the title, so the room for the button goes after the time */
+body.condensed .conv.has-quit {
+  padding-right: 60px;
+}
+body.condensed .conv.has-quit .t {
+  padding-right: 0;
 }
 
 /* list shown / hidden: one button each side */

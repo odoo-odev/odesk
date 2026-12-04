@@ -147,16 +147,48 @@ fn normalize_path(raw: &str, home: Option<&Path>) -> Option<PathBuf> {
     }
 }
 
+/// `*` and `?` inside one folder name: `?` one character, `*` any run of them.
+fn glob_segment(pat: &[char], name: &[char]) -> bool {
+    match pat.split_first() {
+        None => name.is_empty(),
+        Some(('*', rest)) => (0..=name.len()).any(|i| glob_segment(rest, &name[i..])),
+        Some((c, rest)) => name
+            .split_first()
+            .is_some_and(|(n, tail)| (*c == '?' || c == n) && glob_segment(rest, tail)),
+    }
+}
+
+/// Whether `target` is the folder `pat` names or one inside it; `**` spans any number of folders.
+fn glob_prefix(pat: &[Vec<char>], target: &[Vec<char>]) -> bool {
+    let Some((first, rest)) = pat.split_first() else {
+        return true;
+    };
+    if first.iter().collect::<String>() == "**" {
+        return glob_prefix(rest, target) || (!target.is_empty() && glob_prefix(pat, &target[1..]));
+    }
+    target
+        .split_first()
+        .is_some_and(|(t, tail)| glob_segment(first, t) && glob_prefix(rest, tail))
+}
+
+fn segments(path: &Path) -> Vec<Vec<char>> {
+    path.components()
+        .map(|c| c.as_os_str().to_string_lossy().chars().collect())
+        .collect()
+}
+
 fn resolve_in(profiles: &[Profile], cwd: &str, home: Option<&Path>) -> Option<Profile> {
-    let target = normalize_path(cwd, home)?;
+    let target = segments(&normalize_path(cwd, home)?);
     let mut best: Option<(usize, &Profile)> = None;
     for profile in profiles {
         for root in &profile.roots {
             let Some(norm_root) = normalize_path(root, home) else {
                 continue;
             };
-            if target.starts_with(&norm_root) {
-                let score = norm_root.as_os_str().len();
+            if glob_prefix(&segments(&norm_root), &target) {
+                // The most specific root wins: a wildcard counts for less than a letter.
+                let text = norm_root.to_string_lossy();
+                let score = text.len() - text.matches(['*', '?']).count();
                 if best.is_none_or(|(best_len, _)| score > best_len) {
                     best = Some((score, profile));
                 }
@@ -326,6 +358,37 @@ mod tests {
         // Exact root match works.
         let p4 = resolve_in(&profiles, "/home/alice/odoo", Some(home));
         assert_eq!(p4.as_ref().map(|p| p.id.as_str()), Some("odoo"));
+    }
+
+    #[test]
+    fn roots_accept_globs() {
+        let home = Path::new("/home/alice");
+        let profiles = vec![
+            sample("odoo", "Odoo", &["~/odoo"]),
+            sample("ai", "AI", &["~/odoo/ps/odev-plugin-ai*"]),
+            sample("deep", "Deep", &["~/src/**/client-?"]),
+        ];
+        let id = |cwd: &str| resolve_in(&profiles, cwd, Some(home)).map(|p| p.id);
+
+        assert_eq!(
+            id("/home/alice/odoo/ps/odev-plugin-ai-tools/src").as_deref(),
+            Some("ai")
+        );
+        assert_eq!(
+            id("/home/alice/odoo/ps/odev-plugin-ai").as_deref(),
+            Some("ai")
+        );
+        // The wildcard stays inside one folder name.
+        assert_eq!(
+            id("/home/alice/odoo/ps/odev-plugin-x").as_deref(),
+            Some("odoo")
+        );
+        assert_eq!(
+            id("/home/alice/src/a/b/client-1/app").as_deref(),
+            Some("deep")
+        );
+        assert_eq!(id("/home/alice/src/client-2").as_deref(), Some("deep"));
+        assert_eq!(id("/home/alice/src/a/client-12"), None);
     }
 
     #[test]

@@ -195,7 +195,8 @@ const PREF_DEFAULTS = {
   fontSize: "13",
   pinned: [],
   collapsed: {},
-  foldedTabGroups: [], // profiles whose tabs are folded behind their chip in the tab bar
+  foldedTabGroups: [], // tab groups folded behind their chip: a profile's id, or folder:<path>
+  tabGroup: "profile", // the tab bar's groups: by profile, by folder, or none
   groups: [], // the user's own groups: [{ id, name }]
   groupOf: {}, // session id -> group id, when moved on its own (else its folder's group)
   folderGroup: {}, // folder -> group id: its conversations, and its sub-folders', go there
@@ -254,11 +255,16 @@ function savePrefs() {
     /* not persisted */
   }
 }
+/** Group by Profile: the profiles as sections, their folders inside; with no profile, by folder. */
+const byProfile = () => state.prefs.group === "profile" && state.profiles.length > 0;
+/** How each section groups its conversations: Profile groups them by folder. */
+const groupBy = () => (state.prefs.group === "profile" ? "folder" : state.prefs.group);
 /** Paging follows the server's order (most recent first): any other view needs every session. */
 const needsAll = () =>
   state.prefs.sort !== "recent" ||
-  state.prefs.group === "folder" ||
+  groupBy() === "folder" ||
   state.prefs.pinned.length > 0 ||
+  (state.prefs.pinnedFolders || []).length > 0 ||
   Object.keys(state.prefs.groupOf || {}).length > 0 ||
   (state.prefs.groups || []).length > 0;
 const pageSize = () => (needsAll() ? 100000 : PAGE);
@@ -703,15 +709,31 @@ function groups() {
   // The groups: Default (renamable) and the user's own. A conversation is in its folder's group
   // (right-click on a folder → Move the folder to…), or in the one it was moved to itself.
   const own = state.prefs.groups || [];
-  const rest = items.filter((s) => !pinned.includes(s.id) && !isLive(s));
+  // Pinned conversations and folders are copied to Pinned, at the top: they stay in their place too.
+  const rest = items.filter((s) => !isLive(s));
   // One header over everything that is not running: folded, only the Active ones stay.
   const others = items.length - live.length;
   if (live.length && others)
     out.push({ key: "main", label: T("group.main"), cls: "main", main: true, items: { length: others } });
-  if (pins.length) out.push({ key: "pinned", label: T("group.pinned"), cls: "pinned", icon: "pin", items: pins });
-  // Profiles set (Settings → Profiles): they are the sections, in place of the groups.
+  const pinnedFolders = (state.prefs.pinnedFolders || []).filter((f) => rest.some((s) => s.cwd === f));
+  if (pins.length || pinnedFolders.length) {
+    out.push({ key: "pinned", label: T("group.pinned"), cls: "pinned", icon: "pin", items: pins });
+    for (const f of pinnedFolders)
+      out.push({
+        key: `pinned:folder:${f}`,
+        folder: f,
+        under: "pinned",
+        label: baseName(f),
+        tip: shortPath(f),
+        cls: "folder",
+        items: rest.filter((s) => s.cwd === f),
+      });
+  }
+  // Profiles set (Settings → Profiles): grouped by profile, they are the sections; by folder,
+  // the folders alone. The user's own groups are not shown: a folder decides its profile.
   if (state.profiles.length) {
-    profileSections(out, rest, activeProfile);
+    if (byProfile() || activeProfile) profileSections(out, rest, activeProfile);
+    else subGroups(out, rest, "");
     return out;
   }
   // Only Default: no group header, the list is as it always was.
@@ -810,7 +832,8 @@ function groupIdOf(s) {
 /** Settings' Group by (folder, date, agent, none), inside one group; `prefix` keeps the folded
  * state of each group's date / agent headers apart (folders keep theirs: one folder, one place). */
 function subGroups(out, rest, prefix) {
-  const { group, sort } = state.prefs;
+  const { sort } = state.prefs;
+  const group = groupBy();
   if (group === "none") {
     out.push({ key: `${prefix}all`, label: null, items: rest });
     return;
@@ -829,10 +852,6 @@ function subGroups(out, rest, prefix) {
   } else if (sort === "title") {
     keys.sort((a, b) => baseName(a).localeCompare(baseName(b), "fr", { sensitivity: "base" }));
   } // folders otherwise keep the order of their first session
-  if (group === "folder") {
-    const pf = state.prefs.pinnedFolders || [];
-    keys.sort((a, b) => Number(pf.includes(b)) - Number(pf.includes(a)));
-  }
   // Same folder name twice (odev's worktrees 19.0/odoo, 20.0/odoo): show its parent too.
   const names = keys.map((k) => baseName(k));
   const twoLevels = (k) => k.split("/").filter(Boolean).slice(-2).join("/");
@@ -842,6 +861,7 @@ function subGroups(out, rest, prefix) {
       group === "folder"
         ? {
             key: `folder:${k}`,
+            folder: k,
             label: k ? folderLabel(k, i) : T("group.no_folder"),
             tip: shortPath(k),
             cls: "folder",
@@ -962,8 +982,7 @@ function groupHeader(g, closed) {
     };
     h.append(all);
   }
-  if (state.prefs.group === "folder" && g.key.startsWith("folder:") && g.key.length > 7)
-    appendFolderButtons(h, g.key.slice(7));
+  if (g.folder) appendFolderButtons(h, g.folder);
   const toggle = () => {
     // Folded, a group starts again from its first page when reopened.
     if (!closed) forgetShown(g);
@@ -974,10 +993,10 @@ function groupHeader(g, closed) {
   };
   h.onclick = toggle;
   h.onkeydown = (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), toggle());
-  if (g.key.startsWith("folder:") && g.key.length > 7)
+  if (g.folder)
     h.oncontextmenu = (e) => {
       e.preventDefault();
-      openFolderMenu(g.key.slice(7), e.clientX, e.clientY);
+      openFolderMenu(g.folder, e.clientX, e.clientY);
     };
   if (g.own)
     h.oncontextmenu = (e) => {
@@ -1011,13 +1030,13 @@ function renderList() {
   const scroll = ul.scrollTop;
   moreObserver.disconnect();
   ul.innerHTML = "";
-  const showPath = state.prefs.path !== "hide" && state.prefs.group !== "folder";
+  const showPath = state.prefs.path !== "hide" && groupBy() !== "folder";
   let mainClosed = false;
   let spaceClosed = false;
   for (const g of groups()) {
-    if (mainClosed) continue;
+    if (mainClosed || (g.under && state.prefs.collapsed[g.under])) continue;
     if (g.space) spaceClosed = false;
-    else if (spaceClosed) continue;
+    else if (spaceClosed && !g.under) continue;
     const closed = !!state.prefs.collapsed[g.key];
     if (g.main) mainClosed = closed;
     if (g.space) spaceClosed = closed;
@@ -1132,7 +1151,7 @@ function renderConv(s, showPath) {
   if (s.snippet && state.query) li.append(el("span", "snip", s.snippet));
   m.append(when, p);
   // Grouped by folder, the branch is on the group header instead.
-  if (gitCwd(s) && state.prefs.group !== "folder") m.append(gitBadge(gitCwd(s), s.id));
+  if (gitCwd(s) && groupBy() !== "folder") m.append(gitBadge(gitCwd(s), s.id));
   li.append(m);
 
   if (live) {
@@ -1224,19 +1243,33 @@ function tabProfile(key) {
   return profileById(s?.profile) || profileForCwd(s ? s.cwd || s.last_cwd : tabCwd(key));
 }
 /**
- * The open tabs as the bar shows them, as Chrome's tab groups: one group per profile, in the
- * order of Settings → Profiles, then the tabs of no profile; each group in opening order.
- * The profile comes from the folder, so a tab never moves to another group by hand.
+ * The open tabs as the bar shows them, as Chrome's tab groups (Settings → Tab groups):
+ * - by profile: one group per profile, in the order of Settings → Profiles, then the tabs of
+ *   no profile;
+ * - by folder: one group per folder, in the order its first tab was opened, in its profile's
+ *   colour;
+ * each group in opening order. The folder decides, so a tab never moves to another group by hand.
+ * A group is { id, name, accent, keys }; `id` is "" for the tabs outside any group.
  */
 function tabGroups() {
+  const mode = state.prefs.tabGroup;
   const byId = new Map();
   for (const key of state.terms.keys()) {
-    const profile = tabProfile(key);
-    const id = profile?.id || "";
-    if (!byId.has(id)) byId.set(id, { profile, keys: [] });
-    byId.get(id).keys.push(key);
+    let g = { id: "", name: "", accent: "" };
+    if (mode === "folder") {
+      const cwd = tabCwd(key);
+      if (cwd)
+        g = { id: `folder:${cwd}`, name: baseName(cwd), accent: profileForCwd(cwd)?.accent || "", tip: shortPath(cwd) };
+    } else if (mode !== "none") {
+      const p = tabProfile(key);
+      if (p) g = { id: p.id, name: p.name, accent: p.accent || "" };
+    }
+    if (!byId.has(g.id)) byId.set(g.id, { ...g, keys: [] });
+    byId.get(g.id).keys.push(key);
   }
-  return [...state.profiles.map((p) => p.id), ""].filter((id) => byId.has(id)).map((id) => byId.get(id));
+  const ids = [...byId.keys()];
+  const order = mode === "folder" ? ids.filter(Boolean) : state.profiles.map((p) => p.id).filter((id) => byId.has(id));
+  return [...order, ""].filter((id) => byId.has(id)).map((id) => byId.get(id));
 }
 /** The keys of the open tabs in the bar's order: what Ctrl+Tab and closing a tab follow. */
 const tabOrder = () => tabGroups().flatMap((g) => g.keys);
@@ -1245,26 +1278,26 @@ const isWaiting = (key) => {
   return !!t?.alive && !!t.waiting;
 };
 
-/** The chip heading a profile's tabs: a click folds them, as a Chrome tab group. */
+/** The chip heading a group's tabs: a click folds them, as a Chrome tab group. */
 function tabChip(group, folded) {
-  const p = group.profile;
   const chip = el("button", "tab-chip");
   chip.type = "button";
-  if (p.accent) chip.style.setProperty("--grp", p.accent);
-  chip.append(el("span", "tab-chip-n", p.name));
+  if (group.accent) chip.style.setProperty("--grp", group.accent);
+  chip.append(el("span", "tab-chip-n", group.name));
   chip.setAttribute("aria-expanded", String(!folded));
-  chip.title = T(folded ? "tabs.unfold" : "tabs.fold", { name: p.name });
-  // Folded: how many tabs it hides, and a dot when one of them waits for you.
+  chip.title = T(folded ? "tabs.unfold" : "tabs.fold", { name: group.name });
+  if (group.tip) chip.title += `\n${group.tip}`;
+  // Folded: how many tabs it holds, and a dot when one of them waits for you.
   const hidden = folded ? group.keys.filter((k) => k !== state.current?.key) : [];
-  if (hidden.length) {
-    chip.append(el("span", "tab-chip-c", String(hidden.length)));
+  if (folded) {
+    chip.append(el("span", "tab-chip-c", String(group.keys.length)));
     if (hidden.some(isWaiting)) {
       chip.classList.add("waiting");
       chip.title += `\n${T("conv.waiting")}`;
       chip.append(el("span", "tab-chip-w"));
     }
   }
-  chip.onclick = () => toggleTabGroup(p.id);
+  chip.onclick = () => toggleTabGroup(group.id);
   return chip;
 }
 function toggleTabGroup(id) {
@@ -1282,32 +1315,33 @@ function renderTabs() {
   document.body.classList.toggle("tabs-mode", on);
   if (!on) return;
   const groups = tabGroups();
-  // One profile open: a chip would only repeat what the switcher says.
-  const chips = groups.filter((g) => g.profile).length > 1;
+  // One group open: a chip would only repeat what the switcher or the tab says.
+  const chips = groups.filter((g) => g.id).length > 1;
   const folded = state.prefs.foldedTabGroups || [];
   const nodes = [];
   for (const g of groups) {
-    if (!chips || !g.profile) {
+    // By folder, a folder with one tab needs no chip: the tab already names it.
+    if (!chips || !g.id || (state.prefs.tabGroup === "folder" && g.keys.length < 2)) {
       nodes.push(...g.keys.map((key) => tabEl(key)));
       continue;
     }
-    const isFolded = folded.includes(g.profile.id);
+    const isFolded = folded.includes(g.id);
     nodes.push(tabChip(g, isFolded));
     // Folded, its tab on screen stays: what is shown always has its tab.
     const shown = isFolded ? g.keys.filter((k) => k === state.current?.key) : g.keys;
-    nodes.push(...shown.map((key) => tabEl(key, g.profile)));
+    nodes.push(...shown.map((key) => tabEl(key, g)));
   }
   bar.replaceChildren(...nodes);
   $(".tab[aria-selected='true']", bar)?.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 
-/** One tab; in a profile's group, underlined in its colour as Chrome does. */
-function tabEl(key, profile) {
+/** One tab; in a group, underlined in its colour as Chrome does. */
+function tabEl(key, group) {
   const t = state.terms.get(key);
   const tab = el("div", "tab");
-  if (profile) {
+  if (group) {
     tab.classList.add("in-group");
-    if (profile.accent) tab.style.setProperty("--grp", profile.accent);
+    if (group.accent) tab.style.setProperty("--grp", group.accent);
   }
   tab.role = "tab";
   tab.tabIndex = 0;
@@ -1755,7 +1789,13 @@ function setPref(key, value) {
 $$("[data-pref]").forEach((i) => (i.onchange = () => setPref(i.dataset.pref, i.value)));
 $$("[data-pref-bool]").forEach((i) => (i.onchange = () => setPref(i.dataset.prefBool, i.checked)));
 const MENU_LABELS = {
-  group: { date: "group.date", folder: "group.folder", agent: "group.agent", none: "group.none" },
+  group: {
+    profile: "group.profile",
+    date: "group.date",
+    folder: "group.folder",
+    agent: "group.agent",
+    none: "group.none",
+  },
   sort: { recent: "sort.recent_short", old: "sort.old_short", title: "sort.title_short" },
 };
 /** Re-translate everything after a language change. */
@@ -1778,8 +1818,11 @@ function syncPrefControls() {
   $$("[data-pref-bool]").forEach((i) => (i.checked = !!state.prefs[i.dataset.prefBool]));
   $$("[data-menu-pref]").forEach((w) => {
     const key = w.dataset.menuPref;
-    $(".tv", w).textContent = T(MENU_LABELS[key][state.prefs[key]]);
-    $$("[data-val]", w).forEach((b) => b.setAttribute("aria-checked", b.dataset.val === state.prefs[key]));
+    // Profile is offered only with profiles set; without them, it groups by folder.
+    const val = key === "group" && state.prefs.group === "profile" && !byProfile() ? "folder" : state.prefs[key];
+    $(".tv", w).textContent = T(MENU_LABELS[key][val]);
+    $$("[data-val]", w).forEach((b) => b.setAttribute("aria-checked", b.dataset.val === val));
+    if (key === "group") $("[data-val='profile']", w).hidden = !state.profiles.length;
   });
   applyTheme();
 }
@@ -1810,12 +1853,36 @@ $$("[data-menu-pref]").forEach((w) => {
       }),
   );
 });
+/** The group headers on screen (not inside a folded one), each with its level: 0 the header
+ * over everything, 1 a profile or group section, 2 a folder, date or agent. */
+function shownHeaders() {
+  const out = [];
+  let mainClosed = false;
+  let spaceClosed = false;
+  for (const g of groups()) {
+    if (mainClosed || (g.under && state.prefs.collapsed[g.under])) continue;
+    if (g.space) spaceClosed = false;
+    else if (spaceClosed && !g.under) continue;
+    const closed = !!state.prefs.collapsed[g.key];
+    if (g.main) mainClosed = closed;
+    if (g.space) spaceClosed = closed;
+    if (g.label !== null) out.push({ g, closed, level: g.main ? 0 : g.space || g.key === "pinned" ? 1 : 2 });
+  }
+  return out;
+}
+/** One level per click, so each click changes what is seen: Collapse folds the deepest level
+ * still open, Expand opens the highest level still folded (what is inside stays as it was). */
 function setAllGroups(collapse) {
-  const keys = groups()
-    .filter((g) => g.label !== null)
-    .map((g) => g.key);
-  state.prefs.collapsed = collapse ? Object.fromEntries(keys.map((k) => [k, true])) : {};
-  if (collapse) groupShown.clear();
+  const headers = shownHeaders().filter((h) => h.closed !== collapse);
+  if (!headers.length) return;
+  const levels = headers.map((h) => h.level);
+  const level = collapse ? Math.max(...levels) : Math.min(...levels);
+  for (const { g } of headers.filter((h) => h.level === level)) {
+    if (collapse) {
+      state.prefs.collapsed[g.key] = true;
+      forgetShown(g);
+    } else delete state.prefs.collapsed[g.key];
+  }
   savePrefs();
   renderList();
 }
@@ -1969,19 +2036,38 @@ function normalizeProfilePath(p) {
   return s.length > 1 ? s.replace(/\/+$/, "") : s;
 }
 
+/** The folder names of a path; a leading "" for the filesystem root. */
+const pathSegments = (p) => p.split("/").filter((x, i) => x || i === 0);
+/** `*` and `?` inside one folder name, as profiles.rs reads them. */
+const globSegment = (pat, name) =>
+  new RegExp(
+    `^${pat
+      .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+      .replace(/\*/g, ".*")
+      .replace(/\?/g, ".")}$`,
+  ).test(name);
+/** Whether `target` is the folder `pat` names or one inside it; `**` spans any number of folders. */
+function globPrefix(pat, target) {
+  if (!pat.length) return true;
+  if (pat[0] === "**") return globPrefix(pat.slice(1), target) || (!!target.length && globPrefix(pat, target.slice(1)));
+  return !!target.length && globSegment(pat[0], target[0]) && globPrefix(pat.slice(1), target.slice(1));
+}
+
 function profileForCwd(cwd) {
   const target = normalizeProfilePath(cwd);
   if (!target || !state.profiles.length) return null;
+  const segs = pathSegments(target);
   let best = null;
-  let bestLen = -1;
+  let bestScore = -1;
   for (const profile of state.profiles) {
     for (const root of profile.roots || []) {
       const norm = normalizeProfilePath(root);
-      if (!norm) continue;
-      const prefix = norm === "/" ? "/" : `${norm}/`;
-      if ((target === norm || target.startsWith(prefix)) && norm.length > bestLen) {
+      if (!norm || !globPrefix(pathSegments(norm), segs)) continue;
+      // The most specific root wins: a wildcard counts for less than a letter.
+      const score = norm.length - (norm.match(/[*?]/g) || []).length;
+      if (score > bestScore) {
         best = profile;
-        bestLen = norm.length;
+        bestScore = score;
       }
     }
   }
@@ -2047,8 +2133,8 @@ function renderProfileSwitch() {
   wrap.hidden = false;
   const cur = activeProfileObj()?.id || "";
   wrap.replaceChildren(
-    ...state.profiles.map((p) => profileTabBtn(p.id, p.name, p.accent, cur === p.id)),
     profileTabBtn("", T("profile.all"), "", cur === ""),
+    ...state.profiles.map((p) => profileTabBtn(p.id, p.name, p.accent, cur === p.id)),
   );
 }
 
@@ -2065,6 +2151,7 @@ async function loadProfiles() {
   state.profiles = await call("list_profiles").catch(() => []);
   if (state.prefs.activeProfile && !activeProfileObj()) state.prefs.activeProfile = "";
   renderProfileSwitch();
+  syncPrefControls();
   renderTabs();
   applyBrand();
   renderProfileBadge();
@@ -2161,7 +2248,7 @@ function renderProfilesEditor() {
 
     const grid = el("div", "prof-grid");
     const roots = el("textarea", "input mono");
-    roots.placeholder = "~/odoo";
+    roots.placeholder = "~/odoo\n~/odoo/ps/odev-plugin-*";
     roots.value = (p.roots || []).join("\n");
     roots.oninput = () => (p.roots = profileLines(roots.value));
     const addRoot = profileBrowseBtn((dir) => {

@@ -107,6 +107,7 @@
               </button>
               <div class="menu sm left" role="menu" hidden>
                 <div class="menu-h" data-i18n="list.group_by">Group by</div>
+                <button role="menuitemradio" data-val="profile" data-i18n="group.profile" hidden>Profile</button>
                 <button role="menuitemradio" data-val="date" data-i18n="group.date">Date</button>
                 <button role="menuitemradio" data-val="folder" data-i18n="group.folder">Folder</button>
                 <button role="menuitemradio" data-val="agent" data-i18n="group.agent">Agent</button>
@@ -128,7 +129,7 @@
             <button
               class="icon-btn sm"
               id="expandAll"
-              title="Expand all"
+              title="Expand one level"
               aria-label="Expand all"
               data-i18n-title="list.expand_all"
               data-i18n-aria="list.expand_all"
@@ -138,7 +139,7 @@
             <button
               class="icon-btn sm"
               id="collapseAll"
-              title="Collapse all"
+              title="Collapse one level"
               aria-label="Collapse all"
               data-i18n-title="list.collapse_all"
               data-i18n-aria="list.collapse_all"
@@ -914,6 +915,17 @@
               </div>
               <div class="field">
                 <div>
+                  <div class="f-lbl" data-i18n="ui.tab_group">Tab groups</div>
+                  <div class="f-sub" data-i18n="ui.tab_group_sub">The tabs gathered behind a chip that folds them, as in Chrome.</div>
+                </div>
+                <select class="input auto" data-pref="tabGroup" aria-label="Tab groups" data-i18n-aria="ui.tab_group">
+                  <option value="profile" data-i18n="ui.tab_group_profile">By profile</option>
+                  <option value="folder" data-i18n="ui.tab_group_folder">By folder</option>
+                  <option value="none" data-i18n="ui.tab_group_none">None</option>
+                </select>
+              </div>
+              <div class="field">
+                <div>
                   <div class="f-lbl" data-i18n="ui.tab_path">Folder under the tabs</div>
                   <div class="f-sub" data-i18n="ui.tab_path_sub">The folder each conversation works in, under its tab's title.</div>
                 </div>
@@ -995,7 +1007,7 @@
             </div>
             <p class="hint" data-i18n="profiles.hint">
               Bind root folders (e.g. ~/odoo, ~/perso) to a launcher, accent color, skills folders and CLAUDE.md. Each conversation matches
-              the longest root.
+              the most precise root.
             </p>
             <div class="prof-list" id="profilesList"></div>
             <div class="risk" id="profilesError" role="alert" hidden></div>
