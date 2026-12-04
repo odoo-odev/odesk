@@ -1998,10 +1998,13 @@ function sessionMatchesProfile(s, profile) {
 
 function renderProfileBadge() {
   const prof = effectiveProfile();
+  // The sidebar's badge stands in for the switcher where there is none (a profile's or a
+  // project's window): next to it, it would only repeat the tab already selected.
+  const switcher = !!$("#profileSwitch") && !$("#profileSwitch").hidden;
   for (const id of ["#profileBadge", "#headProfileBadge"]) {
     const badge = $(id);
     if (!badge) continue;
-    badge.hidden = !prof;
+    badge.hidden = !prof || (id === "#profileBadge" && switcher);
     if (!prof) continue;
     badge.replaceChildren();
     const dot = el("span", "profile-dot");
