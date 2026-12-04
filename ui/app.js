@@ -147,6 +147,7 @@ const PREFS_KEY = "odev-desk.prefs";
 // The main window lists every conversation; a project window (☰ → New window) only the ones
 // working in its folder (index.html?project=<path>). Preferences are shared between windows.
 const PROJECT = (new URLSearchParams(location.search).get("project") || "").replace(/(.)\/+$/, "$1");
+const PROFILE_WIN = (new URLSearchParams(location.search).get("profile") || "").trim();
 const WIN = (() => {
   try {
     return window.__TAURI__.window.getCurrentWindow().label;
@@ -157,6 +158,7 @@ const WIN = (() => {
 /** Whether a conversation working in `cwd` belongs in this window. */
 const inProject = (cwd) => !PROJECT || cwd === PROJECT || (cwd || "").startsWith(`${PROJECT}/`);
 const openProjectWindow = (path) => call("open_project_window", { path }).catch(() => {});
+const openProfileWindow = (id, name) => call("open_profile_window", { id, name }).catch(() => {});
 async function pickProjectWindow() {
   const dir = await pickDir();
   if (dir) openProjectWindow(dir);
@@ -1827,7 +1829,7 @@ function profileForCwd(cwd) {
   return best;
 }
 
-const activeProfileObj = () => profileById(state.prefs.activeProfile);
+const activeProfileObj = () => profileById(PROFILE_WIN || state.prefs.activeProfile);
 const effectiveProfile = () => activeProfileObj() || state.currentProfile;
 function sessionMatchesProfile(s, profile) {
   if (!profile) return true;
@@ -1862,13 +1864,20 @@ function profileTabBtn(id, label, accent, selected) {
   }
   btn.append(document.createTextNode(label));
   btn.onclick = () => setActiveProfile(id);
+  if (id) {
+    btn.title = T("profiles.open_window_hint");
+    btn.oncontextmenu = (e) => {
+      e.preventDefault();
+      openProfileWindow(id, label);
+    };
+  }
   return btn;
 }
 
 function renderProfileSwitch() {
   const wrap = $("#profileSwitch");
   if (!wrap) return;
-  if (!state.profiles.length || PROJECT) {
+  if (!state.profiles.length || PROJECT || PROFILE_WIN) {
     wrap.hidden = true;
     wrap.replaceChildren();
     return;
@@ -1897,6 +1906,227 @@ async function loadProfiles() {
   applyBrand();
   renderProfileBadge();
 }
+
+// ------------------------------------------------------------------ settings → profiles
+let profileDrafts = [];
+const profileLines = (text) =>
+  String(text || "")
+    .split("\n")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+function profileField(labelText, control, cls = "", extra = null) {
+  const wrap = el("div", `prof-field${cls ? ` ${cls}` : ""}`);
+  const lbl = el("label");
+  lbl.append(el("span", "", labelText));
+  if (extra) lbl.append(extra);
+  wrap.append(lbl, control);
+  return wrap;
+}
+
+function profileBrowseBtn(onPick) {
+  const btn = el("button", "btn sm", T("profiles.add_folder"));
+  btn.type = "button";
+  btn.onclick = async () => {
+    const dir = await pickDir();
+    if (dir) onPick(dir);
+  };
+  return btn;
+}
+
+function renderProfilesEditor() {
+  const list = $("#profilesList");
+  if (!list) return;
+  list.replaceChildren();
+  if (!profileDrafts.length) {
+    list.append(el("div", "prof-empty", T("profiles.empty")));
+    return;
+  }
+  profileDrafts.forEach((p, idx) => {
+    const card = el("div", "prof-card");
+    const head = el("div", "prof-head");
+    const color = el("input", "prof-color");
+    color.type = "color";
+    color.title = T("profiles.accent");
+    color.value = /^#[0-9a-f]{6}$/i.test(p.accent || "") ? p.accent : "#714b67";
+    color.oninput = () => (p.accent = color.value);
+
+    const name = el("input", "input prof-name");
+    name.placeholder = T("profiles.name");
+    name.value = p.name || "";
+    name.oninput = () => (p.name = name.value);
+
+    const id = el("input", "input mono prof-id");
+    id.placeholder = T("profiles.id");
+    id.value = p.id || "";
+    id.oninput = () => (p.id = id.value);
+
+    const up = el("button", "icon-btn", "↑");
+    up.type = "button";
+    up.title = T("profiles.move_up");
+    up.disabled = idx === 0;
+    up.onclick = () => {
+      [profileDrafts[idx - 1], profileDrafts[idx]] = [profileDrafts[idx], profileDrafts[idx - 1]];
+      renderProfilesEditor();
+    };
+
+    const down = el("button", "icon-btn", "↓");
+    down.type = "button";
+    down.title = T("profiles.move_down");
+    down.disabled = idx === profileDrafts.length - 1;
+    down.onclick = () => {
+      [profileDrafts[idx + 1], profileDrafts[idx]] = [profileDrafts[idx], profileDrafts[idx + 1]];
+      renderProfilesEditor();
+    };
+
+    const openWin = el("button", "icon-btn", "↗");
+    openWin.type = "button";
+    openWin.title = T("profiles.open_window");
+    const savedProfile = p.id && profileById(p.id);
+    openWin.disabled = !savedProfile;
+    openWin.onclick = () => savedProfile && openProfileWindow(savedProfile.id, savedProfile.name);
+
+    const del = el("button", "icon-btn", "✕");
+    del.type = "button";
+    del.title = T("profiles.delete");
+    del.onclick = () => {
+      profileDrafts.splice(idx, 1);
+      renderProfilesEditor();
+    };
+
+    head.append(color, name, id, openWin, up, down, del);
+
+    const grid = el("div", "prof-grid");
+    const roots = el("textarea", "input mono");
+    roots.placeholder = "~/odoo";
+    roots.value = (p.roots || []).join("\n");
+    roots.oninput = () => (p.roots = profileLines(roots.value));
+    const addRoot = profileBrowseBtn((dir) => {
+      const next = [...profileLines(roots.value), dir];
+      p.roots = next;
+      roots.value = next.join("\n");
+    });
+
+    const launcher = el("input", "input mono");
+    launcher.placeholder = T("profiles.launcher_ph");
+    launcher.value = p.launcher || "";
+    launcher.oninput = () => (p.launcher = launcher.value);
+
+    const claudeMd = el("input", "input mono");
+    claudeMd.placeholder = T("profiles.claude_md_ph");
+    claudeMd.value = p.claude_md || "";
+    claudeMd.oninput = () => (p.claude_md = claudeMd.value);
+
+    const skills = el("textarea", "input mono");
+    skills.placeholder = "~/perso/Tools/skills";
+    skills.value = (p.skills_dirs || []).join("\n");
+    skills.oninput = () => (p.skills_dirs = profileLines(skills.value));
+    const addSkill = profileBrowseBtn((dir) => {
+      const next = [...profileLines(skills.value), dir];
+      p.skills_dirs = next;
+      skills.value = next.join("\n");
+    });
+
+    const commit = el("textarea", "input");
+    commit.placeholder = T("profiles.commit_prompt_ph");
+    commit.value = p.commit_prompt || "";
+    commit.oninput = () => (p.commit_prompt = commit.value);
+
+    grid.append(
+      profileField(T("profiles.roots"), roots, "full", addRoot),
+      profileField(T("profiles.launcher"), launcher),
+      profileField(T("profiles.claude_md"), claudeMd),
+      profileField(T("profiles.skills_dirs"), skills, "", addSkill),
+      profileField(T("profiles.commit_prompt"), commit),
+    );
+
+    const toggle = el("label", "prof-toggle");
+    const odoo = el("input", "switch");
+    odoo.type = "checkbox";
+    odoo.checked = p.odoo_features !== false;
+    odoo.onchange = () => (p.odoo_features = odoo.checked);
+    toggle.append(odoo, el("span", "", T("profiles.odoo_features")));
+
+    card.append(head, grid, toggle);
+    list.append(card);
+  });
+}
+
+async function loadProfilesEditor() {
+  const err = $("#profilesError");
+  if (err) err.hidden = true;
+  const loaded = await call("list_profiles").catch(() => state.profiles);
+  profileDrafts = loaded.map((p) => ({
+    id: p.id || "",
+    name: p.name || "",
+    roots: [...(p.roots || [])],
+    launcher: p.launcher || "",
+    accent: p.accent || "#714b67",
+    odoo_features: p.odoo_features !== false,
+    commit_prompt: p.commit_prompt || "",
+    skills_dirs: [...(p.skills_dirs || [])],
+    claude_md: p.claude_md || "",
+  }));
+  renderProfilesEditor();
+}
+
+$("#profileAdd").onclick = () => {
+  profileDrafts.push({
+    id: "",
+    name: "",
+    roots: [],
+    launcher: "",
+    accent: "#714b67",
+    odoo_features: true,
+    commit_prompt: "",
+    skills_dirs: [],
+    claude_md: "",
+  });
+  renderProfilesEditor();
+  const inputs = $$("#profilesList .prof-name");
+  inputs[inputs.length - 1]?.focus();
+};
+
+$("#saveProfiles").onclick = async () => {
+  const err = $("#profilesError");
+  if (err) err.hidden = true;
+  const payload = profileDrafts.map((p) => ({
+    id: (p.id || "").trim(),
+    name: (p.name || "").trim(),
+    roots: (p.roots || []).map((s) => s.trim()).filter(Boolean),
+    launcher: (p.launcher || "").trim() || null,
+    accent: (p.accent || "").trim() || null,
+    odoo_features: p.odoo_features !== false,
+    commit_prompt: (p.commit_prompt || "").trim() || null,
+    skills_dirs: (p.skills_dirs || []).map((s) => s.trim()).filter(Boolean),
+    claude_md: (p.claude_md || "").trim() || null,
+  }));
+  try {
+    const saved = await invoke("save_profiles", { profiles: payload });
+    profileDrafts = saved.map((p) => ({
+      id: p.id || "",
+      name: p.name || "",
+      roots: [...(p.roots || [])],
+      launcher: p.launcher || "",
+      accent: p.accent || "#714b67",
+      odoo_features: p.odoo_features !== false,
+      commit_prompt: p.commit_prompt || "",
+      skills_dirs: [...(p.skills_dirs || [])],
+      claude_md: p.claude_md || "",
+    }));
+    await loadProfiles();
+    syncCurrentProfile(state.current);
+    renderProfilesEditor();
+    renderList();
+    refresh();
+    toast(T("profiles.saved"));
+  } catch (e) {
+    if (err) {
+      err.textContent = String(e);
+      err.hidden = false;
+    }
+  }
+};
 
 function setCurrentProfile(profile) {
   state.currentProfile = profile || null;
@@ -4476,7 +4706,7 @@ document.addEventListener("click", (e) => {
 });
 
 // ------------------------------------------------------------------ settings modal
-const TABS = ["ui", "term", "keys", "adv", "hist", "system", "debug", "skills", "odev", "claude"];
+const TABS = ["ui", "profiles", "term", "keys", "adv", "hist", "system", "debug", "skills", "odev", "claude"];
 async function openTab(tab) {
   $("#overlay").hidden = false;
   // The editors' full screen is kept between openings (and launches); other tabs never use it.
@@ -4486,6 +4716,7 @@ async function openTab(tab) {
   for (const k of TABS) $(`#pane-${k}`).hidden = k !== tab;
   $$("#overlay nav [data-tab]").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === tab));
   if (tab === "ui" || tab === "term") syncPrefControls();
+  if (tab === "profiles") await loadProfilesEditor();
   if (tab === "term") loadGhosttyThemes();
   if (tab === "system") renderCheck(state.check) || runCheck();
   if (tab === "keys") renderShortcuts();
@@ -5994,8 +6225,29 @@ $("#dykCopy").onclick = () => copyText($("#dykCmd").textContent, T("dyk.copied")
 
 // ------------------------------------------------------------------ skills
 let skillData = { repos: [], skills: [] };
-async function loadSkills() {
-  skillData = await call("list_skills", { profile: effectiveProfile()?.id || null });
+let skillsProfileId = "";
+let claudeProfileId = "";
+function syncSettingsProfileSelect(sel, currentId) {
+  if (!sel) return "";
+  if (!state.profiles.length) {
+    sel.hidden = true;
+    sel.innerHTML = "";
+    return "";
+  }
+  sel.hidden = false;
+  sel.innerHTML = "";
+  sel.add(new Option(T("profiles.default_scope"), ""));
+  for (const p of state.profiles) sel.add(new Option(p.name, p.id));
+  const valid = currentId && profileById(currentId) ? currentId : "";
+  sel.value = valid;
+  return valid;
+}
+
+async function loadSkills(profileId) {
+  if (profileId === undefined) skillsProfileId = effectiveProfile()?.id || "";
+  else skillsProfileId = profileId || "";
+  skillsProfileId = syncSettingsProfileSelect($("#skillsProfile"), skillsProfileId);
+  skillData = await call("list_skills", { profile: skillsProfileId || null });
   const sel = $("#repoFilter");
   const keep = sel.value;
   sel.innerHTML = "";
@@ -6036,6 +6288,7 @@ function renderSkills() {
   }
 }
 $("#repoFilter").onchange = renderSkills;
+$("#skillsProfile").onchange = (e) => loadSkills(e.target.value);
 let editing = null;
 async function editSkill(s) {
   editing = s;
@@ -6187,17 +6440,24 @@ $("#refreshRelNotes").onclick = loadOdevReleaseNotes;
 
 // ------------------------------------------------------------------ CLAUDE.md
 let selectedVersion = null;
-async function loadClaudeMd() {
-  mdSet("mdEd", await call("read_claude_md", { profile: effectiveProfile()?.id || null }));
+async function loadClaudeMd(profileId) {
+  if (profileId === undefined) claudeProfileId = effectiveProfile()?.id || "";
+  else claudeProfileId = profileId || "";
+  claudeProfileId = syncSettingsProfileSelect($("#claudeProfile"), claudeProfileId);
+  const prof = profileById(claudeProfileId);
+  const pathEl = $("#claudeMdPath");
+  if (pathEl) pathEl.textContent = prof?.claude_md || "~/.claude/CLAUDE.md";
+  mdSet("mdEd", await call("read_claude_md", { profile: claudeProfileId || null }));
   mdTheme();
   await loadHistory();
 }
+$("#claudeProfile").onchange = (e) => loadClaudeMd(e.target.value);
 function versionLabel(name) {
   const m = name.match(/^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/);
   return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}:${m[6]}` : name;
 }
 async function loadHistory() {
-  const list = await call("list_claude_md_history", { profile: effectiveProfile()?.id || null });
+  const list = await call("list_claude_md_history", { profile: claudeProfileId || null });
   const ul = $("#hist");
   ul.innerHTML = "";
   if (!list.length) ul.append(el("li", "meta", T("md.none")));
@@ -6219,16 +6479,13 @@ async function loadHistory() {
   });
 }
 $("#saveMd").onclick = async () => {
-  await call("save_claude_md", { content: mdGet("mdEd"), profile: effectiveProfile()?.id || null });
+  await call("save_claude_md", { content: mdGet("mdEd"), profile: claudeProfileId || null });
   toast(T("md.saved"));
   loadHistory();
 };
 $("#restoreMd").onclick = async () => {
   if (!selectedVersion) return;
-  mdSet(
-    "mdEd",
-    await call("read_claude_md_version", { name: selectedVersion, profile: effectiveProfile()?.id || null }),
-  );
+  mdSet("mdEd", await call("read_claude_md_version", { name: selectedVersion, profile: claudeProfileId || null }));
   editors.mdEd.dirty = true;
   toast(T("md.loaded", { when: versionLabel(selectedVersion) }));
 };

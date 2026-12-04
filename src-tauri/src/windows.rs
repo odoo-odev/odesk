@@ -46,6 +46,41 @@ pub async fn open_project_window(app: AppHandle, path: String) -> Result<(), Str
     builder.build().map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// Open a window scoped to the profile `id` (`index.html?profile=<id>`), or bring it
+/// forward when it is open already.
+#[tauri::command]
+pub async fn open_profile_window(
+    app: AppHandle,
+    id: String,
+    name: Option<String>,
+) -> Result<(), String> {
+    let id = id.trim().to_string();
+    if id.is_empty() {
+        return Err("empty profile id".into());
+    }
+    let mut hasher = DefaultHasher::new();
+    id.hash(&mut hasher);
+    let label = format!("profile-{:x}", hasher.finish());
+    if let Some(window) = app.get_webview_window(&label) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        return window.set_focus().map_err(|e| e.to_string());
+    }
+    let title = name
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(&id);
+    let url = WebviewUrl::App(format!("index.html?profile={}", encode(&id)).into());
+    let builder = WebviewWindowBuilder::new(&app, label, url)
+        .title(format!("{title} — Odesk"))
+        .inner_size(1100.0, 760.0)
+        .min_inner_size(820.0, 520.0);
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.transparent(true);
+    builder.build().map(|_| ()).map_err(|e| e.to_string())
+}
+
 /// Bring the window `label` forward: a conversation that runs there was asked for elsewhere.
 #[tauri::command]
 pub fn focus_window(app: AppHandle, label: String) -> Result<(), String> {

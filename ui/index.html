@@ -749,6 +749,9 @@
             <button role="tab" data-tab="ui">
               <span class="ico" data-icon="contrast"></span><span data-i18n="nav.ui">Interface</span>
             </button>
+            <button role="tab" data-tab="profiles">
+              <span class="ico" data-icon="grid"></span><span data-i18n="nav.profiles">Profiles</span>
+            </button>
             <button role="tab" data-tab="term">
               <span class="ico" data-icon="terminal"></span><span data-i18n="nav.term">Terminal</span>
             </button>
@@ -980,6 +983,26 @@
               </div>
             </div>
             <p class="hint" data-i18n="ui.hint">Grouping and sorting are set at the top of the conversation list.</p>
+          </section>
+
+          <section class="pane" id="pane-profiles" hidden>
+            <div class="pane-head row between">
+              <div>
+                <h3 data-i18n="profiles.title">Profiles</h3>
+                <p class="sub mono">~/.config/odev-desk/profiles.json</p>
+              </div>
+              <button class="btn sm" id="profileAdd" type="button" data-i18n="profiles.add">+ Add profile</button>
+            </div>
+            <p class="hint" data-i18n="profiles.hint">
+              Bind root folders (e.g. ~/odoo, ~/perso) to a launcher, accent color, skills folders and CLAUDE.md. Each conversation matches
+              the longest root.
+            </p>
+            <div class="prof-list" id="profilesList"></div>
+            <div class="risk" id="profilesError" role="alert" hidden></div>
+            <div class="row">
+              <button class="btn primary" id="saveProfiles" type="button" data-i18n="profiles.save">Save</button>
+              <span class="hint" data-i18n="profiles.save_hint"> Saved to ~/.config/odev-desk/profiles.json and applied immediately. </span>
+            </div>
           </section>
 
           <section class="pane" id="pane-term" hidden>
@@ -1225,7 +1248,10 @@
           <section class="pane" id="pane-skills" hidden>
             <div class="pane-head row between">
               <h3 data-i18n="nav.skills">Skills</h3>
-              <select class="input auto" id="repoFilter"></select>
+              <div class="row">
+                <select class="input auto" id="skillsProfile" aria-label="Profile" data-i18n-aria="profile.aria" hidden></select>
+                <select class="input auto" id="repoFilter"></select>
+              </div>
             </div>
             <div id="repoInfo" class="hint"></div>
             <div id="skills" class="stack"></div>
@@ -1279,9 +1305,10 @@
             <div class="pane-head row between">
               <div>
                 <h3 data-i18n="md.title">Main CLAUDE.md</h3>
-                <p class="sub mono">~/.claude/CLAUDE.md</p>
+                <p class="sub mono" id="claudeMdPath">~/.claude/CLAUDE.md</p>
               </div>
               <div class="row">
+                <select class="input auto" id="claudeProfile" aria-label="Profile" data-i18n-aria="profile.aria" hidden></select>
                 <button class="btn sm" id="toggleHist" aria-pressed="true" data-i18n="md.history_btn">History</button
                 ><button class="btn sm" data-fullscreen title="Full screen" data-i18n-title="md.full" data-i18n="md.full_btn">
                   ⤢ Full screen

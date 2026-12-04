@@ -94,6 +94,7 @@ pub fn run() {
             pty::pty_kill,
             pty::pty_owner,
             windows::open_project_window,
+            windows::open_profile_window,
             windows::focus_window,
             pty::pty_cwd,
             git::git_info,
