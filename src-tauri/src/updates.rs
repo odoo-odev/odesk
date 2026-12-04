@@ -23,6 +23,9 @@ const STEP_TIMEOUT: Duration = Duration::from_millis(3500);
 const TTL: Duration = Duration::from_secs(3600);
 const OFFLINE_TTL: Duration = Duration::from_secs(300);
 const CLAUDE_RELEASES: &str = "https://downloads.claude.ai/claude-code-releases";
+const COPILOT_LATEST: &str = "https://registry.npmjs.org/@github/copilot/latest";
+const AGY_MANIFEST_BASE: &str =
+    "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests";
 
 /// Where the odev checkout is and what it is on, as `key=value` lines.
 const ODEV_REPO_SCRIPT: &str = r#"cd "$(dirname "$(readlink -f "$(command -v odev)")")" &&
@@ -35,10 +38,12 @@ pub struct Upd {
     update_available: bool,
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Clone, Default)]
 pub struct UpdateStatus {
     odev: Upd,
     claude: Upd,
+    copilot: Upd,
+    agy: Upd,
 }
 
 static CACHE: Mutex<Option<(Instant, UpdateStatus)>> = Mutex::new(None);
@@ -88,6 +93,23 @@ fn is_newer(latest: Option<&str>, current: Option<&str>) -> bool {
 fn version_line(out: &Out) -> Option<String> {
     let line = out.text.lines().map(str::trim).rfind(|l| !l.is_empty())?;
     parse_version(line).map(|_| line.to_string())
+}
+
+/// `{"version": "1.5.24", ...}` → `1.5.24`.
+fn json_version(text: &str) -> Option<String> {
+    let v = serde_json::from_str::<serde_json::Value>(text).ok()?;
+    let ver = v.get("version")?.as_str()?.trim();
+    parse_version(ver).map(|_| ver.to_string())
+}
+
+fn agy_manifest_url() -> String {
+    let platform = match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("macos", "aarch64") => "darwin_arm64",
+        ("macos", _) => "darwin_amd64",
+        ("linux", "aarch64") => "linux_arm64",
+        _ => "linux_amd64",
+    };
+    format!("{AGY_MANIFEST_BASE}/{platform}.json")
 }
 
 /// `__version__ = "4.35.0"` → `4.35.0`.
@@ -218,21 +240,48 @@ fn claude_upd(current: &Out, latest: &Out) -> Upd {
     }
 }
 
+fn json_upd(current: &Out, latest: &Out) -> Upd {
+    let current = current.ok().then(|| version_of(&current.text)).flatten();
+    let latest = latest.ok().then(|| json_version(&latest.text)).flatten();
+    Upd {
+        update_available: is_newer(latest.as_deref(), current.as_deref()),
+        current,
+        latest,
+    }
+}
+
+fn all_latest_known(s: &UpdateStatus) -> bool {
+    [&s.odev, &s.claude, &s.copilot, &s.agy]
+        .iter()
+        .all(|u| u.current.is_none() || u.latest.is_some())
+}
+
 fn compute_updates() -> UpdateStatus {
     if let Some((at, status)) = CACHE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
-        let ttl = match (&status.odev.latest, &status.claude.latest) {
-            (Some(_), Some(_)) => TTL,
-            _ => OFFLINE_TTL,
+        let ttl = if all_latest_known(status) {
+            TTL
+        } else {
+            OFFLINE_TTL
         };
         if at.elapsed() < ttl {
             return status.clone();
         }
     }
+    let copilot_latest =
+        format!("command -v copilot >/dev/null 2>&1 && curl -fsSL -m 3 {COPILOT_LATEST}");
+    let agy_latest = format!(
+        "command -v agy >/dev/null 2>&1 && curl -fsSL -m 3 {}",
+        agy_manifest_url()
+    );
     let outs = run_parallel(&[
         "odev version".into(),
         ODEV_REPO_SCRIPT.into(),
         "claude --version".into(),
         claude_latest_cmd(),
+        "copilot --version".into(),
+        copilot_latest,
+        "agy --version".into(),
+        agy_latest,
     ]);
     let odev_current = outs[0]
         .ok()
@@ -241,20 +290,20 @@ fn compute_updates() -> UpdateStatus {
     let status = UpdateStatus {
         odev: odev_upd(odev_current, &outs[1]),
         claude: claude_upd(&outs[2], &outs[3]),
+        copilot: json_upd(&outs[4], &outs[5]),
+        agy: json_upd(&outs[6], &outs[7]),
     };
     *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), status.clone()));
     status
 }
 
-/// Installed and latest versions of odev and Claude Code, cached for an hour.
+/// Installed and latest versions of odev, Claude Code, Copilot CLI and Antigravity CLI,
+/// cached for an hour.
 #[tauri::command]
 pub async fn update_status() -> UpdateStatus {
     tauri::async_runtime::spawn_blocking(compute_updates)
         .await
-        .unwrap_or(UpdateStatus {
-            odev: Upd::default(),
-            claude: Upd::default(),
-        })
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -292,6 +341,13 @@ mod tests {
             text: "<html>".into(),
         };
         assert_eq!(version_line(&html), None);
+        assert_eq!(
+            json_version(r#"{"version":"1.5.24","url":"https://example.com"}"#).as_deref(),
+            Some("1.5.24")
+        );
+        assert_eq!(json_version(r#"{"version":"1.0.120"}"#).as_deref(), Some("1.0.120"));
+        assert_eq!(json_version(r#"{"version":"nope"}"#), None);
+        assert_eq!(json_version("<html>"), None);
     }
 
     #[test]

@@ -4402,13 +4402,29 @@ $("#wizard").addEventListener("keydown", (e) => {
 const UPDATES = {
   odev: ["upd.title_odev", "odev update"],
   claude: ["upd.title_claude", "claude update"],
+  copilot: ["upd.title_copilot", "copilot update"],
+  agy: ["upd.title_agy", "agy update"],
   all: ["upd.title_all", "odev update && claude update"],
 };
+const UPDATE_TOOLS = [
+  ["odev", "odev"],
+  ["claude", "Claude Code"],
+  ["copilot", "Copilot"],
+  ["agy", "Antigravity"],
+];
+let lastUpdates = null;
+function runUpdateKeys(keys) {
+  const valid = keys.filter((k) => UPDATES[k]);
+  if (!valid.length) return;
+  const title = valid.length > 1 ? T("upd.title_all") : T(UPDATES[valid[0]][0]);
+  const cmd = valid.map((k) => UPDATES[k][1]).join(" && ");
+  runTask(title, cmd, () => statusVersions(true));
+}
 function toggleMenu(open) {
   if (open) closeMenus();
   $("#updMenu").hidden = !open;
   $("#updBtn").setAttribute("aria-expanded", open);
-  if (open) $("#updMenu button").focus();
+  if (open) $("#updMenu button:not([hidden])")?.focus();
 }
 $("#updBtn").onclick = (e) => {
   e.stopPropagation();
@@ -4418,10 +4434,12 @@ $$("#updMenu [data-upd]").forEach(
   (b) =>
     (b.onclick = () => {
       toggleMenu(false);
-      const [title, cmd] = UPDATES[b.dataset.upd];
-      runTask(T(title), cmd, () => {
-        statusVersions(true);
-      });
+      const which = b.dataset.upd;
+      if (which === "all") {
+        const avail = UPDATE_TOOLS.map(([k]) => k).filter((k) => lastUpdates?.[k]?.update_available);
+        return runUpdateKeys(avail.length ? avail : ["odev", "claude"]);
+      }
+      runUpdateKeys([which]);
     }),
 );
 document.addEventListener("click", (e) => {
@@ -5195,12 +5213,12 @@ async function checkUpdates() {
   } catch {
     return;
   }
+  lastUpdates = st;
   const items = [];
-  for (const [k, name] of [
-    ["odev", "odev"],
-    ["claude", "Claude Code"],
-  ]) {
+  for (const [k, name] of UPDATE_TOOLS) {
     const u = st[k];
+    const btn = $(`#updMenu [data-upd="${k}"]`);
+    if (btn && (k === "copilot" || k === "agy")) btn.hidden = !u?.current;
     if (u?.update_available && state.prefs.skipUpdate?.[k] !== u.latest) items.push({ k, name, ...u });
   }
   const bar = $("#updBanner");
@@ -5214,9 +5232,7 @@ async function checkUpdates() {
   const now = el("button", "btn sm primary", T("upd.now"));
   now.onclick = () => {
     bar.hidden = true;
-    const which = items.length > 1 ? "all" : items[0].k;
-    const [title, cmd] = UPDATES[which];
-    runTask(T(title), cmd, () => statusVersions(true));
+    runUpdateKeys(items.map((u) => u.k));
   };
   const later = el("button", "btn sm", T("upd.later"));
   later.onclick = () => {
