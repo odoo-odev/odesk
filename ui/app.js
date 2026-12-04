@@ -1945,12 +1945,21 @@ function showCurrent() {
   updateStatus();
   // Tasks and not-yet-saved conversations do not replace the conversation to reopen.
   if (cur.session && !PROJECT && state.prefs.lastOpen !== cur.session.id) rememberOpen(cur.session.id);
-  for (const [k, t] of state.terms) t.el.hidden = k !== cur.key;
+  for (const [k, t] of state.terms) {
+    if (!t.el.hidden && k !== cur.key) {
+      const buf = t.term.buffer.active;
+      t.scrollLine = buf.viewportY >= buf.baseY ? null : buf.viewportY;
+    }
+    t.el.hidden = k !== cur.key;
+  }
   $("#empty").hidden = state.terms.has(cur.key);
   const t = state.terms.get(cur.key);
   if (t)
     requestAnimationFrame(() => {
       t.fit.fit();
+      if (t.scrollLine == null) t.term.scrollToBottom();
+      else t.term.scrollToLine(t.scrollLine);
+      t.term.refresh(0, t.term.rows - 1);
       t.term.focus();
     });
   // Shown from a tab, Ctrl+Tab or elsewhere: the list follows, as VS Code's explorer does.
@@ -2251,7 +2260,10 @@ async function ensureTerm(key, onExit) {
   // After a resize (tab bar shown, list hidden…), repaint: the GPU renderer may not on its own.
   new ResizeObserver(() => {
     if (box.hidden) return;
+    const buf = term.buffer.active;
+    const atBottom = buf.viewportY >= buf.baseY;
     fit.fit();
+    if (atBottom) term.scrollToBottom();
     term.refresh(0, term.rows - 1);
   }).observe(box);
   t.unlisten.push(
