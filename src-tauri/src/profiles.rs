@@ -42,6 +42,10 @@ pub struct Profile {
     /// Optional path to the `CLAUDE.md` file for this profile (supports `~` expansion).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub claude_md: Option<String>,
+    /// New conversations in this profile start in yolo mode. Only ever applied once the command
+    /// line authorized yolo (`odesk --yolo on`); the app offers the switch only then.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub yolo: bool,
 }
 
 #[derive(Deserialize)]
@@ -297,6 +301,7 @@ mod tests {
             commit_prompt: None,
             skills_dirs: vec![],
             claude_md: None,
+            yolo: false,
         }
     }
 

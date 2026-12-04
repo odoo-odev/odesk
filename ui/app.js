@@ -659,14 +659,23 @@ function agentFor(cwd, except) {
     .sort((a, b) => b[0].length - a[0].length)[0];
   return match?.[1] || groupSettingsFor(cwd).agent || "";
 }
-/** Yolo by default for a folder: its own (or a parent's) choice, else its group's. Only when the
- * command line authorized yolo (odesk --yolo on): the app itself never can. */
+/** Yolo by default for a folder: its own (or a parent's) choice, else its profile's or its
+ * group's. Only when the command line authorized yolo (odesk --yolo on): the app itself never can. */
 function yoloFor(cwd, except) {
   if (!state.yoloOk || !cwd) return false;
   const match = Object.entries(state.prefs.projectYolo || {})
     .filter(([f]) => f !== except && (cwd === f || cwd.startsWith(`${f}/`)))
     .sort((a, b) => b[0].length - a[0].length)[0];
-  return match ? !!match[1] : !!groupSettingsFor(cwd).yolo;
+  return match ? !!match[1] : !!profileForCwd(cwd)?.yolo || !!groupSettingsFor(cwd).yolo;
+}
+/**
+ * Read again whether the command line authorized yolo: `odesk --yolo on|off` while the app runs
+ * then shows in the next New conversation or Settings, without a restart. Never written here.
+ */
+async function refreshYoloOk() {
+  const was = state.yoloOk;
+  state.yoloOk = !!(await invoke("yolo_authorized").catch(() => was));
+  return state.yoloOk !== was;
 }
 /** The settings of the group a folder is in (Settings of a group): what its folders inherit. */
 const groupSettingsFor = (cwd) => (cwd && (state.prefs.groupSettings || {})[folderGroupFor(cwd)]) || {};
@@ -1880,8 +1889,9 @@ function launcherFor(cwd, except) {
     .sort((a, b) => b.folder.length - a.folder.length)[0];
   return (
     match?.template ||
-    groupSettingsFor(cwd).launcher ||
+    // The profile first: with profiles the list shows no groups, so their settings are not in view.
     profileForCwd(cwd)?.launcher ||
+    groupSettingsFor(cwd).launcher ||
     state.prefs.launcher ||
     DEFAULT_LAUNCHER
   );
@@ -2196,8 +2206,19 @@ function renderProfilesEditor() {
     odoo.checked = p.odoo_features !== false;
     odoo.onchange = () => (p.odoo_features = odoo.checked);
     toggle.append(odoo, el("span", "", T("profiles.odoo_features")));
-
     card.append(head, grid, toggle);
+
+    // Offered only once the command line authorized yolo; kept as it is otherwise.
+    if (state.yoloOk) {
+      const yoloRow = el("label", "prof-toggle");
+      const yolo = el("input", "switch");
+      yolo.type = "checkbox";
+      yolo.checked = !!p.yolo;
+      yolo.onchange = () => (p.yolo = yolo.checked);
+      yoloRow.title = T("profiles.yolo_tip");
+      yoloRow.append(yolo, el("span", "", T("profiles.yolo")));
+      card.append(yoloRow);
+    }
     list.append(card);
   });
 }
@@ -2216,6 +2237,7 @@ async function loadProfilesEditor() {
     commit_prompt: p.commit_prompt || "",
     skills_dirs: [...(p.skills_dirs || [])],
     claude_md: p.claude_md || "",
+    yolo: !!p.yolo,
   }));
   renderProfilesEditor();
 }
@@ -2231,6 +2253,7 @@ $("#profileAdd").onclick = () => {
     commit_prompt: "",
     skills_dirs: [],
     claude_md: "",
+    yolo: false,
   });
   renderProfilesEditor();
   const inputs = $$("#profilesList .prof-name");
@@ -2250,6 +2273,7 @@ $("#saveProfiles").onclick = async () => {
     commit_prompt: (p.commit_prompt || "").trim() || null,
     skills_dirs: (p.skills_dirs || []).map((s) => s.trim()).filter(Boolean),
     claude_md: (p.claude_md || "").trim() || null,
+    yolo: !!p.yolo,
   }));
   try {
     const saved = await invoke("save_profiles", { profiles: payload });
@@ -2263,6 +2287,7 @@ $("#saveProfiles").onclick = async () => {
       commit_prompt: p.commit_prompt || "",
       skills_dirs: [...(p.skills_dirs || [])],
       claude_md: p.claude_md || "",
+      yolo: !!p.yolo,
     }));
     await loadProfiles();
     syncCurrentProfile(state.current);
@@ -4396,6 +4421,12 @@ function openWizard(cwd) {
   renderWizard();
   renderWizFiles();
   $("#wizNext").focus();
+  refreshYoloOk().then((changed) => {
+    if (!changed || $("#wizard").hidden) return;
+    // Its default follows: a folder that starts in yolo gets the box ticked once authorized.
+    if (wiz.draft.cwd) wiz.draft.yolo = yoloFor(wiz.draft.cwd);
+    renderWizard();
+  });
 }
 function closeWizard() {
   $("#wizard").hidden = true;
@@ -4534,8 +4565,13 @@ function renderWizard() {
   $("#wizPrompt").value = d.prompt;
   // Yolo is offered only once authorized (command line) and allowed in Settings → Advanced;
   // ticked in advance only where the folder or its group starts with it.
-  $("#wizYoloBox").hidden = !(state.yoloOk && state.prefs.allowYolo) && !yoloFor(d.cwd);
-  $("#wizYolo").checked = !!d.yolo;
+  const yoloShown = (state.yoloOk && state.prefs.allowYolo) || yoloFor(d.cwd);
+  $("#wizYoloBox").hidden = !yoloShown;
+  $("#wizYolo").checked = yoloShown && !!d.yolo;
+  // The options' title names yolo only where the box is there.
+  const more = $("#wizMore summary");
+  more.dataset.i18n = yoloShown ? "wiz.more" : "wiz.more_dirs";
+  more.textContent = T(more.dataset.i18n);
   updateWizRisk();
 }
 /** The AI to start, offered when Settings → Interface → "Conversations from" lists several. */
@@ -4859,6 +4895,7 @@ document.addEventListener("click", (e) => {
 const TABS = ["ui", "profiles", "term", "keys", "adv", "hist", "system", "debug", "skills", "odev", "claude"];
 async function openTab(tab) {
   $("#overlay").hidden = false;
+  if (await refreshYoloOk()) syncPrefControls();
   // The editors' full screen is kept between openings (and launches); other tabs never use it.
   setMdFull((tab === "claude" || tab === "skills") && !!state.prefs.mdFull);
   $("#mdLayout").classList.toggle("no-hist", state.prefs.mdHist === false);
@@ -4870,7 +4907,7 @@ async function openTab(tab) {
   if (tab === "term") loadGhosttyThemes();
   if (tab === "system") renderCheck(state.check) || runCheck();
   if (tab === "keys") renderShortcuts();
-  if (tab === "adv") renderLaunchers();
+  if (tab === "adv") (syncPrefControls(), renderLaunchers());
   if (tab === "hist") renderActivity();
   if (tab === "debug") await loadDebug();
   if (tab === "skills") await loadSkills();
