@@ -162,6 +162,17 @@ fn resolve_in(profiles: &[Profile], cwd: &str, home: Option<&Path>) -> Option<Pr
     best.map(|(_, p)| p.clone())
 }
 
+/// Expand a leading `~` or `~/` using the current user's home directory.
+pub(crate) fn expand_home(raw: &str) -> PathBuf {
+    let home = dirs::home_dir();
+    expand_home_with(raw, home.as_deref())
+}
+
+/// Look up a single profile by `id` from `~/.config/odev-desk/profiles.json`.
+pub(crate) fn find_profile(id: &str) -> Option<Profile> {
+    load_profiles().into_iter().find(|p| p.id == id)
+}
+
 /// Resolve the profile matching `cwd` from an already-loaded slice of profiles.
 pub(crate) fn resolve_profile_in(profiles: &[Profile], cwd: &str) -> Option<Profile> {
     let home = dirs::home_dir();

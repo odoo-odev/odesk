@@ -102,14 +102,60 @@ fn frontmatter(text: &str, key: &str) -> Option<String> {
     (!unquoted.is_empty()).then(|| unquoted.to_string())
 }
 
+fn collect_skills_in(dir: &Path, label: &str, off: &[String]) -> Vec<Skill> {
+    let scan_dir = if dir.join("skills").is_dir() {
+        dir.join("skills")
+    } else {
+        dir.to_path_buf()
+    };
+    let Ok(entries) = fs::read_dir(scan_dir) else {
+        return vec![];
+    };
+    let mut skills: Vec<Skill> = entries
+        .flatten()
+        .filter_map(|e| {
+            let file = e.path().join("SKILL.md");
+            let text = fs::read_to_string(&file).ok()?;
+            let dir = e.file_name().to_string_lossy().to_string();
+            let name = frontmatter(&text, "name").unwrap_or_else(|| dir.clone());
+            Some(Skill {
+                enabled: !off.contains(&name) && !off.contains(&dir),
+                description: frontmatter(&text, "description").unwrap_or_default(),
+                path: file.display().to_string(),
+                repo: label.to_string(),
+                name,
+                dir,
+            })
+        })
+        .collect();
+    skills.sort_by(|a, b| a.name.cmp(&b.name));
+    skills
+}
+
 #[tauri::command]
-pub fn list_skills() -> SkillList {
-    let root = repositories_root();
+pub fn list_skills(profile: Option<String>) -> SkillList {
     let off = disabled();
     let mut out = SkillList {
         repos: vec![],
         skills: vec![],
     };
+    if let Some(p) = profile
+        .as_deref()
+        .and_then(crate::profiles::find_profile)
+        .filter(|p| !p.skills_dirs.is_empty())
+    {
+        for raw in p.skills_dirs {
+            let path = crate::profiles::expand_home(&raw);
+            out.repos.push(Repo {
+                repo: raw.clone(),
+                cloned: path.is_dir(),
+                path: path.display().to_string(),
+            });
+            out.skills.extend(collect_skills_in(&path, &raw, &off));
+        }
+        return out;
+    }
+    let root = repositories_root();
     for repo in repos() {
         let path = root.join(&repo);
         out.repos.push(Repo {
@@ -117,28 +163,7 @@ pub fn list_skills() -> SkillList {
             cloned: path.is_dir(),
             path: path.display().to_string(),
         });
-        let Ok(entries) = fs::read_dir(path.join("skills")) else {
-            continue;
-        };
-        let mut skills: Vec<Skill> = entries
-            .flatten()
-            .filter_map(|e| {
-                let file = e.path().join("SKILL.md");
-                let text = fs::read_to_string(&file).ok()?;
-                let dir = e.file_name().to_string_lossy().to_string();
-                let name = frontmatter(&text, "name").unwrap_or_else(|| dir.clone());
-                Some(Skill {
-                    enabled: !off.contains(&name) && !off.contains(&dir),
-                    description: frontmatter(&text, "description").unwrap_or_default(),
-                    path: file.display().to_string(),
-                    repo: repo.clone(),
-                    name,
-                    dir,
-                })
-            })
-            .collect();
-        skills.sort_by(|a, b| a.name.cmp(&b.name));
-        out.skills.extend(skills);
+        out.skills.extend(collect_skills_in(&path, &repo, &off));
     }
     out
 }

@@ -85,17 +85,33 @@ pub struct CommitSuggestion {
 }
 
 const COMMIT_PROMPT: &str = "Use the odoo_commit_message_guidelines skill. Read the staged changes with `git diff --cached` (and `git diff --cached --stat`) and write the commit message for them, following the skill and the style of `git log -10 --oneline` in this repository. Reply with the commit message only: no preamble, no code fence, no explanation.";
+const GENERIC_COMMIT_PROMPT: &str = "Read the staged changes with `git diff --cached` (and `git diff --cached --stat`) and write a clear, concise commit message following the Conventional Commits style (or the style of `git log -10 --oneline` in this repository). Reply with the commit message only: no preamble, no code fence, no explanation.";
 
 /// `s` as one single-quoted shell word.
 pub(crate) fn shell_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', r"'\''"))
 }
 
-pub(crate) fn commit_command() -> String {
+pub(crate) fn commit_prompt_for(profile: Option<&crate::profiles::Profile>) -> &str {
+    if let Some(custom) = profile.and_then(|p| p.commit_prompt.as_deref()) {
+        return custom;
+    }
+    if profile.is_some_and(|p| !p.odoo_features) {
+        return GENERIC_COMMIT_PROMPT;
+    }
+    COMMIT_PROMPT
+}
+
+pub(crate) fn commit_command_with(prompt: &str) -> String {
     format!(
         "ODEV_NON_INTERACTIVE=1 odev ai --headless {}",
-        shell_quote(COMMIT_PROMPT)
+        shell_quote(prompt)
     )
+}
+
+#[cfg(test)]
+pub(crate) fn commit_command() -> String {
+    commit_command_with(COMMIT_PROMPT)
 }
 
 /// A line logged by odev: `[i] …`, `[!] …`, `[-] …`…
@@ -207,7 +223,9 @@ fn capped(text: &str, cap: usize) -> String {
 
 /// Ask `odev ai` for the message of the changes staged in the repository `root`.
 pub(crate) fn suggest_commit(root: &Path) -> Result<CommitSuggestion, String> {
-    let command = commit_command();
+    let profiles = crate::profiles::load_profiles();
+    let profile = crate::profiles::resolve_profile_in(&profiles, &root.to_string_lossy());
+    let command = commit_command_with(commit_prompt_for(profile.as_ref()));
     let out: Out = run_in(&command, AI_TIMEOUT, Some(root));
     if out.code.is_none() && out.text.starts_with("timed out") {
         return Err(format!(

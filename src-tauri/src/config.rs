@@ -158,48 +158,58 @@ pub fn set_odev_cfg(section: String, key: String, value: String) -> Result<(), S
 
 // ---------------------------------------------------------------- CLAUDE.md
 
-fn claude_md_path() -> PathBuf {
-    home().join(".claude").join("CLAUDE.md")
-}
-
-fn history_dir() -> PathBuf {
-    desk_dir().join("claude-md-history")
+fn claude_md_paths(profile: Option<&str>) -> (PathBuf, PathBuf) {
+    if let Some((id, custom)) = profile
+        .and_then(crate::profiles::find_profile)
+        .and_then(|p| p.claude_md.map(|c| (p.id, c)))
+    {
+        return (
+            crate::profiles::expand_home(&custom),
+            desk_dir().join("claude-md-history").join(id),
+        );
+    }
+    (
+        home().join(".claude").join("CLAUDE.md"),
+        desk_dir().join("claude-md-history"),
+    )
 }
 
 #[tauri::command]
-pub fn read_claude_md() -> String {
-    fs::read_to_string(claude_md_path()).unwrap_or_default()
+pub fn read_claude_md(profile: Option<String>) -> String {
+    let (md_path, _) = claude_md_paths(profile.as_deref());
+    fs::read_to_string(md_path).unwrap_or_default()
 }
 
-fn snapshot(content: &str) -> Result<(), String> {
-    fs::create_dir_all(history_dir()).map_err(|e| e.to_string())?;
+fn snapshot(hist_dir: &std::path::Path, content: &str) -> Result<(), String> {
+    fs::create_dir_all(hist_dir).map_err(|e| e.to_string())?;
     let mut name = Local::now().format("%Y%m%d-%H%M%S").to_string();
     // Two saves within the same second must not overwrite each other.
-    while history_dir().join(format!("{name}.md")).exists() {
+    while hist_dir.join(format!("{name}.md")).exists() {
         name.push('b');
     }
-    fs::write(history_dir().join(format!("{name}.md")), content).map_err(|e| e.to_string())
+    fs::write(hist_dir.join(format!("{name}.md")), content).map_err(|e| e.to_string())
 }
 
 /// Write CLAUDE.md and keep a copy in the history. The first save also keeps the
 /// version found on disk, so it can always be restored.
 #[tauri::command]
-pub fn save_claude_md(content: String) -> Result<(), String> {
-    let has_history = fs::read_dir(history_dir())
+pub fn save_claude_md(content: String, profile: Option<String>) -> Result<(), String> {
+    let (md_path, hist_dir) = claude_md_paths(profile.as_deref());
+    let has_history = fs::read_dir(&hist_dir)
         .map(|mut d| d.next().is_some())
         .unwrap_or(false);
-    let current = read_claude_md();
+    let current = fs::read_to_string(&md_path).unwrap_or_default();
     if !has_history && !current.is_empty() {
-        snapshot(&current)?;
+        snapshot(&hist_dir, &current)?;
     }
     if current == content && has_history {
         return Ok(());
     }
-    if let Some(parent) = claude_md_path().parent() {
+    if let Some(parent) = md_path.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    fs::write(claude_md_path(), &content).map_err(|e| e.to_string())?;
-    snapshot(&content)
+    fs::write(&md_path, &content).map_err(|e| e.to_string())?;
+    snapshot(&hist_dir, &content)
 }
 
 #[derive(Serialize)]
@@ -210,8 +220,9 @@ pub struct Version {
 }
 
 #[tauri::command]
-pub fn list_claude_md_history() -> Vec<Version> {
-    let mut out: Vec<Version> = fs::read_dir(history_dir())
+pub fn list_claude_md_history(profile: Option<String>) -> Vec<Version> {
+    let (_, hist_dir) = claude_md_paths(profile.as_deref());
+    let mut out: Vec<Version> = fs::read_dir(hist_dir)
         .map(|d| {
             d.flatten()
                 .filter_map(|e| {
@@ -235,11 +246,12 @@ pub fn list_claude_md_history() -> Vec<Version> {
 }
 
 #[tauri::command]
-pub fn read_claude_md_version(name: String) -> Result<String, String> {
+pub fn read_claude_md_version(name: String, profile: Option<String>) -> Result<String, String> {
     if name.contains('/') || name.contains("..") {
         return Err("invalid version name".into());
     }
-    fs::read_to_string(history_dir().join(format!("{name}.md"))).map_err(|e| e.to_string())
+    let (_, hist_dir) = claude_md_paths(profile.as_deref());
+    fs::read_to_string(hist_dir.join(format!("{name}.md"))).map_err(|e| e.to_string())
 }
 
 /// `key = value` lines of a Ghostty config (comments and blank lines skipped, the last

@@ -5962,7 +5962,7 @@ $("#dykCopy").onclick = () => copyText($("#dykCmd").textContent, T("dyk.copied")
 // ------------------------------------------------------------------ skills
 let skillData = { repos: [], skills: [] };
 async function loadSkills() {
-  skillData = await call("list_skills");
+  skillData = await call("list_skills", { profile: effectiveProfile()?.id || null });
   const sel = $("#repoFilter");
   const keep = sel.value;
   sel.innerHTML = "";
@@ -6119,7 +6119,7 @@ $("#saveCfg").onclick = async () => {
 // ------------------------------------------------------------------ CLAUDE.md
 let selectedVersion = null;
 async function loadClaudeMd() {
-  mdSet("mdEd", await call("read_claude_md"));
+  mdSet("mdEd", await call("read_claude_md", { profile: effectiveProfile()?.id || null }));
   mdTheme();
   await loadHistory();
 }
@@ -6128,7 +6128,7 @@ function versionLabel(name) {
   return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}:${m[6]}` : name;
 }
 async function loadHistory() {
-  const list = await call("list_claude_md_history");
+  const list = await call("list_claude_md_history", { profile: effectiveProfile()?.id || null });
   const ul = $("#hist");
   ul.innerHTML = "";
   if (!list.length) ul.append(el("li", "meta", T("md.none")));
@@ -6150,13 +6150,16 @@ async function loadHistory() {
   });
 }
 $("#saveMd").onclick = async () => {
-  await call("save_claude_md", { content: mdGet("mdEd") });
+  await call("save_claude_md", { content: mdGet("mdEd"), profile: effectiveProfile()?.id || null });
   toast(T("md.saved"));
   loadHistory();
 };
 $("#restoreMd").onclick = async () => {
   if (!selectedVersion) return;
-  mdSet("mdEd", await call("read_claude_md_version", { name: selectedVersion }));
+  mdSet(
+    "mdEd",
+    await call("read_claude_md_version", { name: selectedVersion, profile: effectiveProfile()?.id || null }),
+  );
   editors.mdEd.dirty = true;
   toast(T("md.loaded", { when: versionLabel(selectedVersion) }));
 };
