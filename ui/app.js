@@ -4898,24 +4898,20 @@ $("#headNewMore").onclick = (e) => {
     $("#headNewMore"),
   );
 };
-function openShellTerminal(cwd) {
-  runTask(T("menu.terminal"), "${SHELL:-/bin/sh}", undefined, cwd || undefined);
-}
 $("#mainMenuBtn").onclick = (e) => {
   e.stopPropagation();
   const cwd = currentCwd();
   showMenu(
     [
       // With the command of Settings → Advanced, else in the file manager.
-      ...convFolders().flatMap((d) => [
+      ...convFolders().flatMap((d, i) => [
         [T("menu.folder", { name: baseName(d) }), "", () => openFolder(d)],
-        [T("menu.terminal", { name: baseName(d) }), "", () => openTerminalIn(d)],
+        [T("menu.terminal", { name: baseName(d) }), i === 0 ? "Ctrl+Alt+T" : "", () => openTerminalIn(d)],
       ]),
       usable("#addFileBtn") && [T("menu.addfile"), "", () => $("#addFileBtn").click()],
       !$("#renameBtn").hidden && [T("conv.rename"), "F2", startHeaderRename],
       usable("#relaunch") && [T("menu.restart"), "Ctrl+Shift+R", () => $("#relaunch").click()],
       usable("#stopBtn") && [T("conv.stop"), "", () => $("#stopBtn").click()],
-      [T("menu.terminal"), "Ctrl+Alt+T", () => openShellTerminal(cwd || PROJECT)],
       (cwd || PROJECT) && [T("editor.open"), "Ctrl+Alt+E", () => openInEditor(cwd || PROJECT)],
       (cwd || PROJECT) && [T("proj.menu"), "", () => openProjectSettings(cwd || PROJECT)],
       cwd && PROJECT !== cwd && [T("win.open_here", { name: baseName(cwd) }), "", () => openProjectWindow(cwd)],
@@ -5036,7 +5032,7 @@ const SHORTCUTS = [
     () => (dockOpen() || !$("#gitBtn").disabled) && $("#gitBtn").click(),
   ],
   ["sc.g_conv", "sc.editor", "Ctrl+Alt+E", ["ctrl+alt+e"], ["ctrl+alt+e"], () => openInEditor(curCwd())],
-  ["sc.g_conv", "sc.terminal", "Ctrl+Alt+T", ["ctrl+alt+t"], ["ctrl+alt+t"], () => openShellTerminal(curCwd())],
+  ["sc.g_conv", "sc.terminal", "Ctrl+Alt+T", ["ctrl+alt+t"], ["ctrl+alt+t"], () => openTerminalIn(curCwd() || PROJECT)],
   ["sc.g_conv", "sc.push", "Ctrl+Alt+P", ["ctrl+alt+p"], ["ctrl+alt+p"], () => !$("#quickPush").hidden && quickPush()],
   ["sc.g_view", "sc.panel", "Ctrl+J", ["ctrl+j"], ["ctrl+shift+j"], toggleBp],
   ["sc.g_view", "sc.sidebar", "Ctrl+B", ["ctrl+b"], ["ctrl+shift+b"], toggleSidebar],
