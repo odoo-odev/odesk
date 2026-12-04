@@ -700,6 +700,11 @@ function groups() {
   if (live.length && others)
     out.push({ key: "main", label: T("group.main"), cls: "main", main: true, items: { length: others } });
   if (pins.length) out.push({ key: "pinned", label: T("group.pinned"), cls: "pinned", icon: "pin", items: pins });
+  // Profiles set (Settings → Profiles): they are the sections, in place of the groups.
+  if (state.profiles.length) {
+    profileSections(out, rest, activeProfile);
+    return out;
+  }
   // Only Default: no group header, the list is as it always was.
   if (!own.length) {
     subGroups(out, rest, "");
@@ -726,6 +731,54 @@ function groups() {
     if (color) for (const entry of out.slice(from)) entry.color = color;
   }
   return out;
+}
+/**
+ * With profiles, the list's sections: one per profile in the order of Settings → Profiles, then
+ * the conversations of no profile, each in its profile's colour; empty ones are left out. A
+ * profile picked in the switcher shows its conversations alone, without a header repeating it.
+ */
+function profileSections(out, rest, active) {
+  const tint = (from, color) => color && out.slice(from).forEach((entry) => (entry.color = color));
+  if (active) {
+    const from = out.length;
+    subGroups(out, rest, "");
+    tint(from, active.accent);
+    return;
+  }
+  const byId = new Map();
+  for (const s of rest) {
+    const id = sessionProfileId(s);
+    if (!byId.has(id)) byId.set(id, []);
+    byId.get(id).push(s);
+  }
+  for (const profile of [...state.profiles, null]) {
+    const id = profile?.id || "";
+    const mine = byId.get(id);
+    if (!mine?.length) continue;
+    const from = out.length;
+    out.push({
+      key: `profile:${id}`,
+      space: true,
+      profile,
+      label: profile ? profile.name : T("profiles.none"),
+      cls: "space",
+      items: { length: mine.length },
+    });
+    subGroups(out, mine, `profile:${id}:`);
+    tint(from, profile?.accent);
+  }
+}
+/** Right-click on a profile's section: show it alone, or edit the profiles. */
+function openProfileSectionMenu(profile, x, y) {
+  showMenu(
+    [
+      profile && [T("profiles.only", { name: profile.name }), "", () => setActiveProfile(profile.id)],
+      [T("profiles.edit"), "", () => openTab("profiles")],
+    ],
+    null,
+    x,
+    y,
+  );
 }
 /** Default, then the user's own groups. */
 function groupList() {
@@ -889,7 +942,7 @@ function groupHeader(g, closed) {
   else h.append(el("span", "gl", g.label));
   h.append(el("span", "gc", String(g.items.length)));
   if (g.tip) h.title = g.tip;
-  if (g.space && state.prefs.groupFilter) {
+  if (g.own && state.prefs.groupFilter) {
     // Only this group shown: the way back to all of them.
     const all = el("button", "gpin on", "✕");
     all.title = T("groups.all");
@@ -921,6 +974,11 @@ function groupHeader(g, closed) {
     h.oncontextmenu = (e) => {
       e.preventDefault();
       openGroupMenu(g.own, e.clientX, e.clientY);
+    };
+  if (g.key.startsWith("profile:"))
+    h.oncontextmenu = (e) => {
+      e.preventDefault();
+      openProfileSectionMenu(g.profile, e.clientX, e.clientY);
     };
   return h;
 }
@@ -1257,8 +1315,11 @@ function tabEl(key, profile) {
   if (state.prefs.tabPath && cwd) {
     const label = el("span", "tab-lbl");
     const folder = el("span", "tab-p", baseName(cwd));
-    // In its group's colour, as in the list (Group settings → Colour).
-    const color = (state.prefs.groupSettings || {})[s ? groupIdOf(s) : folderGroupFor(cwd)]?.color;
+    // In its group's colour, as in the list (Group settings → Colour). With profiles, the tab's
+    // underline already carries its profile's colour.
+    const color = state.profiles.length
+      ? ""
+      : (state.prefs.groupSettings || {})[s ? groupIdOf(s) : folderGroupFor(cwd)]?.color;
     if (color) folder.style.color = color;
     label.append(title, folder);
     tab.title += `\n${shortPath(cwd)}`;
@@ -1424,10 +1485,13 @@ function openConvMenu(s, anchorEl, x, y) {
       state.terms.get(s.id)?.alive && [T("conv.stop"), "", () => stopConv(s.id)],
       isClaude(s) && [T("conv.rename"), "F2", () => startRename(s.id)],
       [pinned ? T("conv.unpin") : T("conv.pin"), "", () => togglePin(s.id)],
-      ...groupList()
-        .filter((g) => g.id !== groupIdOf(s))
-        .map((g) => [T("groups.move_to", { name: g.name }), "", () => moveToGroup(s, g.id)]),
-      [T("groups.new_with"), "", () => newGroup({ session: s })],
+      // With profiles, a conversation's section is its folder's profile: nothing to move.
+      ...(state.profiles.length
+        ? []
+        : groupList()
+            .filter((g) => g.id !== groupIdOf(s))
+            .map((g) => [T("groups.move_to", { name: g.name }), "", () => moveToGroup(s, g.id)])),
+      !state.profiles.length && [T("groups.new_with"), "", () => newGroup({ session: s })],
       (gitCache.get(dir) || gitCache.get(s.cwd)) && [T("git.open"), "Ctrl+Shift+G", () => openGitPanel(dir, s.id)],
       dir && [T("editor.open"), "Ctrl+Alt+E", () => openInEditor(dir)],
       // The conversation's workspace, and where Claude went last when it left it (cd).
@@ -1531,10 +1595,13 @@ function openFolderMenu(folder, x, y) {
       [T("folder.terminal"), "", () => openTerminalIn(folder)],
       [T("folder.copy_path"), "", () => copyText(folder, T("copy.path"))],
       [T("proj.menu"), "", () => openProjectSettings(folder)],
-      ...groupList()
-        .filter((g) => g.id !== folderGroupFor(folder))
-        .map((g) => [T("groups.move_folder_to", { name: g.name }), "", () => moveFolderToGroup(folder, g.id)]),
-      [T("groups.new_with_folder"), "", () => newGroup({ folder })],
+      // With profiles, a folder's section is its profile's: its roots say where it goes.
+      ...(state.profiles.length
+        ? []
+        : groupList()
+            .filter((g) => g.id !== folderGroupFor(folder))
+            .map((g) => [T("groups.move_folder_to", { name: g.name }), "", () => moveFolderToGroup(folder, g.id)])),
+      !state.profiles.length && [T("groups.new_with_folder"), "", () => newGroup({ folder })],
       PROJECT !== folder && [T("win.open_here", { name: baseName(folder) }), "", () => openProjectWindow(folder)],
     ],
     null,
@@ -1913,10 +1980,10 @@ function profileForCwd(cwd) {
 
 const activeProfileObj = () => profileById(PROFILE_WIN || state.prefs.activeProfile);
 const effectiveProfile = () => activeProfileObj() || state.currentProfile;
+/** The profile id of conversation `s` ("" for none): the backend's, else its folder's. */
+const sessionProfileId = (s) => profileById(s.profile)?.id || profileForCwd(s.cwd || s.last_cwd)?.id || "";
 function sessionMatchesProfile(s, profile) {
-  if (!profile) return true;
-  const resolved = s.profile || profileForCwd(s.cwd || s.last_cwd)?.id || "";
-  return resolved === profile.id;
+  return !profile || sessionProfileId(s) === profile.id;
 }
 
 function renderProfileBadge() {

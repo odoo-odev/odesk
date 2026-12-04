@@ -365,6 +365,9 @@ const I18N = {
     "nav.ui": "Interface",
     "nav.profiles": "Profiles",
     "profiles.title": "Profiles",
+    "profiles.none": "Other",
+    "profiles.only": "Show only {name}",
+    "profiles.edit": "Edit profiles…",
     "profiles.add": "+ Add profile",
     "profiles.hint":
       "Bind root folders (e.g. ~/odoo, ~/perso) to a launcher, accent color, skills folders and CLAUDE.md. Each conversation matches the longest root.",
@@ -1140,6 +1143,9 @@ const I18N = {
     "nav.ui": "Interface",
     "nav.profiles": "Profils",
     "profiles.title": "Profils",
+    "profiles.none": "Autres",
+    "profiles.only": "N'afficher que {name}",
+    "profiles.edit": "Modifier les profils…",
     "profiles.add": "+ Ajouter un profil",
     "profiles.hint":
       "Associe des dossiers racines (ex. ~/odoo, ~/perso) à un lanceur, une couleur, des dossiers de skills et un CLAUDE.md. Chaque conversation utilise la racine la plus longue.",
