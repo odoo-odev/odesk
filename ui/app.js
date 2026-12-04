@@ -209,7 +209,6 @@ const PREF_DEFAULTS = {
   sidePeek: true, // list hidden: pointing at the left edge slides it over the terminal
   sidePeekEdge: "6", // the width in px of that edge strip
   headIcons: true, // GNOME-style header: + and ▾ on the left, overview and ☰ menu on the right
-  statusDiff: false, // the open conversation's uncommitted changes in the status bar
   sbHidden: [], // status bar items turned off from its right-click menu
   projectDirs: {}, // project folder -> other folders every conversation in it can open
   projectAgent: {}, // project folder -> the AI its new conversations start with
@@ -1780,8 +1779,7 @@ function setPref(key, value) {
   savePrefs();
   if (key === "lang") return applyLang();
   if (key === "headIcons") applyHeadLayout();
-  if (key === "statusDiff") updateSbDiff();
-  if (key === "statusDiff" || key === "sbHidden") applySbItems();
+  if (key === "sbHidden") applySbItems();
   syncPrefControls();
   if (needsAll() !== was) loadPage(true);
   else renderList();
@@ -6286,18 +6284,17 @@ $("#palQ").onkeydown = (e) => {
 $("#palette").onclick = (e) => e.target.id === "palette" && closePalette();
 
 // ------------------------------------------------------------------ status bar items
-// Right-click on the status bar: tick the items it shows. "Changes" is off until ticked there.
+// Right-click on the status bar: tick the items it shows.
 const SB_ITEMS = [
   ["sbLive", "sb.item_live"],
   ["sbSession", "sb.item_session"],
-  ["sbDiff", "sb.item_diff"],
   ["sbOut", "sb.item_out"],
   ["sbCheck", "sb.item_check"],
   ["sbHist", "nav.hist"],
   ["sbKeys", "sb.item_keys"],
   ["sbVersions", "sb.item_versions"],
 ];
-const sbShown = (id) => (id === "sbDiff" ? !!state.prefs.statusDiff : !(state.prefs.sbHidden || []).includes(id));
+const sbShown = (id) => !(state.prefs.sbHidden || []).includes(id);
 function applySbItems() {
   for (const [id] of SB_ITEMS) $(`#${id}`).classList.toggle("sb-off", !sbShown(id));
 }
@@ -6308,7 +6305,6 @@ $("#statusbar").oncontextmenu = (e) => {
       `${sbShown(id) ? "✓" : "\u2003"} ${T(key)}`,
       "",
       () => {
-        if (id === "sbDiff") return setPref("statusDiff", !state.prefs.statusDiff);
         const hidden = new Set(state.prefs.sbHidden || []);
         if (hidden.has(id)) hidden.delete(id);
         else hidden.add(id);
@@ -6321,44 +6317,6 @@ $("#statusbar").oncontextmenu = (e) => {
   );
 };
 
-// ------------------------------------------------------------------ uncommitted changes in the status bar
-// Files changed since the last commit in the open conversation's or task's folder (+ lines −
-// lines, and new files), when ticked in the status bar's right-click menu. A click opens the
-// Git panel.
-function diffDir() {
-  const cur = state.current;
-  if (!cur) return "";
-  return cur.session ? gitCwd(cur.session) : cur.draft?.cwd || "";
-}
-async function updateSbDiff() {
-  const b = $("#sbDiff");
-  const dir = state.prefs.statusDiff ? diffDir() : "";
-  if (!dir) return (b.hidden = true);
-  const st = await invoke("git_diff_stat", { path: dir }).catch(() => null);
-  if (diffDir() !== dir) return; // another conversation opened meanwhile
-  b.hidden = !st;
-  if (!st) return;
-  const clean = !st.files && !st.untracked;
-  b.classList.toggle("dirty", !clean);
-  b.replaceChildren(
-    ...(clean
-      ? [el("span", "", T("sb.diff_clean"))]
-      : [
-          el("span", "", tn("sb.diff_files", st.files + st.untracked)),
-          el("span", "add", `+${st.insertions}`),
-          el("span", "del", `−${st.deletions}`),
-          ...(st.untracked ? [el("span", "new", tn("sb.diff_new", st.untracked))] : []),
-        ]),
-  );
-  b.title = T("sb.diff_tip", { dir: shortPath(dir) });
-}
-$("#sbDiff").onclick = () => {
-  const cur = state.current;
-  const dir = diffDir();
-  if (dir) openGitPanel(dir, cur?.session?.id);
-};
-setInterval(() => !document.hidden && state.prefs.statusDiff && updateSbDiff(), 5000);
-
 function updateStatusbar() {
   const live = [...state.terms.values()].filter((t) => t.alive).length;
   $("#sbLive").textContent = T("sb.live", { n: live });
@@ -6366,7 +6324,6 @@ function updateStatusbar() {
   const s = state.current?.session;
   $("#sbSession").hidden = !s;
   if (s) $("#sbSession").textContent = s.id;
-  updateSbDiff();
 }
 $("#sbSession").onclick = async () => {
   const id = state.current?.session?.id;

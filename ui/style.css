@@ -3561,24 +3561,6 @@ body.csd .win-resize {
   cursor: se-resize;
 }
 
-/* uncommitted changes of the open conversation (Changes in the status bar) */
-.sb-diff {
-  display: inline-flex;
-  gap: 6px;
-}
-.sb-diff[hidden] {
-  display: none;
-}
-.sb-diff .add {
-  color: var(--ok);
-}
-.sb-diff .del {
-  color: var(--danger);
-}
-.sb-diff .new {
-  color: var(--warn);
-}
-
 /* status bar items turned off from its right-click menu */
 .statusbar .sb-off {
   display: none !important;

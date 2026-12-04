@@ -356,74 +356,6 @@ pub async fn git_info(paths: Vec<String>) -> HashMap<String, Option<GitBrief>> {
         .unwrap_or_default()
 }
 
-/// Size of what is not committed yet, for the status bar.
-#[derive(Serialize, Debug, Default, PartialEq)]
-pub struct DiffStat {
-    /// Tracked files changed (staged or not) since the last commit.
-    files: u32,
-    insertions: u32,
-    deletions: u32,
-    /// New files git does not track yet (ignored ones left out).
-    untracked: u32,
-}
-
-/// Empty tree: what an unborn branch (no commit yet) is compared with.
-const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-
-/// Parse `git diff --numstat`: `added<TAB>deleted<TAB>path`, `-` for a binary file.
-fn parse_numstat(out: &str) -> DiffStat {
-    let mut stat = DiffStat::default();
-    for line in out.lines().filter(|l| !l.is_empty()) {
-        let mut cols = line.splitn(3, '\t');
-        let (Some(add), Some(del)) = (cols.next(), cols.next()) else {
-            continue;
-        };
-        stat.files += 1;
-        stat.insertions += add.parse().unwrap_or(0);
-        stat.deletions += del.parse().unwrap_or(0);
-    }
-    stat
-}
-
-fn diff_stat(path: &str) -> Result<DiffStat, String> {
-    let root = root_of(path)?;
-    let numstat = |base: &str| {
-        git(
-            &root,
-            &[
-                "diff",
-                base,
-                "--numstat",
-                "--no-color",
-                "--no-ext-diff",
-                "--no-renames",
-            ],
-            &Opts::read(),
-        )
-    };
-    let mut out = numstat("HEAD");
-    if !out.ok() {
-        out = numstat(EMPTY_TREE);
-    }
-    if !out.ok() {
-        return Err(out.error());
-    }
-    let mut stat = parse_numstat(&out.stdout_text());
-    let others = git(
-        &root,
-        &["ls-files", "--others", "--exclude-standard", "-z"],
-        &Opts::read(),
-    );
-    if others.ok() {
-        stat.untracked = others
-            .stdout_text()
-            .split('\0')
-            .filter(|p| !p.is_empty())
-            .count() as u32;
-    }
-    Ok(stat)
-}
-
 /// The repositories inside `path` when it is not one itself (see [`nested`]); none when it is.
 #[tauri::command]
 pub async fn git_repos_in(path: String) -> Vec<String> {
@@ -435,13 +367,6 @@ pub async fn git_repos_in(path: String) -> Vec<String> {
     })
     .await
     .unwrap_or_default()
-}
-
-#[tauri::command]
-pub async fn git_diff_stat(path: String) -> Result<DiffStat, String> {
-    tauri::async_runtime::spawn_blocking(move || diff_stat(&path))
-        .await
-        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -614,29 +539,5 @@ mod tests {
         assert!(diff("/", "../x", false).is_err());
         assert!(!commit("/tmp", "  \n").ok);
         assert_eq!(commit("/tmp", "").output, "Write a commit message.");
-    }
-}
-
-#[cfg(test)]
-mod diff_stat_tests {
-    use super::*;
-
-    #[test]
-    fn numstat_counts_lines_and_binaries() {
-        let stat = parse_numstat("3\t1\tsrc/a.rs\n-\t-\timg.png\n10\t0\tdir with space/b.py\n");
-        assert_eq!(
-            stat,
-            DiffStat {
-                files: 3,
-                insertions: 13,
-                deletions: 1,
-                untracked: 0
-            }
-        );
-    }
-
-    #[test]
-    fn numstat_empty() {
-        assert_eq!(parse_numstat(""), DiffStat::default());
     }
 }

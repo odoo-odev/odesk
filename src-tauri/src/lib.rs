@@ -100,7 +100,6 @@ pub fn run() {
             git::git_info,
             git::git_repos_in,
             git::git_status,
-            git::git_diff_stat,
             agents::installed_agents,
             yolo::yolo_authorized,
             mcp::read_project_mcp,
