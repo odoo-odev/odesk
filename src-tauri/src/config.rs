@@ -158,16 +158,7 @@ pub fn set_odev_cfg(section: String, key: String, value: String) -> Result<(), S
 
 // ---------------------------------------------------------------- CLAUDE.md
 
-fn claude_md_paths(profile: Option<&str>) -> (PathBuf, PathBuf) {
-    if let Some((id, custom)) = profile
-        .and_then(crate::profiles::find_profile)
-        .and_then(|p| p.claude_md.map(|c| (p.id, c)))
-    {
-        return (
-            crate::profiles::expand_home(&custom),
-            desk_dir().join("claude-md-history").join(id),
-        );
-    }
+fn claude_md_paths() -> (PathBuf, PathBuf) {
     (
         home().join(".claude").join("CLAUDE.md"),
         desk_dir().join("claude-md-history"),
@@ -175,8 +166,8 @@ fn claude_md_paths(profile: Option<&str>) -> (PathBuf, PathBuf) {
 }
 
 #[tauri::command]
-pub fn read_claude_md(profile: Option<String>) -> String {
-    let (md_path, _) = claude_md_paths(profile.as_deref());
+pub fn read_claude_md() -> String {
+    let (md_path, _) = claude_md_paths();
     fs::read_to_string(md_path).unwrap_or_default()
 }
 
@@ -193,8 +184,8 @@ fn snapshot(hist_dir: &std::path::Path, content: &str) -> Result<(), String> {
 /// Write CLAUDE.md and keep a copy in the history. The first save also keeps the
 /// version found on disk, so it can always be restored.
 #[tauri::command]
-pub fn save_claude_md(content: String, profile: Option<String>) -> Result<(), String> {
-    let (md_path, hist_dir) = claude_md_paths(profile.as_deref());
+pub fn save_claude_md(content: String) -> Result<(), String> {
+    let (md_path, hist_dir) = claude_md_paths();
     let has_history = fs::read_dir(&hist_dir)
         .map(|mut d| d.next().is_some())
         .unwrap_or(false);
@@ -220,8 +211,8 @@ pub struct Version {
 }
 
 #[tauri::command]
-pub fn list_claude_md_history(profile: Option<String>) -> Vec<Version> {
-    let (_, hist_dir) = claude_md_paths(profile.as_deref());
+pub fn list_claude_md_history() -> Vec<Version> {
+    let (_, hist_dir) = claude_md_paths();
     let mut out: Vec<Version> = fs::read_dir(hist_dir)
         .map(|d| {
             d.flatten()
@@ -246,11 +237,11 @@ pub fn list_claude_md_history(profile: Option<String>) -> Vec<Version> {
 }
 
 #[tauri::command]
-pub fn read_claude_md_version(name: String, profile: Option<String>) -> Result<String, String> {
+pub fn read_claude_md_version(name: String) -> Result<String, String> {
     if name.contains('/') || name.contains("..") {
         return Err("invalid version name".into());
     }
-    let (_, hist_dir) = claude_md_paths(profile.as_deref());
+    let (_, hist_dir) = claude_md_paths();
     fs::read_to_string(hist_dir.join(format!("{name}.md"))).map_err(|e| e.to_string())
 }
 

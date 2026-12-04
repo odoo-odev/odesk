@@ -2260,21 +2260,6 @@ function renderProfilesEditor() {
     launcher.value = p.launcher || "";
     launcher.oninput = () => (p.launcher = launcher.value);
 
-    const claudeMd = el("input", "input mono");
-    claudeMd.placeholder = T("profiles.claude_md_ph");
-    claudeMd.value = p.claude_md || "";
-    claudeMd.oninput = () => (p.claude_md = claudeMd.value);
-
-    const skills = el("textarea", "input mono");
-    skills.placeholder = "~/perso/Tools/skills";
-    skills.value = (p.skills_dirs || []).join("\n");
-    skills.oninput = () => (p.skills_dirs = profileLines(skills.value));
-    const addSkill = profileBrowseBtn((dir) => {
-      const next = [...profileLines(skills.value), dir];
-      p.skills_dirs = next;
-      skills.value = next.join("\n");
-    });
-
     const commit = el("textarea", "input");
     commit.placeholder = T("profiles.commit_prompt_ph");
     commit.value = p.commit_prompt || "";
@@ -2283,8 +2268,6 @@ function renderProfilesEditor() {
     grid.append(
       profileField(T("profiles.roots"), roots, "full", addRoot),
       profileField(T("profiles.launcher"), launcher),
-      profileField(T("profiles.claude_md"), claudeMd),
-      profileField(T("profiles.skills_dirs"), skills, "", addSkill),
       profileField(T("profiles.commit_prompt"), commit),
     );
 
@@ -2323,8 +2306,6 @@ async function loadProfilesEditor() {
     accent: p.accent || "#714b67",
     odoo_features: p.odoo_features !== false,
     commit_prompt: p.commit_prompt || "",
-    skills_dirs: [...(p.skills_dirs || [])],
-    claude_md: p.claude_md || "",
     yolo: !!p.yolo,
   }));
   renderProfilesEditor();
@@ -2339,8 +2320,6 @@ $("#profileAdd").onclick = () => {
     accent: "#714b67",
     odoo_features: true,
     commit_prompt: "",
-    skills_dirs: [],
-    claude_md: "",
     yolo: false,
   });
   renderProfilesEditor();
@@ -2359,8 +2338,6 @@ $("#saveProfiles").onclick = async () => {
     accent: (p.accent || "").trim() || null,
     odoo_features: p.odoo_features !== false,
     commit_prompt: (p.commit_prompt || "").trim() || null,
-    skills_dirs: (p.skills_dirs || []).map((s) => s.trim()).filter(Boolean),
-    claude_md: (p.claude_md || "").trim() || null,
     yolo: !!p.yolo,
   }));
   try {
@@ -2373,8 +2350,6 @@ $("#saveProfiles").onclick = async () => {
       accent: p.accent || "#714b67",
       odoo_features: p.odoo_features !== false,
       commit_prompt: p.commit_prompt || "",
-      skills_dirs: [...(p.skills_dirs || [])],
-      claude_md: p.claude_md || "",
       yolo: !!p.yolo,
     }));
     await loadProfiles();
@@ -6459,29 +6434,8 @@ $("#dykCopy").onclick = () => copyText($("#dykCmd").textContent, T("dyk.copied")
 
 // ------------------------------------------------------------------ skills
 let skillData = { repos: [], skills: [] };
-let skillsProfileId = "";
-let claudeProfileId = "";
-function syncSettingsProfileSelect(sel, currentId) {
-  if (!sel) return "";
-  if (!state.profiles.length) {
-    sel.hidden = true;
-    sel.innerHTML = "";
-    return "";
-  }
-  sel.hidden = false;
-  sel.innerHTML = "";
-  sel.add(new Option(T("profiles.default_scope"), ""));
-  for (const p of state.profiles) sel.add(new Option(p.name, p.id));
-  const valid = currentId && profileById(currentId) ? currentId : "";
-  sel.value = valid;
-  return valid;
-}
-
-async function loadSkills(profileId) {
-  if (profileId === undefined) skillsProfileId = effectiveProfile()?.id || "";
-  else skillsProfileId = profileId || "";
-  skillsProfileId = syncSettingsProfileSelect($("#skillsProfile"), skillsProfileId);
-  skillData = await call("list_skills", { profile: skillsProfileId || null });
+async function loadSkills() {
+  skillData = await call("list_skills");
   const sel = $("#repoFilter");
   const keep = sel.value;
   sel.innerHTML = "";
@@ -6522,7 +6476,6 @@ function renderSkills() {
   }
 }
 $("#repoFilter").onchange = renderSkills;
-$("#skillsProfile").onchange = (e) => loadSkills(e.target.value);
 let editing = null;
 async function editSkill(s) {
   editing = s;
@@ -6674,24 +6627,17 @@ $("#refreshRelNotes").onclick = loadOdevReleaseNotes;
 
 // ------------------------------------------------------------------ CLAUDE.md
 let selectedVersion = null;
-async function loadClaudeMd(profileId) {
-  if (profileId === undefined) claudeProfileId = effectiveProfile()?.id || "";
-  else claudeProfileId = profileId || "";
-  claudeProfileId = syncSettingsProfileSelect($("#claudeProfile"), claudeProfileId);
-  const prof = profileById(claudeProfileId);
-  const pathEl = $("#claudeMdPath");
-  if (pathEl) pathEl.textContent = prof?.claude_md || "~/.claude/CLAUDE.md";
-  mdSet("mdEd", await call("read_claude_md", { profile: claudeProfileId || null }));
+async function loadClaudeMd() {
+  mdSet("mdEd", await call("read_claude_md"));
   mdTheme();
   await loadHistory();
 }
-$("#claudeProfile").onchange = (e) => loadClaudeMd(e.target.value);
 function versionLabel(name) {
   const m = name.match(/^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/);
   return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}:${m[6]}` : name;
 }
 async function loadHistory() {
-  const list = await call("list_claude_md_history", { profile: claudeProfileId || null });
+  const list = await call("list_claude_md_history");
   const ul = $("#hist");
   ul.innerHTML = "";
   if (!list.length) ul.append(el("li", "meta", T("md.none")));
@@ -6713,13 +6659,13 @@ async function loadHistory() {
   });
 }
 $("#saveMd").onclick = async () => {
-  await call("save_claude_md", { content: mdGet("mdEd"), profile: claudeProfileId || null });
+  await call("save_claude_md", { content: mdGet("mdEd") });
   toast(T("md.saved"));
   loadHistory();
 };
 $("#restoreMd").onclick = async () => {
   if (!selectedVersion) return;
-  mdSet("mdEd", await call("read_claude_md_version", { name: selectedVersion, profile: claudeProfileId || null }));
+  mdSet("mdEd", await call("read_claude_md_version", { name: selectedVersion }));
   editors.mdEd.dirty = true;
   toast(T("md.loaded", { when: versionLabel(selectedVersion) }));
 };

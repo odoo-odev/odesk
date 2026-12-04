@@ -36,12 +36,6 @@ pub struct Profile {
     /// Optional custom commit-message prompt for this profile.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub commit_prompt: Option<String>,
-    /// Optional skills directories for this profile (supports `~` expansion).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub skills_dirs: Vec<String>,
-    /// Optional path to the `CLAUDE.md` file for this profile (supports `~` expansion).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub claude_md: Option<String>,
     /// New conversations in this profile start in yolo mode. Only ever applied once the command
     /// line authorized yolo (`odesk --yolo on`); the app offers the switch only then.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -108,11 +102,9 @@ fn normalize_profile(mut profile: Profile) -> Result<Profile, String> {
         return Err(format!("Invalid profile id: {}", profile.id));
     }
     profile.roots = clean_vec(profile.roots);
-    profile.skills_dirs = clean_vec(profile.skills_dirs);
     profile.launcher = clean_opt(profile.launcher);
     profile.accent = clean_opt(profile.accent);
     profile.commit_prompt = clean_opt(profile.commit_prompt);
-    profile.claude_md = clean_opt(profile.claude_md);
     Ok(profile)
 }
 
@@ -196,17 +188,6 @@ fn resolve_in(profiles: &[Profile], cwd: &str, home: Option<&Path>) -> Option<Pr
         }
     }
     best.map(|(_, p)| p.clone())
-}
-
-/// Expand a leading `~` or `~/` using the current user's home directory.
-pub(crate) fn expand_home(raw: &str) -> PathBuf {
-    let home = dirs::home_dir();
-    expand_home_with(raw, home.as_deref())
-}
-
-/// Look up a single profile by `id` from `~/.config/odev-desk/profiles.json`.
-pub(crate) fn find_profile(id: &str) -> Option<Profile> {
-    load_profiles().into_iter().find(|p| p.id == id)
 }
 
 /// Resolve the profile matching `cwd` from an already-loaded slice of profiles.
@@ -331,8 +312,6 @@ mod tests {
             accent: None,
             odoo_features: true,
             commit_prompt: None,
-            skills_dirs: vec![],
-            claude_md: None,
             yolo: false,
         }
     }

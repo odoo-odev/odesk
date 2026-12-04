@@ -1005,8 +1005,8 @@
               <button class="btn sm" id="profileAdd" type="button" data-i18n="profiles.add">+ Add profile</button>
             </div>
             <p class="hint" data-i18n="profiles.hint">
-              Bind root folders (e.g. ~/odoo, ~/perso) to a launcher, accent color, skills folders and CLAUDE.md. Each conversation matches
-              the most precise root.
+              Bind root folders (e.g. ~/odoo, ~/perso) to a launcher, an accent color and a commit prompt. Each conversation matches the
+              most precise root.
             </p>
             <div class="prof-list" id="profilesList"></div>
             <div class="risk" id="profilesError" role="alert" hidden></div>
@@ -1260,7 +1260,6 @@
             <div class="pane-head row between">
               <h3 data-i18n="nav.skills">Skills</h3>
               <div class="row">
-                <select class="input auto" id="skillsProfile" aria-label="Profile" data-i18n-aria="profile.aria" hidden></select>
                 <select class="input auto" id="repoFilter"></select>
               </div>
             </div>
@@ -1319,7 +1318,6 @@
                 <p class="sub mono" id="claudeMdPath">~/.claude/CLAUDE.md</p>
               </div>
               <div class="row">
-                <select class="input auto" id="claudeProfile" aria-label="Profile" data-i18n-aria="profile.aria" hidden></select>
                 <button class="btn sm" id="toggleHist" aria-pressed="true" data-i18n="md.history_btn">History</button
                 ><button class="btn sm" data-fullscreen title="Full screen" data-i18n-title="md.full" data-i18n="md.full_btn">
                   ⤢ Full screen

@@ -133,28 +133,12 @@ fn collect_skills_in(dir: &Path, label: &str, off: &[String]) -> Vec<Skill> {
 }
 
 #[tauri::command]
-pub fn list_skills(profile: Option<String>) -> SkillList {
+pub fn list_skills() -> SkillList {
     let off = disabled();
     let mut out = SkillList {
         repos: vec![],
         skills: vec![],
     };
-    if let Some(p) = profile
-        .as_deref()
-        .and_then(crate::profiles::find_profile)
-        .filter(|p| !p.skills_dirs.is_empty())
-    {
-        for raw in p.skills_dirs {
-            let path = crate::profiles::expand_home(&raw);
-            out.repos.push(Repo {
-                repo: raw.clone(),
-                cloned: path.is_dir(),
-                path: path.display().to_string(),
-            });
-            out.skills.extend(collect_skills_in(&path, &raw, &off));
-        }
-        return out;
-    }
     let root = repositories_root();
     for repo in repos() {
         let path = root.join(&repo);
