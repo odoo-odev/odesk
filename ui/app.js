@@ -198,6 +198,7 @@ const PREF_DEFAULTS = {
   folderGroup: {}, // folder -> group id: its conversations, and its sub-folders', go there
   defaultGroupName: "", // Default's own name, once renamed
   groupFilter: null, // the one group shown, from a group's right-click menu
+  activeProfile: "", // selected profile id in the sidebar switcher ("" = all)
   label: "title",
   openAs: "list", // running conversations: "list" (Active group) or "tabs" (above the terminal)
   tabPath: true, // the folder name under each tab's title
@@ -674,7 +675,10 @@ function groups() {
   const { sort, pinned } = state.prefs;
   const cmp = sort === "title" ? byTitle : sort === "old" ? (a, b) => a.mtime - b.mtime : (a, b) => b.mtime - a.mtime;
   const shown = state.prefs.agents || {};
-  const items = state.sessions.filter((s) => shown[s.agent || "claude"] !== false).sort(cmp);
+  const activeProfile = activeProfileObj();
+  const items = state.sessions
+    .filter((s) => shown[s.agent || "claude"] !== false && sessionMatchesProfile(s, activeProfile))
+    .sort(cmp);
   const out = [];
   if (state.tasks.length)
     out.push({ key: "tasks", label: T("group.tasks"), cls: "tasks", items: state.tasks, task: true });
@@ -954,10 +958,16 @@ function renderList() {
   const last = ul.lastElementChild;
   if (last?.classList.contains("more")) requestAnimationFrame(() => last.isConnected && moreObserver.observe(last));
   const l = el("li", "loader");
-  l.textContent =
-    state.sessions.length < state.total
-      ? T("list.more", { n: state.sessions.length, total: state.total })
-      : tn("list.count", state.total);
+  const activeProfile = activeProfileObj();
+  if (activeProfile) {
+    const count = state.sessions.filter((s) => sessionMatchesProfile(s, activeProfile)).length;
+    l.textContent = tn("list.count", count);
+  } else {
+    l.textContent =
+      state.sessions.length < state.total
+        ? T("list.more", { n: state.sessions.length, total: state.total })
+        : tn("list.count", state.total);
+  }
   ul.append(l);
   ul.scrollTop = scroll;
   renderTabs();
@@ -1817,13 +1827,82 @@ function profileForCwd(cwd) {
   return best;
 }
 
+const activeProfileObj = () => profileById(state.prefs.activeProfile);
+const effectiveProfile = () => activeProfileObj() || state.currentProfile;
+function sessionMatchesProfile(s, profile) {
+  if (!profile) return true;
+  const resolved = s.profile || profileForCwd(s.cwd || s.last_cwd)?.id || "";
+  return resolved === profile.id;
+}
+
+function renderProfileBadge() {
+  const prof = effectiveProfile();
+  for (const id of ["#profileBadge", "#headProfileBadge"]) {
+    const badge = $(id);
+    if (!badge) continue;
+    badge.hidden = !prof;
+    if (!prof) continue;
+    badge.replaceChildren();
+    const dot = el("span", "profile-dot");
+    if (prof.accent) dot.style.background = prof.accent;
+    badge.append(dot, document.createTextNode(prof.name));
+    badge.title = (prof.roots || []).join(", ");
+  }
+}
+
+function profileTabBtn(id, label, accent, selected) {
+  const btn = el("button", "profile-tab");
+  btn.type = "button";
+  btn.role = "tab";
+  btn.setAttribute("aria-selected", String(selected));
+  if (accent) {
+    const dot = el("span", "profile-dot");
+    dot.style.background = accent;
+    btn.append(dot);
+  }
+  btn.append(document.createTextNode(label));
+  btn.onclick = () => setActiveProfile(id);
+  return btn;
+}
+
+function renderProfileSwitch() {
+  const wrap = $("#profileSwitch");
+  if (!wrap) return;
+  if (!state.profiles.length || PROJECT) {
+    wrap.hidden = true;
+    wrap.replaceChildren();
+    return;
+  }
+  wrap.hidden = false;
+  const cur = activeProfileObj()?.id || "";
+  wrap.replaceChildren(
+    ...state.profiles.map((p) => profileTabBtn(p.id, p.name, p.accent, cur === p.id)),
+    profileTabBtn("", T("profile.all"), "", cur === ""),
+  );
+}
+
+function setActiveProfile(id) {
+  state.prefs.activeProfile = id || "";
+  savePrefs();
+  renderProfileSwitch();
+  applyBrand();
+  renderProfileBadge();
+  renderList();
+}
+
 async function loadProfiles() {
   state.profiles = await call("list_profiles").catch(() => []);
+  if (state.prefs.activeProfile && !activeProfileObj()) state.prefs.activeProfile = "";
+  renderProfileSwitch();
+  applyBrand();
+  renderProfileBadge();
 }
 
 function setCurrentProfile(profile) {
   state.currentProfile = profile || null;
   document.body.dataset.profile = state.currentProfile?.id || "";
+  applyBrand();
+  renderProfileBadge();
 }
 
 function syncCurrentProfile(cur) {
@@ -4620,8 +4699,13 @@ function applyBrand() {
   // text, selection, logo) from them, in both themes.
   const root = document.documentElement.style;
   const b = state.prefs.brand;
-  if (!b) ["--accent", "--action"].forEach((v) => root.removeProperty(v));
-  else {
+  const profAccent = effectiveProfile()?.accent || "";
+  if (profAccent) {
+    root.setProperty("--accent", profAccent);
+    root.setProperty("--action", profAccent);
+  } else if (!b) {
+    ["--accent", "--action"].forEach((v) => root.removeProperty(v));
+  } else {
     root.setProperty("--accent", b.accent);
     root.setProperty("--action", b.action);
   }
@@ -6270,6 +6354,8 @@ window.addEventListener("unhandledrejection", (e) =>
     if (localStorage.getItem(PREFS_KEY) === JSON.stringify(state.prefs)) return;
     state.prefs = loadPrefs();
     syncPrefControls();
+    renderProfileSwitch();
+    renderProfileBadge();
     applyHeadLayout();
     document.body.classList.toggle("no-side", !!state.prefs.sideHidden);
     applySideWidth();

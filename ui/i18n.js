@@ -9,6 +9,8 @@ const I18N = {
   en: {
     "groups.new_name": "New group",
     "groups.default": "Default",
+    "profile.aria": "Profile",
+    "profile.all": "All",
     "groups.only": "Show only this group",
     "groups.add_folder": "Add a folder… (and everything under it)",
     "groups.all": "Show all groups",
@@ -747,6 +749,8 @@ const I18N = {
   fr: {
     "groups.new_name": "Nouveau groupe",
     "groups.default": "Défaut",
+    "profile.aria": "Profil",
+    "profile.all": "Tous",
     "groups.only": "N'afficher que ce groupe",
     "groups.add_folder": "Ajouter un dossier… (et tout ce qu'il contient)",
     "groups.all": "Afficher tous les groupes",

@@ -62,6 +62,7 @@
             ></button>
             <svg class="logo-img" aria-hidden="true"><use href="#logo" /></svg>
             <span class="name">Odesk</span>
+            <span class="profile-badge" id="profileBadge" hidden></span>
             <button
               class="icon-btn gear"
               id="openSettings"
@@ -88,6 +89,7 @@
               </svg>
             </button>
           </div>
+          <div class="profile-switch" id="profileSwitch" role="tablist" aria-label="Profile" data-i18n-aria="profile.aria" hidden></div>
           <button class="btn primary" id="newConv" title="Ctrl+N" data-i18n="list.new">+ New conversation</button>
           <input
             class="input"
@@ -193,6 +195,7 @@
               <span class="bi" data-icon="chevron"></span>
             </button>
           </div>
+          <span class="profile-badge head-badge" id="headProfileBadge" hidden></span>
           <div class="tabbar" id="tabbar" role="tablist" aria-label="Open conversations" data-i18n-aria="tabs.aria" hidden></div>
           <div class="ttl-wrap" data-tauri-drag-region>
             <div class="ttl" id="ttl" title="Double-click to rename" data-i18n-title="head.rename_tip">No conversation open</div>
