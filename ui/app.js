@@ -195,6 +195,7 @@ const PREF_DEFAULTS = {
   fontSize: "13",
   pinned: [],
   collapsed: {},
+  foldedTabGroups: [], // profiles whose tabs are folded behind their chip in the tab bar
   groups: [], // the user's own groups: [{ id, name }]
   groupOf: {}, // session id -> group id, when moved on its own (else its folder's group)
   folderGroup: {}, // folder -> group id: its conversations, and its sub-folders', go there
@@ -708,6 +709,9 @@ function groups() {
   for (const g of groupList()) {
     if (filter && g.id !== filter) continue;
     const mine = rest.filter((s) => groupIdOf(s) === g.id);
+    // A profile picked in the switcher filters the list: its empty groups would only be noise.
+    // A group picked on its own stays, so that filtering on it never shows nothing at all.
+    if (activeProfile && !mine.length && g.id !== filter) continue;
     const color = (state.prefs.groupSettings || {})[g.id]?.color || "";
     const from = out.length;
     out.push({
@@ -963,7 +967,7 @@ function renderList() {
   const activeProfile = activeProfileObj();
   if (activeProfile) {
     const count = state.sessions.filter((s) => sessionMatchesProfile(s, activeProfile)).length;
-    l.textContent = tn("list.count", count);
+    l.textContent = count ? tn("list.count", count) : T("list.profile_empty", { name: activeProfile.name });
   } else {
     l.textContent =
       state.sessions.length < state.total
@@ -1147,6 +1151,62 @@ function closeTabKey(key) {
   if (state.tasks.some((x) => x.key === key)) closeTask(key);
   else stopConv(key);
 }
+/** The profile of tab `key`: its conversation's, else the one of the folder it works in. */
+function tabProfile(key) {
+  const s = state.sessions.find((x) => x.id === key);
+  return profileById(s?.profile) || profileForCwd(s ? s.cwd || s.last_cwd : tabCwd(key));
+}
+/**
+ * The open tabs as the bar shows them, as Chrome's tab groups: one group per profile, in the
+ * order of Settings → Profiles, then the tabs of no profile; each group in opening order.
+ * The profile comes from the folder, so a tab never moves to another group by hand.
+ */
+function tabGroups() {
+  const byId = new Map();
+  for (const key of state.terms.keys()) {
+    const profile = tabProfile(key);
+    const id = profile?.id || "";
+    if (!byId.has(id)) byId.set(id, { profile, keys: [] });
+    byId.get(id).keys.push(key);
+  }
+  return [...state.profiles.map((p) => p.id), ""].filter((id) => byId.has(id)).map((id) => byId.get(id));
+}
+/** The keys of the open tabs in the bar's order: what Ctrl+Tab and closing a tab follow. */
+const tabOrder = () => tabGroups().flatMap((g) => g.keys);
+const isWaiting = (key) => {
+  const t = state.terms.get(key);
+  return !!t?.alive && !!t.waiting;
+};
+
+/** The chip heading a profile's tabs: a click folds them, as a Chrome tab group. */
+function tabChip(group, folded) {
+  const p = group.profile;
+  const chip = el("button", "tab-chip");
+  chip.type = "button";
+  if (p.accent) chip.style.setProperty("--grp", p.accent);
+  chip.append(el("span", "tab-chip-n", p.name));
+  chip.setAttribute("aria-expanded", String(!folded));
+  chip.title = T(folded ? "tabs.unfold" : "tabs.fold", { name: p.name });
+  // Folded: how many tabs it hides, and a dot when one of them waits for you.
+  const hidden = folded ? group.keys.filter((k) => k !== state.current?.key) : [];
+  if (hidden.length) {
+    chip.append(el("span", "tab-chip-c", String(hidden.length)));
+    if (hidden.some(isWaiting)) {
+      chip.classList.add("waiting");
+      chip.title += `\n${T("conv.waiting")}`;
+      chip.append(el("span", "tab-chip-w"));
+    }
+  }
+  chip.onclick = () => toggleTabGroup(p.id);
+  return chip;
+}
+function toggleTabGroup(id) {
+  const folded = state.prefs.foldedTabGroups || [];
+  state.prefs.foldedTabGroups = folded.includes(id) ? folded.filter((x) => x !== id) : [...folded, id];
+  savePrefs();
+  renderTabs();
+}
+
 function renderTabs() {
   const bar = $("#tabbar");
   // In the header, in place of the title, as in Ghostty's title bar.
@@ -1154,63 +1214,85 @@ function renderTabs() {
   bar.hidden = !on;
   document.body.classList.toggle("tabs-mode", on);
   if (!on) return;
-  bar.replaceChildren(
-    ...[...state.terms.entries()].map(([key, t]) => {
-      const tab = el("div", "tab");
-      tab.role = "tab";
-      tab.tabIndex = 0;
-      tab.setAttribute("aria-selected", state.current?.key === key);
-      tab.classList.toggle("ended", !t.alive);
-      if (t.waiting) tab.classList.add("waiting");
-      const s = state.sessions.find((x) => x.id === key);
-      const ic = termIcon(key);
-      tab.append(icon(ic.name, ic.cls));
-      const title = el("span", "tab-t", tabTitle(key));
-      tab.title = tabTitle(key);
-      // Named by its folder already: no need to repeat it underneath.
-      const cwd = state.prefs.label === "folder" ? "" : tabCwd(key);
-      if (state.prefs.tabPath && cwd) {
-        const label = el("span", "tab-lbl");
-        const folder = el("span", "tab-p", baseName(cwd));
-        // In its group's colour, as in the list (Group settings → Colour).
-        const color = (state.prefs.groupSettings || {})[s ? groupIdOf(s) : folderGroupFor(cwd)]?.color;
-        if (color) folder.style.color = color;
-        label.append(title, folder);
-        tab.title += `\n${shortPath(cwd)}`;
-        tab.classList.add("two-lines");
-        tab.append(label);
-      } else tab.append(title);
-      const x = el("button", "tab-x", "✕");
-      x.title = T("head.stop_tip");
-      x.setAttribute("aria-label", T("conv.stop"));
-      x.onclick = (e) => {
-        e.stopPropagation();
-        closeTabKey(key);
-      };
-      // Waiting for you, in the background: a bell until it is opened. Ended: a check.
-      if (t.alive && t.waiting && state.current?.key !== key) {
-        const bell = icon("bell", "tab-bell");
-        bell.title = T("conv.waiting");
-        // Tabs are redrawn often: it rings once, when it starts waiting.
-        if (!t.rang) {
-          bell.classList.add("ring");
-          t.rang = true;
-        }
-        tab.append(bell);
-      } else if (!t.alive) {
-        const done = el("span", "tab-done", "✓");
-        done.title = T("conv.ended");
-        tab.append(done);
-      }
-      tab.append(x);
-      tab.onclick = () => openTabKey(key);
-      tab.onauxclick = (e) => e.button === 1 && closeTabKey(key);
-      tab.onkeydown = (e) => e.key === "Enter" && openTabKey(key);
-      if (s && isClaude(s)) tab.ondblclick = () => (openTabKey(key), startHeaderRename());
-      return tab;
-    }),
-  );
+  const groups = tabGroups();
+  // One profile open: a chip would only repeat what the switcher says.
+  const chips = groups.filter((g) => g.profile).length > 1;
+  const folded = state.prefs.foldedTabGroups || [];
+  const nodes = [];
+  for (const g of groups) {
+    if (!chips || !g.profile) {
+      nodes.push(...g.keys.map((key) => tabEl(key)));
+      continue;
+    }
+    const isFolded = folded.includes(g.profile.id);
+    nodes.push(tabChip(g, isFolded));
+    // Folded, its tab on screen stays: what is shown always has its tab.
+    const shown = isFolded ? g.keys.filter((k) => k === state.current?.key) : g.keys;
+    nodes.push(...shown.map((key) => tabEl(key, g.profile)));
+  }
+  bar.replaceChildren(...nodes);
   $(".tab[aria-selected='true']", bar)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+/** One tab; in a profile's group, underlined in its colour as Chrome does. */
+function tabEl(key, profile) {
+  const t = state.terms.get(key);
+  const tab = el("div", "tab");
+  if (profile) {
+    tab.classList.add("in-group");
+    if (profile.accent) tab.style.setProperty("--grp", profile.accent);
+  }
+  tab.role = "tab";
+  tab.tabIndex = 0;
+  tab.setAttribute("aria-selected", state.current?.key === key);
+  tab.classList.toggle("ended", !t.alive);
+  if (t.waiting) tab.classList.add("waiting");
+  const s = state.sessions.find((x) => x.id === key);
+  const ic = termIcon(key);
+  tab.append(icon(ic.name, ic.cls));
+  const title = el("span", "tab-t", tabTitle(key));
+  tab.title = tabTitle(key);
+  // Named by its folder already: no need to repeat it underneath.
+  const cwd = state.prefs.label === "folder" ? "" : tabCwd(key);
+  if (state.prefs.tabPath && cwd) {
+    const label = el("span", "tab-lbl");
+    const folder = el("span", "tab-p", baseName(cwd));
+    // In its group's colour, as in the list (Group settings → Colour).
+    const color = (state.prefs.groupSettings || {})[s ? groupIdOf(s) : folderGroupFor(cwd)]?.color;
+    if (color) folder.style.color = color;
+    label.append(title, folder);
+    tab.title += `\n${shortPath(cwd)}`;
+    tab.classList.add("two-lines");
+    tab.append(label);
+  } else tab.append(title);
+  const x = el("button", "tab-x", "✕");
+  x.title = T("head.stop_tip");
+  x.setAttribute("aria-label", T("conv.stop"));
+  x.onclick = (e) => {
+    e.stopPropagation();
+    closeTabKey(key);
+  };
+  // Waiting for you, in the background: a bell until it is opened. Ended: a check.
+  if (t.alive && t.waiting && state.current?.key !== key) {
+    const bell = icon("bell", "tab-bell");
+    bell.title = T("conv.waiting");
+    // Tabs are redrawn often: it rings once, when it starts waiting.
+    if (!t.rang) {
+      bell.classList.add("ring");
+      t.rang = true;
+    }
+    tab.append(bell);
+  } else if (!t.alive) {
+    const done = el("span", "tab-done", "✓");
+    done.title = T("conv.ended");
+    tab.append(done);
+  }
+  tab.append(x);
+  tab.onclick = () => openTabKey(key);
+  tab.onauxclick = (e) => e.button === 1 && closeTabKey(key);
+  tab.onkeydown = (e) => e.key === "Enter" && openTabKey(key);
+  if (s && isClaude(s)) tab.ondblclick = () => (openTabKey(key), startHeaderRename());
+  return tab;
 }
 
 function renderTask(task) {
@@ -1903,6 +1985,7 @@ async function loadProfiles() {
   state.profiles = await call("list_profiles").catch(() => []);
   if (state.prefs.activeProfile && !activeProfileObj()) state.prefs.activeProfile = "";
   renderProfileSwitch();
+  renderTabs();
   applyBrand();
   renderProfileBadge();
 }
@@ -2652,7 +2735,7 @@ function clearCurrent() {
 /** Quit a running conversation (as /exit would): its terminal closes; clicking it resumes it. */
 /** The tab to show once `key` closes: the one before it, or the one after for the first. */
 function neighborKey(key) {
-  const keys = [...state.terms.keys()];
+  const keys = tabOrder();
   const i = keys.indexOf(key);
   return i < 0 ? null : (keys[i - 1] ?? keys[i + 1] ?? null);
 }
@@ -5063,7 +5146,7 @@ function moveInList(step) {
   if (s) openSession(s);
 }
 function cycleOpen(step) {
-  const keys = [...state.terms.keys()];
+  const keys = tabOrder();
   if (keys.length < 2) return;
   const next = keys[(keys.indexOf(state.current?.key) + step + keys.length) % keys.length];
   const s = state.sessions.find((x) => x.id === next);
@@ -5169,7 +5252,7 @@ $("#mainMenuBtn").onclick = (e) => {
 // Overview of the open conversations (the grid button), as GNOME Console's tab overview.
 function openOverview() {
   const pop = $("#overview");
-  const keys = [...state.terms.keys()];
+  const keys = tabOrder();
   const cards = keys.map((key) => {
     const t = state.terms.get(key);
     const card = el("button", "ov-card");

@@ -2955,6 +2955,58 @@ body.tabs-mode .chat-head .ttl-wrap:has(.ttl-edit:not([hidden])) {
 .tab.ended .tab-t {
   opacity: 0.5;
 }
+/* tab groups, one per profile (as Chrome's): a chip in the profile's colour folds its tabs,
+   which are underlined in that colour; folded, the chip counts them and lights up when one waits */
+.tab-chip {
+  flex: none;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 4px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--grp, var(--muted)) 24%, transparent);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tab-chip:first-child {
+  margin-left: 0;
+}
+.tab-chip:hover {
+  background: color-mix(in srgb, var(--grp, var(--muted)) 38%, transparent);
+}
+.tab-chip:focus-visible {
+  outline: 2px solid var(--grp, var(--accent));
+  outline-offset: 1px;
+}
+.tab-chip-c {
+  font-weight: 500;
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+}
+.tab-chip-w {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+.tab.in-group::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--grp, var(--muted));
+  opacity: 0.85;
+}
 .tab.waiting .tab-ic {
   color: var(--warn);
 }
