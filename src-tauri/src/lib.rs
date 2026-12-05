@@ -3,6 +3,7 @@ mod config;
 mod files;
 mod git;
 mod mcp;
+mod netguard;
 mod odev;
 mod profiles;
 mod pty;
@@ -79,6 +80,7 @@ pub fn run() {
         .manage(pty::PtyState::default())
         .setup(|app| {
             watch::start(app.handle());
+            netguard::start(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -154,6 +156,7 @@ pub fn run() {
             odev::odev_release_notes,
             files::write_file,
             wsl::is_wsl,
+            netguard::net_answer,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Odesk");

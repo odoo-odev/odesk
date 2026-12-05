@@ -4290,3 +4290,62 @@ body.resizing-v .bp-body {
     grid-template-columns: 1fr;
   }
 }
+
+/* network of the odev ai sandboxes: questions and published ports */
+.net-panel {
+  position: fixed;
+  right: 16px;
+  bottom: 38px;
+  z-index: 21;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(360px, 90vw);
+}
+.net-panel[hidden] {
+  display: none;
+}
+.net-card {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--action);
+  border-radius: 8px;
+  padding: 10px 12px;
+  box-shadow: var(--shadow);
+  font-size: 0.84rem;
+}
+.net-card.ports {
+  border-left-color: var(--ok);
+}
+.net-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.net-sub {
+  color: var(--muted);
+  font-size: 0.76rem;
+  margin-top: 2px;
+}
+.net-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.net-port {
+  display: inline-block;
+  margin: 6px 10px 0 0;
+  font: 0.8rem var(--f-mono);
+  color: var(--action);
+}
+.net-close {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 1rem;
+}

@@ -1,0 +1,128 @@
+//! The network of the `odev ai` sandboxes: odev asks here before the agent reaches a host its
+//! profile does not allow, and says which ports of the sandbox it published on the host.
+//!
+//! odev announces each running session as `$XDG_RUNTIME_DIR/odev-ai-net/<id>.json`, with the
+//! path of its approval socket (never mounted in the sandbox: the agent cannot answer its own
+//! questions). Odesk connects to every session it finds and passes on what odev says, one
+//! JSON object per line, as `net-event` `{session, message}`:
+//!
+//! - `{"type": "hello", id, profile, cwd, ports, …}` when connected;
+//! - `{"type": "ask", id, host, port}`: a connection waits for an answer (odev refuses it
+//!   after a minute without one);
+//! - `{"type": "settled", id, decision}`: answered, here or in another window, or timed out;
+//! - `{"type": "ports", ports}`: `{"<port in the sandbox>": <port on the host>}`.
+//!
+//! The answer goes back with `net_answer`: `once`, `session`, `always` or `deny`. odev keeps
+//! the decision (`always` lands in its config), Odesk only relays it.
+
+use serde::Serialize;
+use serde_json::Value;
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::UnixStream;
+use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
+use tauri::{AppHandle, Emitter};
+
+/// The sessions Odesk is connected to, by id: the stream answers are written on.
+fn sessions() -> &'static Mutex<HashMap<String, UnixStream>> {
+    static SESSIONS: OnceLock<Mutex<HashMap<String, UnixStream>>> = OnceLock::new();
+    SESSIONS.get_or_init(Default::default)
+}
+
+fn runtime_root() -> PathBuf {
+    std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir)
+        .join("odev-ai-net")
+}
+
+#[derive(Clone, Serialize)]
+struct NetEvent {
+    session: Value,
+    message: Value,
+}
+
+/// Look for new sessions every second, for as long as the app runs.
+pub fn start(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || loop {
+        scan(&app);
+        std::thread::sleep(Duration::from_secs(1));
+    });
+}
+
+fn scan(app: &AppHandle) {
+    let Ok(entries) = std::fs::read_dir(runtime_root()) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let Some(info) = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        else {
+            continue;
+        };
+        let (Some(id), Some(approve)) = (info["id"].as_str(), info["approve"].as_str()) else {
+            continue;
+        };
+        if sessions().lock().unwrap().contains_key(id) {
+            continue;
+        }
+        let Ok(stream) = UnixStream::connect(approve) else {
+            continue;
+        };
+        let Ok(writer) = stream.try_clone() else {
+            continue;
+        };
+        sessions().lock().unwrap().insert(id.to_string(), writer);
+        let (app, id, info) = (app.clone(), id.to_string(), info.clone());
+        std::thread::spawn(move || follow(app, id, info, stream));
+    }
+}
+
+/// Pass on every line of a session until odev closes it (the run ended).
+fn follow(app: AppHandle, id: String, info: Value, stream: UnixStream) {
+    for line in BufReader::new(stream).lines() {
+        let Ok(line) = line else { break };
+        let Ok(message) = serde_json::from_str::<Value>(&line) else {
+            continue;
+        };
+        let _ = app.emit(
+            "net-event",
+            NetEvent {
+                session: info.clone(),
+                message,
+            },
+        );
+    }
+    sessions().lock().unwrap().remove(&id);
+    let _ = app.emit(
+        "net-event",
+        NetEvent {
+            session: info,
+            message: serde_json::json!({"type": "closed"}),
+        },
+    );
+}
+
+/// Answer a question of odev: `once`, `session`, `always` or `deny`.
+#[tauri::command]
+pub fn net_answer(session: String, id: String, decision: String) -> Result<(), String> {
+    if !["once", "session", "always", "deny"].contains(&decision.as_str()) {
+        return Err(format!("unknown decision {decision}"));
+    }
+    let mut all = sessions().lock().unwrap();
+    let stream = all
+        .get_mut(&session)
+        .ok_or_else(|| "this run has ended".to_string())?;
+    let line = serde_json::json!({"type": "answer", "id": id, "decision": decision});
+    stream
+        .write_all(format!("{line}\n").as_bytes())
+        .map_err(|e| e.to_string())
+}

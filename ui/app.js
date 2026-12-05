@@ -3085,6 +3085,93 @@ function titleOf(key) {
     state.sessions.find((x) => x.id === key)?.title || state.tasks.find((x) => x.key === key)?.title || T("head.new")
   );
 }
+/* Network of the `odev ai` sandboxes (netguard.rs): odev asks before the agent reaches a host
+   its profile does not allow, and says which ports of the sandbox it published on the host. */
+const net = { asks: new Map(), ports: new Map(), hidden: new Set() };
+function netPanel() {
+  let panel = $("#netPanel");
+  if (!panel) {
+    panel = el("div", "net-panel");
+    panel.id = "netPanel";
+    panel.setAttribute("aria-live", "polite");
+    document.body.append(panel);
+  }
+  return panel;
+}
+function netAskCard(key, ask) {
+  const card = el("div", "net-card ask");
+  const where = T("net.where", { folder: baseName(ask.session.cwd), profile: ask.session.profile || "—" });
+  card.append(el("div", "net-title", T("net.ask", { host: ask.host })), el("div", "net-sub", where));
+  const row = el("div", "net-actions");
+  for (const decision of ["once", "session", "always", "deny"]) {
+    const btn = el("button", decision === "once" ? "btn sm primary" : "btn sm", T(`net.${decision}`));
+    btn.title = T(`net.${decision}_tip`);
+    btn.onclick = () =>
+      call("net_answer", { session: ask.session.id, id: ask.id, decision })
+        .catch(() => {})
+        .finally(() => {
+          net.asks.delete(key);
+          renderNet();
+        });
+    row.append(btn);
+  }
+  card.append(row);
+  return card;
+}
+function netPortsCard(id, { session, ports }) {
+  const card = el("div", "net-card ports");
+  const close = el("button", "net-close", "×");
+  close.title = T("net.hide");
+  close.onclick = () => {
+    net.hidden.add(`${id}:${JSON.stringify(ports)}`);
+    renderNet();
+  };
+  card.append(close, el("div", "net-sub", T("net.ports", { folder: baseName(session.cwd) })));
+  for (const [inner, outer] of Object.entries(ports)) {
+    const label = Number(inner) === outer ? `localhost:${outer}` : `${inner} → localhost:${outer}`;
+    const link = el("a", "net-port", label);
+    link.href = "#";
+    link.onclick = (e) => {
+      e.preventDefault();
+      call("open_url", { url: `http://localhost:${outer}` }).catch(() => {});
+    };
+    card.append(link);
+  }
+  return card;
+}
+function renderNet() {
+  const panel = netPanel();
+  panel.replaceChildren(
+    ...[...net.asks].map(([key, ask]) => netAskCard(key, ask)),
+    ...[...net.ports]
+      .filter(([id, p]) => Object.keys(p.ports).length && !net.hidden.has(`${id}:${JSON.stringify(p.ports)}`))
+      .map(([id, p]) => netPortsCard(id, p)),
+  );
+  panel.hidden = !panel.childElementCount;
+}
+function onNetEvent({ payload: { session, message } }) {
+  // A project window only hears about its own folder; the main window about every run.
+  if (!inProject(session.cwd)) return;
+  const key = `${session.id}:${message.id}`;
+  if (message.type === "hello" || message.type === "ports") {
+    net.ports.set(session.id, { session, ports: message.ports || {} });
+  } else if (message.type === "ask") {
+    net.asks.set(key, { ...message, session });
+    if (document.hidden || !document.hasFocus()) {
+      try {
+        notifApi()?.sendNotification({ title: "Odesk", body: T("net.ask", { host: message.host }) });
+      } catch {
+        /* notifications unavailable */
+      }
+    }
+  } else if (message.type === "settled") {
+    net.asks.delete(key);
+  } else if (message.type === "closed") {
+    net.ports.delete(session.id);
+    for (const k of [...net.asks.keys()]) if (k.startsWith(`${session.id}:`)) net.asks.delete(k);
+  }
+  renderNet();
+}
 function setWaiting(t, waiting) {
   if (t.waiting === waiting) return;
   t.waiting = waiting;
@@ -6949,6 +7036,7 @@ window.addEventListener("unhandledrejection", (e) =>
     }, 500);
   };
   listen("sessions-changed", refreshSoon);
+  listen("net-event", onNetEvent);
   window.addEventListener("focus", refresh);
   statusVersions();
   // The checks, updates, last conversation and setup assistant belong to the main window.

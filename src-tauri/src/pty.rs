@@ -83,6 +83,10 @@ fn spawn(
         .or_else(|| dirs::home_dir().map(|h| h.display().to_string()));
     if let Some(dir) = &dir {
         cmd.cwd(dir);
+        // `odev ai` runs as the conversation's profile: its own GitHub token and allowed hosts.
+        if let Ok(Some(profile)) = crate::profiles::resolve_profile(dir.clone()) {
+            cmd.env("ODESK_PROFILE", &profile.id);
+        }
     }
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
