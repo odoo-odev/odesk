@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.7.0",
+    "date": "2026-12-05",
+    "items": [
+      {
+        "en": "Reopened conversations wait for a click before they start: opening Odesk no longer boots a dozen agents at once",
+        "fr": "Les conversations rouvertes attendent un clic pour démarrer : ouvrir Odesk ne lance plus une dizaine d'agents d'un coup"
+      },
+      {
+        "en": "Tabs shrink down to their icon instead of scrolling, groups included; Ctrl+W closes the conversation",
+        "fr": "Les onglets rétrécissent jusqu'à leur icône au lieu de défiler, groupes compris ; Ctrl+W ferme la conversation"
+      },
+      {
+        "en": "GitHub token check: odev's log lines and an unverifiable push warning are no longer shown as warnings",
+        "fr": "Contrôle du jeton GitHub : les lignes de log d'odev et un avertissement de push invérifiable ne sont plus affichés comme avertissements"
+      }
+    ]
+  },
+  {
     "version": "0.6.1",
     "date": "2026-12-05",
     "items": [
