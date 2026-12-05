@@ -163,6 +163,10 @@ const I18N = {
     "adv.yolo": "Offer yolo mode",
     "adv.yolo_sub":
       'Adds a "yolo" box to New conversation (odev ai -y): Claude then runs every command without asking. Unticked each time.',
+    "adv.channel": "odev update channel",
+    "adv.channel_hint":
+      "Branch odev and its plugins are updated from ([update] release in odev.cfg). Applied by the next odev update.",
+    "adv.channel_saved": "Update channel: {channel}",
     "wiz.yolo": "Yolo mode",
     "wiz.yolo_sub": "Claude runs every command without asking first (odev ai -y). Still inside the sandbox.",
     "head.yolo_tip": "Commands run without asking (odev ai -y)",
@@ -1057,6 +1061,10 @@ const I18N = {
     "adv.yolo": "Proposer le mode yolo",
     "adv.yolo_sub":
       "Ajoute une case « yolo » à Nouvelle conversation (odev ai -y) : Claude lance alors chaque commande sans demander. Décochée à chaque fois.",
+    "adv.channel": "Canal de mise à jour d'odev",
+    "adv.channel_hint":
+      "Branche d'où odev et ses plugins sont mis à jour ([update] release dans odev.cfg). Appliqué à la prochaine mise à jour d'odev.",
+    "adv.channel_saved": "Canal de mise à jour : {channel}",
     "wiz.yolo": "Mode yolo",
     "wiz.yolo_sub": "Claude lance chaque commande sans demander d'abord (odev ai -y). Toujours dans le sandbox.",
     "head.yolo_tip": "Les commandes s'exécutent sans demander (odev ai -y)",

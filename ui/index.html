@@ -1232,6 +1232,14 @@
                 <button class="btn sm" id="pickDirBrowse" data-i18n="adv.pick_dir_browse">Browse…</button>
               </div>
               <p class="hint" data-i18n="adv.pick_dir_hint">Where the folder picker opens when you add a folder. ~ is your home folder.</p>
+              <label class="f-lbl" for="updateChannel" data-i18n="adv.channel">odev update channel</label>
+              <select class="input" id="updateChannel">
+                <option value="main">main</option>
+                <option value="beta">beta</option>
+              </select>
+              <p class="hint" data-i18n="adv.channel_hint">
+                Branch odev and its plugins are updated from ([update] release in odev.cfg). Applied by the next odev update.
+              </p>
               <div class="f-lbl" data-i18n="adv.preview">Preview</div>
               <div class="cmd" id="launcherPreview"></div>
               <p class="callout-warn" data-i18n="adv.warn">

@@ -5560,7 +5560,7 @@ async function openTab(tab) {
   if (tab === "term") loadGhosttyThemes();
   if (tab === "system") renderCheck(state.check) || runCheck();
   if (tab === "keys") renderShortcuts();
-  if (tab === "adv") (syncPrefControls(), renderLaunchers());
+  if (tab === "adv") (syncPrefControls(), renderLaunchers(), loadUpdateChannel());
   if (tab === "hist") renderActivity();
   if (tab === "debug") await loadDebug();
   if (tab === "skills") await loadSkills();
@@ -7651,6 +7651,17 @@ $("#saveCfg").onclick = async () => {
   }
   toast(tn("cfg.saved", changed.length));
   loadCfg();
+};
+
+// ------------------------------------------------------------------ odev update channel
+async function loadUpdateChannel() {
+  const sections = await invoke("read_odev_cfg").catch(() => []);
+  const entries = sections.find((x) => x.name === "update")?.entries ?? [];
+  $("#updateChannel").value = entries.find(([k]) => k === "release")?.[1] || "main";
+}
+$("#updateChannel").onchange = async (e) => {
+  await call("set_odev_cfg", { section: "update", key: "release", value: e.target.value });
+  toast(T("adv.channel_saved", { channel: e.target.value }));
 };
 
 // ------------------------------------------------------------------ GitHub tokens (one per organisation)
