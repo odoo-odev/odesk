@@ -3570,6 +3570,7 @@ body.head-icons.tabs-mode .tab.in-group[aria-selected="true"] {
    group's colour (the accent without one) on top and sides. The outline flares out through two
    concave corners into the line under the bar, so the line runs unbroken around the tab. */
 body.tab-chrome.head-icons.tabs-mode .tabbar {
+  margin: 0 -10px;
   padding: 0 10px;
 }
 body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"]:not(.in-group) {
