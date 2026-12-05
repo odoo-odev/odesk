@@ -214,7 +214,7 @@ pub(crate) fn version_of(text: &str) -> Option<String> {
     text.split_whitespace()
         .map(|t| {
             t.trim_start_matches(['v', '('])
-                .trim_end_matches([',', ')', ';'])
+                .trim_end_matches([',', ')', ';', '.'])
         })
         .find(|t| t.starts_with(|c: char| c.is_ascii_digit()) && t.contains('.'))
         .map(str::to_string)
@@ -1339,7 +1339,8 @@ pub async fn debug_info() -> DebugInfo {
 pub struct StatusInfo {
     os: String,
     odev: Option<String>,
-    claude: Option<String>,
+    /// Version of each agent CLI installed (`claude`, `copilot`, `agy`), by command name.
+    agents: HashMap<String, String>,
     desk: String,
 }
 
@@ -1354,6 +1355,8 @@ fn compute_status() -> StatusInfo {
     let probes = [
         ("odev", "odev version".to_string()),
         ("claude", "claude --version".to_string()),
+        ("copilot", "copilot --version".to_string()),
+        ("agy", "agy --version".to_string()),
     ];
     let (os, r) = thread::scope(|s| {
         let os = s.spawn(detect_os);
@@ -1368,10 +1371,13 @@ fn compute_status() -> StatusInfo {
             .get("odev")
             .filter(|o| o.ok())
             .and_then(|o| version_of(&odev_line(o)?)),
-        claude: r
-            .get("claude")
-            .filter(|o| o.ok())
-            .and_then(|o| version_of(&o.text)),
+        agents: ["claude", "copilot", "agy"]
+            .into_iter()
+            .filter_map(|agent| {
+                let out = r.get(agent).filter(|o| o.ok())?;
+                Some((agent.to_string(), version_of(&out.text)?))
+            })
+            .collect(),
         desk: DESK_VERSION.into(),
     };
     *STATUS.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), info.clone()));
@@ -1404,6 +1410,18 @@ mod tests {
             (true, true)
         );
         assert_eq!(super::clip_kinds(""), (false, false));
+    }
+
+    #[test]
+    fn version_of_every_agent() {
+        use super::version_of;
+        assert_eq!(
+            version_of("2.1.336 (Claude Code)").as_deref(),
+            Some("2.1.336")
+        );
+        let copilot = "GitHub Copilot CLI 1.0.105.\nRun 'copilot update' to check for updates.";
+        assert_eq!(version_of(copilot).as_deref(), Some("1.0.105"));
+        assert_eq!(version_of("1.5.24\n").as_deref(), Some("1.5.24"));
     }
 
     #[test]

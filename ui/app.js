@@ -5783,10 +5783,19 @@ async function statusVersions(force) {
   } catch {
     return;
   }
+  renderVersions();
+}
+/** The versions in the status bar: the agent of the open conversation, every installed one without. */
+function renderVersions() {
+  if (!versions) return;
+  const agents = versions.agents || {};
+  const agent = state.current?.session?.agent || (state.current?.session && "claude");
+  // The CLI's name and version, not the model's: "Claude 2.1" read as a model.
+  const shown = agent && agents[agent] ? [agent] : Object.keys(agents);
   const parts = [
     versions.os,
     versions.odev && `odev ${versions.odev}`,
-    versions.claude && `Claude ${versions.claude}`,
+    ...shown.map((a) => `${AGENT_LABEL[a] || a} ${agents[a]}`),
     `Desk ${versions.desk}`,
   ];
   $("#sbVersions").textContent = parts.filter(Boolean).join(" · ");
@@ -6313,6 +6322,7 @@ function updateStatusbar() {
   const s = state.current?.session;
   $("#sbSession").hidden = !s;
   if (s) $("#sbSession").textContent = s.id;
+  renderVersions();
 }
 $("#sbSession").onclick = async () => {
   const id = state.current?.session?.id;
