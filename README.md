@@ -1,13 +1,27 @@
 # Odesk
 
-Anciennement « Odev Desk » : les installations existantes passent à Odesk par un simple
-`dnf upgrade` / `apt upgrade` (paquet `odesk`, la commande `odev-desk` lance toujours l'app),
-réglages et préférences conservés.
+![lines of code](docs/badges/loc.svg) ![rust](docs/badges/rust.svg) ![front-end](docs/badges/frontend.svg)
+![polyscan](docs/badges/polyscan.svg) ![max complexity](docs/badges/complexity.svg)
+![tauri](docs/badges/tauri.svg) ![rust edition](docs/badges/edition.svg) ![xterm.js](docs/badges/xterm.svg)
+![version](docs/badges/version.svg)
 
-Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / Sales :
-conversations Claude listées depuis `~/.claude/projects`, terminal intégré qui lance
-`odev ai` (donc le sandbox bwrap / seatbelt d'odev), dossiers ajoutés par conversation,
-skills (activation + PR distante), édition d'`odev.cfg` et du `CLAUDE.md` principal avec historique.
+Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / Sales.
+
+![Odesk : onglets par profil, terminal, contrôle de source et sortie](docs/screenshot.png)
+
+## Fonctionnalités
+
+- **Conversations** Claude, Copilot et Antigravity listées depuis `~/.claude/projects`, avec des onglets
+  groupés par profil ou par dossier (l'icône de l'IA respire quand le terminal travaille).
+- **Terminal intégré** qui lance `odev ai`, donc le sandbox bwrap / seatbelt d'odev ; dossiers ajoutés par conversation.
+- **Contrôle de source** : changements, diff, commit, push, pull request, worktrees, hooks git.
+- **Skills** (activation + PR distante), édition d'`odev.cfg` et du `CLAUDE.md` principal avec historique.
+- **Réseau du sandbox** : questions d'odev, historique et règles.
+- **Vérification de la configuration** et assistant de première installation.
+
+> Anciennement « Odev Desk » : les installations existantes passent à Odesk par un simple
+> `dnf upgrade` / `apt upgrade` (paquet `odesk`, la commande `odev-desk` lance toujours l'app),
+> réglages et préférences conservés.
 
 ## Installer
 
@@ -48,6 +62,11 @@ WSL (WSLg) : l'échelle d'affichage de Windows est reprise au lancement (`GDK_SC
     npm install
     npm run dev       # fenêtre de dev
     npm run build     # .deb / .AppImage (Linux), .dmg (macOS)
+    npm run lint      # eslint, prettier, rustfmt, clippy
+    npm run quality   # rapport polyscan (complexité, code mort, cycles)
+
+Les badges ci-dessus sont régénérés à chaque commit par lefthook (`scripts/badges.mjs`, résultat dans
+`docs/badges/`). Les conventions du projet sont dans `CLAUDE.md`.
 
 En CI (`.forgejo/workflows/build.yml`), chaque push sur `main` publie le .rpm / .deb sur
 packages.soez.be et construit un .dmg universel (artefact `odesk-macos`) sur un runner
