@@ -3573,29 +3573,44 @@ body.tab-chrome.head-icons.tabs-mode .tabbar {
   margin: 0 -10px;
   padding: 0 10px;
 }
-body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"]:not(.in-group) {
+body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"] {
   --tab-line: var(--grp, var(--accent));
-  border: 1.5px solid var(--tab-line);
+  --ring: 1.5px;
+  --r: 8px;
+  border: var(--ring) solid var(--tab-line);
   border-bottom: 0;
-  border-radius: 10px 10px 0 0;
+  border-radius: calc(var(--r) + 2px) calc(var(--r) + 2px) 0 0;
   box-shadow: none;
 }
-body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"]:not(.in-group)::before,
-body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"]:not(.in-group)::after {
+body.tab-chrome.head-icons.tabs-mode .tab.in-group[aria-selected="true"] {
+  --ring: 2px;
+}
+body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"]::before,
+body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"]::after {
   content: "";
   position: absolute;
   bottom: 0;
-  width: 10px;
-  height: 10px;
+  width: var(--r);
+  height: var(--r);
   pointer-events: none;
 }
-body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"]:not(.in-group)::before {
-  left: -10px;
-  background: radial-gradient(circle at 0 0, transparent 8.5px, var(--tab-line) 8.5px 10px, var(--surface) 10px);
+body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"]::before {
+  left: calc(var(--r) * -1);
+  background: radial-gradient(
+    circle at 0 0,
+    transparent calc(var(--r) - var(--ring)),
+    var(--tab-line) calc(var(--r) - var(--ring)) var(--r),
+    var(--surface) var(--r)
+  );
 }
-body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"]:not(.in-group)::after {
-  right: -10px;
-  background: radial-gradient(circle at 100% 0, transparent 8.5px, var(--tab-line) 8.5px 10px, var(--surface) 10px);
+body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"]::after {
+  right: calc(var(--r) * -1);
+  background: radial-gradient(
+    circle at 100% 0,
+    transparent calc(var(--r) - var(--ring)),
+    var(--tab-line) calc(var(--r) - var(--ring)) var(--r),
+    var(--surface) var(--r)
+  );
 }
 /* Folders and Git: their icon alone, the count stays */
 body.head-icons #dirsBtn .lbl,
@@ -4486,6 +4501,32 @@ body.resizing-v .bp-body {
   gap: 8px;
   font-size: 0.82rem;
   align-items: baseline;
+}
+.gh-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 16px 18px;
+}
+.gh-card .hint {
+  margin: 0;
+  line-height: 1.5;
+}
+.gh-card .f-lbl {
+  margin-top: 6px;
+}
+.gh-card .row {
+  margin-top: 6px;
+}
+.news-row {
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+.news-row::before {
+  content: "•";
+  margin-right: 8px;
+  color: var(--accent);
 }
 .rel-sha {
   color: var(--accent-fg, var(--accent));

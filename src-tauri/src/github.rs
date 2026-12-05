@@ -72,6 +72,19 @@ pub fn github_cli_available() -> bool {
     run_with("command -v gh", Duration::from_secs(5)).ok()
 }
 
+/// Whether the installed odev has `odev ai-token` (odev-plugin-ai-netproxy), read from odev's
+/// own command index: without it nothing can be stored.
+#[tauri::command]
+pub fn github_token_command_available() -> bool {
+    let index = dirs::home_dir()
+        .unwrap_or_default()
+        .join(".config/odev/odev-commands.json");
+    std::fs::read_to_string(index)
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .is_some_and(|v| v["commands"].get("ai-token").is_some())
+}
+
 /// `true` when a token is stored for `org`.
 #[tauri::command]
 pub fn github_token_status(org: String) -> Result<bool, String> {

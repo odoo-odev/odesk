@@ -796,6 +796,9 @@
             <button role="tab" data-tab="hist">
               <span class="ico" data-icon="clock"></span><span data-i18n="nav.hist">Activity</span>
             </button>
+            <button role="tab" data-tab="news">
+              <span class="ico" data-icon="sparkles"></span><span data-i18n="nav.news">What's new</span>
+            </button>
             <div class="nav-grp" data-i18n="nav.odev_claude">odev &amp; Claude</div>
             <button role="tab" data-tab="odev">
               <span class="ico" data-icon="settings"></span><span data-i18n="nav.odev">odev config</span>
@@ -813,9 +816,6 @@
             <button role="tab" data-tab="system">
               <span class="ico" data-icon="check"></span><span data-i18n="nav.system">Config check</span>
               <span class="badge" id="navCheck" hidden></span>
-            </button>
-            <button role="tab" data-tab="news">
-              <span class="ico" data-icon="sparkles"></span><span data-i18n="nav.news">What's new</span>
             </button>
             <button role="tab" data-tab="debug">
               <span class="ico" data-icon="activity"></span><span data-i18n="nav.debug">Diagnostics</span>
@@ -1400,7 +1400,7 @@
                 One token per organisation, for the agent's sandbox. Stored encrypted by odev, never by Odesk.
               </p>
             </div>
-            <div class="card">
+            <div class="card gh-card">
               <p class="hint" data-i18n="gh.howto">
                 Create a fine-grained token on github.com/settings/personal-access-tokens/new: the organisation as resource owner, a short
                 expiration, only the repositories the agent works on, and only Contents (read-only), Pull requests (read and write), Actions
@@ -1410,6 +1410,10 @@
               <input class="input mono" id="ghOrg" autocomplete="off" spellcheck="false" placeholder="odoo-odev" />
               <label class="f-lbl" for="ghToken" data-i18n="gh.token">Token</label>
               <input class="input mono" id="ghToken" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" />
+              <div class="risk" id="ghNoCmd" role="alert" hidden data-i18n="gh.no_cmd">
+                This odev has no ai-token command: it comes with the network proxy of odev-plugin-ai (PR #79). Switch the plugin to a
+                version that has it, then reopen this tab.
+              </div>
               <p class="hint" id="ghStatus"></p>
               <div class="risk" id="ghWarnings" role="alert" hidden></div>
               <div class="row">

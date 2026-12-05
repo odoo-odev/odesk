@@ -109,6 +109,7 @@ pub fn run() {
             mcp::read_project_mcp,
             mcp::save_project_mcp,
             github::github_cli_available,
+            github::github_token_command_available,
             github::github_token_status,
             github::github_token_check,
             github::github_token_save,

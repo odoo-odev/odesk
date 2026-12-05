@@ -7718,6 +7718,7 @@ async function refreshGithubTab(selected) {
   const available = await invoke("github_cli_available").catch(() => false);
   $("#tabGithub").hidden = !available;
   if (selected && !available) openTab("ui");
+  if (selected && available) loadGithubStatus();
 }
 
 function renderGithubWarnings(codes) {
@@ -7735,7 +7736,10 @@ async function loadGithubStatus() {
   $("#ghStatus").textContent = "";
   renderGithubWarnings([]);
   $("#ghRemove").disabled = true;
-  if (!GH_ORG_RE.test(org)) return;
+  const supported = await invoke("github_token_command_available").catch(() => false);
+  $("#ghNoCmd").hidden = supported;
+  $("#ghSave").disabled = !supported;
+  if (!supported || !GH_ORG_RE.test(org)) return;
   const stored = await invoke("github_token_status", { org }).catch(() => false);
   $("#ghStatus").textContent = T(stored ? "gh.stored" : "gh.missing", { org });
   $("#ghRemove").disabled = !stored;
@@ -7773,8 +7777,8 @@ async function loadNews() {
       det.open = idx === 0;
       const sum = el("summary", "rel-head");
       sum.append(el("b", "", rel.version), el("span", "rel-date mono", rel.date));
-      const ul = el("ul", "rel-entries");
-      for (const it of rel.items) ul.append(el("li", "rel-row", it[l] || it.en));
+      const ul = el("ul", "rel-entries news-entries");
+      for (const it of rel.items) ul.append(el("li", "news-row", it[l] || it.en));
       det.append(sum, ul);
       return det;
     }),

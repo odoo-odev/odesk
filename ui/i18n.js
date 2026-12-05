@@ -459,6 +459,8 @@ const I18N = {
     "gh.token": "Token",
     "gh.save": "Save the token",
     "gh.remove": "Forget",
+    "gh.no_cmd":
+      "This odev has no ai-token command: it comes with the network proxy of odev-plugin-ai (PR #79). Switch the plugin to a version that has it, then reopen this tab.",
     "gh.host_gh": "The gh of this machine is not concerned: the sandbox does not see it.",
     "gh.stored": "A token is stored for {org}.",
     "gh.missing": "No token stored for {org}.",
@@ -1356,6 +1358,8 @@ const I18N = {
     "gh.token": "Token",
     "gh.save": "Enregistrer le token",
     "gh.remove": "Oublier",
+    "gh.no_cmd":
+      "Cet odev n'a pas la commande ai-token : elle vient du proxy réseau d'odev-plugin-ai (PR #79). Passez le plugin sur une version qui l'a, puis rouvrez cet onglet.",
     "gh.host_gh": "Le gh de cette machine n'est pas concerné : la sandbox ne le voit pas.",
     "gh.stored": "Un token est enregistré pour {org}.",
     "gh.missing": "Aucun token enregistré pour {org}.",
