@@ -2598,12 +2598,27 @@ function createTerminal(parent) {
   // scroll bar that overlay scroll bars never draw, all on the right: the right margin looked
   // twice the left one. Every fit (whoever calls it) now splits that remainder between both sides.
   const rawFit = fit.fit.bind(fit);
+  let fitRaf = 0;
   fit.fit = () => {
+    const buf = term.buffer.active;
+    const atBottom = buf.viewportY >= buf.baseY - 1;
+    const savedLine = atBottom ? null : buf.viewportY;
     const xt = term.element;
     if (xt) xt.style.paddingLeft = "";
     rawFit();
     balanceMargins(term);
+    if (atBottom) term.scrollToBottom();
+    else if (savedLine != null) term.scrollToLine(Math.min(savedLine, term.buffer.active.baseY));
     syncScrollArea(term);
+    // Re-sync on the next frame, after xterm's deferred viewport sync and WebKit layout settle
+    // (closing a sidebar or the bottom terminal otherwise leaves scrollTop stale).
+    cancelAnimationFrame(fitRaf);
+    fitRaf = requestAnimationFrame(() => {
+      if (box.hidden) return;
+      if (atBottom) term.scrollToBottom();
+      syncScrollArea(term);
+      term.refresh(0, term.rows - 1);
+    });
   };
   // Emoji and CJK take two cells, as Claude Code expects.
   try {
@@ -2745,14 +2760,9 @@ async function ensureTerm(key, onExit) {
     return true;
   });
   term.onResize(({ cols, rows }) => invoke("pty_resize", { id: safeKey(key), cols, rows }).catch(() => {}));
-  // After a resize (tab bar shown, list hidden…), repaint: the GPU renderer may not on its own.
+  // After a resize (tab bar shown, list hidden…), refit and re-sync scroll/repaint.
   new ResizeObserver(() => {
-    if (box.hidden) return;
-    const buf = term.buffer.active;
-    const atBottom = buf.viewportY >= buf.baseY;
-    fit.fit();
-    if (atBottom) term.scrollToBottom();
-    term.refresh(0, term.rows - 1);
+    if (!box.hidden) fit.fit();
   }).observe(box);
   t.unlisten.push(
     await listen(`pty-data-${safeKey(key)}`, (e) => {
