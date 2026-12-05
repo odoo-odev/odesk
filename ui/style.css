@@ -5114,3 +5114,8 @@ body.resizing-v .bp-body {
 .input.invalid {
   border-color: var(--danger);
 }
+
+.tab-secrets {
+  color: var(--danger);
+  font-size: 0.8rem;
+}

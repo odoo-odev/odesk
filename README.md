@@ -22,6 +22,10 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   copie jetable ; la garder (`--keep-db=NOM`) est un choix, avec l'avertissement qu'elle n'est enregistrée que si la
   conversation est fermée proprement. Une base ni neutralisée ni de démo demande de retaper son nom ; le choix est
   journalisé (`db.choice`).
+- **Détection de secrets** : au lancement d'une conversation, puis à la demande depuis la barre d'état, les dossiers de
+  la conversation sont analysés par `odev ai-scan` (gitleaks). Le rapport liste règle et `fichier:ligne`, jamais les
+  valeurs ; un onglet porte un ⚠ s'il y a des résultats. Le journal garde le statut, le nombre et les règles
+  (`secrets.scan`). Sans gitleaks ou avec un odev trop ancien, la barre d'état l'indique sans erreur.
 - **Skills** (activation + PR distante), édition d'`odev.cfg` et du `CLAUDE.md` principal avec historique.
 - **Réseau du sandbox** : questions d'odev, historique et règles ; domaines autorisés par profil
   (`ai.net_allow_<profil>` d'`odev.cfg`) à ajouter ou retirer dans les réglages, chaque changement journalisé.
@@ -99,6 +103,6 @@ clic droit → Ouvrir, ou `xattr -dr com.apple.quarantine "/Applications/Odesk.a
 | Profils par dossiers      | `~/.config/odev-desk/profiles.json`                                                                                             |
 | Documents d'une tâche     | `~/.config/odev-desk/task-docs/<horodatage>/` (copies des fichiers joints à l'analyse ou au scaffold d'une tâche)               |
 | Historique de CLAUDE.md   | `~/.config/odev-desk/claude-md-history/`                                                                                        |
-| Journal de sécurité       | `~/.config/odev-desk/audit.jsonl` (réponses réseau, pushs ; réglages > Journal ; tourne à 2 Mo)                                 |
+| Journal de sécurité       | `~/.config/odev-desk/audit.jsonl` (réponses réseau, pushs, analyses de secrets ; réglages > Journal ; tourne à 2 Mo)            |
 | Config odev               | `~/.config/odev/odev.cfg` (copie `odev.cfg.odev-desk.bak` au premier enregistrement)                                            |
 | Skills                    | `<paths.repositories>/<dépôt>/skills/*/SKILL.md`, dépôts lus dans `[skills] repositories` (défaut : ps-ai-skills, bs-ai-skills) |

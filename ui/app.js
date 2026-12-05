@@ -1492,6 +1492,12 @@ function tabEl(key, group) {
     done.title = T("conv.ended");
     tab.append(done);
   }
+  const found = secrets.reports.get(key)?.findings.length;
+  if (found) {
+    const badge = el("span", "tab-secrets", "⚠");
+    badge.title = T("sec.badge", { n: found });
+    tab.append(badge);
+  }
   tab.append(x);
   tab.onclick = () => openTabKey(key);
   tab.onauxclick = (e) => e.button === 1 && closeTabKey(key);
@@ -3000,6 +3006,7 @@ async function launch(cur = state.current, background = false) {
     t.term.write(`\x1b[90m${line}\x1b[0m\r\n`);
     t.alive = !t.exited;
     renderList();
+    scanSecrets(key, [cwd, ...dirs]);
     if (!cur.session) {
       const p = state.pendingNew.find((x) => x.key === key);
       if (p) p.started = Date.now() / 1000 - 5;
@@ -5722,6 +5729,10 @@ document.addEventListener("click", (e) => {
     renderServicesDrawer();
     renderServicesPill();
   }
+  if (secrets.open && !clickedInside(e, $("#secretsDrawer"), $("#sbSecrets"))) {
+    secrets.open = false;
+    renderSecretsDrawer();
+  }
   if (net.drawerOpen && !clickedInside(e, $("#netDrawer"), $("#sbNet"))) {
     net.drawerOpen = false;
     renderNet();
@@ -7576,6 +7587,103 @@ function positionDrawerAbove(drawer, anchor) {
   drawer.style.bottom = `${Math.round(bottom)}px`;
 }
 
+// ------------------------------------------------------------------ secret scan (odev ai-scan)
+const secrets = { reports: new Map(), running: new Set(), open: false };
+/** Scans `folders` for the conversation `key`; the launch fires it without waiting for the result. */
+async function scanSecrets(key, folders) {
+  const paths = [...new Set(folders.filter(Boolean))];
+  if (!paths.length || secrets.running.has(key)) return;
+  secrets.running.add(key);
+  renderSecrets();
+  try {
+    secrets.reports.set(key, await invoke("secrets_scan", { paths }));
+  } catch {
+    secrets.reports.set(key, { status: "error", scanned: [], findings: [], failed: [] });
+  }
+  secrets.running.delete(key);
+  renderTabs();
+  renderSecrets();
+}
+function secretsDrawerEl() {
+  let d = $("#secretsDrawer");
+  if (!d) {
+    d = el("aside", "hooks-drawer");
+    d.id = "secretsDrawer";
+    d.hidden = true;
+    document.body.append(d);
+  }
+  return d;
+}
+function renderSecretsPill() {
+  const pill = $("#sbSecrets");
+  const key = state.current?.key;
+  pill.hidden = !key || !convFolders().length;
+  if (pill.hidden) return;
+  const r = secrets.reports.get(key);
+  const n = r?.findings.length || 0;
+  const label = secrets.running.has(key)
+    ? T("sec.pill_running")
+    : n
+      ? T("sec.pill_found", { n })
+      : r?.status === "clean"
+        ? T("sec.pill_clean")
+        : r
+          ? T("sec.pill_na")
+          : T("sec.pill");
+  pill.textContent = label;
+  pill.classList.toggle("warn", n > 0);
+  pill.classList.toggle("ok", r?.status === "clean");
+}
+function secretsBody(r) {
+  const body = el("div", "hooks-drawer-list");
+  const note = (key, vars) => body.append(el("p", "hint", T(key, vars)));
+  if (!r) return (note("sec.none"), body);
+  if (r.status === "absent") note("sec.absent");
+  else if (r.status === "error") note("sec.error");
+  else if (r.status === "unavailable") {
+    note("sec.unavailable");
+    const fix = el("button", "btn sm", T("sec.open_setup"));
+    fix.onclick = () => openSetup();
+    body.append(fix);
+  } else if (r.status === "clean") note("sec.clean", { n: r.scanned.length });
+  for (const f of r.findings) {
+    const row = el("div", "hooks-row");
+    row.append(el("strong", "", f.rule), el("span", "mono", `${shortPath(f.file)}:${f.line}`));
+    body.append(row);
+  }
+  if (r.findings.length) note("sec.found_hint");
+  if (r.failed.length) note("sec.failed", { list: r.failed.map(shortPath).join(", ") });
+  return body;
+}
+function renderSecretsDrawer() {
+  const drawer = secretsDrawerEl();
+  drawer.hidden = !secrets.open || !state.current;
+  if (drawer.hidden) return;
+  const key = state.current.key;
+  const head = el("div", "hooks-drawer-head");
+  head.append(el("strong", "", T("sec.title")));
+  const scan = el("button", "btn sm", `↻ ${T("sec.scan")}`);
+  scan.disabled = secrets.running.has(key);
+  scan.onclick = () => scanSecrets(key, convFolders());
+  const close = el("button", "net-close", "×");
+  close.onclick = () => {
+    secrets.open = false;
+    renderSecretsDrawer();
+  };
+  head.append(scan, close);
+  drawer.replaceChildren(head, secretsBody(secrets.reports.get(key)));
+  positionDrawerAbove(drawer, $("#sbSecrets"));
+}
+function renderSecrets() {
+  renderSecretsPill();
+  renderSecretsDrawer();
+}
+$("#sbSecrets").onclick = () => {
+  secrets.open = !secrets.open;
+  if (secrets.open) closeStatusDrawers("secrets");
+  renderSecrets();
+};
+
 function closeStatusDrawers(except = "") {
   if (except !== "hooks" && hooksState.open) {
     hooksState.open = false;
@@ -7587,6 +7695,10 @@ function closeStatusDrawers(except = "") {
     renderServicesPill();
     renderServicesDrawer();
   }
+  if (except !== "secrets" && secrets.open) {
+    secrets.open = false;
+    renderSecretsDrawer();
+  }
   if (except !== "net" && net.drawerOpen) {
     net.drawerOpen = false;
     renderNet();
@@ -7597,6 +7709,7 @@ window.addEventListener("resize", () => {
   if (hooksState.open) positionDrawerAbove($("#hooksDrawer"), $("#sbHooks"));
   if (servicesState.open) positionDrawerAbove($("#servicesDrawer"), $("#sbServices"));
   if (net.drawerOpen) positionDrawerAbove($("#netDrawer"), $("#sbNet"));
+  if (secrets.open) positionDrawerAbove($("#secretsDrawer"), $("#sbSecrets"));
 });
 
 setInterval(() => {
@@ -7615,6 +7728,7 @@ function updateStatusbar() {
   refreshHooks();
   refreshServices();
   refreshTokens();
+  renderSecrets();
 }
 $("#sbSession").onclick = async () => {
   const id = state.current?.session?.id;

@@ -11,6 +11,7 @@ mod odev;
 mod profiles;
 mod pty;
 mod search;
+mod secrets;
 mod sessions;
 mod setup;
 mod skills;
@@ -176,6 +177,7 @@ pub fn run() {
             audit::audit_add,
             audit::audit_log,
             audit::audit_path,
+            secrets::secrets_scan,
             allow::net_allow_list,
             allow::net_allow_add,
             allow::net_allow_remove,

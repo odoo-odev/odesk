@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.9.0",
+    "date": "2026-12-05",
+    "items": [
+      {
+        "en": "Secret scan of a conversation's folders (odev ai-scan): report in the status bar, warning badge on the tab",
+        "fr": "Détection de secrets dans les dossiers d'une conversation (odev ai-scan) : rapport dans la barre d'état, badge d'alerte sur l'onglet"
+      }
+    ]
+  },
+  {
     "version": "0.8.1",
     "date": "2026-12-05",
     "items": [
