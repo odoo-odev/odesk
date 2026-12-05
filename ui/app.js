@@ -2552,6 +2552,11 @@ function showCurrent() {
   wiz.active = false;
   $("#empty").hidden = state.terms.has(cur.key);
   const t = state.terms.get(cur.key);
+  if (t?.deferred) {
+    // Reopened at start without running: it starts now that it is wanted.
+    t.deferred = false;
+    launch(cur);
+  }
   if (t) {
     // Opening a tab acknowledges its notification: the bell does not stay lit once viewed.
     if (t.waiting || t.notified) {
@@ -2659,7 +2664,7 @@ function updateStatus() {
   $("#stopBtn").hidden = !t?.alive || !!state.current?.task;
   const pill = $("#status");
   // Only an ended session is worth a badge: an open one is running by definition.
-  pill.hidden = !t || t.alive;
+  pill.hidden = !t || t.alive || t.deferred;
   if (t) {
     pill.textContent = t.alive ? T("conv.running") : T("conv.ended");
     pill.className = `pill ${t.alive ? "ok" : "off"}`;
@@ -2921,17 +2926,10 @@ async function ensureTerm(key, onExit) {
   return t;
 }
 
-/** Each background start waits for the previous one to be spaced out: odev ai takes a CPU core to boot. */
-let spawnTurn = Promise.resolve();
-function staggered() {
-  const mine = spawnTurn;
-  spawnTurn = mine.then(() => new Promise((resolve) => setTimeout(resolve, 1500)));
-  return mine;
-}
-
 /**
- * Start `cur` in its terminal. In the `background` (the start's reopening), it is not shown: it
- * takes the size of the one on screen, and fits its own box once shown.
+ * Start `cur` in its terminal. In the `background` (the start's reopening), it is not shown and
+ * not run either: its tab waits to be clicked, which starts it (see showCurrent), so that opening
+ * Odesk does not boot a dozen agents at once.
  */
 async function launch(cur = state.current, background = false) {
   const key = cur.key;
@@ -2962,6 +2960,11 @@ async function launch(cur = state.current, background = false) {
     t.fit.fit();
   }
   t.exited = false;
+  if (background && !t.alive) {
+    t.deferred = true;
+    t.term.write(`\x1b[90m${T("term.deferred")}\x1b[0m\r\n`);
+    return;
+  }
   try {
     if (cur.draft?.dirs?.length) cur.draft.dirs = await safeDirs(cur.draft.dirs);
     // A new conversation got its project's folders in the wizard (and may have dropped some
@@ -2973,7 +2976,6 @@ async function launch(cur = state.current, background = false) {
     const extra = cur.session ? projectDirsFor(cwd).filter((d) => !cur.draft.dirs.includes(d)) : [];
     const dirs = extra.length ? [...cur.draft.dirs, ...(await safeDirs(extra))] : cur.draft.dirs;
     const run = { ...cur, draft: { ...cur.draft, dirs, yolo } };
-    if (background) await staggered();
     // The built-in odev ai launch, or the user's own command for this folder (Settings → Advanced).
     const line = isDefaultLauncher(cur)
       ? await call("pty_spawn", {

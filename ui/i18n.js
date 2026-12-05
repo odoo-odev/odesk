@@ -349,6 +349,7 @@ const I18N = {
     "sb.versions_tip": "Diagnostics",
 
     // terminals
+    "term.deferred": "── waiting for you · click the tab to resume this session ──",
     "term.ended": "── session ended · “Restart” to resume it ──",
     "term.copy": "Copy",
     "term.paste": "Paste",
@@ -1259,6 +1260,7 @@ const I18N = {
     "sb.check_bad_one": "✗ {n} point de config",
     "sb.check_bad_other": "✗ {n} points de config",
     "sb.versions_tip": "Diagnostic",
+    "term.deferred": "── en attente · cliquez sur l'onglet pour reprendre cette session ──",
     "term.ended": "── session terminée · « Relancer » pour la reprendre ──",
     "term.copy": "Copier",
     "term.paste": "Coller",
