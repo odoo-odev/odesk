@@ -3033,9 +3033,6 @@ body.tabs-mode .chat-head .ttl-wrap:has(.ttl-edit:not([hidden])) {
   background: var(--grp, var(--muted));
   opacity: 0.85;
 }
-.tab.waiting .tab-ic {
-  color: var(--warn);
-}
 .tab-ic {
   display: inline-grid;
   color: var(--faint);
@@ -3104,9 +3101,7 @@ body.tabs-mode .chat-head .ttl-wrap:has(.ttl-edit:not([hidden])) {
 #wizAgent .i[class*="a-"] {
   opacity: 1;
 }
-.tab.waiting .tab-ic {
-  color: var(--warn);
-}
+/* A conversation waiting for you keeps its AI's colour: the bell beside it says it waits. */
 
 /* end of a group showing only its first conversations: loads the next ones */
 .loader.more {
