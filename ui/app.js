@@ -1403,6 +1403,12 @@ function tabEl(key, group) {
   tab.onauxclick = (e) => e.button === 1 && closeTabKey(key);
   tab.onkeydown = (e) => e.key === "Enter" && openTabKey(key);
   if (s && isClaude(s)) tab.ondblclick = () => (openTabKey(key), startHeaderRename());
+  if (s) {
+    tab.oncontextmenu = (e) => {
+      e.preventDefault();
+      openConvMenu(s, null, e.clientX, e.clientY);
+    };
+  }
   return tab;
 }
 
