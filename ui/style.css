@@ -3601,8 +3601,8 @@ body:not(.tab-chrome) .tab.in-group::after {
   left: 10px;
   right: 10px;
   bottom: 0;
-  height: 2px;
-  border-radius: 1px;
+  height: 3px;
+  border-radius: 2px;
   background: var(--grp, var(--muted));
   opacity: 0.85;
 }
