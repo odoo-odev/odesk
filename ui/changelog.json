@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.11.0",
+    "date": "2026-12-05",
+    "items": [
+      {
+        "en": "Choose the skills branch (main / beta) directly in Settings → Skills, updating odev.cfg and switching the local ps-ai-skills clone in place",
+        "fr": "Choix de la branche des skills (main / beta) directement dans Réglages → Skills, avec mise à jour d'odev.cfg et checkout sur place du clone ps-ai-skills"
+      }
+    ]
+  },
+  {
     "version": "0.10.0",
     "date": "2026-12-05",
     "items": [
