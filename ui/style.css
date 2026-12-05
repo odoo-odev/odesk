@@ -3122,6 +3122,21 @@ body.tabs-mode .chat-head .ttl-wrap:has(.ttl-edit:not([hidden])) {
   width: 16px;
   height: 16px;
 }
+/* output flowing: the icon breathes slowly, nothing else moves */
+.tab.working .tab-ic {
+  animation: tab-breathe 2.4s ease-in-out infinite;
+}
+@keyframes tab-breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab.working .tab-ic {
+    animation: none;
+    opacity: 0.6;
+  }
+}
 .tab-t {
   min-width: 0;
   overflow: hidden;

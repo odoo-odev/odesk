@@ -1409,6 +1409,8 @@ function tabEl(key, group) {
   tab.setAttribute("aria-selected", !wiz.active && state.current?.key === key);
   tab.classList.toggle("ended", !t.alive);
   if (t.waiting) tab.classList.add("waiting");
+  tab.dataset.key = key;
+  tab.classList.toggle("working", !!t.working);
   const s = state.sessions.find((x) => x.id === key);
   const ic = termIcon(key);
   tab.append(icon(ic.name, ic.cls));
@@ -3485,7 +3487,24 @@ function attention(key, t) {
     /* notifications unavailable */
   }
 }
+/** Output flowing in a tab: its icon breathes until the terminal has been quiet for WORKING_MS. */
+const WORKING_MS = 2500;
+const tabOf = (key) => [...document.querySelectorAll("#tabbar .tab")].find((x) => x.dataset.key === key);
+function markWorking(key, t, bytes) {
+  // A few bytes are a cursor blink or an echoed key, not work.
+  if (bytes < 40 || !t.alive) return;
+  if (!t.working) {
+    t.working = true;
+    tabOf(key)?.classList.add("working");
+  }
+  clearTimeout(t.idle);
+  t.idle = setTimeout(() => {
+    t.working = false;
+    tabOf(key)?.classList.remove("working");
+  }, WORKING_MS);
+}
 function watchActivity(key, t, bytes) {
+  markWorking(key, t, bytes);
   // Claude may have changed files: the docked source control reads them again once it is quiet.
   if (dockOpen() && gitp.conv && key === state.current?.key) {
     clearTimeout(gitp.soon);
