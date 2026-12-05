@@ -2921,6 +2921,14 @@ async function ensureTerm(key, onExit) {
   return t;
 }
 
+/** Each background start waits for the previous one to be spaced out: odev ai takes a CPU core to boot. */
+let spawnTurn = Promise.resolve();
+function staggered() {
+  const mine = spawnTurn;
+  spawnTurn = mine.then(() => new Promise((resolve) => setTimeout(resolve, 1500)));
+  return mine;
+}
+
 /**
  * Start `cur` in its terminal. In the `background` (the start's reopening), it is not shown: it
  * takes the size of the one on screen, and fits its own box once shown.
@@ -2965,6 +2973,7 @@ async function launch(cur = state.current, background = false) {
     const extra = cur.session ? projectDirsFor(cwd).filter((d) => !cur.draft.dirs.includes(d)) : [];
     const dirs = extra.length ? [...cur.draft.dirs, ...(await safeDirs(extra))] : cur.draft.dirs;
     const run = { ...cur, draft: { ...cur.draft, dirs, yolo } };
+    if (background) await staggered();
     // The built-in odev ai launch, or the user's own command for this folder (Settings → Advanced).
     const line = isDefaultLauncher(cur)
       ? await call("pty_spawn", {
