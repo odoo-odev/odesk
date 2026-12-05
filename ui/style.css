@@ -3566,6 +3566,29 @@ body.head-icons.tabs-mode .tab.in-group[aria-selected="true"] {
   background: var(--surface);
   box-shadow: none;
 }
+/* "Joined" tab style: the active tab is the page's own colour with no outline, and its feet flare
+   out into the row below through two concave corners, as in Chrome. Tabs of a group keep their bar. */
+body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"]:not(.in-group) {
+  border-radius: 10px 10px 0 0;
+  box-shadow: none;
+}
+body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"]:not(.in-group)::before,
+body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"]:not(.in-group)::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+}
+body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"]:not(.in-group)::before {
+  left: -10px;
+  background: radial-gradient(circle at 0 0, transparent 9.5px, var(--surface) 10px);
+}
+body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"]:not(.in-group)::after {
+  right: -10px;
+  background: radial-gradient(circle at 100% 0, transparent 9.5px, var(--surface) 10px);
+}
 /* Folders and Git: their icon alone, the count stays */
 body.head-icons #dirsBtn .lbl,
 body.head-icons #gitBtn .lbl {
