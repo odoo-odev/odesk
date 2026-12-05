@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.10.0",
+    "date": "2026-12-05",
+    "items": [
+      {
+        "en": "Project, group and launcher settings now live in ~/.config/odev-desk/projects.json, with a Folder audit tab in Settings and guards blocking agents from editing Odesk's config",
+        "fr": "Les réglages de projets, groupes et lanceurs sont désormais stockés dans ~/.config/odev-desk/projects.json, avec un onglet Audit dossiers dans les réglages et un verrouillage empêchant les agents de modifier la config Odesk"
+      },
+      {
+        "en": "New conversation follows the accent colour of its folder's profile, and Allowed domains cards have proper spacing",
+        "fr": "Nouvelle conversation reprend la couleur d'accent du profil de son dossier, et les cartes Domaines autorisés ont un espacement corrigé"
+      }
+    ]
+  },
+  {
     "version": "0.9.1",
     "date": "2026-12-05",
     "items": [
