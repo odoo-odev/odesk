@@ -1351,6 +1351,15 @@ $("#tabbar").addEventListener(
   { passive: false },
 );
 
+// Fades on the edges that hide tabs tell the bar scrolls sideways.
+function updateTabFades() {
+  const bar = $("#tabbar");
+  bar.classList.toggle("fade-l", bar.scrollLeft > 1);
+  bar.classList.toggle("fade-r", bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 1);
+}
+$("#tabbar").addEventListener("scroll", updateTabFades, { passive: true });
+new ResizeObserver(updateTabFades).observe($("#tabbar"));
+
 function renderTabs() {
   const bar = $("#tabbar");
   const inTabs = state.prefs.openAs === "tabs";
@@ -1383,6 +1392,7 @@ function renderTabs() {
   }
   if (showNewTab) nodes.push(newTabEl());
   bar.replaceChildren(...nodes);
+  requestAnimationFrame(updateTabFades);
   $(".tab[aria-selected='true']", bar)?.scrollIntoView({ block: "nearest", inline: "nearest" });
   renderProfileBadge();
 }

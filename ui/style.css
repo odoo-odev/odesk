@@ -2970,6 +2970,15 @@ html.translucent .empty {
 .tabbar[hidden] {
   display: none;
 }
+.tabbar.fade-l {
+  mask-image: linear-gradient(to right, transparent, #000 28px);
+}
+.tabbar.fade-r {
+  mask-image: linear-gradient(to left, transparent, #000 28px);
+}
+.tabbar.fade-l.fade-r {
+  mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+}
 body.tabs-mode .chat-head .ttl-wrap {
   display: none;
 }
