@@ -2980,14 +2980,14 @@ body.tabs-mode .chat-head .ttl-wrap:has(.ttl-edit:not([hidden])) {
 .tab {
   position: relative;
   flex: 1 1 260px;
-  min-width: 110px;
+  min-width: 84px;
   max-width: 260px;
   height: 30px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 0 26px;
+  padding: 0 22px;
   border-radius: 7px;
   color: var(--muted);
   cursor: pointer;
