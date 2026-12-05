@@ -1,4 +1,5 @@
 mod agents;
+mod allow;
 mod audit;
 mod config;
 mod files;
@@ -175,6 +176,9 @@ pub fn run() {
             audit::audit_add,
             audit::audit_log,
             audit::audit_path,
+            allow::net_allow_list,
+            allow::net_allow_add,
+            allow::net_allow_remove,
             netguard::net_answer,
             netguard::net_grant,
             netguard::net_revoke,

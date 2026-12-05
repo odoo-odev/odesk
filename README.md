@@ -19,7 +19,8 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   les commits de la branche, via `odev ai --headless`), worktrees, hooks git, version d'Odoo
   (lue dans les `__manifest__.py`) dans la barre d'état.
 - **Skills** (activation + PR distante), édition d'`odev.cfg` et du `CLAUDE.md` principal avec historique.
-- **Réseau du sandbox** : questions d'odev, historique et règles.
+- **Réseau du sandbox** : questions d'odev, historique et règles ; domaines autorisés par profil
+  (`ai.net_allow_<profil>` d'`odev.cfg`) à ajouter ou retirer dans les réglages, chaque changement journalisé.
 - **Tokens GitHub** (si `gh` est installé) : un token fine-grained par organisation, enregistré chiffré par odev
   (`odev ai-token`), jamais par Odesk ; un avertissement signale un token trop large. Le `gh` de la machine n'est pas
   concerné, la sandbox ne le voit pas.

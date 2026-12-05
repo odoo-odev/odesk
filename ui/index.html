@@ -819,6 +819,9 @@
             <button role="tab" data-tab="odev">
               <span class="ico" data-icon="settings"></span><span data-i18n="nav.odev">odev config</span>
             </button>
+            <button role="tab" data-tab="domains">
+              <span class="ico" data-icon="settings"></span><span data-i18n="nav.domains">Allowed domains</span>
+            </button>
             <button role="tab" data-tab="github" id="tabGithub" hidden>
               <span class="ico" data-icon="settings"></span><span data-i18n="nav.github">GitHub tokens</span>
             </button>
@@ -1451,6 +1454,17 @@
               </div>
               <div class="rel-list" id="odevRelNotes"></div>
             </div>
+          </section>
+
+          <section class="pane" id="pane-domains" hidden>
+            <div class="pane-head">
+              <h3 data-i18n="dom.title">Allowed domains</h3>
+              <p class="sub" data-i18n="dom.sub">
+                Hosts the sandbox of a profile reaches without asking (ai.net_allow_&lt;profile&gt; in odev.cfg). Applied by the next
+                conversation; every change is written to the journal.
+              </p>
+            </div>
+            <div id="domLists" class="stack"></div>
           </section>
 
           <section class="pane" id="pane-github" hidden>

@@ -5625,6 +5625,7 @@ const TABS = [
   "odev",
   "github",
   "claude",
+  "domains",
 ];
 async function openTab(tab) {
   $("#overlay").hidden = false;
@@ -5643,6 +5644,7 @@ async function openTab(tab) {
   if (tab === "adv") (syncPrefControls(), renderLaunchers(), loadUpdateChannel(), loadPrices());
   if (tab === "hist") renderActivity();
   if (tab === "audit") renderAudit();
+  if (tab === "domains") renderDomains();
   if (tab === "news") loadNews();
   if (tab === "debug") await loadDebug();
   if (tab === "skills") await loadSkills();
@@ -7869,6 +7871,50 @@ $("#updateChannel").onchange = async (e) => {
   await call("set_odev_cfg", { section: "update", key: "release", value: e.target.value });
   toast(T("adv.channel_saved", { channel: e.target.value }));
 };
+
+// ------------------------------------------------------------------ allowed domains (ai.net_allow_<profile>)
+function domainCard(list) {
+  const profile = list.profile;
+  const card = el("div", "card dom-card");
+  const name = profile ? state.profiles.find((p) => p.id === profile)?.name || profile : T("dom.shared");
+  card.append(el("div", "f-lbl", name));
+  const chips = el("div", "chips");
+  for (const host of list.hosts) {
+    const chip = el("span", "dom-chip mono", host);
+    if (profile) {
+      const rm = el("button", "net-close", "×");
+      rm.title = T("dom.remove", { host });
+      rm.setAttribute("aria-label", T("dom.remove", { host }));
+      rm.onclick = async () => {
+        await call("net_allow_remove", { profile, host });
+        renderDomains();
+      };
+      chip.append(rm);
+    }
+    chips.append(chip);
+  }
+  card.append(chips);
+  if (!profile) return (card.append(el("p", "hint", T("dom.shared_hint"))), card);
+  if (!list.hosts.length) card.append(el("p", "hint", T("dom.none")));
+  const input = el("input", "input mono");
+  input.placeholder = "api.example.com";
+  input.setAttribute("aria-label", T("dom.host"));
+  const add = el("button", "btn sm primary", T("dom.add"));
+  add.onclick = async () => {
+    if (!input.value.trim()) return;
+    await call("net_allow_add", { profile, host: input.value });
+    renderDomains();
+  };
+  input.onkeydown = (e) => e.key === "Enter" && add.click();
+  const row = el("div", "row");
+  row.append(input, add);
+  card.append(row);
+  return card;
+}
+async function renderDomains() {
+  const lists = await call("net_allow_list");
+  $("#domLists").replaceChildren(...lists.map(domainCard));
+}
 
 // ------------------------------------------------------------------ GitHub tokens (one per organisation)
 const GH_ORG_RE = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
