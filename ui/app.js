@@ -1129,20 +1129,19 @@ function renderConv(s, showPath) {
     const ag = icon(agent in ICONS ? agent : "claude", `ag a-${agent}`);
     ag.title = AGENT_LABEL[agent] || agent;
     ag.setAttribute("aria-label", ag.title);
+    if (live) {
+      const waiting = state.terms.get(s.id)?.waiting;
+      const dot = el("span", waiting ? "live-dot waiting" : "live-dot");
+      dot.title = waiting ? T("conv.waiting") : T("conv.working");
+      ag.append(dot);
+    }
     const byFolder = state.prefs.label === "folder" && s.cwd;
     t.append(ag, byFolder ? baseName(s.cwd) : s.title);
     if (s.custom_title) t.append(el("span", "custom", "✎"));
     li.append(t);
   }
   const m = el("span", "m");
-  const when = el("span");
-  if (live) {
-    const waiting = state.terms.get(s.id)?.waiting;
-    const st = el("span", waiting ? "live waiting" : "live", "● ");
-    st.title = waiting ? T("conv.waiting") : T("conv.working");
-    when.append(st);
-  }
-  when.append(rel(s.mtime));
+  const when = el("span", "", rel(s.mtime));
   const p = el("span", "p");
   if (showPath) {
     // The LRM keeps "~/a/b" in order inside the right-to-left box that cuts paths from the start.

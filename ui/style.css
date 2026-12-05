@@ -2135,6 +2135,7 @@ body.condensed .conv .t {
 body.condensed .conv .m {
   flex: none;
   font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
 }
 body.condensed .conv .m .p,
 body.condensed .conv .snip,
@@ -2707,10 +2708,28 @@ body.condensed .group {
 
 /* agent icon before the title (Claude, Copilot, Antigravity): line icon, text colour */
 .conv .t .ag {
+  position: relative;
   display: inline-grid;
-  margin-right: 6px;
+  margin-right: 7px;
   vertical-align: -2px;
   color: var(--faint);
+}
+.conv .t .ag .live-dot {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 1.5px var(--bg);
+}
+.conv .t .ag .live-dot.waiting {
+  background: var(--warn);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+.conv[aria-selected="true"] .t .ag .live-dot {
+  box-shadow: 0 0 0 1.5px var(--accent-soft);
 }
 .conv .t .ag .i {
   width: 12px;
@@ -2725,7 +2744,8 @@ body.condensed .group {
   animation: pulse 1.2s ease-in-out infinite;
 }
 @media (prefers-reduced-motion: reduce) {
-  .conv .live.waiting {
+  .conv .live.waiting,
+  .conv .t .ag .live-dot.waiting {
     animation: none;
   }
 }
@@ -2837,12 +2857,9 @@ nav .ico {
 body.condensed .conv.has-quit .t {
   padding-right: 0;
 }
-/* one line: no room kept for the "⋯", it takes the place of the time on hover */
+/* one line: no room kept for "⋯" or the stop button, they take the place of the time on hover */
 body.condensed .conv {
   padding-right: 8px;
-}
-body.condensed .conv.has-quit {
-  padding-right: 30px;
 }
 body.condensed .conv[aria-selected="true"]:not(:hover):not(:focus-within) .more:not([aria-expanded="true"]),
 body.condensed .conv[aria-selected="true"]:not(:hover):not(:focus-within) .quit {
