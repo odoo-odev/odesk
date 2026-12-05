@@ -7,22 +7,27 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
-const TIMEOUT: Duration = Duration::from_secs(2);
+const TIMEOUT: Duration = Duration::from_secs(5);
 const KNOWN_VERSIONS: &[&str] = &["16.0", "17.0", "18.0", "19.0", "master"];
 
 /// Every local database but templates and odev's own ones
 /// (odev/common/mixins/databases/list.py `SYSTEM_DATABASES`), with the version of its
-/// `base` module. A database without `ir_module_module` is not Odoo and prints nothing.
+/// `base` module, whether it was neutralized (`database.is_neutralized`) and whether it holds
+/// demo data. A database without `ir_module_module` is not Odoo and prints nothing.
 const LIST_SCRIPT: &str = r#"export PGCONNECT_TIMEOUT=1
 psql -XAtq -d postgres -c "select datname from pg_database where not datistemplate and datname not in ('postgres', 'odev', current_user) order by 1" |
 while IFS= read -r d; do
-  v=$(psql -XAtq -v ON_ERROR_STOP=1 -d "$d" -c "select coalesce(latest_version, '') from ir_module_module where name = 'base' limit 1" 2>/dev/null) && printf '%s\t%s\n' "$d" "$v"
+  v=$(psql -XAtq -v ON_ERROR_STOP=1 -d "$d" -F "$(printf '\t')" -c "select coalesce(latest_version, ''), coalesce((select value from ir_config_parameter where key = 'database.is_neutralized'), ''), coalesce(demo::text, '') from ir_module_module where name = 'base' limit 1" 2>/dev/null) && printf '%s\t%s\n' "$d" "$v"
 done"#;
 
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Database {
     name: String,
     version: Option<String>,
+    /// `database.is_neutralized` is set: the data holds nothing that can reach a customer.
+    neutralized: bool,
+    /// The database was created with demo data.
+    demo: bool,
 }
 
 #[derive(Serialize)]
@@ -52,12 +57,23 @@ fn short_version(raw: &str) -> Option<String> {
     })
 }
 
+/// A boolean as Odoo stores it (`True`) or Postgres prints it (`true`).
+fn is_true(value: &str) -> bool {
+    value.eq_ignore_ascii_case("true")
+}
+
 fn parse_databases(text: &str) -> Vec<Database> {
     text.lines()
-        .filter_map(|l| l.split_once('\t'))
-        .map(|(name, v)| Database {
-            name: name.to_string(),
-            version: short_version(v),
+        .filter_map(|l| {
+            let mut fields = l.split('\t');
+            let name = fields.next().filter(|n| !n.is_empty())?;
+            let version = fields.next()?;
+            Some(Database {
+                name: name.to_string(),
+                version: short_version(version),
+                neutralized: fields.next().is_some_and(is_true),
+                demo: fields.next().is_some_and(is_true),
+            })
         })
         .collect()
 }
@@ -146,17 +162,21 @@ mod tests {
 
     #[test]
     fn parses_databases() {
-        let dbs = parse_databases("a\t19.0.1.3\nb\t\nnoise");
+        let dbs = parse_databases("a\t19.0.1.3\tTrue\tfalse\nb\t\t\ttrue\nnoise");
         assert_eq!(
             dbs,
             vec![
                 Database {
                     name: "a".into(),
-                    version: Some("19.0".into())
+                    version: Some("19.0".into()),
+                    neutralized: true,
+                    demo: false
                 },
                 Database {
                     name: "b".into(),
-                    version: None
+                    version: None,
+                    neutralized: false,
+                    demo: true
                 },
             ]
         );

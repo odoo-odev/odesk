@@ -5100,3 +5100,17 @@ body.resizing-v .bp-body {
 .net-rule-x:hover {
   color: var(--fg);
 }
+
+.wiz-db {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+.wiz-db .db-confirm {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+}
+.input.invalid {
+  border-color: var(--danger);
+}

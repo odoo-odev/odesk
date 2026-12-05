@@ -167,8 +167,9 @@ async function pickProjectWindow() {
 }
 /** How a conversation is started. [segments] are dropped when a {value} in them is empty. */
 const DEFAULT_LAUNCHER =
-  "odev ai [--cli {cli}] [--resume {id}] [-d {dirs}] [--model {model}] [{yolo}] [{db}] [-V {version}] [{prompt}]";
+  "odev ai [--cli {cli}] [--resume {id}] [-d {dirs}] [--model {model}] [{yolo}] [{db}] [{keep}] [-V {version}] [{prompt}]";
 const OLD_DEFAULT_LAUNCHERS = [
+  "odev ai [--cli {cli}] [--resume {id}] [-d {dirs}] [--model {model}] [{yolo}] [{db}] [-V {version}] [{prompt}]",
   "odev ai [--cli {cli}] [--resume {id}] [-d {dirs}] [--model {model}] [{db}] [-V {version}] [{prompt}]",
   "odev ai [--resume {id}] [-d {dirs}] [--model {model}] [{db}] [-V {version}] [{prompt}]",
 ];
@@ -2083,6 +2084,8 @@ function renderLauncher(template, vals) {
     .replace(/\s+/g, " ")
     .trim();
 }
+/** `--keep-db=NAME` when the wizard asked to keep the session's database, else nothing. */
+const keepArg = (d) => (d.db && d.keepDb && d.keepName ? `--keep-db=${d.keepName}` : "");
 function launchVals(cur) {
   const fresh = !cur.session;
   return {
@@ -2095,6 +2098,7 @@ function launchVals(cur) {
     model: cur.draft.model || "",
     yolo: cur.draft.yolo ? "-y" : "",
     db: fresh ? cur.draft.db || "" : "",
+    keep: fresh ? keepArg(cur.draft) : "",
     version: fresh ? cur.draft.version || "" : "",
     prompt: fresh ? cur.draft.prompt?.trim() || "" : "",
   };
@@ -2115,6 +2119,7 @@ function argsFor(cur) {
   // New conversations only: `odev ai [database] [-V version] [prompt]`.
   if (!cur.session) {
     if (cur.draft.db) args.push(cur.draft.db);
+    if (keepArg(cur.draft)) args.push(keepArg(cur.draft));
     if (cur.draft.version) args.push("-V", cur.draft.version);
     if (cur.draft.prompt?.trim()) args.push(cur.draft.prompt.trim());
   }
@@ -4971,6 +4976,7 @@ $("#taskComment").oninput = (e) => {
 };
 
 function initWizDraft(cwd) {
+  loadWizTargets();
   if (cwd === undefined) cwd = currentCwd() || PROJECT || undefined;
   // Where odev's playground is, to merge it with the "odev playground" choice.
   if (state.playground === undefined) {
@@ -4992,6 +4998,10 @@ function initWizDraft(cwd) {
     yolo: false,
     cli: "",
     db: "",
+    dbMode: "none", // none | demo | other
+    keepDb: false,
+    keepName: "",
+    dbConfirm: "",
     version: "",
     prompt: "",
     files: [], // documents to hand over: { name, path } picked or dropped, { name, data } pasted
@@ -5144,7 +5154,7 @@ async function updateWizRisk() {
   const risky = !!r?.risky;
   const box = $("#wizRisk");
   box.hidden = !risky;
-  $("#wizNext").disabled = risky || (isTaskMode() && !d.cwd);
+  $("#wizNext").disabled = risky || (isTaskMode() && !d.cwd) || (wiz.mode === "conv" && wizDbBlocked(d));
   if (!risky) return;
   const example = `${shortPath(r.resolved)}/<project>`;
   box.replaceChildren(
@@ -5219,6 +5229,7 @@ function renderWizard() {
   renderWizAgent(d);
   renderWizCwd(d);
   renderWizAccess(d);
+  renderWizDb(d);
   $("#wizPrompt").value = d.prompt;
   // Yolo is offered only once authorized (command line) and allowed in Settings → Advanced;
   // ticked in advance only where the folder or its group starts with it.
@@ -5226,6 +5237,113 @@ function renderWizard() {
   $("#wizYoloBox").hidden = !yoloShown;
   $("#wizYolo").checked = yoloShown && !!d.yolo;
   updateWizRisk();
+}
+
+// ------------------------------------------------------------------ database of a new conversation
+// By default the session gets a throw-away copy (odev's own sandbox cluster). A database is offered
+// from the local ones; keeping the copy at the end (--keep-db) is a choice, and a database that is
+// neither neutralized nor a demo one needs its name typed back before the AI may read it.
+const DB_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
+const wizDatabases = () => wiz.targets?.databases || [];
+const wizDbInfo = (d) => wizDatabases().find((x) => x.name === d.db);
+const dbNeedsConfirm = (d) => {
+  const info = wizDbInfo(d);
+  return !!info && !info.neutralized && !info.demo;
+};
+const keepNameError = (d) => !DB_NAME_RE.test(d.keepName || "") || wizDatabases().some((x) => x.name === d.keepName);
+/** The database choices that keep the conversation from starting yet. */
+function wizDbBlocked(d) {
+  if (!d.db) return (d.dbMode || "none") !== "none";
+  if (dbNeedsConfirm(d) && d.dbConfirm !== d.db) return true;
+  return !!d.keepDb && keepNameError(d);
+}
+async function loadWizTargets() {
+  const targets = await invoke("list_odoo_targets").catch(() => null);
+  wiz.targets = targets;
+  if (wizVisible() && wiz.draft) renderWizard();
+}
+function wizDbOptions(d) {
+  const demo = d.dbMode === "demo";
+  const list = wizDatabases().filter((x) => x.demo === demo);
+  return [
+    new Option(T("wiz.db_pick"), ""),
+    ...list.map((x) => new Option(x.version ? `${x.name} (${x.version})` : x.name, x.name)),
+  ];
+}
+function renderWizDb(d) {
+  const box = $("#wizDb");
+  box.hidden = !wizDatabases().length;
+  if (box.hidden) return;
+  const mode = d.dbMode || "none";
+  $$("#wizDbMode button").forEach((b) => b.setAttribute("aria-checked", b.dataset.val === mode));
+  const select = $("#wizDbName");
+  select.hidden = mode === "none";
+  if (mode !== "none") {
+    select.replaceChildren(...wizDbOptions(d));
+    select.value = d.db;
+    if (select.value !== d.db) d.db = select.value;
+  }
+  const risky = dbNeedsConfirm(d);
+  $("#wizDbRisk").hidden = !risky;
+  if (risky && $("#wizDbConfirm").value !== d.dbConfirm) $("#wizDbConfirm").value = d.dbConfirm;
+  const keepable = !!d.db && launcherFor(d.cwd).includes("{keep}");
+  $("#wizDbKeepBox").hidden = !keepable;
+  $("#wizDbKeep").checked = keepable && !!d.keepDb;
+  const keeping = keepable && !!d.keepDb;
+  $("#wizDbKeepName").hidden = !keeping;
+  $("#wizDbKeepWarn").hidden = !keeping;
+  if (keeping) {
+    if ($("#wizDbKeepName").value !== d.keepName) $("#wizDbKeepName").value = d.keepName;
+    $("#wizDbKeepName").classList.toggle("invalid", keepNameError(d));
+  }
+}
+$$("#wizDbMode button").forEach(
+  (b) =>
+    (b.onclick = () => {
+      const d = wiz.draft;
+      d.dbMode = b.dataset.val;
+      Object.assign(d, { db: "", keepDb: false, keepName: "", dbConfirm: "" });
+      wiz.dirty = true;
+      renderWizard();
+    }),
+);
+$("#wizDbName").onchange = (e) => {
+  const d = wiz.draft;
+  Object.assign(d, { db: e.target.value, keepDb: false, keepName: "", dbConfirm: "" });
+  wiz.dirty = true;
+  renderWizard();
+};
+$("#wizDbConfirm").oninput = (e) => {
+  wiz.draft.dbConfirm = e.target.value;
+  updateWizRisk();
+};
+$("#wizDbKeep").onchange = (e) => {
+  const d = wiz.draft;
+  d.keepDb = e.target.checked;
+  if (d.keepDb && !d.keepName) d.keepName = `${d.db}-ai`.slice(0, 63);
+  wiz.dirty = true;
+  renderWizard();
+};
+$("#wizDbKeepName").oninput = (e) => {
+  wiz.draft.keepName = e.target.value.trim();
+  $("#wizDbKeepName").classList.toggle("invalid", keepNameError(wiz.draft));
+  updateWizRisk();
+};
+/** Journal the database the conversation starts with (what the AI will be able to read). */
+function auditDbChoice(d) {
+  const info = wizDbInfo(d);
+  invoke("audit_add", {
+    kind: "db.choice",
+    detail: {
+      db: d.db,
+      mode: d.dbMode,
+      neutralized: !!info?.neutralized,
+      demo: !!info?.demo,
+      confirmed: dbNeedsConfirm(d),
+      keep: d.keepDb ? d.keepName : null,
+      cwd: d.cwd,
+    },
+  }).catch(() => {});
 }
 /** The AI to start, offered when Settings → Interface → "Conversations from" lists several. */
 function renderWizAgent(d) {
@@ -5406,6 +5524,7 @@ $("#wizNext").onclick = async () => {
     return runTask(T(`task.title_${mode}`), taskCommand(draft, docs), undefined, draft.cwd, { conv: true });
   }
   if (draft.cli) state.prefs.lastCli = draft.cli;
+  if (mode === "conv" && draft.db) auditDbChoice(draft);
   state.prefs.lastWizMode = mode;
   savePrefs();
   if (mode === "feed") {

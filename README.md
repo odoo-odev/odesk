@@ -18,6 +18,10 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
 - **Contrôle de source** : changements, diff, commit, push, pull request (titre et description écrits par l'IA depuis
   les commits de la branche, via `odev ai --headless`), worktrees, hooks git, version d'Odoo
   (lue dans les `__manifest__.py`) dans la barre d'état.
+- **Base de données d'une nouvelle conversation** : aucune, démo ou autre base locale. La conversation travaille sur une
+  copie jetable ; la garder (`--keep-db=NOM`) est un choix, avec l'avertissement qu'elle n'est enregistrée que si la
+  conversation est fermée proprement. Une base ni neutralisée ni de démo demande de retaper son nom ; le choix est
+  journalisé (`db.choice`).
 - **Skills** (activation + PR distante), édition d'`odev.cfg` et du `CLAUDE.md` principal avec historique.
 - **Réseau du sandbox** : questions d'odev, historique et règles ; domaines autorisés par profil
   (`ai.net_allow_<profil>` d'`odev.cfg`) à ajouter ou retirer dans les réglages, chaque changement journalisé.
