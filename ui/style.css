@@ -3566,9 +3566,16 @@ body.head-icons.tabs-mode .tab.in-group[aria-selected="true"] {
   background: var(--surface);
   box-shadow: none;
 }
-/* "Joined" tab style: the active tab is the page's own colour with no outline, and its feet flare
-   out into the row below through two concave corners, as in Chrome. Tabs of a group keep their bar. */
+/* "Joined" tab style, as in Chrome: the active tab is the page's own colour, outlined in its
+   group's colour (the accent without one) on top and sides. The outline flares out through two
+   concave corners into the line under the bar, so the line runs unbroken around the tab. */
+body.tab-chrome.head-icons.tabs-mode .tabbar {
+  padding: 0 10px;
+}
 body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"]:not(.in-group) {
+  --tab-line: var(--grp, var(--accent));
+  border: 1.5px solid var(--tab-line);
+  border-bottom: 0;
   border-radius: 10px 10px 0 0;
   box-shadow: none;
 }
@@ -3583,11 +3590,11 @@ body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"]:not(.in-group)::
 }
 body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"]:not(.in-group)::before {
   left: -10px;
-  background: radial-gradient(circle at 0 0, transparent 9.5px, var(--surface) 10px);
+  background: radial-gradient(circle at 0 0, transparent 8.5px, var(--tab-line) 8.5px 10px, var(--surface) 10px);
 }
 body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"]:not(.in-group)::after {
   right: -10px;
-  background: radial-gradient(circle at 100% 0, transparent 9.5px, var(--surface) 10px);
+  background: radial-gradient(circle at 100% 0, transparent 8.5px, var(--tab-line) 8.5px 10px, var(--surface) 10px);
 }
 /* Folders and Git: their icon alone, the count stays */
 body.head-icons #dirsBtn .lbl,
