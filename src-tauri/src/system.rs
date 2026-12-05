@@ -656,7 +656,7 @@ const PACKAGES: &[(&str, [&str; 5])] = &[
     ("virtualenv",     ["python3-virtualenv",  "python3-virtualenv","python-virtualenv", "python3-virtualenv",        "virtualenv"]),
     ("git",            ["git",                 "git",               "git",               "git",                       "git"]),
     ("curl",           ["curl",                "curl",              "curl",              "curl",                      "curl"]),
-    ("node",           ["nodejs npm",          "nodejs npm",        "nodejs npm",        "nodejs-default npm-default", "node"]),
+    // node and rtlcss: npm is a supply-chain risk, so they are reported but never installed.
     ("psql",           ["postgresql",          "postgresql-client", "postgresql",        "postgresql",                "postgresql@16"]),
     ("pg_server",      ["postgresql-server",   "postgresql",        "postgresql",        "postgresql-server",         "postgresql@16"]),
     ("cc",             ["gcc",                 "build-essential",   "base-devel",        "gcc",                       ""]),
@@ -706,8 +706,6 @@ const RTK_HOOK: &str = "rtk init -g --auto-patch";
 /// Fix that is not a package install, run after the packages.
 fn extra_fix(item: &str, pm: &str) -> Option<String> {
     let s = match (item, pm) {
-        ("rtlcss", "brew") => "npm install -g rtlcss",
-        ("rtlcss", _) => "sudo npm install -g rtlcss",
         ("pg_server", "dnf") => {
             "sudo sh -c 'test -d /var/lib/pgsql/data/base || postgresql-setup --initdb' \
              && sudo systemctl enable --now postgresql"
@@ -1017,8 +1015,8 @@ const ITEMS: &[(&str, &str, &str, Probe)] = &[
     ("git",            "git",                                       TOOLS,    version_probe),
     ("curl",           "curl",                                      TOOLS,    version_probe),
     ("wkhtmltopdf",    "wkhtmltopdf (patched qt, PDF reports)",     TOOLS,    wkhtmltopdf_probe),
-    ("node",           "Node.js",                                   TOOLS,    version_probe),
-    ("rtlcss",         "rtlcss (right-to-left languages)",          TOOLS,    version_probe),
+    ("node",           "Node.js (optional, never installed by Odesk)", TOOLS,    version_probe),
+    ("rtlcss",         "rtlcss (optional, right-to-left languages)", TOOLS,    version_probe),
     ("psql",           "PostgreSQL client (psql)",                  POSTGRES, version_probe),
     ("pg_server",      "PostgreSQL server running",                 POSTGRES, pg_server_probe),
     ("pg_role",        "PostgreSQL role for the user",              POSTGRES, pg_role_probe),

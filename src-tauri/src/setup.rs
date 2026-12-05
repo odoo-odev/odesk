@@ -43,7 +43,6 @@ const PACKAGE_ITEMS: &[&str] = &[
     "libjpeg",
     "psql",
     "pg_server",
-    "node",
 ];
 
 /// Steps whose absence means the first-run setup is still to do.
@@ -113,10 +112,6 @@ fn check_step(i: &Input, id: &str) -> (bool, String, Option<String>) {
 
 fn wkhtmltopdf_step(i: &Input) -> (bool, String, Option<String>) {
     check_step(i, "wkhtmltopdf")
-}
-
-fn rtlcss_step(i: &Input) -> (bool, String, Option<String>) {
-    check_step(i, "rtlcss")
 }
 
 fn claude_step(i: &Input) -> (bool, String, Option<String>) {
@@ -308,7 +303,6 @@ const STEPS: &[(&str, &str, bool, Step)] = &[
     ("packages",    "System packages",                true,  packages_step),
     ("wkhtmltopdf", "wkhtmltopdf (patched qt)",       true,  wkhtmltopdf_step),
     ("postgres",    "PostgreSQL server and role",     true,  postgres_step),
-    ("rtlcss",      "rtlcss",                         true,  rtlcss_step),
     ("odev",        "Install odev",                   true,  odev_step),
     ("odev_setup",  "Configure odev (odev setup)",    true,  odev_setup_step),
     ("ssh",         "GitHub SSH access (odoo/odoo, odoo/enterprise)", true, ssh_step),
