@@ -3029,8 +3029,10 @@ body.tabs-mode .chat-head .ttl-wrap:has(.ttl-edit:not([hidden])) {
 .tab {
   position: relative;
   flex: 1 1 260px;
-  min-width: 84px;
+  /* many tabs shrink down to their icon, rather than scrolling */
+  min-width: 50px;
   max-width: 260px;
+  overflow: hidden;
   height: 30px;
   display: flex;
   align-items: center;
