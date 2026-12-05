@@ -108,9 +108,20 @@ pub fn github_token_check(org: String) -> Result<Vec<String>, String> {
         .text
         .lines()
         .map(str::trim)
-        .filter(|l| !l.is_empty() && *l != "ok")
+        .filter(|l| is_warning_code(l))
         .map(str::to_string)
         .collect())
+}
+
+/// A warning code (`many_repositories:84`), not odev's log lines nor `ok`. `write_code` is left
+/// out: odev reads it from the permissions of the user on each repository, which a fine-grained
+/// token does not narrow, so it fires for a token whose Contents access is read-only.
+fn is_warning_code(line: &str) -> bool {
+    let name = line.split(':').next().unwrap_or("");
+    !name.is_empty()
+        && name != "ok"
+        && name != "write_code"
+        && name.chars().all(|c| c.is_ascii_lowercase() || c == '_')
 }
 
 /// Store the token of `org` in odev's secret store.
@@ -134,6 +145,21 @@ pub fn github_token_remove(org: String) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_only_the_warning_codes() {
+        let kept: Vec<_> = [
+            "[i] Loading commands",
+            "ok",
+            "write_code",
+            "many_repositories:84",
+            "classic",
+        ]
+        .into_iter()
+        .filter(|l| is_warning_code(l))
+        .collect();
+        assert_eq!(kept, ["many_repositories:84", "classic"]);
+    }
 
     #[test]
     fn accepts_organisation_names_only() {
