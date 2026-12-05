@@ -136,9 +136,8 @@ const I18N = {
     "ui.tab_group_folder": "By folder",
     "ui.tab_group_none": "None",
     "ui.tab_style": "Tab style",
-    "ui.tab_style_sub":
-      "The active tab, underlined, or joined to the content below with rounded corners, as in Chrome.",
-    "ui.tab_style_line": "Underlined",
+    "ui.tab_style_sub": "The active tab, outlined, or joined to the content below with rounded corners, as in Chrome.",
+    "ui.tab_style_line": "Outlined",
     "ui.tab_overflow": "Many tabs",
     "ui.tab_overflow_sub": "Shrink the tabs to fit the bar, or keep them at a fixed width and scroll.",
     "ui.tab_overflow_shrink": "Shrink",
@@ -1053,8 +1052,8 @@ const I18N = {
     "ui.tab_group_none": "Aucun",
     "ui.tab_style": "Style des onglets",
     "ui.tab_style_sub":
-      "L'onglet actif, soulignée, ou raccordé au contenu en dessous avec des angles arrondis, comme dans Chrome.",
-    "ui.tab_style_line": "Souligné",
+      "L'onglet actif, cerné d'un trait, ou raccordé au contenu en dessous avec des angles arrondis, comme dans Chrome.",
+    "ui.tab_style_line": "Cerné",
     "ui.tab_overflow": "Beaucoup d'onglets",
     "ui.tab_overflow_sub": "Les réduire pour tenir dans la barre, ou garder une largeur fixe et faire défiler.",
     "ui.tab_overflow_shrink": "Réduire",
