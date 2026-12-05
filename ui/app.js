@@ -2990,7 +2990,20 @@ async function ensureTerm(key, onExit) {
  * not run either: its tab waits to be clicked, which starts it (see showCurrent), so that opening
  * Odesk does not boot a dozen agents at once.
  */
+const launching = new Set();
 async function launch(cur = state.current, background = false) {
+  const key = cur.key;
+  // One start at a time per conversation: opening a deferred tab both wakes it (showCurrent) and
+  // starts it (showSession), which scanned and spawned it twice.
+  if (launching.has(key)) return;
+  launching.add(key);
+  try {
+    await launchOnce(cur, background);
+  } finally {
+    launching.delete(key);
+  }
+}
+async function launchOnce(cur, background) {
   const key = cur.key;
   // Register a new conversation's folder and AI before the first tab render, so its tab lands
   // straight in its profile/folder group with the right icon and title instead of jumping later.
