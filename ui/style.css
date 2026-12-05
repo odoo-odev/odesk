@@ -3066,6 +3066,8 @@ body.tabs-mode .chat-head .ttl-wrap:has(.ttl-edit:not([hidden])) {
   align-items: flex-end;
   gap: 2px;
   flex: 0 1 auto;
+  /* without it a group never gets narrower than its titles, and the tabs stop shrinking */
+  min-width: 0;
   padding-bottom: 2px;
 }
 .tab-group:not(.has-tabs) {
