@@ -1319,7 +1319,7 @@ function renderTabs() {
   const on = state.prefs.openAs === "tabs" && state.terms.size > 0;
   bar.hidden = !on;
   document.body.classList.toggle("tabs-mode", on);
-  if (!on) return;
+  if (!on) return renderProfileBadge();
   const groups = tabGroups();
   // One group open: a chip would only repeat what the switcher or the tab says.
   const chips = groups.filter((g) => g.id).length > 1;
@@ -1339,6 +1339,7 @@ function renderTabs() {
   }
   bar.replaceChildren(...nodes);
   $(".tab[aria-selected='true']", bar)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  renderProfileBadge();
 }
 
 /** One tab; in a group, underlined in its colour as Chrome does. */
@@ -2092,10 +2093,13 @@ function renderProfileBadge() {
   // The sidebar's badge stands in for the switcher where there is none (a profile's or a
   // project's window): next to it, it would only repeat the tab already selected.
   const switcher = !!$("#profileSwitch") && !$("#profileSwitch").hidden;
+  // The header's badge, next to the tab bar's chip of the same profile, only repeats it.
+  const bar = $("#tabbar");
+  const chipped = !!prof && !!bar && !bar.hidden && $$(".tab-chip-n", bar).some((n) => n.textContent === prof.name);
   for (const id of ["#profileBadge", "#headProfileBadge"]) {
     const badge = $(id);
     if (!badge) continue;
-    badge.hidden = !prof || (id === "#profileBadge" && switcher);
+    badge.hidden = !prof || (id === "#profileBadge" ? switcher : chipped);
     if (!prof) continue;
     badge.replaceChildren();
     const dot = el("span", "profile-dot");
