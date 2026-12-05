@@ -284,6 +284,9 @@ const I18N = {
     "task.id_ph": "e.g. 123456 or https://www.odoo.com/odoo/my-tasks/123456",
     "task.id_hint":
       "The task is found from the page you copy the description on. Fill this only to deliver the analysis to another task, and copy the description last.",
+    "task.attach": "Attach the task's documents",
+    "task.attach_hint": "PDFs and other files of the task: download them, then drop them here",
+    "task.docs_note": "Documents attached to the task, read them: {files}.",
     "task.comment": "Note for the AI (optional)",
     "task.comment_ph": "e.g. the client runs 18.0 on Odoo.sh; keep it in one module",
     "task.title_analyze": "Task analysis",
@@ -1179,6 +1182,9 @@ const I18N = {
     "task.id_ph": "ex. 123456 ou https://www.odoo.com/odoo/my-tasks/123456",
     "task.id_hint":
       "La tâche est trouvée à partir de la page où vous copiez la description. Ne remplissez ce champ que pour livrer l'analyse sur une autre tâche, et copiez la description en dernier.",
+    "task.attach": "Joindre les documents de la tâche",
+    "task.attach_hint": "PDF et autres fichiers de la tâche : téléchargez-les, puis glissez-les ici",
+    "task.docs_note": "Documents joints à la tâche, lis-les : {files}.",
     "task.comment": "Note pour l'IA (optionnel)",
     "task.comment_ph": "ex. le client est en 18.0 sur Odoo.sh ; tout dans un seul module",
     "task.title_analyze": "Analyse de tâche",

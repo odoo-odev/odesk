@@ -395,6 +395,15 @@
                       </div>
                       <label class="lbl" for="taskComment" data-i18n="task.comment">Note for the AI (optional)</label>
                       <textarea class="input" id="taskComment" rows="2" data-i18n-placeholder="task.comment_ph"></textarea>
+                      <div class="attach">
+                        <ul class="files" id="taskFiles" aria-live="polite"></ul>
+                        <button class="link-btn" id="taskAddFiles" type="button">
+                          <span class="bi" data-icon="file"></span><span data-i18n="task.attach">Attach the task's documents</span>
+                        </button>
+                        <span class="hint" data-i18n="task.attach_hint"
+                          >PDFs and other files of the task: download them, then drop them here</span
+                        >
+                      </div>
                       <div class="cmd" id="taskCmd"></div>
                     </section>
                     <section class="wiz-step" data-step="feed" hidden>

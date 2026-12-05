@@ -4844,7 +4844,7 @@ try {
   window.__TAURI__.webview?.getCurrentWebview().onDragDropEvent((e) => {
     if (e.payload.type !== "drop") return;
     // In the New conversation tab, dropped files become its documents.
-    if (wizVisible() && wiz.mode === "conv") addWizPaths(e.payload.paths);
+    if (wizVisible() && (wiz.mode === "conv" || isTaskMode())) addWizPaths(e.payload.paths);
     else addFiles(e.payload.paths);
   });
 } catch {
@@ -4891,16 +4891,21 @@ const wizVisible = () => wiz.active || !state.current;
 // Odesk only starts the command: odev reads the copied task from the clipboard itself. It
 // runs in the working folder picked above it, as typed in a terminal there: analyze looks for
 // the client's repository from it, scaffold writes the module in it (its --path default).
+const TASK_DOCS = "~/.config/odev-desk/task-docs";
 const isTaskMode = () => wiz.mode === "analyze" || wiz.mode === "scaffold";
-function taskCommand(d) {
+function taskCommand(d, docs) {
   // The analysis command is `analysis` in today's plugins, `analyze` in older ones.
   const name = wiz.mode === "analyze" ? state.taskCommands?.analyze || "analyze" : wiz.mode;
   const args = [name, "--paste"];
   // Bound to a Ps-Tools task, the analysis is delivered there: the only session allowed to write.
   const task = wiz.mode === "analyze" && state.taskCommands?.analyze_task && taskIdOf(d.taskId);
   if (task) args.push("--task", task);
+  // The documents of the task (a spec as a PDF...) are copies in a folder of their own, opened to
+  // the agent next to the working folder and named in the note: none of it lands in the repository.
+  if (docs?.names.length) args.push("-d", docs.dir);
   // The note goes as the typed prompt, as for `odev ai`: odev puts the pasted task after it.
-  if (d.taskComment?.trim()) args.push(d.taskComment.trim());
+  const note = [docs?.names.length && T("task.docs_note", { files: docs.names.join(", ") }), d.taskComment?.trim()];
+  if (note.some(Boolean)) args.push(note.filter(Boolean).join(" "));
   return `odev ${args.map(shq).join(" ")}`;
 }
 // The task id, typed or pasted as its link (…/my-tasks/123456, …/project.task/123456, #id=123456).
@@ -4913,7 +4918,9 @@ function renderWizTask(d) {
   $("#taskIdBox").hidden = !(wiz.mode === "analyze" && state.taskCommands?.analyze_task);
   $("#taskId").value = d.taskId || "";
   $("#taskComment").value = d.taskComment || "";
-  $("#taskCmd").textContent = d.cwd ? `${shortPath(d.cwd)} $ ${taskCommand(d)}` : taskCommand(d);
+  const docs = { dir: `${TASK_DOCS}/…`, names: d.files.map((f) => f.name) };
+  const cmd = taskCommand(d, docs);
+  $("#taskCmd").textContent = d.cwd ? `${shortPath(d.cwd)} $ ${cmd}` : cmd;
 }
 $("#taskId").oninput = (e) => {
   wiz.draft.taskId = e.target.value;
@@ -5167,6 +5174,7 @@ function renderWizard() {
     $("#wizYoloBox").hidden = true;
     renderWizCwd(d);
     renderWizTask(d);
+    fillFileList($("#taskFiles"));
     return updateWizRisk();
   }
   renderWizAgent(d);
@@ -5355,7 +5363,8 @@ $("#wizNext").onclick = async () => {
     if (!draft.cwd) return updateWizRisk();
     state.prefs.lastWizMode = mode;
     savePrefs();
-    return runTask(T(`task.title_${mode}`), taskCommand(draft), undefined, draft.cwd, { conv: true });
+    const docs = draft.files.length ? await stageTaskDocs(draft) : undefined;
+    return runTask(T(`task.title_${mode}`), taskCommand(draft, docs), undefined, draft.cwd, { conv: true });
   }
   if (draft.cli) state.prefs.lastCli = draft.cli;
   state.prefs.lastWizMode = mode;
@@ -5377,7 +5386,10 @@ $("#wizNext").onclick = async () => {
 // mentioned (@name) at the start of the first message.
 const LONG_PASTE = 1500;
 function renderWizFiles() {
-  const ul = $("#wizFiles");
+  for (const ul of [$("#wizFiles"), $("#taskFiles")]) fillFileList(ul);
+  if (isTaskMode()) renderWizTask(wiz.draft);
+}
+function fillFileList(ul) {
   ul.replaceChildren(
     ...wiz.draft.files.map((f, i) => {
       const li = el("li", "file-chip");
@@ -5403,10 +5415,12 @@ function addWizPaths(paths) {
   }
   renderWizFiles();
 }
-$("#wizAddFiles").onclick = async () => {
+const pickWizFiles = async () => {
   const picked = await dialog.open({ multiple: true, directory: false }).catch(() => null);
   if (picked) addWizPaths(Array.isArray(picked) ? picked : [picked]);
 };
+$("#wizAddFiles").onclick = pickWizFiles;
+$("#taskAddFiles").onclick = pickWizFiles;
 // Pasted images become files; a long pasted text (a transcript, a spec) too, so the first
 // message stays a short request instead of pages of text.
 $("#wizPrompt").addEventListener("paste", async (e) => {
@@ -5435,9 +5449,24 @@ $("#wizPrompt").addEventListener("paste", async (e) => {
 async function stageWizFiles(d) {
   const chk = await invoke("check_workdir", { path: d.cwd || "~" }).catch(() => null);
   const dir = chk ? (chk.risky ? chk.playground : chk.resolved) : d.cwd;
+  const names = await copyWizFiles(d.files, dir);
+  if (!names.length) return;
+  const mentions = names.map((n) => `@${n}`).join(" ");
+  d.prompt = `${mentions} ${d.prompt?.trim() || T("wiz.files_prompt")}`;
+  d.files = [];
+}
+/** Copy the documents of a task to a folder of their own, new for each run: { dir, names }. */
+async function stageTaskDocs(d) {
+  const home = (await window.__TAURI__.path.homeDir()).replace(/\/+$/, "");
+  const dir = `${home}${TASK_DOCS.slice(1)}/${Date.now()}`;
+  const names = await copyWizFiles(d.files, dir);
+  d.files = [];
+  return { dir, names: names.map((n) => `${dir}/${n}`) };
+}
+async function copyWizFiles(files, dir) {
   const names = [];
   let failed = 0;
-  for (const f of d.files) {
+  for (const f of files) {
     try {
       names.push(
         f.path
@@ -5449,10 +5478,7 @@ async function stageWizFiles(d) {
     }
   }
   if (failed) toast(T("wiz.files_failed", { n: failed }), true);
-  if (!names.length) return;
-  const mentions = names.map((n) => `@${n}`).join(" ");
-  d.prompt = `${mentions} ${d.prompt?.trim() || T("wiz.files_prompt")}`;
-  d.files = [];
+  return names;
 }
 /** Feed the demo database, then open a conversation about it in the playground. */
 function runFeeder(f) {

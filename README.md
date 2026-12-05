@@ -13,7 +13,8 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
 
 - **Conversations** Claude, Copilot et Antigravity listées depuis `~/.claude/projects`, avec des onglets
   groupés par profil ou par dossier (l'icône de l'IA respire quand le terminal travaille).
-- **Terminal intégré** qui lance `odev ai`, donc le sandbox bwrap / seatbelt d'odev ; dossiers ajoutés par conversation.
+- **Terminal intégré** qui lance `odev ai`, donc le sandbox bwrap / seatbelt d'odev ; dossiers ajoutés par conversation ; l'analyse et le scaffold d'une tâche acceptent ses documents (PDF…), copiés hors du dépôt
+  et ouverts à l'agent (`-d`).
 - **Contrôle de source** : changements, diff, commit, push, pull request, worktrees, hooks git.
 - **Skills** (activation + PR distante), édition d'`odev.cfg` et du `CLAUDE.md` principal avec historique.
 - **Réseau du sandbox** : questions d'odev, historique et règles.
@@ -84,6 +85,7 @@ clic droit → Ouvrir, ou `xattr -dr com.apple.quarantine "/Applications/Odesk.a
 | Conversations             | `~/.claude/projects/*/*.jsonl` (lecture seule)                                                                                  |
 | Réglages par conversation | `~/.config/odev-desk/conversations.json`                                                                                        |
 | Profils par dossiers      | `~/.config/odev-desk/profiles.json`                                                                                             |
+| Documents d'une tâche     | `~/.config/odev-desk/task-docs/<horodatage>/` (copies des fichiers joints à l'analyse ou au scaffold d'une tâche)               |
 | Historique de CLAUDE.md   | `~/.config/odev-desk/claude-md-history/`                                                                                        |
 | Config odev               | `~/.config/odev/odev.cfg` (copie `odev.cfg.odev-desk.bak` au premier enregistrement)                                            |
 | Skills                    | `<paths.repositories>/<dépôt>/skills/*/SKILL.md`, dépôts lus dans `[skills] repositories` (défaut : ps-ai-skills, bs-ai-skills) |
