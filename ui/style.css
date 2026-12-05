@@ -874,18 +874,16 @@ body.starting #profileSwitch {
   width: var(--w, 80%);
   margin: 13px 12px;
   border-radius: 7px;
-  background: linear-gradient(90deg, var(--surface-2), var(--line), var(--surface-2)) 0 0 / 200% 100%;
-  animation: skeleton 1.4s ease-in-out infinite;
+  background: var(--line);
+  animation: skeleton 1.2s ease-in-out infinite alternate;
   list-style: none;
 }
 @keyframes skeleton {
-  to {
-    background-position: -200% 0;
+  from {
+    opacity: 0.25;
   }
-}
-@media (prefers-reduced-motion: reduce) {
-  .skeleton {
-    animation: none;
+  to {
+    opacity: 0.9;
   }
 }
 .empty-card .keys {
