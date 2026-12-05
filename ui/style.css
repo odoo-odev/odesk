@@ -864,8 +864,29 @@ h3 {
 }
 /* Starting: the conversations of the last run are being reopened, none to pick yet */
 body.starting .empty-card,
-body.starting .new-tab {
+body.starting .new-tab,
+body.starting .chat-head .ttl-wrap,
+body.starting #profileSwitch {
   visibility: hidden;
+}
+.skeleton {
+  height: 14px;
+  width: var(--w, 80%);
+  margin: 13px 12px;
+  border-radius: 7px;
+  background: linear-gradient(90deg, var(--surface-2), var(--line), var(--surface-2)) 0 0 / 200% 100%;
+  animation: skeleton 1.4s ease-in-out infinite;
+  list-style: none;
+}
+@keyframes skeleton {
+  to {
+    background-position: -200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
 }
 .empty-card .keys {
   font-size: 0.78rem;

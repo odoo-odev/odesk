@@ -8096,10 +8096,16 @@ window.addEventListener("unhandledrejection", (e) =>
   }
   // Until the first page arrives: a line saying so rather than an empty list; and while the
   // conversations of the last run are reopened, no "Pick a conversation" in between.
-  $("#convs").replaceChildren(el("li", "loader", T("list.loading")));
+  $("#convs").replaceChildren(
+    ...Array.from({ length: 8 }, (_, i) => {
+      const row = el("li", "skeleton");
+      row.style.setProperty("--w", `${90 - ((i * 17) % 40)}%`);
+      return row;
+    }),
+  );
   const reopening =
     !PROJECT && state.prefs.startOn === "last" && !!(state.prefs.lastOpen || state.prefs.openIds?.length);
-  document.body.classList.toggle("starting", reopening);
+  document.body.classList.add("starting");
   // Another window changed the preferences: follow them. WebKitGTK does not always deliver the
   // storage event to the other windows, so a window also re-reads them when it gets the focus:
   // otherwise it kept, and saved back on its next change, a list shown since hidden elsewhere.
@@ -8138,6 +8144,7 @@ window.addEventListener("unhandledrejection", (e) =>
     renderWizFiles();
     renderTabs();
   }
+  if (!reopening) document.body.classList.remove("starting");
   setInterval(refresh, 15000);
   // A conversation appeared in an agent's store (a new one, Claude's /clear or /new): read the
   // list at once rather than at the next refresh. At most one read per half second, as
