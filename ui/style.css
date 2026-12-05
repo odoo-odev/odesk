@@ -3119,8 +3119,8 @@ body.tabs-mode .chat-head .ttl-wrap:has(.ttl-edit:not([hidden])) {
   color: var(--accent-text);
 }
 .tab-ic .i {
-  width: 12px;
-  height: 12px;
+  width: 16px;
+  height: 16px;
 }
 .tab-t {
   min-width: 0;
