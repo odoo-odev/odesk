@@ -69,6 +69,8 @@ WSL (WSLg) : l'échelle d'affichage de Windows est reprise au lancement (`GDK_SC
 - Linux (Fedora) : `sudo dnf install webkit2gtk4.1-devel libsoup3-devel openssl-devel librsvg2-devel`
 - Linux (Debian/Ubuntu) : `sudo apt install libwebkit2gtk-4.1-dev libsoup-3.0-dev libssl-dev librsvg2-dev`
 - macOS : Xcode Command Line Tools
+- gitleaks (détection de secrets) : vérifié par l'assistant de démarrage, installé par apt, pacman ou brew ; sous
+  Fedora et openSUSE, voir <https://github.com/gitleaks/gitleaks#installing>
 - `gh auth login` pour proposer des modifications de skills
 
 ### Lancer

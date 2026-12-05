@@ -30,6 +30,7 @@ pub struct SetupPlan {
 const PACKAGE_ITEMS: &[&str] = &[
     "git",
     "curl",
+    "gitleaks",
     "python3",
     "venv",
     "virtualenv",

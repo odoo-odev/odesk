@@ -656,6 +656,7 @@ const PACKAGES: &[(&str, [&str; 5])] = &[
     ("virtualenv",     ["python3-virtualenv",  "python3-virtualenv","python-virtualenv", "python3-virtualenv",        "virtualenv"]),
     ("git",            ["git",                 "git",               "git",               "git",                       "git"]),
     ("curl",           ["curl",                "curl",              "curl",              "curl",                      "curl"]),
+    ("gitleaks",       ["",                    "gitleaks",          "gitleaks",          "",                          "gitleaks"]),
     // node and rtlcss: npm is a supply-chain risk, so they are reported but never installed.
     ("psql",           ["postgresql",          "postgresql-client", "postgresql",        "postgresql",                "postgresql@16"]),
     ("pg_server",      ["postgresql-server",   "postgresql",        "postgresql",        "postgresql-server",         "postgresql@16"]),
@@ -1014,6 +1015,7 @@ const ITEMS: &[(&str, &str, &str, Probe)] = &[
     ("virtualenv",     "virtualenv (required by the odev install)", TOOLS,    version_probe),
     ("git",            "git",                                       TOOLS,    version_probe),
     ("curl",           "curl",                                      TOOLS,    version_probe),
+    ("gitleaks",       "gitleaks (secret scan of the code)",        TOOLS,    version_probe),
     ("wkhtmltopdf",    "wkhtmltopdf (patched qt, PDF reports)",     TOOLS,    wkhtmltopdf_probe),
     ("node",           "Node.js (optional, never installed by Odesk)", TOOLS,    version_probe),
     ("rtlcss",         "rtlcss (optional, right-to-left languages)", TOOLS,    version_probe),
@@ -1050,6 +1052,7 @@ const PROBES: &[(&str, &str)] = &[
     ("virtualenv", "virtualenv --version"),
     ("git", "git --version"),
     ("curl", "curl --version"),
+    ("gitleaks", "gitleaks version"),
     ("wkhtmltopdf", "wkhtmltopdf --version"),
     ("node", "node --version"),
     ("rtlcss", "rtlcss --version"),
