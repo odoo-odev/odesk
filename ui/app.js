@@ -272,7 +272,14 @@ function uiPrefsSnapshot() {
 function loadPrefs() {
   try {
     const raw = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}");
-    for (const k of PROJECT_CFG_KEYS) delete raw[k];
+    let stripped = false;
+    for (const k of PROJECT_CFG_KEYS) {
+      if (k in raw) {
+        delete raw[k];
+        stripped = true;
+      }
+    }
+    if (stripped) localStorage.setItem(PREFS_KEY, JSON.stringify(raw));
     const p = { ...PREF_DEFAULTS, ...raw };
     // A launcher equal to a built-in default is not a customisation: follow the current default.
     if (p.launcher === DEFAULT_LAUNCHER || OLD_DEFAULT_LAUNCHERS.includes(p.launcher)) p.launcher = null;
@@ -2700,6 +2707,9 @@ async function reopenLast() {
     const runs = curs.map((c) => launch(c, c !== shown));
     for (const [k, t] of state.terms) t.el.hidden = k !== state.current.key;
     if (shown) showCurrent();
+    document.body.classList.remove("starting");
+    openSetReady = true;
+    rememberOpenSet();
     await Promise.allSettled(runs);
   } finally {
     document.body.classList.remove("starting");
