@@ -5619,7 +5619,7 @@ async function openTab(tab) {
   if (tab === "term") loadGhosttyThemes();
   if (tab === "system") renderCheck(state.check) || runCheck();
   if (tab === "keys") renderShortcuts();
-  if (tab === "adv") (syncPrefControls(), renderLaunchers(), loadUpdateChannel());
+  if (tab === "adv") (syncPrefControls(), renderLaunchers(), loadUpdateChannel(), loadPrices());
   if (tab === "hist") renderActivity();
   if (tab === "audit") renderAudit();
   if (tab === "news") loadNews();
@@ -7460,6 +7460,7 @@ function updateStatusbar() {
   renderVersions();
   refreshHooks();
   refreshServices();
+  refreshTokens();
 }
 $("#sbSession").onclick = async () => {
   const id = state.current?.session?.id;
@@ -7471,6 +7472,79 @@ $("#sbSession").onclick = async () => {
     /* ignore */
   }
 };
+
+// ------------------------------------------------------------------ token totals (estimate)
+const compactNum = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
+let tokensText = "";
+async function refreshTokens() {
+  const s = state.current?.session;
+  const btn = $("#sbTokens");
+  const usage = s && isClaude(s) ? await invoke("session_usage", { id: s.id }).catch(() => null) : null;
+  if (state.current?.session !== s) return;
+  btn.hidden = !usage || !usage.messages;
+  if (btn.hidden) return;
+  const t = usage.tokens;
+  const total = t.input + t.output + t.cache_read + t.cache_write;
+  const tokens = compactNum(total);
+  const cost = usage.cost === null ? null : `${usage.currency}${usage.cost.toFixed(2)}`;
+  btn.textContent = cost ? T("tok.label_cost", { tokens, cost }) : T("tok.label", { tokens });
+  const detail = T("tok.detail", {
+    input: t.input.toLocaleString(getLang()),
+    output: t.output.toLocaleString(getLang()),
+    cache_read: t.cache_read.toLocaleString(getLang()),
+    cache_write: t.cache_write.toLocaleString(getLang()),
+  });
+  const missing = usage.unpriced.length ? ` ${T("tok.unpriced", { models: usage.unpriced.join(", ") })}` : "";
+  tokensText = detail + missing;
+  btn.title = tokensText;
+}
+$("#sbTokens").onclick = () => copyText(tokensText, T("tok.copied"));
+setInterval(refreshTokens, 20000);
+
+const PRICE_COLS = ["match", "input", "output", "cache_read", "cache_write"];
+function priceRow(p) {
+  const row = el("div", "price-row");
+  for (const col of PRICE_COLS) {
+    const input = el("input", "input mono");
+    input.dataset.col = col;
+    input.value = p[col];
+    input.placeholder = T(`tok.col_${col}`);
+    input.title = T(`tok.col_${col}`);
+    input.setAttribute("aria-label", T(`tok.col_${col}`));
+    if (col !== "match") input.inputMode = "decimal";
+    row.append(input);
+  }
+  const rm = el("button", "btn sm", "✕");
+  rm.title = T("tok.remove");
+  rm.setAttribute("aria-label", T("tok.remove"));
+  rm.onclick = () => row.remove();
+  row.append(rm);
+  return row;
+}
+async function loadPrices() {
+  const prices = await invoke("get_prices").catch(() => null);
+  if (!prices) return;
+  $("#priceCurrency").value = prices.currency;
+  $("#priceRows").replaceChildren(...prices.models.map((m) => priceRow({ ...m, match: m.matches })));
+}
+$("#priceAdd").onclick = () =>
+  $("#priceRows").append(priceRow({ match: "", input: 0, output: 0, cache_read: 0, cache_write: 0 }));
+$("#priceSave").onclick = async () => {
+  const models = $$("#priceRows .price-row").map((row) => {
+    const v = (col) => row.querySelector(`[data-col=${col}]`).value.trim().replace(",", ".");
+    return {
+      matches: v("match"),
+      input: Number(v("input")),
+      output: Number(v("output")),
+      cache_read: Number(v("cache_read")),
+      cache_write: Number(v("cache_write")),
+    };
+  });
+  await call("set_prices", { prices: { currency: $("#priceCurrency").value.trim(), models } });
+  toast(T("tok.saved"));
+  refreshTokens();
+};
+
 $("#sbCheck").onclick = () => openTab("system");
 $("#sbVersions").onclick = () => openTab("debug");
 $("#sbKeys").onclick = () => openTab("keys");

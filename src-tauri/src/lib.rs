@@ -15,6 +15,7 @@ mod setup;
 mod skills;
 mod system;
 mod targets;
+mod tokens;
 mod transcript;
 mod updates;
 mod watch;
@@ -167,6 +168,9 @@ pub fn run() {
             odev::odev_release_notes,
             files::write_file,
             wsl::is_wsl,
+            tokens::session_usage,
+            tokens::get_prices,
+            tokens::set_prices,
             audit::audit_add,
             audit::audit_log,
             audit::audit_path,

@@ -22,6 +22,8 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   (`odev ai-token`), jamais par Odesk ; un avertissement signale un token trop large. Le `gh` de la machine n'est pas
   concerné, la sandbox ne le voit pas.
 - **Canal de mise à jour d'odev** (`main` / `beta`) dans Avancé, sans éditer `odev.cfg`.
+- **Tokens d'une conversation** Claude, sommés depuis son transcript (lecture seule) et affichés dans la barre
+  d'état avec un coût estimé « ≈ » ; la table de prix se règle dans Avancé.
 - **Vérification de la configuration** et assistant de première installation.
 
 > Anciennement « Odev Desk » : les installations existantes passent à Odesk par un simple
@@ -84,6 +86,7 @@ clic droit → Ouvrir, ou `xattr -dr com.apple.quarantine "/Applications/Odesk.a
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | Conversations             | `~/.claude/projects/*/*.jsonl` (lecture seule)                                                                                  |
 | Réglages par conversation | `~/.config/odev-desk/conversations.json`                                                                                        |
+| Prix des tokens           | `~/.config/odev-desk/prices.json` (estimation du coût d'une conversation ; réglages > Avancé)                                   |
 | Profils par dossiers      | `~/.config/odev-desk/profiles.json`                                                                                             |
 | Documents d'une tâche     | `~/.config/odev-desk/task-docs/<horodatage>/` (copies des fichiers joints à l'analyse ou au scaffold d'une tâche)               |
 | Historique de CLAUDE.md   | `~/.config/odev-desk/claude-md-history/`                                                                                        |

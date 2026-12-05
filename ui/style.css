@@ -2589,6 +2589,12 @@ body.condensed .group {
   gap: 8px;
   align-items: center;
 }
+.price-row {
+  display: grid;
+  grid-template-columns: minmax(90px, 1.4fr) repeat(4, minmax(60px, 1fr)) auto;
+  gap: 6px;
+  align-items: center;
+}
 .launcher-row .lf {
   font-size: 0.8rem;
   overflow: hidden;
