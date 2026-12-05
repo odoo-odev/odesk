@@ -2687,6 +2687,17 @@ function syncScrollArea(term) {
 function createTerminal(parent) {
   const box = el("div", "term");
   parent.append(box);
+  // A right-click clears xterm's selection before the menu opens (and goes to the program when it
+  // tracks the mouse): the selection is kept aside, and the click stays for the menu.
+  box.addEventListener(
+    "mousedown",
+    (e) => {
+      if (e.button !== 2) return;
+      box.rightSel = term.getSelection() || "";
+      e.stopPropagation();
+    },
+    true,
+  );
   const term = new Terminal({
     ...termOptions(),
     fontWeightBold: "600",
@@ -2798,7 +2809,7 @@ async function ensureTerm(key, onExit) {
   box.addEventListener("contextmenu", (e) => {
     e.preventDefault();
     e.stopPropagation();
-    const sel = term.getSelection();
+    const sel = term.getSelection() || box.rightSel;
     showMenu(
       [
         sel && [T("term.copy"), "", () => copyText(sel)],
@@ -4282,7 +4293,7 @@ function bpTerminal(key) {
   box.addEventListener("contextmenu", (e) => {
     e.preventDefault();
     e.stopPropagation();
-    const sel = term.getSelection();
+    const sel = term.getSelection() || box.rightSel;
     showMenu(
       [
         sel && [T("term.copy"), "", () => copyText(sel)],
