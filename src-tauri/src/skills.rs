@@ -35,6 +35,7 @@ pub struct Repo {
 pub struct SkillList {
     repos: Vec<Repo>,
     skills: Vec<Skill>,
+    branch: String,
 }
 
 fn repositories_root() -> PathBuf {
@@ -138,6 +139,7 @@ pub fn list_skills() -> SkillList {
     let mut out = SkillList {
         repos: vec![],
         skills: vec![],
+        branch: cfg_get("skills", "branch").unwrap_or_default(),
     };
     let root = repositories_root();
     for repo in repos() {
@@ -161,6 +163,45 @@ pub fn set_skill_enabled(name: String, enabled: bool) -> Result<(), String> {
         off.push(name);
     }
     set_odev_cfg("skills".into(), "disabled".into(), off.join(","))
+}
+
+fn valid_branch(name: &str) -> bool {
+    name.is_empty()
+        || (!name.starts_with('-')
+            && !name.contains("..")
+            && name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/')))
+}
+
+/// Set `[skills] branch` in `odev.cfg` and switch the local `ps-ai-skills` clone in place so
+/// existing odev symlinks keep pointing to the same directory.
+#[tauri::command]
+pub fn set_skills_branch(branch: String) -> Result<String, String> {
+    let clean = branch.trim().to_string();
+    if !valid_branch(&clean) {
+        return Err(format!("Invalid branch name: {clean}"));
+    }
+    set_odev_cfg("skills".into(), "branch".into(), clean.clone())?;
+    let clone = repositories_root().join(DEFAULT_REPOS[0]);
+    if clone.is_dir() {
+        run(&clone, "git", &["fetch", "origin"])?;
+        let target = if clean.is_empty() {
+            run(
+                &clone,
+                "git",
+                &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+            )
+            .ok()
+            .and_then(|s| s.strip_prefix("origin/").map(str::to_string))
+            .unwrap_or_else(|| "main".into())
+        } else {
+            clean.clone()
+        };
+        let remote_ref = format!("origin/{target}");
+        run(&clone, "git", &["checkout", "-B", &target, &remote_ref])?;
+    }
+    Ok(clean)
 }
 
 #[tauri::command]

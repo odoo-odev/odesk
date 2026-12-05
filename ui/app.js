@@ -8114,9 +8114,18 @@ $("#dykNext").onclick = nextTip;
 $("#dykCopy").onclick = () => copyText($("#dykCmd").textContent, T("dyk.copied"));
 
 // ------------------------------------------------------------------ skills
-let skillData = { repos: [], skills: [] };
+let skillData = { repos: [], skills: [], branch: "" };
+function syncSkillBranch(branch) {
+  const sel = $("#skillBranch");
+  sel.innerHTML = "";
+  sel.add(new Option(T("skills.branch_default"), ""));
+  sel.add(new Option("beta", "beta"));
+  if (branch && branch !== "beta") sel.add(new Option(branch, branch));
+  sel.value = branch || "";
+}
 async function loadSkills() {
   skillData = await call("list_skills");
+  syncSkillBranch(skillData.branch || "");
   const sel = $("#repoFilter");
   const keep = sel.value;
   sel.innerHTML = "";
@@ -8157,6 +8166,17 @@ function renderSkills() {
   }
 }
 $("#repoFilter").onchange = renderSkills;
+$("#skillBranch").onchange = async (e) => {
+  const sel = e.target;
+  sel.disabled = true;
+  try {
+    const branch = await call("set_skills_branch", { branch: sel.value });
+    toast(T("skills.branch_switched", { branch: branch || "main" }));
+    await loadSkills();
+  } finally {
+    sel.disabled = false;
+  }
+};
 let editing = null;
 async function editSkill(s) {
   editing = s;

@@ -160,6 +160,7 @@ pub fn run() {
             config::ghostty_theme,
             skills::list_skills,
             skills::set_skill_enabled,
+            skills::set_skills_branch,
             skills::read_skill,
             skills::propose_skill_pr,
             setup::setup_plan,
