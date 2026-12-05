@@ -111,18 +111,45 @@ fn follow(app: AppHandle, id: String, info: Value, stream: UnixStream) {
     );
 }
 
+fn send_json(session: &str, line: Value) -> Result<(), String> {
+    let mut all = sessions().lock().unwrap();
+    let stream = all
+        .get_mut(session)
+        .ok_or_else(|| "this run has ended".to_string())?;
+    stream
+        .write_all(format!("{line}\n").as_bytes())
+        .map_err(|e| e.to_string())
+}
+
 /// Answer a question of odev: `once`, `session`, `always` or `deny`.
 #[tauri::command]
 pub fn net_answer(session: String, id: String, decision: String) -> Result<(), String> {
     if !["once", "session", "always", "deny"].contains(&decision.as_str()) {
         return Err(format!("unknown decision {decision}"));
     }
-    let mut all = sessions().lock().unwrap();
-    let stream = all
-        .get_mut(&session)
-        .ok_or_else(|| "this run has ended".to_string())?;
-    let line = serde_json::json!({"type": "answer", "id": id, "decision": decision});
-    stream
-        .write_all(format!("{line}\n").as_bytes())
-        .map_err(|e| e.to_string())
+    send_json(
+        &session,
+        serde_json::json!({"type": "answer", "id": id, "decision": decision}),
+    )
+}
+
+/// Grant a host on a running session: `once`, `session` or `always`.
+#[tauri::command]
+pub fn net_grant(session: String, host: String, decision: String) -> Result<(), String> {
+    if !["once", "session", "always"].contains(&decision.as_str()) {
+        return Err(format!("unknown decision {decision}"));
+    }
+    send_json(
+        &session,
+        serde_json::json!({"type": "grant", "host": host, "decision": decision}),
+    )
+}
+
+/// Revoke a host from a running session (and from `ai.net_allow` when configured).
+#[tauri::command]
+pub fn net_revoke(session: String, host: String) -> Result<(), String> {
+    send_json(
+        &session,
+        serde_json::json!({"type": "revoke", "host": host}),
+    )
 }

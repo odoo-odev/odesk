@@ -157,6 +157,8 @@ pub fn run() {
             files::write_file,
             wsl::is_wsl,
             netguard::net_answer,
+            netguard::net_grant,
+            netguard::net_revoke,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Odesk");

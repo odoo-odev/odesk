@@ -2144,10 +2144,12 @@ function renderProfileSwitch() {
   if (!state.profiles.length || PROJECT || PROFILE_WIN) {
     wrap.hidden = true;
     wrap.replaceChildren();
+    document.body.classList.remove("profile-all");
     return;
   }
   wrap.hidden = false;
   const cur = activeProfileObj()?.id || "";
+  document.body.classList.toggle("profile-all", !cur);
   wrap.replaceChildren(
     profileTabBtn("", T("profile.all"), "", cur === ""),
     ...state.profiles.map((p) => profileTabBtn(p.id, p.name, p.accent, cur === p.id)),
@@ -3087,7 +3089,14 @@ function titleOf(key) {
 }
 /* Network of the `odev ai` sandboxes (netguard.rs): odev asks before the agent reaches a host
    its profile does not allow, and says which ports of the sandbox it published on the host. */
-const net = { asks: new Map(), ports: new Map(), hidden: new Set() };
+const net = {
+  asks: new Map(),
+  ports: new Map(),
+  sessions: new Map(),
+  hidden: new Set(),
+  drawerOpen: false,
+  drawerTab: "history",
+};
 function netPanel() {
   let panel = $("#netPanel");
   if (!panel) {
@@ -3097,6 +3106,16 @@ function netPanel() {
     document.body.append(panel);
   }
   return panel;
+}
+function netDrawerEl() {
+  let drawer = $("#netDrawer");
+  if (!drawer) {
+    drawer = el("section", "net-drawer");
+    drawer.id = "netDrawer";
+    drawer.hidden = true;
+    document.body.append(drawer);
+  }
+  return drawer;
 }
 function netAskCard(key, ask) {
   const card = el("div", "net-card ask");
@@ -3139,6 +3158,134 @@ function netPortsCard(id, { session, ports }) {
   }
   return card;
 }
+function netCounts() {
+  let ok = 0;
+  let blocked = 0;
+  let audit = 0;
+  let anyAudit = false;
+  for (const s of net.sessions.values()) {
+    if (s.audit) anyAudit = true;
+    for (const ev of s.history) {
+      if (ev.kind === "deny") blocked += 1;
+      else if (ev.kind === "audit") audit += 1;
+      else ok += 1;
+    }
+  }
+  return { ok, blocked, audit, anyAudit };
+}
+function renderNetPill() {
+  const pill = $("#sbNet");
+  if (!pill) return;
+  const active = net.sessions.size > 0;
+  pill.hidden = !active;
+  if (!active) {
+    net.drawerOpen = false;
+    return;
+  }
+  const { ok, blocked, audit, anyAudit } = netCounts();
+  pill.textContent =
+    anyAudit && !ok && !blocked ? T("net.pill_audit", { count: audit }) : T("net.pill", { ok, blocked });
+  pill.classList.toggle("warn", blocked > 0);
+  pill.classList.toggle("ok", blocked === 0);
+  pill.setAttribute("aria-expanded", String(net.drawerOpen));
+  if (!pill.onclick) {
+    pill.onclick = () => {
+      net.drawerOpen = !net.drawerOpen;
+      renderNet();
+    };
+  }
+}
+function netHistoryRow(sid, ev) {
+  const row = el("div", "net-ev");
+  row.append(
+    el("span", "net-ev-ts", ev.ts || ""),
+    el("span", `net-badge ${ev.kind || "allow"}`, ev.kind || ""),
+    el("span", "net-ev-host", `${ev.host}:${ev.port}`),
+  );
+  if (ev.kind === "deny") {
+    const btn = el("button", "btn sm", T("net.allow_btn"));
+    btn.onclick = () => call("net_grant", { session: sid, host: ev.host, decision: "session" }).catch(() => {});
+    row.append(btn);
+  }
+  return row;
+}
+function netHistoryBody() {
+  const box = el("div", "net-drawer-list");
+  const rows = [];
+  for (const [sid, s] of net.sessions) {
+    for (const ev of s.history) rows.push([sid, ev]);
+  }
+  if (!rows.length) {
+    box.append(el("div", "net-empty", T("net.empty_history")));
+    return box;
+  }
+  for (const [sid, ev] of rows.reverse().slice(0, 120)) box.append(netHistoryRow(sid, ev));
+  return box;
+}
+function netRuleChip(sid, label, kind, revocable) {
+  const chip = el("span", `net-rule ${kind}`);
+  chip.append(document.createTextNode(label));
+  if (revocable) {
+    const x = el("button", "net-rule-x", "×");
+    x.title = T("net.revoke");
+    x.onclick = () => call("net_revoke", { session: sid, host: label }).catch(() => {});
+    chip.append(x);
+  }
+  return chip;
+}
+function netSessionRules(sid, s) {
+  const sec = el("div", "net-rule-sec");
+  const mode = T(s.audit ? "net.mode_audit" : "net.mode_filter");
+  const meta = [baseName(s.session.cwd), s.session.profile || "—", mode, s.github ? T("net.github_proxy") : ""]
+    .filter(Boolean)
+    .join(" · ");
+  sec.append(el("div", "net-sub", meta));
+  if (s.grants.length) {
+    const gWrap = el("div", "net-rules-wrap");
+    for (const g of s.grants) gWrap.append(netRuleChip(sid, g.host, "grant", true));
+    sec.append(el("div", "net-rule-lbl", T("net.grants_title")), gWrap);
+  }
+  if (s.allow.length) {
+    const aWrap = el("div", "net-rules-wrap");
+    for (const p of s.allow) aWrap.append(netRuleChip(sid, p, "allow", true));
+    sec.append(el("div", "net-rule-lbl", T("net.allow_title")), aWrap);
+  }
+  if (s.deny.length) {
+    const dWrap = el("div", "net-rules-wrap");
+    for (const p of s.deny) dWrap.append(netRuleChip(sid, p, "deny", false));
+    sec.append(el("div", "net-rule-lbl", T("net.deny_title")), dWrap);
+  }
+  return sec;
+}
+function netRulesBody() {
+  const box = el("div", "net-drawer-list");
+  for (const [sid, s] of net.sessions) box.append(netSessionRules(sid, s));
+  return box;
+}
+function renderNetDrawer() {
+  const drawer = netDrawerEl();
+  drawer.hidden = !net.drawerOpen || !net.sessions.size;
+  if (drawer.hidden) return;
+  const head = el("div", "net-drawer-head");
+  head.append(el("strong", "", T("net.drawer_title")));
+  const tabs = el("div", "seg");
+  for (const tab of ["history", "rules"]) {
+    const b = el("button", "", T(`net.tab_${tab}`));
+    b.setAttribute("aria-selected", String(net.drawerTab === tab));
+    b.onclick = () => {
+      net.drawerTab = tab;
+      renderNetDrawer();
+    };
+    tabs.append(b);
+  }
+  const close = el("button", "net-close", "×");
+  close.onclick = () => {
+    net.drawerOpen = false;
+    renderNet();
+  };
+  head.append(tabs, close);
+  drawer.replaceChildren(head, net.drawerTab === "history" ? netHistoryBody() : netRulesBody());
+}
 function renderNet() {
   const panel = netPanel();
   panel.replaceChildren(
@@ -3148,13 +3295,39 @@ function renderNet() {
       .map(([id, p]) => netPortsCard(id, p)),
   );
   panel.hidden = !panel.childElementCount;
+  renderNetPill();
+  renderNetDrawer();
 }
 function onNetEvent({ payload: { session, message } }) {
   // A project window only hears about its own folder; the main window about every run.
   if (!inProject(session.cwd)) return;
   const key = `${session.id}:${message.id}`;
-  if (message.type === "hello" || message.type === "ports") {
+  if (message.type === "hello") {
     net.ports.set(session.id, { session, ports: message.ports || {} });
+    net.sessions.set(session.id, {
+      session,
+      audit: !!message.audit,
+      github: !!message.github,
+      allow: message.allow || [],
+      deny: message.deny || [],
+      grants: message.grants || [],
+      history: message.history || [],
+    });
+  } else if (message.type === "ports") {
+    net.ports.set(session.id, { session, ports: message.ports || {} });
+  } else if (message.type === "event") {
+    const s = net.sessions.get(session.id);
+    if (s) {
+      s.history.push(message);
+      if (s.history.length > 200) s.history.splice(0, s.history.length - 200);
+    }
+  } else if (message.type === "rules") {
+    const s = net.sessions.get(session.id);
+    if (s) {
+      s.allow = message.allow || [];
+      s.deny = message.deny || [];
+      s.grants = message.grants || [];
+    }
   } else if (message.type === "ask") {
     net.asks.set(key, { ...message, session });
     if (document.hidden || !document.hasFocus()) {
@@ -3168,6 +3341,7 @@ function onNetEvent({ payload: { session, message } }) {
     net.asks.delete(key);
   } else if (message.type === "closed") {
     net.ports.delete(session.id);
+    net.sessions.delete(session.id);
     for (const k of [...net.asks.keys()]) if (k.startsWith(`${session.id}:`)) net.asks.delete(k);
   }
   renderNet();

@@ -230,6 +230,15 @@ kbd {
   background: var(--line);
   color: var(--fg);
 }
+body.profile-all #newConv {
+  background: var(--line);
+  border-color: var(--line);
+  color: var(--fg);
+}
+body.profile-all #newConv:hover {
+  background: color-mix(in srgb, var(--line) 82%, var(--fg));
+  border-color: color-mix(in srgb, var(--line) 82%, var(--fg));
+}
 .profile-dot {
   width: 7px;
   height: 7px;
@@ -4348,4 +4357,139 @@ body.resizing-v .bp-body {
   color: var(--muted);
   cursor: pointer;
   font-size: 1rem;
+}
+#sbNet.ok {
+  color: var(--ok);
+}
+#sbNet.warn {
+  color: var(--warn);
+}
+.net-drawer {
+  position: fixed;
+  right: 16px;
+  bottom: 34px;
+  z-index: 22;
+  width: min(460px, 92vw);
+  max-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  font-size: 0.82rem;
+}
+.net-drawer[hidden] {
+  display: none;
+}
+.net-drawer-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 32px 8px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-2);
+}
+.net-drawer-list {
+  overflow: auto;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.net-empty {
+  color: var(--muted);
+  padding: 12px 0;
+  text-align: center;
+}
+.net-ev {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--f-mono);
+  font-size: 0.76rem;
+}
+.net-ev-ts {
+  color: var(--muted);
+  flex: none;
+}
+.net-ev-host {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.net-badge {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.net-badge.allow {
+  background: color-mix(in srgb, var(--ok) 18%, transparent);
+  color: var(--ok);
+}
+.net-badge.deny {
+  background: color-mix(in srgb, var(--err, #dc2626) 18%, transparent);
+  color: var(--err, #dc2626);
+}
+.net-badge.audit {
+  background: color-mix(in srgb, var(--warn) 18%, transparent);
+  color: var(--warn);
+}
+.net-badge.github {
+  background: color-mix(in srgb, var(--action) 18%, transparent);
+  color: var(--action);
+}
+.net-rule-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.net-rule-sec:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.net-rule-lbl {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.net-rules-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.net-rule {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font: 0.74rem var(--f-mono);
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+}
+.net-rule.grant {
+  border-color: var(--action);
+}
+.net-rule.deny {
+  border-color: var(--err, #dc2626);
+}
+.net-rule-x {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 0.85rem;
+  line-height: 1;
+}
+.net-rule-x:hover {
+  color: var(--fg);
 }
