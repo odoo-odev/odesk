@@ -203,6 +203,7 @@ const PREF_DEFAULTS = {
   folderGroup: {}, // folder -> group id: its conversations, and its sub-folders', go there
   defaultGroupName: "", // Default's own name, once renamed
   groupFilter: null, // the one group shown, from a group's right-click menu
+  activeOnly: false, // show only running conversations in the sidebar list
   activeProfile: "", // selected profile id in the sidebar switcher ("" = all)
   label: "title",
   openAs: "list", // running conversations: "list" (Active group) or "tabs" (above the terminal)
@@ -694,8 +695,14 @@ function groups() {
   const cmp = sort === "title" ? byTitle : sort === "old" ? (a, b) => a.mtime - b.mtime : (a, b) => b.mtime - a.mtime;
   const shown = state.prefs.agents || {};
   const activeProfile = activeProfileObj();
+  const activeOnly = !!state.prefs.activeOnly;
   const items = state.sessions
-    .filter((s) => shown[s.agent || "claude"] !== false && sessionMatchesProfile(s, activeProfile))
+    .filter(
+      (s) =>
+        shown[s.agent || "claude"] !== false &&
+        sessionMatchesProfile(s, activeProfile) &&
+        (!activeOnly || !!state.terms.get(s.id)?.alive),
+    )
     .sort(cmp);
   const out = [];
   if (state.tasks.length)
@@ -1058,7 +1065,12 @@ function renderList() {
   if (last?.classList.contains("more")) requestAnimationFrame(() => last.isConnected && moreObserver.observe(last));
   const l = el("li", "loader");
   const activeProfile = activeProfileObj();
-  if (activeProfile) {
+  if (state.prefs.activeOnly) {
+    const count = state.sessions.filter(
+      (s) => sessionMatchesProfile(s, activeProfile) && !!state.terms.get(s.id)?.alive,
+    ).length;
+    l.textContent = count ? tn("list.count", count) : T("list.active_empty");
+  } else if (activeProfile) {
     const count = state.sessions.filter((s) => sessionMatchesProfile(s, activeProfile)).length;
     l.textContent = count ? tn("list.count", count) : T("list.profile_empty", { name: activeProfile.name });
   } else {
@@ -1836,6 +1848,7 @@ function syncPrefControls() {
     $$("[data-val]", w).forEach((b) => b.setAttribute("aria-checked", b.dataset.val === val));
     if (key === "group") $("[data-val='profile']", w).hidden = !state.profiles.length;
   });
+  $("#activeOnly")?.setAttribute("aria-pressed", String(!!state.prefs.activeOnly));
   applyTheme();
 }
 function closeMenus(except) {
@@ -1865,6 +1878,10 @@ $$("[data-menu-pref]").forEach((w) => {
       }),
   );
 });
+$("#activeOnly").onclick = () => {
+  setPref("activeOnly", !state.prefs.activeOnly);
+  syncPrefControls();
+};
 /** The group headers on screen (not inside a folded one), each with its level: 0 the header
  * over everything, 1 a profile or group section, 2 a folder, date or agent. */
 function shownHeaders() {

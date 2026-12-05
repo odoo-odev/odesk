@@ -300,6 +300,15 @@ body.no-side .profile-badge.head-badge:not([hidden]) {
   color: var(--fg);
   border-color: var(--line);
 }
+.tool-btn[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 36%, transparent);
+}
+.tool-btn[aria-pressed="true"] .ti,
+.tool-btn[aria-pressed="true"] .tv {
+  color: var(--ok);
+}
 .tool-btn .ti {
   color: var(--faint);
   font-size: 0.85rem;
