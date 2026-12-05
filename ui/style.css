@@ -1852,6 +1852,24 @@ body.starting .new-tab {
 .toastui-editor-defaultUI .ProseMirror {
   font-size: 14px;
 }
+/* the editor's own purple and pink syntax colours follow the app's accent instead */
+.toastui-editor-defaultUI .toastui-editor-md-code,
+.toastui-editor-defaultUI .toastui-editor-contents code {
+  background-color: var(--accent-soft);
+}
+.toastui-editor-defaultUI .toastui-editor-md-code.toastui-editor-md-marked-text,
+.toastui-editor-defaultUI .toastui-editor-md-list-item-style.toastui-editor-md-list-item-even,
+.toastui-editor-defaultUI .toastui-editor-md-list-item-style.toastui-editor-md-list-item-odd,
+.toastui-editor-defaultUI .toastui-editor-md-custom-block .toastui-editor-md-meta,
+.toastui-editor-defaultUI .toastui-editor-contents code {
+  color: var(--accent-text);
+}
+.toastui-editor-defaultUI .toastui-editor-md-link.toastui-editor-md-link-desc.toastui-editor-md-marked-text {
+  color: var(--action);
+}
+.toastui-editor-defaultUI .toastui-editor-md-heading .toastui-editor-md-delimiter {
+  color: var(--accent-text);
+}
 
 /* wizard: modes and forms */
 .wiz-mode {
