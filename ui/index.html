@@ -814,6 +814,9 @@
               <span class="ico" data-icon="check"></span><span data-i18n="nav.system">Config check</span>
               <span class="badge" id="navCheck" hidden></span>
             </button>
+            <button role="tab" data-tab="news">
+              <span class="ico" data-icon="sparkles"></span><span data-i18n="nav.news">What's new</span>
+            </button>
             <button role="tab" data-tab="debug">
               <span class="ico" data-icon="activity"></span><span data-i18n="nav.debug">Diagnostics</span>
             </button>
@@ -1276,6 +1279,14 @@
                 <input type="checkbox" class="switch" id="prefYolo" aria-label="Offer yolo mode" data-i18n-aria="adv.yolo" />
               </div>
             </div>
+          </section>
+
+          <section class="pane" id="pane-news" hidden>
+            <div class="pane-head">
+              <h3 data-i18n="news.title">What's new</h3>
+              <p class="sub" data-i18n="news.sub">What changed in Odesk, release by release.</p>
+            </div>
+            <div id="newsList"></div>
           </section>
 
           <section class="pane" id="pane-hist" hidden>

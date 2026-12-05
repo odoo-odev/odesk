@@ -5572,7 +5572,21 @@ document.addEventListener("click", (e) => {
 });
 
 // ------------------------------------------------------------------ settings modal
-const TABS = ["ui", "profiles", "term", "keys", "adv", "hist", "system", "debug", "skills", "odev", "github", "claude"];
+const TABS = [
+  "ui",
+  "profiles",
+  "term",
+  "keys",
+  "adv",
+  "hist",
+  "system",
+  "news",
+  "debug",
+  "skills",
+  "odev",
+  "github",
+  "claude",
+];
 async function openTab(tab) {
   $("#overlay").hidden = false;
   if (await refreshYoloOk()) syncPrefControls();
@@ -5589,6 +5603,7 @@ async function openTab(tab) {
   if (tab === "keys") renderShortcuts();
   if (tab === "adv") (syncPrefControls(), renderLaunchers(), loadUpdateChannel());
   if (tab === "hist") renderActivity();
+  if (tab === "news") loadNews();
   if (tab === "debug") await loadDebug();
   if (tab === "skills") await loadSkills();
   if (tab === "odev") {
@@ -7493,6 +7508,8 @@ const TIPS = [
   ["tips.check"],
   ["tips.notify"],
   ["tips.export"],
+  ["tips.esc"],
+  ["tips.news"],
   ["hints.odev_ai_db", 'odev ai <database> "<prompt>"'],
   ["hints.odev_ai_v", "odev ai -V 19.0"],
   ["hints.odev_resume", "odev ai --resume"],
@@ -7742,6 +7759,27 @@ $("#ghRemove").onclick = async () => {
   loadGithubStatus();
 };
 
+/** Odesk's own changelog (ui/changelog.json), in the language of the app. */
+async function loadNews() {
+  const box = $("#newsList");
+  const list = await fetch("changelog.json")
+    .then((r) => r.json())
+    .catch(() => []);
+  if (!list.length) return box.replaceChildren(el("p", "hint", T("rel.empty")));
+  const l = getLang();
+  box.replaceChildren(
+    ...list.map((rel, idx) => {
+      const det = el("details", "rel-card");
+      det.open = idx === 0;
+      const sum = el("summary", "rel-head");
+      sum.append(el("b", "", rel.version), el("span", "rel-date mono", rel.date));
+      const ul = el("ul", "rel-entries");
+      for (const it of rel.items) ul.append(el("li", "rel-row", it[l] || it.en));
+      det.append(sum, ul);
+      return det;
+    }),
+  );
+}
 async function loadOdevReleaseNotes() {
   const box = $("#odevRelNotes");
   if (!box) return;

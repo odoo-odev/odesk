@@ -1,0 +1,79 @@
+[
+  {
+    "version": "0.6.0",
+    "date": "2026-12-05",
+    "items": [
+      {
+        "en": "Tab style setting: outlined, or joined to the content with rounded corners as in Chrome",
+        "fr": "Réglage du style des onglets : cernés, ou raccordés au contenu avec des angles arrondis comme dans Chrome"
+      },
+      {
+        "en": "Less padding left of a tab, bigger AI icon",
+        "fr": "Moins de marge à gauche d'un onglet, icône de l'IA plus grande"
+      },
+      {
+        "en": "Settings → What's new, and more tips on the home screen",
+        "fr": "Réglages → Nouveautés, et plus d'astuces sur l'écran d'accueil"
+      }
+    ]
+  },
+  {
+    "version": "0.5.0",
+    "date": "2026-12-05",
+    "items": [
+      {
+        "en": "Task analysis and scaffold take the task's documents (PDF…): copied outside the repository and opened to the agent",
+        "fr": "L'analyse et le scaffold d'une tâche acceptent ses documents (PDF…) : copiés hors du dépôt et ouverts à l'agent"
+      }
+    ]
+  },
+  {
+    "version": "0.4.1",
+    "date": "2026-12-05",
+    "items": [
+      {
+        "en": "Advanced: switch the odev update channel (main / beta)",
+        "fr": "Avancé : choix du canal de mise à jour d'odev (main / beta)"
+      }
+    ]
+  },
+  {
+    "version": "0.4.0",
+    "date": "2026-12-05",
+    "items": [
+      {
+        "en": "Settings → GitHub tokens: one token per GitHub organisation, kept by odev, with a warning when it is too broad",
+        "fr": "Réglages → Tokens GitHub : un token par organisation GitHub, gardé par odev, avec un avertissement s'il est trop large"
+      }
+    ]
+  },
+  {
+    "version": "0.3.2",
+    "date": "2026-12-05",
+    "items": [
+      {
+        "en": "Source control docked under the header, more tabs fit on the bar, faded edges where tabs are hidden",
+        "fr": "Contrôle de source sous l'en-tête, plus d'onglets sur la barre, bords estompés là où des onglets sont masqués"
+      }
+    ]
+  },
+  {
+    "version": "0.3.0",
+    "date": "2026-12-05",
+    "items": [
+      { "en": "Version check before every push", "fr": "Vérification de la version avant chaque push" },
+      {
+        "en": "Breathing AI icon on tabs whose terminal is producing output",
+        "fr": "Icône de l'IA qui respire sur les onglets dont le terminal produit du texte"
+      },
+      {
+        "en": "Git hooks and running services in the status bar",
+        "fr": "Hooks git et services en cours dans la barre d'état"
+      },
+      {
+        "en": "Answer odev's network questions, see the sandbox's ports",
+        "fr": "Réponse aux questions réseau d'odev, ports du sandbox visibles"
+      }
+    ]
+  }
+]

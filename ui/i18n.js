@@ -690,6 +690,12 @@ const I18N = {
     "dyk.copy": "Copy",
     "dyk.copied": "Command copied",
     "tips.notify": "A conversation in the background that waits for you sends a desktop notification.",
+    "tips.esc":
+      "In the terminal, press Esc twice to clear what you typed or step back to an earlier message; ↑ brings your previous message back to edit it.",
+    "tips.news": "Settings → What's new: what changed in Odesk, release by release.",
+    "nav.news": "What's new",
+    "news.title": "What's new",
+    "news.sub": "What changed in Odesk, release by release.",
     "tips.export": "⋯ → Export as Markdown: the whole conversation in a file, for a ticket or a handover.",
     // keyboard shortcuts
     "nav.keys": "Shortcuts",
@@ -1595,6 +1601,12 @@ const I18N = {
     "dyk.copy": "Copier",
     "dyk.copied": "Commande copiée",
     "tips.notify": "Une conversation en arrière-plan qui vous attend envoie une notification.",
+    "tips.esc":
+      "Dans le terminal, Échap deux fois efface ce que vous avez tapé ou revient à un message précédent ; ↑ rappelle votre dernier message pour le modifier.",
+    "tips.news": "Réglages → Nouveautés : ce qui a changé dans Odesk, version par version.",
+    "nav.news": "Nouveautés",
+    "news.title": "Nouveautés",
+    "news.sub": "Ce qui a changé dans Odesk, version par version.",
     "tips.export": "⋯ → Exporter en Markdown : toute la conversation dans un fichier, pour un ticket ou une passation.",
     "nav.keys": "Raccourcis",
     "sc.title": "Raccourcis clavier",
