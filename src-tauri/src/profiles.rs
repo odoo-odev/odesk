@@ -36,6 +36,10 @@ pub struct Profile {
     /// Optional custom commit-message prompt for this profile.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub commit_prompt: Option<String>,
+    /// Optional browser command for opening URLs in this profile (e.g. `"firefox"`,
+    /// `"google-chrome --profile-directory='Profile 2'"`). Falls back to the global browser.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub browser: Option<String>,
     /// New conversations in this profile start in yolo mode. Only ever applied once the command
     /// line authorized yolo (`odesk --yolo on`); the app offers the switch only then.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -105,6 +109,7 @@ fn normalize_profile(mut profile: Profile) -> Result<Profile, String> {
     profile.launcher = clean_opt(profile.launcher);
     profile.accent = clean_opt(profile.accent);
     profile.commit_prompt = clean_opt(profile.commit_prompt);
+    profile.browser = clean_opt(profile.browser);
     Ok(profile)
 }
 
@@ -312,6 +317,7 @@ mod tests {
             accent: None,
             odoo_features: true,
             commit_prompt: None,
+            browser: None,
             yolo: false,
         }
     }

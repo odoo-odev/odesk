@@ -189,6 +189,7 @@ const PREF_DEFAULTS = {
   launcher: null,
   editorCmd: "code {dir}",
   folderCmd: "", // empty: the system's file manager
+  browser: "", // empty: the system's default browser
   pickDir: "~", // where the folder picker opens
   agents: { claude: true, copilot: true, agy: true },
   launchers: [],
@@ -2302,10 +2303,16 @@ function renderProfilesEditor() {
     commit.value = p.commit_prompt || "";
     commit.oninput = () => (p.commit_prompt = commit.value);
 
+    const browser = el("input", "input mono");
+    browser.placeholder = T("profiles.browser_ph");
+    browser.value = p.browser || "";
+    browser.oninput = () => (p.browser = browser.value);
+
     grid.append(
       profileField(T("profiles.roots"), roots, "full", addRoot),
       profileField(T("profiles.launcher"), launcher),
-      profileField(T("profiles.commit_prompt"), commit),
+      profileField(T("profiles.browser"), browser),
+      profileField(T("profiles.commit_prompt"), commit, "full"),
     );
 
     const toggle = el("label", "prof-toggle");
@@ -2343,6 +2350,7 @@ async function loadProfilesEditor() {
     accent: p.accent || "#714b67",
     odoo_features: p.odoo_features !== false,
     commit_prompt: p.commit_prompt || "",
+    browser: p.browser || "",
     yolo: !!p.yolo,
   }));
   renderProfilesEditor();
@@ -2357,6 +2365,7 @@ $("#profileAdd").onclick = () => {
     accent: "#714b67",
     odoo_features: true,
     commit_prompt: "",
+    browser: "",
     yolo: false,
   });
   renderProfilesEditor();
@@ -2375,6 +2384,7 @@ $("#saveProfiles").onclick = async () => {
     accent: (p.accent || "").trim() || null,
     odoo_features: p.odoo_features !== false,
     commit_prompt: (p.commit_prompt || "").trim() || null,
+    browser: (p.browser || "").trim() || null,
     yolo: !!p.yolo,
   }));
   try {
@@ -2655,8 +2665,7 @@ function createTerminal(parent) {
   // Links (OSC 8 ones and plain URLs, Ctrl+click as in other terminals) open in the default
   // browser: xterm's own handler asked for a confirmation and opened them in the app's webview.
   const openLink = (e, uri) => {
-    if (e.button === 0 && (e.ctrlKey || e.metaKey))
-      call("open_url", { url: uri }).catch((err) => toast(String(err), true));
+    if (e.button === 0 && (e.ctrlKey || e.metaKey)) openUrl(uri).catch((err) => toast(String(err), true));
   };
   term.options.linkHandler = { activate: openLink, allowNonHttpProtocols: false };
   term.registerLinkProvider({
@@ -3213,7 +3222,7 @@ function netPortsCard(id, { session, ports }) {
     link.href = "#";
     link.onclick = (e) => {
       e.preventDefault();
-      call("open_url", { url: `http://localhost:${outer}` }).catch(() => {});
+      openUrl(`http://localhost:${outer}`, session?.cwd).catch(() => {});
     };
     card.append(link);
   }
@@ -5295,6 +5304,16 @@ $$("#updMenu [data-upd]").forEach(
 document.addEventListener("click", (e) => {
   if (!e.target.closest(".menu-wrap")) closeMenus();
   if (!$("#dirsPop").hidden && !e.target.closest("#dirsPop, #dirsBtn")) $("#dirsPop").hidden = true;
+  if (hooksState.open && !e.target.closest("#hooksDrawer, #sbHooks")) {
+    hooksState.open = false;
+    renderHooksDrawer();
+    renderHooksPill();
+  }
+  if (servicesState.open && !e.target.closest("#servicesDrawer, #sbServices")) {
+    servicesState.open = false;
+    renderServicesDrawer();
+    renderServicesPill();
+  }
 });
 
 // ------------------------------------------------------------------ settings modal
@@ -5906,6 +5925,16 @@ document.addEventListener("keydown", (e) => {
     $$(".overlay").forEach((o) => (o.hidden = true));
     closeSetup();
     $("#dirsPop").hidden = true;
+    if (hooksState.open) {
+      hooksState.open = false;
+      renderHooksDrawer();
+      renderHooksPill();
+    }
+    if (servicesState.open) {
+      servicesState.open = false;
+      renderServicesDrawer();
+      renderServicesPill();
+    }
     if ($("#gitPanel").classList.contains("diff-max") && !e.target.closest?.(".xterm")) {
       $("#gitPanel").classList.remove("diff-max");
       applyGitWidth();
@@ -6612,6 +6641,8 @@ const SB_ITEMS = [
   ["sbLive", "sb.item_live"],
   ["sbSession", "sb.item_session"],
   ["sbOut", "sb.item_out"],
+  ["sbServices", "sb.item_services"],
+  ["sbHooks", "sb.item_hooks"],
   ["sbCheck", "sb.item_check"],
   ["sbHist", "nav.hist"],
   ["sbKeys", "sb.item_keys"],
@@ -6640,6 +6671,392 @@ $("#statusbar").oncontextmenu = (e) => {
   );
 };
 
+// ------------------------------------------------------------------ git hooks status bar
+const hooksState = {
+  cwd: "",
+  repos: [],
+  open: false,
+  seq: 0,
+  remoteChecked: new Set(),
+  busy: new Set(),
+};
+
+function hooksDrawerEl() {
+  let d = $("#hooksDrawer");
+  if (!d) {
+    d = el("aside", "hooks-drawer");
+    d.id = "hooksDrawer";
+    d.hidden = true;
+    document.body.append(d);
+  }
+  return d;
+}
+
+function repoHookHealth(r) {
+  const hasConfig = r.pre_commit_config || !!r.lefthook_config;
+  const missingHook =
+    (r.pre_commit_config && !r.pre_commit_installed) || (!!r.lefthook_config && !r.lefthook_installed);
+  return {
+    hasConfig,
+    missingHook,
+    outdated: !!r.copier_outdated,
+    ok: hasConfig && !missingHook && !r.copier_outdated,
+  };
+}
+
+function renderHooksPill() {
+  const pill = $("#sbHooks");
+  if (!pill) return;
+  const repos = hooksState.repos;
+  pill.hidden = !repos.length;
+  if (!repos.length) {
+    hooksState.open = false;
+    return;
+  }
+  if (repos.length === 1) {
+    const r = repos[0];
+    const h = repoHookHealth(r);
+    if (h.missingHook) {
+      pill.textContent = T("hooks.pill_missing");
+      pill.classList.toggle("warn", true);
+      pill.classList.toggle("ok", false);
+    } else if (h.outdated) {
+      pill.textContent = T("hooks.pill_outdated");
+      pill.classList.toggle("warn", true);
+      pill.classList.toggle("ok", false);
+    } else if (h.hasConfig) {
+      const tool = r.pre_commit_config && r.lefthook_config ? "hooks" : r.lefthook_config ? "lefthook" : "pre-commit";
+      pill.textContent = T("hooks.pill_ok_tool", { tool });
+      pill.classList.toggle("warn", false);
+      pill.classList.toggle("ok", true);
+    } else {
+      pill.textContent = T("hooks.pill_none");
+      pill.classList.toggle("warn", false);
+      pill.classList.toggle("ok", false);
+    }
+  } else {
+    let okCount = 0;
+    let issueCount = 0;
+    for (const r of repos) {
+      const h = repoHookHealth(r);
+      if (h.ok) okCount += 1;
+      if (h.missingHook || h.outdated) issueCount += 1;
+    }
+    if (issueCount > 0) {
+      pill.textContent = T("hooks.pill_multi_warn", { ok: okCount, total: repos.length });
+      pill.classList.toggle("warn", true);
+      pill.classList.toggle("ok", false);
+    } else if (okCount > 0) {
+      pill.textContent = T("hooks.pill_multi_ok", { ok: okCount, total: repos.length });
+      pill.classList.toggle("warn", false);
+      pill.classList.toggle("ok", true);
+    } else {
+      pill.textContent = T("hooks.pill_none");
+      pill.classList.toggle("warn", false);
+      pill.classList.toggle("ok", false);
+    }
+  }
+  pill.setAttribute("aria-expanded", String(hooksState.open));
+}
+
+async function installRepoHook(repo, tool) {
+  const key = `${repo.root}:${tool}`;
+  if (hooksState.busy.has(key)) return;
+  hooksState.busy.add(key);
+  renderHooksDrawer();
+  try {
+    const res = await invoke("git_hooks_install", { repo: repo.root, tool });
+    if (res.ok) {
+      toast(T("hooks.installed_ok", { tool, repo: repo.name || baseName(repo.root) }));
+    } else {
+      toast(T("hooks.installed_err", { tool, err: res.output || "failed" }));
+    }
+  } catch (err) {
+    toast(T("hooks.installed_err", { tool, err: String(err) }));
+  } finally {
+    hooksState.busy.delete(key);
+    refreshHooks({ force: true });
+  }
+}
+
+function runOdevPreCommit(repo) {
+  hooksState.open = false;
+  renderHooksDrawer();
+  renderHooksPill();
+  const name = repo.name || baseName(repo.root);
+  runTask(
+    T("hooks.task_title", { repo: name }),
+    "odev pre-commit",
+    () => refreshHooks({ force: true, checkRemote: true }),
+    repo.root,
+  );
+}
+
+function hookToolBadge(tool, installed) {
+  const cls = installed ? "ok" : "warn";
+  return el("span", `hooks-badge ${cls}`, `${tool}: ${T(installed ? "hooks.installed" : "hooks.not_installed")}`);
+}
+
+function hookRepoTop(r) {
+  const top = el("div", "hooks-row-top");
+  top.append(el("span", "hooks-name", r.name || baseName(r.root)));
+  if (r.pre_commit_config) top.append(hookToolBadge("pre-commit", r.pre_commit_installed));
+  if (r.lefthook_config) top.append(hookToolBadge("lefthook", r.lefthook_installed));
+  if (!r.pre_commit_config && !r.lefthook_config) top.append(el("span", "hooks-badge", T("hooks.no_config")));
+  if (r.copier_outdated && r.copier_commit && r.copier_latest) {
+    top.append(el("span", "hooks-badge warn", T("hooks.outdated", { cur: r.copier_commit, latest: r.copier_latest })));
+  } else if (r.copier_commit) {
+    top.append(el("span", "hooks-badge", T("hooks.copier_ver", { ver: r.copier_commit })));
+  }
+  return top;
+}
+
+function hookInstallBtn(r, tool, hasBin) {
+  const btn = el("button", "btn sm primary", T("hooks.install_btn", { tool }));
+  btn.disabled = hooksState.busy.has(`${r.root}:${tool}`) || !hasBin;
+  btn.onclick = () => installRepoHook(r, tool);
+  return btn;
+}
+
+function hookRepoActions(r) {
+  const actions = el("div", "hooks-actions");
+  if (r.pre_commit_config && !r.pre_commit_installed) actions.append(hookInstallBtn(r, "pre-commit", r.pre_commit_bin));
+  if (r.lefthook_config && !r.lefthook_installed) actions.append(hookInstallBtn(r, "lefthook", r.lefthook_bin));
+  if (!r.lefthook_config) {
+    const labelKey = r.pre_commit_config ? "hooks.odev_update_btn" : "hooks.odev_setup_btn";
+    const btn = el("button", r.copier_outdated ? "btn sm primary" : "btn sm", T(labelKey));
+    btn.onclick = () => runOdevPreCommit(r);
+    actions.append(btn);
+  }
+  return actions;
+}
+
+function hookRepoRow(r) {
+  const row = el("div", "hooks-row");
+  row.append(hookRepoTop(r));
+  const warnings = [];
+  if (r.pre_commit_config && !r.pre_commit_bin) warnings.push(T("hooks.bin_missing", { tool: "pre-commit" }));
+  if (r.lefthook_config && !r.lefthook_bin) warnings.push(T("hooks.bin_missing", { tool: "lefthook" }));
+  if (warnings.length) row.append(el("div", "hooks-meta", warnings.join(" · ")));
+  const actions = hookRepoActions(r);
+  if (actions.childElementCount) row.append(actions);
+  return row;
+}
+
+function renderHooksDrawer() {
+  const drawer = hooksDrawerEl();
+  drawer.hidden = !hooksState.open || !hooksState.repos.length;
+  if (drawer.hidden) return;
+  const head = el("div", "hooks-drawer-head");
+  head.append(el("strong", "", T("hooks.drawer_title")));
+  const refresh = el("button", "btn sm", `↻ ${T("hooks.refresh")}`);
+  refresh.onclick = () => refreshHooks({ force: true, checkRemote: true });
+  const close = el("button", "net-close", "×");
+  close.onclick = () => {
+    hooksState.open = false;
+    renderHooksDrawer();
+    renderHooksPill();
+  };
+  head.append(refresh, close);
+  const list = el("div", "hooks-drawer-list");
+  for (const r of hooksState.repos) list.append(hookRepoRow(r));
+  drawer.replaceChildren(head, list);
+}
+
+async function refreshHooks({ force = false, checkRemote = false } = {}) {
+  const cwd = currentCwd() || PROJECT || "";
+  if (!cwd) {
+    hooksState.cwd = "";
+    hooksState.repos = [];
+    renderHooksPill();
+    renderHooksDrawer();
+    return;
+  }
+  if (!force && cwd === hooksState.cwd) return;
+  hooksState.cwd = cwd;
+  const seq = ++hooksState.seq;
+  try {
+    const repos = await invoke("git_hooks_status", { path: cwd, checkRemote });
+    if (seq !== hooksState.seq) return;
+    hooksState.repos = Array.isArray(repos) ? repos : [];
+    renderHooksPill();
+    renderHooksDrawer();
+    if (!checkRemote && hooksState.repos.some((r) => r.copier_commit) && !hooksState.remoteChecked.has(cwd)) {
+      hooksState.remoteChecked.add(cwd);
+      invoke("git_hooks_status", { path: cwd, checkRemote: true })
+        .then((updated) => {
+          if (seq !== hooksState.seq || !Array.isArray(updated)) return;
+          hooksState.repos = updated;
+          renderHooksPill();
+          renderHooksDrawer();
+        })
+        .catch(() => {});
+    }
+  } catch {
+    if (seq !== hooksState.seq) return;
+    hooksState.repos = [];
+    renderHooksPill();
+    renderHooksDrawer();
+  }
+}
+
+$("#sbHooks").onclick = () => {
+  hooksState.open = !hooksState.open;
+  renderHooksPill();
+  renderHooksDrawer();
+};
+
+// ------------------------------------------------------------------ browser & session services
+function browserForCwd(cwd = currentCwd()) {
+  const prof = cwd ? profileForCwd(cwd) : null;
+  return (prof?.browser || state.prefs.browser || "").trim() || null;
+}
+function openUrl(url, cwd = currentCwd()) {
+  return call("open_url", { url, browser: browserForCwd(cwd) });
+}
+
+const servicesState = {
+  key: "",
+  list: [],
+  open: false,
+  seq: 0,
+};
+
+function servicesDrawerEl() {
+  let d = $("#servicesDrawer");
+  if (!d) {
+    d = el("aside", "svc-drawer");
+    d.id = "servicesDrawer";
+    d.hidden = true;
+    document.body.append(d);
+  }
+  return d;
+}
+
+function renderServicesPill() {
+  const pill = $("#sbServices");
+  if (!pill) return;
+  const list = servicesState.list;
+  pill.hidden = !list.length;
+  if (!list.length) {
+    servicesState.open = false;
+    return;
+  }
+  pill.textContent =
+    list.length === 1
+      ? T("svc.pill_one", { name: list[0].name, port: list[0].port })
+      : T("svc.pill_many", { n: list.length });
+  pill.classList.add("ok");
+  pill.setAttribute("aria-expanded", String(servicesState.open));
+}
+
+function serviceRow(svc) {
+  const url = `http://localhost:${svc.port}`;
+  const row = el("div", "svc-row");
+  const info = el("div", "svc-info");
+  info.append(el("span", "svc-dot"), el("span", "svc-name", svc.name), el("span", "svc-url mono", url));
+
+  const actions = el("div", "svc-actions");
+  const openBtn = el("button", "btn sm primary", T("svc.open"));
+  openBtn.onclick = () => openUrl(url).catch((err) => toast(String(err), true));
+  const copyBtn = el("button", "btn sm", T("svc.copy"));
+  copyBtn.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      toast(T("svc.copied"));
+    } catch {
+      /* ignore */
+    }
+  };
+  actions.append(openBtn, copyBtn);
+  row.append(info, actions);
+  return row;
+}
+
+function renderServicesDrawer() {
+  const drawer = servicesDrawerEl();
+  drawer.hidden = !servicesState.open || !servicesState.list.length;
+  if (drawer.hidden) return;
+  const head = el("div", "svc-drawer-head");
+  head.append(el("strong", "", T("svc.drawer_title")));
+  const refresh = el("button", "btn sm", `↻ ${T("hooks.refresh")}`);
+  refresh.onclick = () => refreshServices();
+  const close = el("button", "net-close", "×");
+  close.onclick = () => {
+    servicesState.open = false;
+    renderServicesDrawer();
+    renderServicesPill();
+  };
+  head.append(refresh, close);
+
+  const list = el("div", "svc-drawer-list");
+  for (const svc of servicesState.list) list.append(serviceRow(svc));
+
+  const foot = el("div", "svc-foot");
+  const curBrowser = browserForCwd();
+  foot.append(el("span", "mono", T("svc.browser_label", { browser: curBrowser || T("svc.browser_default") })));
+  const cfgBtn = el("button", "btn sm", T("svc.browser_cfg"));
+  cfgBtn.onclick = () => {
+    servicesState.open = false;
+    renderServicesDrawer();
+    renderServicesPill();
+    openTab("ui");
+  };
+  foot.append(cfgBtn);
+
+  drawer.replaceChildren(head, list, foot);
+}
+
+async function refreshServices() {
+  const cur = state.current;
+  const key = cur?.key || "";
+  const cwd = currentCwd();
+  const termAlive = !!(key && state.terms.get(key)?.alive);
+  const seq = ++servicesState.seq;
+  servicesState.key = key;
+
+  const byPort = new Map();
+  // 1. Ports published by netproxy/netguard for the current working directory.
+  if (cwd) {
+    for (const [, entry] of net.ports) {
+      if (entry.session?.cwd !== cwd) continue;
+      for (const [, outer] of Object.entries(entry.ports || {})) {
+        const port = Number(outer);
+        if (port > 0 && !byPort.has(port)) byPort.set(port, { port, name: "service" });
+      }
+    }
+  }
+  // 2. Ports actively listening inside the active terminal's process tree.
+  if (termAlive) {
+    try {
+      const found = await invoke("pty_listening_ports", { id: safeKey(key) });
+      if (seq !== servicesState.seq) return;
+      if (Array.isArray(found)) {
+        for (const s of found) {
+          byPort.set(s.port, { port: s.port, name: s.name || "service", pid: s.pid });
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+  if (seq !== servicesState.seq) return;
+  servicesState.list = [...byPort.values()].sort((a, b) => a.port - b.port);
+  renderServicesPill();
+  renderServicesDrawer();
+}
+
+$("#sbServices").onclick = () => {
+  servicesState.open = !servicesState.open;
+  renderServicesPill();
+  renderServicesDrawer();
+};
+
+setInterval(() => {
+  const key = state.current?.key;
+  if ((key && state.terms.get(key)?.alive) || net.ports.size > 0) refreshServices();
+}, 3000);
+
 function updateStatusbar() {
   const live = [...state.terms.values()].filter((t) => t.alive).length;
   $("#sbLive").textContent = T("sb.live", { n: live });
@@ -6648,6 +7065,8 @@ function updateStatusbar() {
   $("#sbSession").hidden = !s;
   if (s) $("#sbSession").textContent = s.id;
   renderVersions();
+  refreshHooks();
+  refreshServices();
 }
 $("#sbSession").onclick = async () => {
   const id = state.current?.session?.id;

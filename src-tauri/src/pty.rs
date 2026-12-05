@@ -318,3 +318,232 @@ pub fn pty_cwd(state: State<PtyState>, id: String) -> Option<String> {
         .and_then(|p| process_cwd(*p))
         .filter(|d| std::path::Path::new(d).is_dir())
 }
+
+#[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct ListeningService {
+    pub port: u16,
+    pub pid: u32,
+    pub name: String,
+}
+
+/// Ports above this are Linux's ephemeral range (internal IPC sockets, not web services).
+const EPHEMERAL_PORT_START: u16 = 32768;
+/// Port used by odev's in-sandbox HTTP proxy relay (`common.netrelay`).
+const NETRELAY_PORT: u16 = 3128;
+
+fn infer_service_name(cmdline: &str, comm: &str) -> String {
+    let lower = cmdline.to_ascii_lowercase();
+    for (needle, label) in [
+        ("odoo-bin", "odoo"),
+        ("odoo", "odoo"),
+        ("personalos", "personalos"),
+        ("vite", "vite"),
+        ("next-server", "next"),
+        ("uvicorn", "uvicorn"),
+        ("gunicorn", "gunicorn"),
+        ("flask", "flask"),
+        ("manage.py", "django"),
+        ("postgres", "postgres"),
+    ] {
+        if lower.contains(needle) {
+            return label.to_string();
+        }
+    }
+    let clean = comm.trim();
+    if !clean.is_empty() {
+        clean.to_string()
+    } else {
+        "service".to_string()
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn parse_proc_net_tcp(text: &str) -> Vec<(u16, u64)> {
+    let mut out = Vec::new();
+    for line in text.lines().skip(1) {
+        let cols: Vec<&str> = line.split_whitespace().collect();
+        if cols.len() < 10 || cols[3] != "0A" {
+            continue;
+        }
+        let Some((_, hex_port)) = cols[1].rsplit_once(':') else {
+            continue;
+        };
+        let (Ok(port), Ok(inode)) = (u16::from_str_radix(hex_port, 16), cols[9].parse::<u64>())
+        else {
+            continue;
+        };
+        if port > 0 && inode > 0 {
+            out.push((port, inode));
+        }
+    }
+    out
+}
+
+#[cfg(target_os = "linux")]
+fn listening_for_pids(pids: &[u32], comm_by_pid: &HashMap<u32, String>) -> Vec<ListeningService> {
+    let mut inode_owner: HashMap<u64, (u32, String)> = HashMap::new();
+    for &pid in pids {
+        let Ok(fds) = std::fs::read_dir(format!("/proc/{pid}/fd")) else {
+            continue;
+        };
+        let mut label: Option<String> = None;
+        for entry in fds.flatten() {
+            let Ok(target) = std::fs::read_link(entry.path()) else {
+                continue;
+            };
+            let s = target.to_string_lossy();
+            let Some(rest) = s.strip_prefix("socket:[").and_then(|x| x.strip_suffix(']')) else {
+                continue;
+            };
+            let Ok(inode) = rest.parse::<u64>() else {
+                continue;
+            };
+            let name = label.get_or_insert_with(|| {
+                let cmdline = std::fs::read(format!("/proc/{pid}/cmdline"))
+                    .map(|b| {
+                        b.split(|c| *c == 0)
+                            .map(|part| String::from_utf8_lossy(part).into_owned())
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    })
+                    .unwrap_or_default();
+                let comm = comm_by_pid.get(&pid).map(String::as_str).unwrap_or("");
+                infer_service_name(&cmdline, comm)
+            });
+            inode_owner
+                .entry(inode)
+                .or_insert_with(|| (pid, name.clone()));
+        }
+    }
+    if inode_owner.is_empty() {
+        return Vec::new();
+    }
+    let mut by_port: HashMap<u16, ListeningService> = HashMap::new();
+    for path in ["/proc/net/tcp", "/proc/net/tcp6"] {
+        let Ok(text) = std::fs::read_to_string(path) else {
+            continue;
+        };
+        for (port, inode) in parse_proc_net_tcp(&text) {
+            if port >= EPHEMERAL_PORT_START || port == NETRELAY_PORT {
+                continue;
+            }
+            if let Some((pid, name)) = inode_owner.get(&inode) {
+                by_port.entry(port).or_insert_with(|| ListeningService {
+                    port,
+                    pid: *pid,
+                    name: name.clone(),
+                });
+            }
+        }
+    }
+    let mut services: Vec<ListeningService> = by_port.into_values().collect();
+    services.sort_by_key(|s| s.port);
+    services
+}
+
+#[cfg(not(target_os = "linux"))]
+fn listening_for_pids(pids: &[u32], comm_by_pid: &HashMap<u32, String>) -> Vec<ListeningService> {
+    if pids.is_empty() {
+        return Vec::new();
+    }
+    let pid_arg = pids
+        .iter()
+        .map(u32::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    let Ok(out) = std::process::Command::new("lsof")
+        .args(["-nP", "-a", "-p", &pid_arg, "-iTCP", "-sTCP:LISTEN", "-Fpn"])
+        .output()
+    else {
+        return Vec::new();
+    };
+    let mut by_port: HashMap<u16, ListeningService> = HashMap::new();
+    let mut cur_pid: u32 = 0;
+    for line in String::from_utf8_lossy(&out.stdout).lines() {
+        if let Some(p) = line.strip_prefix('p') {
+            cur_pid = p.parse().unwrap_or(0);
+        } else if let Some(n) = line.strip_prefix('n') {
+            let Some((_, port_str)) = n.rsplit_once(':') else {
+                continue;
+            };
+            let Ok(port) = port_str.parse::<u16>() else {
+                continue;
+            };
+            if port == 0 || port >= EPHEMERAL_PORT_START || port == NETRELAY_PORT {
+                continue;
+            }
+            let comm = comm_by_pid.get(&cur_pid).map(String::as_str).unwrap_or("");
+            let name = infer_service_name(comm, comm);
+            by_port.entry(port).or_insert_with(|| ListeningService {
+                port,
+                pid: cur_pid,
+                name,
+            });
+        }
+    }
+    let mut services: Vec<ListeningService> = by_port.into_values().collect();
+    services.sort_by_key(|s| s.port);
+    services
+}
+
+/// TCP services currently listening inside terminal `id`'s process tree.
+#[tauri::command]
+pub fn pty_listening_ports(state: State<PtyState>, id: String) -> Vec<ListeningService> {
+    let Some(root) = state
+        .0
+        .lock()
+        .unwrap()
+        .get(&id)
+        .and_then(|p| p.child.process_id())
+    else {
+        return Vec::new();
+    };
+    let table = process_table();
+    let mut order = vec![root];
+    let mut i = 0;
+    while i < order.len() {
+        let parent = order[i];
+        order.extend(
+            table
+                .iter()
+                .filter(|(_, pp, _)| *pp == parent)
+                .map(|(p, _, _)| *p),
+        );
+        i += 1;
+    }
+    let comm_by_pid: HashMap<u32, String> = table.into_iter().map(|(p, _, c)| (p, c)).collect();
+    listening_for_pids(&order, &comm_by_pid)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn infers_known_service_names() {
+        assert_eq!(
+            infer_service_name("python3 /opt/odoo/odoo-bin -d db", "python3"),
+            "odoo"
+        );
+        assert_eq!(
+            infer_service_name("uvicorn personalos.app:app --port 8000", "uvicorn"),
+            "personalos"
+        );
+        assert_eq!(
+            infer_service_name("node /app/node_modules/.bin/vite", "node"),
+            "vite"
+        );
+        assert_eq!(infer_service_name("ruby server.rb", "ruby"), "ruby");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn parses_proc_net_tcp_listening_sockets() {
+        let sample = "\
+  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
+   0: 0100007F:1F85 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 12345 1 0000000000000000 100 0 0 10 0
+   1: 0100007F:0050 0100007F:9999 01 00000000:00000000 00:00000000 00000000  1000        0 99999 1 0000000000000000 100 0 0 10 0
+";
+        assert_eq!(parse_proc_net_tcp(sample), vec![(8069, 12345)]);
+    }
+}

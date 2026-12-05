@@ -4390,6 +4390,176 @@ body.resizing-v .bp-body {
 #sbNet.warn {
   color: var(--warn);
 }
+#sbHooks.ok {
+  color: var(--ok);
+}
+#sbHooks.warn {
+  color: var(--warn);
+}
+#sbServices.ok {
+  color: var(--ok);
+}
+.svc-drawer {
+  position: fixed;
+  right: 16px;
+  bottom: 34px;
+  z-index: 23;
+  width: min(440px, 92vw);
+  max-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  font-size: 0.82rem;
+}
+.svc-drawer[hidden] {
+  display: none;
+}
+.svc-drawer-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 32px 8px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-2);
+}
+.svc-drawer-list {
+  overflow: auto;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.svc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-2);
+}
+.svc-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.svc-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+  flex: 0 0 auto;
+}
+.svc-name {
+  font-weight: 600;
+}
+.svc-url {
+  color: var(--muted);
+  font-size: 0.76rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.svc-actions {
+  display: flex;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+.svc-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--bg-2);
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.hooks-drawer {
+  position: fixed;
+  right: 16px;
+  bottom: 34px;
+  z-index: 23;
+  width: min(460px, 92vw);
+  max-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  font-size: 0.82rem;
+}
+.hooks-drawer[hidden] {
+  display: none;
+}
+.hooks-drawer-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 32px 8px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-2);
+}
+.hooks-drawer-list {
+  overflow: auto;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.hooks-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-2);
+}
+.hooks-row-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.hooks-name {
+  font-weight: 600;
+}
+.hooks-badge {
+  font-size: 0.72rem;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.hooks-badge.ok {
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 40%, var(--line));
+}
+.hooks-badge.warn {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 40%, var(--line));
+}
+.hooks-meta {
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+.hooks-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
 .net-drawer {
   position: fixed;
   right: 16px;

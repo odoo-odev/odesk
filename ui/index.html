@@ -500,7 +500,9 @@
         <button class="sb mono" id="sbSession" hidden title="Copy the session id" data-i18n-title="sb.session_tip"></button>
         <button class="sb" id="sbOut" hidden title="Output (Ctrl+J)" data-i18n-title="sb.out_tip"></button>
         <span class="sb-gap"></span>
+        <button class="sb" id="sbServices" hidden title="Running services" data-i18n-title="svc.pill_tip"></button>
         <button class="sb" id="sbNet" hidden title="Sandbox network" data-i18n-title="net.pill_tip"></button>
+        <button class="sb" id="sbHooks" hidden title="Git hooks (pre-commit / lefthook)" data-i18n-title="hooks.pill_tip"></button>
         <button class="sb" id="sbCheck" title="Configuration check" data-i18n-title="sb.check_tip" data-i18n="sb.checking">
           … checking
         </button>
@@ -1002,6 +1004,22 @@
                   <option value="full" data-i18n="ui.path_full">Full path</option>
                   <option value="hide" data-i18n="ui.path_hide">Hidden</option>
                 </select>
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.browser">Browser</div>
+                  <div class="f-sub" data-i18n="ui.browser_sub">
+                    Command used to open service and terminal links. Leave empty for the system default (can be overridden per profile).
+                  </div>
+                </div>
+                <input
+                  class="input mono"
+                  data-pref="browser"
+                  placeholder="firefox, google-chrome --profile-directory=…"
+                  data-i18n-placeholder="ui.browser_ph"
+                  aria-label="Browser"
+                  data-i18n-aria="ui.browser"
+                />
               </div>
             </div>
             <p class="hint" data-i18n="ui.hint">Grouping and sorting are set at the top of the conversation list.</p>

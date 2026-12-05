@@ -336,14 +336,66 @@ pub fn reveal_path(path: String) -> Result<(), String> {
     spawn("xdg-open", &[dir.as_os_str()])
 }
 
-/// Open an http(s) link in the default browser.
+fn split_browser_cmd(raw: &str) -> Vec<String> {
+    let mut parts = Vec::new();
+    let mut cur = String::new();
+    let mut quote: Option<char> = None;
+    for ch in raw.chars() {
+        match quote {
+            Some(q) if ch == q => quote = None,
+            Some(_) => cur.push(ch),
+            None if ch == '"' || ch == '\'' => quote = Some(ch),
+            None if ch.is_whitespace() => {
+                if !cur.is_empty() {
+                    parts.push(std::mem::take(&mut cur));
+                }
+            }
+            None => cur.push(ch),
+        }
+    }
+    if !cur.is_empty() {
+        parts.push(cur);
+    }
+    parts
+}
+
+/// Open an http(s) link in the configured browser, or the system default when `browser` is empty.
 #[tauri::command]
-pub fn open_url(url: String) -> Result<(), String> {
+pub fn open_url(url: String, browser: Option<String>) -> Result<(), String> {
     let lower = url.to_ascii_lowercase();
     if !(lower.starts_with("https://") || lower.starts_with("http://"))
         || url.chars().any(char::is_whitespace)
     {
         return Err(format!("Not a web link: {url}"));
+    }
+    let custom = browser.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    if let Some(cmd_str) = custom {
+        let parts = split_browser_cmd(cmd_str);
+        if let Some((prog, rest)) = parts.split_first() {
+            let mut has_placeholder = false;
+            let mut args: Vec<String> = rest
+                .iter()
+                .map(|a| {
+                    if a.contains("{url}") {
+                        has_placeholder = true;
+                        a.replace("{url}", &url)
+                    } else {
+                        a.clone()
+                    }
+                })
+                .collect();
+            if !has_placeholder {
+                args.push(url);
+            }
+            return Command::new(prog)
+                .args(&args)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .map(|_| ())
+                .map_err(|e| format!("{prog}: {e}"));
+        }
     }
     let prog = if cfg!(target_os = "macos") {
         "open"
