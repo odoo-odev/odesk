@@ -3569,6 +3569,43 @@ body.head-icons.tabs-mode .tab.in-group[aria-selected="true"] {
   background: var(--surface);
   box-shadow: none;
 }
+/* Default "line" tab style: every tab is its own rounded block with a short underline in its
+   group's colour; the active one is lifted by a subtle background and outline. */
+body:not(.tab-chrome) .tab-group.has-tabs::after {
+  display: none;
+}
+body:not(.tab-chrome) .tab.in-group.in-group.in-group,
+body:not(.tab-chrome) .tab.in-group.in-group.in-group[aria-selected="true"] {
+  height: 30px;
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border: 0;
+  border-radius: 7px;
+  box-shadow: none;
+  background: transparent;
+}
+body:not(.tab-chrome) .tab.two-lines.in-group.in-group.in-group,
+body:not(.tab-chrome) .tab.two-lines.in-group.in-group.in-group[aria-selected="true"] {
+  height: 36px;
+}
+body:not(.tab-chrome) .tab.in-group.in-group.in-group:hover {
+  background: var(--surface-2);
+}
+body:not(.tab-chrome) .tab.in-group.in-group.in-group[aria-selected="true"] {
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+body:not(.tab-chrome) .tab.in-group::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--grp, var(--muted));
+  opacity: 0.85;
+}
 /* "Joined" tab style, as in Chrome: the active tab is the page's own colour, outlined in its
    group's colour (the accent without one) on top and sides. The outline flares out through two
    concave corners into the line under the bar, so the line runs unbroken around the tab. */
