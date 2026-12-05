@@ -154,13 +154,30 @@ fn main_from_dirs(git_dir: &str, common: &str) -> Option<String> {
     Some(main.to_string_lossy().into_owned())
 }
 
+/// Commits a push would send: ahead of the upstream, or, on a branch never pushed, those on
+/// no remote branch (git gives no count without an upstream, and Push showed none).
+fn to_push(root: &Path, p: &Parsed) -> u32 {
+    if p.upstream.is_some() || p.branch.is_none() || p.head().is_empty() {
+        return p.ahead;
+    }
+    let out = git(
+        root,
+        &["rev-list", "--count", "HEAD", "--not", "--remotes"],
+        &Opts::read(),
+    );
+    match out.ok() {
+        true => out.stdout_text().trim().parse().unwrap_or(0),
+        false => 0,
+    }
+}
+
 fn brief(root: &str, p: &Parsed) -> GitBrief {
     GitBrief {
         root: root.to_string(),
         branch: p.branch.clone(),
         head: p.head(),
         upstream: p.upstream.clone(),
-        ahead: p.ahead,
+        ahead: to_push(Path::new(root), p),
         behind: p.behind,
         changes: p.files.len() as u32,
         main_repo: main_worktree(Path::new(root)),
@@ -235,9 +252,9 @@ fn status(path: &str) -> Result<GitStatus, String> {
     Ok(GitStatus {
         root: root.to_string_lossy().into_owned(),
         head: p.head(),
+        ahead: to_push(&root, &p),
         branch: p.branch,
         upstream: p.upstream,
-        ahead: p.ahead,
         behind: p.behind,
         files: p.files,
         main_repo: main_worktree(&root),

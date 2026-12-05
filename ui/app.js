@@ -3218,10 +3218,12 @@ function updateGitButton() {
     push.textContent =
       ahead.length > 1
         ? T("git.push_repos", { n, repos: ahead.length })
-        : ahead[0].publish
-          ? T("git.publish")
-          : T("git.push_n", { n: ahead[0].n });
-    push.title = ahead.map((f) => `${shortPath(f.path)}  ${f.publish ? `${f.branch} → origin` : `↑${f.n}`}`).join("\n");
+        : ahead[0].n
+          ? T("git.push_n", { n: ahead[0].n })
+          : T("git.publish");
+    push.title = ahead
+      .map((f) => `${shortPath(f.path)}  ${f.publish ? `${f.branch} → origin ` : ""}${f.n ? `↑${f.n}` : ""}`)
+      .join("\n");
   }
   const changes = repos.reduce((n, p) => n + (gitCache.get(p)?.changes || 0), 0);
   $("#gitBtn").disabled = !repos.length && !dockOpen();
@@ -3719,7 +3721,7 @@ function quickPush() {
   showMenu(
     [
       ...ahead.map((f) => [
-        `${baseName(f.path)}  ${f.publish ? T("git.publish_short") : `↑${f.n}`}`,
+        `${baseName(f.path)}  ${f.publish ? `${T("git.publish_short")} ` : ""}${f.n ? `↑${f.n}` : ""}`,
         shortPath(f.path),
         () => pushFolders([f.path]),
       ]),
