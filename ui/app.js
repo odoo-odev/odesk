@@ -209,6 +209,7 @@ const PREF_DEFAULTS = {
   activeProfile: "", // selected profile id in the sidebar switcher ("" = all)
   label: "title",
   openAs: "list", // running conversations: "list" (Active group) or "tabs" (above the terminal)
+  githubOrgs: [], // organisations a token was saved for here (names only, the tokens are odev's)
   tabOverflow: "shrink", // many tabs: "shrink" them down to a minimum width, or "scroll" at a fixed width
   tabStyle: "line", // active tab: "line" (outlined, as before) or "chrome" (joined to the content, rounded)
   tabPath: true, // the folder name under each tab's title
@@ -7715,6 +7716,29 @@ $("#updateChannel").onchange = async (e) => {
 const GH_ORG_RE = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 const ghOrg = () => $("#ghOrg").value.trim().toLowerCase();
 
+function renderGithubOrgs() {
+  const box = $("#ghOrgs");
+  const orgs = state.prefs.githubOrgs;
+  box.hidden = !orgs.length;
+  box.replaceChildren(
+    ...orgs.map((org) => {
+      const chip = el("button", "chip" + (org === ghOrg() ? " on" : ""), org);
+      chip.type = "button";
+      chip.onclick = () => {
+        $("#ghOrg").value = org;
+        loadGithubStatus();
+      };
+      return chip;
+    }),
+  );
+}
+
+function rememberGithubOrg(org, keep) {
+  const orgs = state.prefs.githubOrgs.filter((o) => o !== org);
+  state.prefs.githubOrgs = keep ? [...orgs, org].sort() : orgs;
+  savePrefs();
+}
+
 // The tab only exists when gh is installed: the tokens are for the agent's `gh` in the sandbox.
 async function refreshGithubTab(selected) {
   const available = await invoke("github_cli_available").catch(() => false);
@@ -7735,6 +7759,7 @@ function renderGithubWarnings(codes) {
 
 async function loadGithubStatus() {
   const org = ghOrg();
+  renderGithubOrgs();
   $("#ghStatus").textContent = "";
   renderGithubWarnings([]);
   $("#ghRemove").disabled = true;
@@ -7756,11 +7781,13 @@ $("#ghSave").onclick = async () => {
   if (!token) return toast(T("gh.no_token"), true);
   await call("github_token_save", { org, token });
   $("#ghToken").value = "";
+  rememberGithubOrg(org, true);
   toast(T("gh.saved", { org }));
   loadGithubStatus();
 };
 $("#ghRemove").onclick = async () => {
   await call("github_token_remove", { org: ghOrg() });
+  rememberGithubOrg(ghOrg(), false);
   toast(T("gh.removed", { org: ghOrg() }));
   loadGithubStatus();
 };

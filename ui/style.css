@@ -4559,6 +4559,24 @@ body.resizing-v .bp-body {
 .gh-card .row {
   margin-top: 6px;
 }
+.gh-orgs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.gh-orgs .chip {
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.gh-orgs .chip.on {
+  border-color: var(--accent);
+}
 .news-row {
   font-size: 0.85rem;
   line-height: 1.4;

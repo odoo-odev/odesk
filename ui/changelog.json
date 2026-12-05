@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.7.0",
+    "date": "2026-12-05",
+    "items": [
+      {
+        "en": "Tab bar setting: shrink the tabs or scroll; the outlined style is back to one underline per tab",
+        "fr": "Réglage de la barre d'onglets : réduire les onglets ou défiler ; le style cerné revient à un trait par onglet"
+      },
+      {
+        "en": "GitHub tokens: the organisations saved here are listed, and a missing ai-token command is explained",
+        "fr": "Jetons GitHub : les organisations enregistrées ici sont listées, et l'absence de la commande ai-token est expliquée"
+      }
+    ]
+  },
+  {
     "version": "0.6.0",
     "date": "2026-12-05",
     "items": [
