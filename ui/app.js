@@ -3054,6 +3054,8 @@ async function launchOnce(cur, background) {
       $("#relaunch").disabled = false;
       return;
     }
+    const report = secrets.reports.get(key);
+    const scannedDirs = report?.status === "clean" || report?.status === "findings" ? report.scanned || [] : [];
     // The built-in odev ai launch, or the user's own command for this folder (Settings → Advanced).
     const line = isDefaultLauncher(cur)
       ? await call("pty_spawn", {
@@ -3062,6 +3064,7 @@ async function launchOnce(cur, background) {
           cwd: cur.draft.cwd || null,
           cols: t.term.cols,
           rows: t.term.rows,
+          scannedDirs,
         })
       : await call("pty_spawn_shell", {
           id: safeKey(key),
@@ -7784,7 +7787,8 @@ function confirmSecrets(report) {
 /**
  * Scans before the terminal starts: findings need the user's explicit go, journaled by rule and
  * count only. Any other outcome (clean, gitleaks missing, old odev, error) lets it start, the
- * pill telling what happened. --allow-secrets is never added: odev ai scans on its own as well.
+ * pill telling what happened. When Odesk already scanned, those dirs are passed via
+ * ODEV_SCANNED_DIRS so odev ai only scans any extra dirs or --scan-files.
  */
 async function secretsGate(key, t, folders) {
   t.term.write(`\x1b[90m${T("sec.scanning")}\x1b[0m\r\n`);

@@ -150,17 +150,22 @@ pub fn pty_spawn(
     cwd: Option<String>,
     cols: u16,
     rows: u16,
+    scanned_dirs: Option<Vec<String>>,
 ) -> Result<String, String> {
     let line = std::iter::once("odev".to_string())
         .chain(args.iter().map(|a| shell_quote(a)))
         .collect::<Vec<_>>()
         .join(" ");
+    let prefix = match scanned_dirs.filter(|d| !d.is_empty()) {
+        Some(dirs) => format!("ODEV_SCANNED_DIRS={} ", shell_quote(&dirs.join(":"))),
+        None => String::new(),
+    };
     let dir = spawn(
         app,
         &state,
         &window,
         id,
-        &format!("exec {line}"),
+        &format!("{prefix}exec {line}"),
         cwd,
         cols,
         #[allow(clippy::too_many_arguments)]
