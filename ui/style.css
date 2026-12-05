@@ -3069,6 +3069,11 @@ body.tabs-mode .chat-head .ttl-wrap:has(.ttl-edit:not([hidden])) {
   outline: 2px solid var(--grp, var(--accent));
   outline-offset: 1px;
 }
+.tab-chip-n {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .tab-chip-c {
   font-weight: 500;
   opacity: 0.75;

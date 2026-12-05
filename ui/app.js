@@ -17,6 +17,7 @@ const state = {
   loading: false,
   settings: {}, // per-conversation settings, keyed by session id
   profiles: [], // root-directory profiles from ~/.config/odev-desk/profiles.json
+  openTabGroups: new Set(), // groups unfolded by hand while the bar folds the others by itself
   currentProfile: null, // resolved profile for the active conversation
   terms: new Map(), // key -> { term, fit, el, alive }
   current: null, // { key, session|null, task|null, draft settings }
@@ -1317,15 +1318,38 @@ function tabChip(group, folded) {
       chip.append(el("span", "tab-chip-w"));
     }
   }
-  chip.onclick = () => toggleTabGroup(group.id);
+  chip.onclick = () => toggleTabGroup(group.id, folded);
   return chip;
 }
-function toggleTabGroup(id) {
-  const folded = state.prefs.foldedTabGroups || [];
-  state.prefs.foldedTabGroups = folded.includes(id) ? folded.filter((x) => x !== id) : [...folded, id];
+/** With this many groups, the bar folds all but the one in use, so every chip stays in view. */
+const AUTO_FOLD_FROM = 5;
+function groupFolded(group, many) {
+  if ((state.prefs.foldedTabGroups || []).includes(group.id)) return true;
+  return many && !state.openTabGroups.has(group.id) && !group.keys.includes(state.current?.key);
+}
+function toggleTabGroup(id, wasFolded) {
+  const folded = (state.prefs.foldedTabGroups || []).filter((x) => x !== id);
+  if (wasFolded) state.openTabGroups.add(id);
+  else {
+    state.openTabGroups.delete(id);
+    folded.push(id);
+  }
+  state.prefs.foldedTabGroups = folded;
   savePrefs();
   renderTabs();
 }
+
+// The scroll bar is hidden: the wheel moves the tabs sideways when they overflow.
+$("#tabbar").addEventListener(
+  "wheel",
+  (e) => {
+    const bar = e.currentTarget;
+    if (bar.scrollWidth <= bar.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    bar.scrollLeft += e.deltaY;
+    e.preventDefault();
+  },
+  { passive: false },
+);
 
 function renderTabs() {
   const bar = $("#tabbar");
@@ -1341,7 +1365,7 @@ function renderTabs() {
   const groups = tabGroups();
   // One group open: a chip would only repeat what the switcher or the tab says.
   const chips = groups.filter((g) => g.id).length > 1;
-  const folded = state.prefs.foldedTabGroups || [];
+  const many = groups.filter((g) => g.id).length >= AUTO_FOLD_FROM;
   const nodes = [];
   for (const g of groups) {
     // By folder, a folder with one tab needs no chip: the tab already names it.
@@ -1349,7 +1373,7 @@ function renderTabs() {
       nodes.push(...g.keys.map((key) => tabEl(key)));
       continue;
     }
-    const isFolded = folded.includes(g.id);
+    const isFolded = groupFolded(g, many);
     // Folded, its tab on screen stays: what is shown always has its tab.
     const shown = isFolded ? g.keys.filter((k) => !wiz.active && k === state.current?.key) : g.keys;
     const wrap = el("div", `tab-group${shown.length ? " has-tabs" : ""}`);
