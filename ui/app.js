@@ -3304,6 +3304,10 @@ function netAskCard(key, ask) {
     row.append(btn);
   }
   card.append(row);
+  // odev refuses an unanswered question after a minute: the bar runs down, resumed where it was on a redraw
+  const bar = el("div", "net-timer");
+  bar.style.animationDelay = `-${(Date.now() - ask.at) / 1000}s`;
+  card.append(bar);
   return card;
 }
 function netPortsCard(id, { session, ports }) {
@@ -3500,7 +3504,7 @@ function onNetEvent({ payload: { session, message } }) {
       s.grants = message.grants || [];
     }
   } else if (message.type === "ask") {
-    net.asks.set(key, { ...message, session });
+    net.asks.set(key, { ...message, session, at: net.asks.get(key)?.at ?? Date.now() });
     if (document.hidden || !document.hasFocus()) {
       try {
         notifApi()?.sendNotification({ title: "Odesk", body: T("net.ask", { host: message.host }) });

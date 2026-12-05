@@ -4702,6 +4702,24 @@ body.resizing-v .bp-body {
   box-shadow: var(--shadow);
   font-size: 0.84rem;
 }
+.net-card.ask {
+  overflow: hidden;
+}
+.net-timer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--action);
+  transform-origin: left;
+  animation: net-timer 60s linear forwards;
+}
+@keyframes net-timer {
+  to {
+    transform: scaleX(0);
+  }
+}
 .net-card.ports {
   border-left-color: var(--ok);
 }
