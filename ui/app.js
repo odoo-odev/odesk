@@ -3003,6 +3003,51 @@ async function launch(cur = state.current, background = false) {
     launching.delete(key);
   }
 }
+async function spawnPrepared(key, cur, t) {
+  if (cur.draft?.dirs?.length) cur.draft.dirs = await safeDirs(cur.draft.dirs);
+  // A new conversation got its project's folders in the wizard (and may have dropped some
+  // there); a saved one gets them added at each start, its own settings left as they are.
+  // Yolo: a new conversation follows the wizard's box (ticked there by its folder's default);
+  // a saved one its own setting or its folder's default.
+  const cwd = cur.draft.cwd || cur.session?.cwd;
+  const yolo = !!state.yoloOk && (!!cur.draft.yolo || (!!cur.session && yoloFor(cwd)));
+  const extra = cur.session ? projectDirsFor(cwd).filter((d) => !cur.draft.dirs.includes(d)) : [];
+  const dirs = extra.length ? [...cur.draft.dirs, ...(await safeDirs(extra))] : cur.draft.dirs;
+  const run = { ...cur, draft: { ...cur.draft, dirs, yolo } };
+  if (!(await secretsGate(key, t, [cwd, ...dirs]))) {
+    t.term.write(`\x1b[33m${T("sec.cancelled")}\x1b[0m\r\n`);
+    updateStatus();
+    $("#relaunch").disabled = false;
+    return;
+  }
+  const report = secrets.reports.get(key);
+  const scannedDirs = report?.status === "clean" || report?.status === "findings" ? report.scanned || [] : [];
+  // The built-in odev ai launch, or the user's own command for this folder (Settings → Advanced).
+  const line = isDefaultLauncher(cur)
+    ? await call("pty_spawn", {
+        id: safeKey(key),
+        args: argsFor(run),
+        cwd: cur.draft.cwd || null,
+        cols: t.term.cols,
+        rows: t.term.rows,
+        scannedDirs,
+      })
+    : await call("pty_spawn_shell", {
+        id: safeKey(key),
+        command: launchLine(run),
+        cwd: cur.draft.cwd || null,
+        cols: t.term.cols,
+        rows: t.term.rows,
+      });
+  t.term.write(`\x1b[90m${line}\x1b[0m\r\n`);
+  t.alive = !t.exited;
+  renderList();
+  if (!cur.session) {
+    const p = state.pendingNew.find((x) => x.key === key);
+    if (p) p.started = Date.now() / 1000 - 5;
+    watchNew();
+  }
+}
 async function launchOnce(cur, background) {
   const key = cur.key;
   // Register a new conversation's folder and AI before the first tab render, so its tab lands
@@ -3038,49 +3083,7 @@ async function launchOnce(cur, background) {
     return;
   }
   try {
-    if (cur.draft?.dirs?.length) cur.draft.dirs = await safeDirs(cur.draft.dirs);
-    // A new conversation got its project's folders in the wizard (and may have dropped some
-    // there); a saved one gets them added at each start, its own settings left as they are.
-    // Yolo: a new conversation follows the wizard's box (ticked there by its folder's default);
-    // a saved one its own setting or its folder's default.
-    const cwd = cur.draft.cwd || cur.session?.cwd;
-    const yolo = !!state.yoloOk && (!!cur.draft.yolo || (!!cur.session && yoloFor(cwd)));
-    const extra = cur.session ? projectDirsFor(cwd).filter((d) => !cur.draft.dirs.includes(d)) : [];
-    const dirs = extra.length ? [...cur.draft.dirs, ...(await safeDirs(extra))] : cur.draft.dirs;
-    const run = { ...cur, draft: { ...cur.draft, dirs, yolo } };
-    if (!(await secretsGate(key, t, [cwd, ...dirs]))) {
-      t.term.write(`\x1b[33m${T("sec.cancelled")}\x1b[0m\r\n`);
-      updateStatus();
-      $("#relaunch").disabled = false;
-      return;
-    }
-    const report = secrets.reports.get(key);
-    const scannedDirs = report?.status === "clean" || report?.status === "findings" ? report.scanned || [] : [];
-    // The built-in odev ai launch, or the user's own command for this folder (Settings → Advanced).
-    const line = isDefaultLauncher(cur)
-      ? await call("pty_spawn", {
-          id: safeKey(key),
-          args: argsFor(run),
-          cwd: cur.draft.cwd || null,
-          cols: t.term.cols,
-          rows: t.term.rows,
-          scannedDirs,
-        })
-      : await call("pty_spawn_shell", {
-          id: safeKey(key),
-          command: launchLine(run),
-          cwd: cur.draft.cwd || null,
-          cols: t.term.cols,
-          rows: t.term.rows,
-        });
-    t.term.write(`\x1b[90m${line}\x1b[0m\r\n`);
-    t.alive = !t.exited;
-    renderList();
-    if (!cur.session) {
-      const p = state.pendingNew.find((x) => x.key === key);
-      if (p) p.started = Date.now() / 1000 - 5;
-      watchNew();
-    }
+    await spawnPrepared(key, cur, t);
   } catch (e) {
     t.term.write(`\x1b[31m${T("term.odev_failed")}\x1b[0m\r\n`);
     if (e) t.term.write(`\x1b[31m${String(e?.message || e)}\x1b[0m\r\n`);
