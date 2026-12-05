@@ -5545,7 +5545,7 @@ document.addEventListener("click", (e) => {
 });
 
 // ------------------------------------------------------------------ settings modal
-const TABS = ["ui", "profiles", "term", "keys", "adv", "hist", "system", "debug", "skills", "odev", "claude"];
+const TABS = ["ui", "profiles", "term", "keys", "adv", "hist", "system", "debug", "skills", "odev", "github", "claude"];
 async function openTab(tab) {
   $("#overlay").hidden = false;
   if (await refreshYoloOk()) syncPrefControls();
@@ -5569,6 +5569,7 @@ async function openTab(tab) {
     loadOdevReleaseNotes();
   }
   if (tab === "claude") await loadClaudeMd();
+  refreshGithubTab(tab === "github");
 }
 $$("#overlay nav [data-tab]").forEach((b) => (b.onclick = () => openTab(b.dataset.tab)));
 $("#openSettings").onclick = () => openTab("ui");
@@ -7650,6 +7651,56 @@ $("#saveCfg").onclick = async () => {
   }
   toast(tn("cfg.saved", changed.length));
   loadCfg();
+};
+
+// ------------------------------------------------------------------ GitHub tokens (one per organisation)
+const GH_ORG_RE = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
+const ghOrg = () => $("#ghOrg").value.trim().toLowerCase();
+
+// The tab only exists when gh is installed: the tokens are for the agent's `gh` in the sandbox.
+async function refreshGithubTab(selected) {
+  const available = await invoke("github_cli_available").catch(() => false);
+  $("#tabGithub").hidden = !available;
+  if (selected && !available) openTab("ui");
+}
+
+function renderGithubWarnings(codes) {
+  const box = $("#ghWarnings");
+  const lines = codes.map((c) => {
+    const [code, arg] = c.split(":");
+    return T(`gh.warn_${code}`, { n: arg ?? "" }) || c;
+  });
+  box.replaceChildren(...lines.map((l) => el("div", "", l)));
+  box.hidden = !lines.length;
+}
+
+async function loadGithubStatus() {
+  const org = ghOrg();
+  $("#ghStatus").textContent = "";
+  renderGithubWarnings([]);
+  $("#ghRemove").disabled = true;
+  if (!GH_ORG_RE.test(org)) return;
+  const stored = await invoke("github_token_status", { org }).catch(() => false);
+  $("#ghStatus").textContent = T(stored ? "gh.stored" : "gh.missing", { org });
+  $("#ghRemove").disabled = !stored;
+  if (stored) renderGithubWarnings(await invoke("github_token_check", { org }).catch(() => []));
+}
+
+$("#ghOrg").onchange = loadGithubStatus;
+$("#ghSave").onclick = async () => {
+  const org = ghOrg();
+  const token = $("#ghToken").value.trim();
+  if (!GH_ORG_RE.test(org)) return toast(T("gh.bad_org"), true);
+  if (!token) return toast(T("gh.no_token"), true);
+  await call("github_token_save", { org, token });
+  $("#ghToken").value = "";
+  toast(T("gh.saved", { org }));
+  loadGithubStatus();
+};
+$("#ghRemove").onclick = async () => {
+  await call("github_token_remove", { org: ghOrg() });
+  toast(T("gh.removed", { org: ghOrg() }));
+  loadGithubStatus();
 };
 
 async function loadOdevReleaseNotes() {

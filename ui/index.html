@@ -791,6 +791,9 @@
             <button role="tab" data-tab="odev">
               <span class="ico" data-icon="settings"></span><span data-i18n="nav.odev">odev config</span>
             </button>
+            <button role="tab" data-tab="github" id="tabGithub" hidden>
+              <span class="ico" data-icon="settings"></span><span data-i18n="nav.github">GitHub tokens</span>
+            </button>
             <button role="tab" data-tab="skills">
               <span class="ico" data-icon="sparkles"></span><span data-i18n="nav.skills">Skills</span>
             </button>
@@ -1347,6 +1350,33 @@
                 <button class="btn sm" id="refreshRelNotes" data-i18n="rel.refresh">Refresh</button>
               </div>
               <div class="rel-list" id="odevRelNotes"></div>
+            </div>
+          </section>
+
+          <section class="pane" id="pane-github" hidden>
+            <div class="pane-head">
+              <h3 data-i18n="gh.title">GitHub tokens</h3>
+              <p class="sub" data-i18n="gh.sub">
+                One token per organisation, for the agent's sandbox. Stored encrypted by odev, never by Odesk.
+              </p>
+            </div>
+            <div class="card">
+              <p class="hint" data-i18n="gh.howto">
+                Create a fine-grained token on github.com/settings/personal-access-tokens/new: the organisation as resource owner, a short
+                expiration, only the repositories the agent works on, and only Contents (read-only), Pull requests (read and write), Actions
+                (read-only) and Commit statuses (read-only).
+              </p>
+              <label class="f-lbl" for="ghOrg" data-i18n="gh.org">Organisation</label>
+              <input class="input mono" id="ghOrg" autocomplete="off" spellcheck="false" placeholder="odoo-odev" />
+              <label class="f-lbl" for="ghToken" data-i18n="gh.token">Token</label>
+              <input class="input mono" id="ghToken" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" />
+              <p class="hint" id="ghStatus"></p>
+              <div class="risk" id="ghWarnings" role="alert" hidden></div>
+              <div class="row">
+                <button class="btn primary" id="ghSave" type="button" data-i18n="gh.save">Save the token</button>
+                <button class="btn" id="ghRemove" type="button" data-i18n="gh.remove">Forget</button>
+              </div>
+              <p class="hint" data-i18n="gh.host_gh">The gh of this machine is not concerned: the sandbox does not see it.</p>
             </div>
           </section>
 

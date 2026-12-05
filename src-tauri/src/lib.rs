@@ -2,6 +2,7 @@ mod agents;
 mod config;
 mod files;
 mod git;
+mod github;
 mod mcp;
 mod netguard;
 mod odev;
@@ -107,6 +108,11 @@ pub fn run() {
             yolo::yolo_authorized,
             mcp::read_project_mcp,
             mcp::save_project_mcp,
+            github::github_cli_available,
+            github::github_token_status,
+            github::github_token_check,
+            github::github_token_save,
+            github::github_token_remove,
             git::git_diff,
             git::git_stage,
             git::git_unstage,

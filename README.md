@@ -17,6 +17,9 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
 - **Contrôle de source** : changements, diff, commit, push, pull request, worktrees, hooks git.
 - **Skills** (activation + PR distante), édition d'`odev.cfg` et du `CLAUDE.md` principal avec historique.
 - **Réseau du sandbox** : questions d'odev, historique et règles.
+- **Tokens GitHub** (si `gh` est installé) : un token fine-grained par organisation, enregistré chiffré par odev
+  (`odev ai-token`), jamais par Odesk ; un avertissement signale un token trop large. Le `gh` de la machine n'est pas
+  concerné, la sandbox ne le voit pas.
 - **Vérification de la configuration** et assistant de première installation.
 
 > Anciennement « Odev Desk » : les installations existantes passent à Odesk par un simple
