@@ -21,6 +21,7 @@ const state = {
   terms: new Map(), // key -> { term, fit, el, alive }
   current: null, // { key, session|null, task|null, draft settings }
   pendingNew: [], // new conversations waiting for their session file to appear
+  closedTabs: [], // recently closed session tabs, reopened in LIFO order (Ctrl+Shift+T)
   tasks: [], // shell commands run from the app (fixes, updates): { key, title, command }
   prefs: {}, // UI preferences, kept in localStorage
   check: null, // last check_system result
@@ -2441,7 +2442,14 @@ function showCurrent() {
   }
   $("#empty").hidden = state.terms.has(cur.key);
   const t = state.terms.get(cur.key);
-  if (t)
+  if (t) {
+    // Opening a tab acknowledges its notification: the bell does not stay lit once viewed.
+    if (t.waiting || t.notified) {
+      t.waiting = false;
+      t.rang = false;
+      t.notified = false;
+      updateStatusbar();
+    }
     requestAnimationFrame(() => {
       t.fit.fit();
       if (t.scrollLine == null) t.term.scrollToBottom();
@@ -2449,6 +2457,7 @@ function showCurrent() {
       t.term.refresh(0, t.term.rows - 1);
       t.term.focus();
     });
+  }
   // Shown from a tab, Ctrl+Tab or elsewhere: the list follows, as VS Code's explorer does.
   const reveal = cur.key !== revealedKey;
   revealedKey = cur.key;
@@ -2781,6 +2790,9 @@ async function ensureTerm(key, onExit) {
     await listen(`pty-exit-${safeKey(key)}`, () => {
       t.alive = false;
       t.exited = true;
+      t.waiting = false;
+      t.rang = false;
+      t.notified = false;
       onExit(t);
       if (state.current && state.terms.get(state.current.key) === t) updateStatus();
       renderList();
@@ -2795,6 +2807,17 @@ async function ensureTerm(key, onExit) {
  */
 async function launch(cur = state.current, background = false) {
   const key = cur.key;
+  // Register a new conversation's folder and AI before the first tab render, so its tab lands
+  // straight in its profile/folder group with the right icon and title instead of jumping later.
+  if (!cur.session) {
+    const existing = state.pendingNew.find((p) => p.key === key);
+    if (existing) {
+      existing.cwd = cur.draft.cwd;
+      existing.draft = cur.draft;
+    } else {
+      state.pendingNew.push({ key, cwd: cur.draft.cwd, started: Date.now() / 1000 - 5, draft: cur.draft });
+    }
+  }
   // The terminal (and its tab) first: whatever goes wrong next is written in it, rather than
   // leaving the previous conversation on screen with nothing said.
   const t = await ensureTerm(key, (x) => {
@@ -2842,7 +2865,8 @@ async function launch(cur = state.current, background = false) {
     t.alive = !t.exited;
     renderList();
     if (!cur.session) {
-      state.pendingNew.push({ key, cwd: cur.draft.cwd, started: Date.now() / 1000 - 5, draft: cur.draft });
+      const p = state.pendingNew.find((x) => x.key === key);
+      if (p) p.started = Date.now() / 1000 - 5;
       watchNew();
     }
   } catch (e) {
@@ -2934,11 +2958,22 @@ function leaveClosed(key, next) {
   showCurrent();
 }
 function stopConv(key) {
+  const closedSession = state.sessions.find((x) => x.id === key);
+  if (closedSession) state.closedTabs = [...state.closedTabs.filter((x) => x.id !== key), closedSession].slice(-30);
   const next = neighborKey(key);
   disposeTerm(key);
   leaveClosed(key, next);
   toast(T("conv.stopped"));
   renderList();
+}
+/** Reopen the most recently closed conversation tab (LIFO, Ctrl+Shift+T). */
+function reopenClosed() {
+  while (state.closedTabs.length) {
+    const entry = state.closedTabs.pop();
+    if (state.terms.has(entry.id)) continue;
+    const s = state.sessions.find((x) => x.id === entry.id) || entry;
+    return openSession(s);
+  }
 }
 function closeTask(key) {
   const next = neighborKey(key);
@@ -3363,8 +3398,9 @@ function setWaiting(t, waiting) {
   updateStatusbar();
 }
 function attention(key, t) {
-  if (t.alive) setWaiting(t, true);
-  if (state.prefs.notify === "off" || !inBackground(key) || t.notified) return;
+  if (!t.alive || !inBackground(key)) return;
+  setWaiting(t, true);
+  if (state.prefs.notify === "off" || t.notified) return;
   t.notified = true;
   try {
     notifApi()?.sendNotification({ title: titleOf(key), body: T("notify.waiting") });
@@ -5606,13 +5642,7 @@ function cycleOpen(step) {
   const keys = tabOrder();
   if (keys.length < 2) return;
   const next = keys[(keys.indexOf(state.current?.key) + step + keys.length) % keys.length];
-  const s = state.sessions.find((x) => x.id === next);
-  const task = state.tasks.find((x) => x.key === next);
-  if (s) openSession(s);
-  else if (task) {
-    state.current = { key: task.key, session: null, task, draft: { dirs: [], model: "", cwd: task.cwd || "" } };
-    showCurrent();
-  }
+  openTabKey(next);
 }
 function zoomTerminal(delta) {
   const size = delta ? Math.min(22, Math.max(10, Number(state.prefs.fontSize || 13) + delta)) : 13;
@@ -5789,6 +5819,7 @@ const SHORTCUTS = [
   ["sc.g_conv", "sc.prev", "Ctrl+PageUp", ["ctrl+pageup"], ["ctrl+pageup"], () => moveInList(-1)],
   ["sc.g_conv", "sc.cycle", "Ctrl+Tab · Ctrl+Shift+Tab", ["ctrl+tab"], ["ctrl+tab"], () => cycleOpen(1)],
   ["sc.g_conv", null, null, ["ctrl+shift+tab"], ["ctrl+shift+tab"], () => cycleOpen(-1)],
+  ["sc.g_conv", "sc.reopen", "Ctrl+Shift+T", ["ctrl+shift+t"], ["ctrl+shift+t"], reopenClosed],
   ["sc.g_conv", "sc.rename", "F2", ["f2"], ["f2"], () => currentSession() && startHeaderRename()],
   ["sc.g_conv", "sc.restart", "Ctrl+Shift+R", ["ctrl+shift+r"], ["ctrl+shift+r"], () => state.current && relaunch()],
   [
@@ -5829,10 +5860,11 @@ const SHORTCUTS = [
 ];
 /** "ctrl+shift+n" for a key event (Cmd counts as Ctrl on macOS). */
 function comboOf(e) {
-  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key.toLowerCase().replace("arrow", "");
+  const raw = e.key === "ISO_Left_Tab" ? "Tab" : e.key;
+  const k = raw.length === 1 ? raw.toLowerCase() : raw.toLowerCase().replace("arrow", "");
   return [
     (e.ctrlKey || e.metaKey) && "ctrl",
-    e.shiftKey && e.key.length > 1 && "shift",
+    e.shiftKey && raw.length > 1 && "shift",
     e.shiftKey && /^[a-z]$/.test(k) && "shift",
     e.altKey && "alt",
     k,
@@ -7220,7 +7252,14 @@ window.addEventListener("unhandledrejection", (e) =>
   };
   listen("sessions-changed", refreshSoon);
   listen("net-event", onNetEvent);
-  window.addEventListener("focus", refresh);
+  window.addEventListener("focus", () => {
+    const t = state.terms.get(state.current?.key);
+    if (t && (t.waiting || t.notified)) {
+      t.notified = false;
+      setWaiting(t, false);
+    }
+    refresh();
+  });
   statusVersions();
   // The checks, updates, last conversation and setup assistant belong to the main window.
   if (PROJECT) return;
