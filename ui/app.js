@@ -6166,6 +6166,14 @@ const SHORTCUTS = [
   ["sc.g_conv", "sc.cycle", "Ctrl+Tab · Ctrl+Shift+Tab", ["ctrl+tab"], ["ctrl+tab"], () => cycleOpen(1)],
   ["sc.g_conv", null, null, ["ctrl+shift+tab"], ["ctrl+shift+tab"], () => cycleOpen(-1)],
   ["sc.g_conv", "sc.reopen", "Ctrl+Shift+T", ["ctrl+shift+t"], ["ctrl+shift+t"], reopenClosed],
+  [
+    "sc.g_conv",
+    "sc.close_tab",
+    "Ctrl+W",
+    ["ctrl+w"],
+    ["ctrl+w"],
+    () => state.current && !wiz.active && closeTabKey(state.current.key),
+  ],
   ["sc.g_conv", "sc.rename", "F2", ["f2"], ["f2"], () => currentSession() && startHeaderRename()],
   ["sc.g_conv", "sc.restart", "Ctrl+Shift+R", ["ctrl+shift+r"], ["ctrl+shift+r"], () => state.current && relaunch()],
   [
