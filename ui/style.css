@@ -2996,7 +2996,7 @@ body.tabs-mode .chat-head .ttl-wrap:has(.ttl-edit:not([hidden])) {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 0 22px;
+  padding: 0 22px 0 12px;
   border-radius: 7px;
   color: var(--muted);
   cursor: pointer;
@@ -3118,8 +3118,8 @@ body.tabs-mode .chat-head .ttl-wrap:has(.ttl-edit:not([hidden])) {
   color: var(--accent-text);
 }
 .tab-ic .i {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
 }
 /* output flowing: the icon breathes slowly, nothing else moves */
 .tab.working .tab-ic {
