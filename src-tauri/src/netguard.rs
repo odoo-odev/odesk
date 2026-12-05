@@ -15,6 +15,7 @@
 //! The answer goes back with `net_answer`: `once`, `session`, `always` or `deny`. odev keeps
 //! the decision (`always` lands in its config), Odesk only relays it.
 
+use crate::audit;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -24,6 +25,13 @@ use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
+
+/// Host of each question not answered yet, by session and question id, so that an answer is
+/// journaled with the host it was about.
+fn asked() -> &'static Mutex<HashMap<(String, String), String>> {
+    static ASKED: OnceLock<Mutex<HashMap<(String, String), String>>> = OnceLock::new();
+    ASKED.get_or_init(|| Mutex::new(HashMap::new()))
+}
 
 /// The sessions Odesk is connected to, by id: the stream answers are written on.
 fn sessions() -> &'static Mutex<HashMap<String, UnixStream>> {
@@ -93,6 +101,7 @@ fn follow(app: AppHandle, id: String, info: Value, stream: UnixStream) {
         let Ok(message) = serde_json::from_str::<Value>(&line) else {
             continue;
         };
+        journal(&id, &info, &message);
         let _ = app.emit(
             "net-event",
             NetEvent {
@@ -109,6 +118,33 @@ fn follow(app: AppHandle, id: String, info: Value, stream: UnixStream) {
             message: serde_json::json!({"type": "closed"}),
         },
     );
+}
+
+/// Journal what was decided about a host: the answer to a question (also an unanswered one, which
+/// odev refuses), seen when odev says it is settled.
+fn journal(session: &str, info: &Value, message: &Value) {
+    let qid = message["id"].as_str().unwrap_or_default().to_string();
+    let key = (session.to_string(), qid);
+    match message["type"].as_str() {
+        Some("ask") => {
+            if let Some(host) = message["host"].as_str() {
+                asked().lock().unwrap().insert(key, host.to_string());
+            }
+        }
+        Some("settled") => {
+            let host = asked().lock().unwrap().remove(&key);
+            audit::record(
+                "net.decision",
+                serde_json::json!({
+                    "host": host,
+                    "decision": message["decision"],
+                    "cwd": info["cwd"],
+                    "profile": info["profile"],
+                }),
+            );
+        }
+        _ => {}
+    }
 }
 
 fn send_json(session: &str, line: Value) -> Result<(), String> {
@@ -139,6 +175,10 @@ pub fn net_grant(session: String, host: String, decision: String) -> Result<(), 
     if !["once", "session", "always"].contains(&decision.as_str()) {
         return Err(format!("unknown decision {decision}"));
     }
+    audit::record(
+        "net.grant",
+        serde_json::json!({"host": host, "decision": decision, "session": session}),
+    );
     send_json(
         &session,
         serde_json::json!({"type": "grant", "host": host, "decision": decision}),
@@ -148,6 +188,10 @@ pub fn net_grant(session: String, host: String, decision: String) -> Result<(), 
 /// Revoke a host from a running session (and from `ai.net_allow` when configured).
 #[tauri::command]
 pub fn net_revoke(session: String, host: String) -> Result<(), String> {
+    audit::record(
+        "net.revoke",
+        serde_json::json!({"host": host, "session": session}),
+    );
     send_json(
         &session,
         serde_json::json!({"type": "revoke", "host": host}),

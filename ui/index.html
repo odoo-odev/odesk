@@ -796,6 +796,9 @@
             <button role="tab" data-tab="hist">
               <span class="ico" data-icon="clock"></span><span data-i18n="nav.hist">Activity</span>
             </button>
+            <button role="tab" data-tab="audit">
+              <span class="ico" data-icon="clock"></span><span data-i18n="nav.audit">Journal</span>
+            </button>
             <button role="tab" data-tab="news">
               <span class="ico" data-icon="sparkles"></span><span data-i18n="nav.news">What's new</span>
             </button>
@@ -1316,6 +1319,28 @@
             </div>
             <p class="hint" id="histEmpty" data-i18n="hist.empty">Nothing yet.</p>
             <div id="histList" class="stack"></div>
+          </section>
+
+          <section class="pane" id="pane-audit" hidden>
+            <div class="pane-head row between">
+              <div>
+                <h3 data-i18n="audit.title">Security journal</h3>
+                <p class="sub" data-i18n="audit.sub">
+                  What was allowed or sent out: network answers, pushes, secrets found, databases chosen. Kept on this machine only.
+                </p>
+              </div>
+              <div class="row">
+                <select id="auditKind" aria-label="Filter">
+                  <option value="" data-i18n="audit.all">Everything</option>
+                  <option value="net." data-i18n="audit.net">Network</option>
+                  <option value="git." data-i18n="audit.git">Git</option>
+                  <option value="secrets." data-i18n="audit.secrets">Secrets</option>
+                  <option value="db." data-i18n="audit.db">Databases</option></select
+                ><button class="btn sm" id="auditExport" data-i18n="audit.export">Copy as JSON</button>
+              </div>
+            </div>
+            <p class="hint" id="auditEmpty" data-i18n="audit.empty">Nothing yet.</p>
+            <div id="auditList" class="stack"></div>
           </section>
 
           <section class="pane" id="pane-system" hidden>

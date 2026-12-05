@@ -427,9 +427,17 @@ pub async fn git_commit(path: String, message: String) -> GitRun {
 /// `git push`, setting `origin` as upstream when there is none.
 #[tauri::command]
 pub async fn git_push(path: String) -> GitRun {
-    tauri::async_runtime::spawn_blocking(move || push(&path))
-        .await
-        .unwrap_or_else(|e| GitRun::fail(e.to_string()))
+    tauri::async_runtime::spawn_blocking(move || {
+        let run = push(&path);
+        let remote = git(Path::new(&path), &["remote", "get-url", "origin"], &Opts::read());
+        crate::audit::record(
+            "git.push",
+            serde_json::json!({"path": path, "ok": run.ok, "remote": crate::audit::clean_url(remote.stdout_text().trim())}),
+        );
+        run
+    })
+    .await
+    .unwrap_or_else(|e| GitRun::fail(e.to_string()))
 }
 
 #[tauri::command]

@@ -1,4 +1,5 @@
 mod agents;
+mod audit;
 mod config;
 mod files;
 mod git;
@@ -166,6 +167,9 @@ pub fn run() {
             odev::odev_release_notes,
             files::write_file,
             wsl::is_wsl,
+            audit::audit_add,
+            audit::audit_log,
+            audit::audit_path,
             netguard::net_answer,
             netguard::net_grant,
             netguard::net_revoke,

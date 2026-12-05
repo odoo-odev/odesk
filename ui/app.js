@@ -5596,6 +5596,7 @@ const TABS = [
   "keys",
   "adv",
   "hist",
+  "audit",
   "system",
   "news",
   "debug",
@@ -5620,6 +5621,7 @@ async function openTab(tab) {
   if (tab === "keys") renderShortcuts();
   if (tab === "adv") (syncPrefControls(), renderLaunchers(), loadUpdateChannel());
   if (tab === "hist") renderActivity();
+  if (tab === "audit") renderAudit();
   if (tab === "news") loadNews();
   if (tab === "debug") await loadDebug();
   if (tab === "skills") await loadSkills();
@@ -5854,6 +5856,32 @@ function renderActivity() {
     }),
   );
 }
+// The journal is written by the backend (see audit.rs); here it is only read.
+async function renderAudit() {
+  const list = await call("audit_log", { prefix: $("#auditKind").value, limit: 500 });
+  $("#auditEmpty").hidden = list.length > 0;
+  $("#auditList").replaceChildren(
+    ...list.map(({ at, kind, ...detail }) => {
+      const d = el("details", "hist-run");
+      const sum = el("summary");
+      sum.append(
+        el("span", "hr-title", T(`audit.k.${kind}`) === `audit.k.${kind}` ? kind : T(`audit.k.${kind}`)),
+        el("span", "hr-when", new Date(at).toLocaleString(getLang())),
+      );
+      const text = Object.entries(detail)
+        .filter(([, v]) => v !== null && v !== "")
+        .map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`)
+        .join("\n");
+      d.append(sum, el("pre", "hr-out", text));
+      return d;
+    }),
+  );
+}
+$("#auditKind").onchange = renderAudit;
+$("#auditExport").onclick = async () => {
+  const list = await call("audit_log", { prefix: "", limit: 2000 });
+  copyText(JSON.stringify(list, null, 2), T("audit.copied"));
+};
 $("#histClear").onclick = () => {
   try {
     localStorage.removeItem(HIST_KEY);
