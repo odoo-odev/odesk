@@ -618,7 +618,18 @@
                 <input class="input" id="prTitle" />
                 <div class="row between">
                   <label for="prBody" data-i18n="pr.body">Description</label>
-                  <button class="btn sm" id="prFill" data-i18n="pr.fill">↺ Fill from the commits</button>
+                  <div class="row">
+                    <button
+                      class="btn sm"
+                      id="prAi"
+                      title="Write the title and description with AI"
+                      data-i18n="pr.ai"
+                      data-i18n-title="pr.ai_tip"
+                    >
+                      ⚡ Write with AI
+                    </button>
+                    <button class="btn sm" id="prFill" data-i18n="pr.fill">↺ Fill from the commits</button>
+                  </div>
                 </div>
                 <textarea class="input mono" id="prBody"></textarea>
                 <div class="row">

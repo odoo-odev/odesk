@@ -4709,6 +4709,27 @@ function fillPr() {
 $("#prBase").onchange = () => loadPrCommits(!prs.edited);
 $("#prTitle").oninput = $("#prBody").oninput = () => (prs.edited = true);
 $("#prFill").onclick = () => fillPr();
+/** AI-written title and description (odev ai --headless), asked for the commits against the base. */
+$("#prAi").onclick = async () => {
+  const btn = $("#prAi");
+  const base = $("#prBase").value.trim();
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = T("pr.ai_running");
+  try {
+    const r = await invoke("git_pr_suggest", { path: gitp.path, base, template: prs.info?.template || null });
+    $("#prTitle").value = r.title;
+    $("#prBody").value = r.body;
+    prs.edited = false;
+    logRun({ title: T("hist.pr_text"), command: "odev ai --headless …", cwd: gitp.path, ok: true, output: r.title });
+  } catch (e) {
+    toast(String(e), true);
+    logRun({ title: T("hist.pr_text"), command: "odev ai --headless …", cwd: gitp.path, ok: false, output: String(e) });
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+  }
+};
 /** A branch name safe to hand to git and gh: no option, no range, no odd character. */
 const validBranch = (b) => /^[\w./-]+$/.test(b) && !/^[-/.]/.test(b) && !b.includes("..");
 /**

@@ -949,6 +949,10 @@ const I18N = {
     "hist.git_push": "git push",
     "hist.git_fetch": "git fetch",
     "hist.commit_msg": "AI commit message",
+    "hist.pr_text": "AI pull request text",
+    "pr.ai": "⚡ Write with AI",
+    "pr.ai_tip": "Write the title and description from the branch's commits (odev ai --headless)",
+    "pr.ai_running": "Writing…",
     "hist.editor": "Open in editor",
     // renaming
     "rename.live_reset": "Conversation running: quit it (or close the terminal) to go back to Claude's title.",
@@ -1900,6 +1904,10 @@ const I18N = {
     "hist.git_push": "git push",
     "hist.git_fetch": "git fetch",
     "hist.commit_msg": "Message de commit IA",
+    "hist.pr_text": "Texte de pull request IA",
+    "pr.ai": "⚡ Écrire avec l'IA",
+    "pr.ai_tip": "Écrire le titre et la description depuis les commits de la branche (odev ai --headless)",
+    "pr.ai_running": "Écriture…",
     "hist.editor": "Ouvrir dans l'éditeur",
     // check categories and labels: the backend sends English; French is keyed by check id
     "cat.Tools": "Outils",

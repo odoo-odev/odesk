@@ -1,8 +1,8 @@
 //! What the app asks odev itself: the plugins it loads, and a commit message written
-//! by `odev ai --headless`.
+//! by `odev ai --headless`, and the text of a pull request.
 
 use crate::system::{run_in, run_with, Out};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::time::Duration;
 
@@ -221,12 +221,9 @@ fn capped(text: &str, cap: usize) -> String {
     format!("… (output truncated)\n{}", &text[start..])
 }
 
-/// Ask `odev ai` for the message of the changes staged in the repository `root`.
-pub(crate) fn suggest_commit(root: &Path) -> Result<CommitSuggestion, String> {
-    let profiles = crate::profiles::load_profiles();
-    let profile = crate::profiles::resolve_profile_in(&profiles, &root.to_string_lossy());
-    let command = commit_command_with(commit_prompt_for(profile.as_ref()));
-    let out: Out = run_in(&command, AI_TIMEOUT, Some(root));
+/// Run the headless command in `root` and return what the agent said, cleaned of odev's output.
+fn run_headless(root: &Path, command: &str, what: &str) -> Result<(String, Out), String> {
+    let out: Out = run_in(command, AI_TIMEOUT, Some(root));
     if out.code.is_none() && out.text.starts_with("timed out") {
         return Err(format!(
             "odev ai did not answer within {} s.",
@@ -238,23 +235,87 @@ pub(crate) fn suggest_commit(root: &Path) -> Result<CommitSuggestion, String> {
     } else {
         String::new()
     };
-    // The agent's own failures (usage limit, login…) end with code 0 too: never a message.
+    // The agent's own failures (usage limit, login…) end with code 0 too: never an answer.
     if let Some(error) = agent_error(&message) {
-        return Err(format!("odev ai could not write the message: {error}"));
+        return Err(format!("odev ai could not write the {what}: {error}"));
     }
     if message.is_empty() {
         let last = tail(&out.text, 20);
         return Err(match (out.ok(), last.is_empty()) {
-            (true, true) => "odev ai returned no commit message.".into(),
-            (true, false) => format!("odev ai returned no commit message:\n{last}"),
+            (true, true) => format!("odev ai returned no {what}."),
+            (true, false) => format!("odev ai returned no {what}:\n{last}"),
             (false, true) => format!("odev ai failed (code {}).", out.code.unwrap_or(-1)),
             (false, false) => format!("odev ai failed:\n{last}"),
         });
     }
+    Ok((message, out))
+}
+
+/// Ask `odev ai` for the message of the changes staged in the repository `root`.
+pub(crate) fn suggest_commit(root: &Path) -> Result<CommitSuggestion, String> {
+    let profiles = crate::profiles::load_profiles();
+    let profile = crate::profiles::resolve_profile_in(&profiles, &root.to_string_lossy());
+    let command = commit_command_with(commit_prompt_for(profile.as_ref()));
+    let (message, out) = run_headless(root, &command, "commit message")?;
     Ok(CommitSuggestion {
         message,
         output: capped(&out.text, OUTPUT_CAP),
         command,
+    })
+}
+
+// ---------------------------------------------------------------- pull request text
+
+#[derive(Serialize, Deserialize, Debug, PartialEq)]
+pub struct PrSuggestion {
+    title: String,
+    body: String,
+}
+
+const TITLE_MAX: usize = 200;
+const BODY_MAX: usize = 20_000;
+const TEMPLATE_MAX: usize = 8_000;
+
+fn pr_prompt(base: &str, template: &str) -> String {
+    let mut prompt = format!(
+        "Write the title and the description of a pull request for the commits of the current branch missing from origin/{base}. Read them with `git log --format='%h %s%n%b' refs/remotes/origin/{base}..HEAD` and `git diff --stat refs/remotes/origin/{base}...HEAD`. The title is one line, imperative, under 100 characters. The body is Markdown and says what changes and why. "
+    );
+    if !template.trim().is_empty() {
+        prompt.push_str("Follow this pull request template for the body:\n");
+        prompt.push_str(&capped(template, TEMPLATE_MAX));
+        prompt.push_str("\n\n");
+    }
+    prompt.push_str("Reply with one JSON object only, {\"title\": \"…\", \"body\": \"…\"}: no preamble, no code fence, no explanation.");
+    prompt
+}
+
+/// The `{title, body}` object in the agent's answer, which may wrap it in a code fence or a
+/// sentence; `None` unless both are strings and the title is one non-empty line.
+pub(crate) fn parse_pr(answer: &str) -> Option<PrSuggestion> {
+    let json = &answer[answer.find('{')?..=answer.rfind('}')?];
+    let mut pr: PrSuggestion = serde_json::from_str(json).ok()?;
+    pr.title = pr.title.trim().to_string();
+    pr.body = pr.body.trim().to_string();
+    let valid = !pr.title.is_empty()
+        && pr.title.chars().count() <= TITLE_MAX
+        && !pr.title.contains('\n')
+        && pr.body.len() <= BODY_MAX;
+    valid.then_some(pr)
+}
+
+/// Ask `odev ai` for the title and description of the pull request of the branch of `root`
+/// against `base` (a validated branch name).
+pub(crate) fn suggest_pr(root: &Path, base: &str, template: &str) -> Result<PrSuggestion, String> {
+    let command = format!(
+        "ODEV_NON_INTERACTIVE=1 odev ai --headless {}",
+        shell_quote(&pr_prompt(base, template))
+    );
+    let (answer, _) = run_headless(root, &command, "pull request text")?;
+    parse_pr(&answer).ok_or_else(|| {
+        format!(
+            "odev ai did not answer with a title and a body:\n{}",
+            tail(&answer, 10)
+        )
     })
 }
 
@@ -431,6 +492,22 @@ pub async fn odev_release_notes() -> Vec<ComponentReleaseNotes> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn validates_the_pull_request_answer() {
+        let ok = "Here:\n```json\n{\"title\": \" Add x \", \"body\": \"## Why\\nBecause\"}\n```";
+        assert_eq!(
+            parse_pr(ok),
+            Some(PrSuggestion {
+                title: "Add x".into(),
+                body: "## Why\nBecause".into()
+            })
+        );
+        assert_eq!(parse_pr(r#"{"title": "", "body": "b"}"#), None);
+        assert_eq!(parse_pr(r#"{"title": "a\nb", "body": "b"}"#), None);
+        assert_eq!(parse_pr(r#"{"title": "a"}"#), None);
+        assert_eq!(parse_pr("no json"), None);
+    }
 
     #[test]
     fn parses_release_note_sources() {

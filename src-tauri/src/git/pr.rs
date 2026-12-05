@@ -5,6 +5,7 @@
 use super::exec::{git, program, Opts};
 use super::remote::github_slug;
 use super::root_of;
+use crate::odev::PrSuggestion;
 use crate::system::run_with;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -267,6 +268,28 @@ pub async fn git_pr_commits(path: String, base: String) -> Result<Vec<Commit>, S
     tauri::async_runtime::spawn_blocking(move || commits(&path, &base))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// Title and description of the pull request of the current branch against `base`, written
+/// by `odev ai --headless` (up to 4 minutes).
+#[tauri::command]
+pub async fn git_pr_suggest(
+    path: String,
+    base: String,
+    template: Option<String>,
+) -> Result<PrSuggestion, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if !valid_branch(&base) {
+            return Err(format!("Invalid branch name: {base}"));
+        }
+        let root = root_of(&path)?;
+        if commits(&path, &base)?.is_empty() {
+            return Err(format!("No commit on this branch is missing from {base}."));
+        }
+        crate::odev::suggest_pr(&root, &base, template.as_deref().unwrap_or_default())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]

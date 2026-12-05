@@ -126,6 +126,7 @@ pub fn run() {
             git::git_worktrees,
             git::pr::git_pr_info,
             git::pr::git_pr_commits,
+            git::pr::git_pr_suggest,
             git::hooks::git_hooks_status,
             git::hooks::git_hooks_install,
             system::open_url,
