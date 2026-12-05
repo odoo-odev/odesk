@@ -2987,6 +2987,12 @@ async function launch(cur = state.current, background = false) {
     const extra = cur.session ? projectDirsFor(cwd).filter((d) => !cur.draft.dirs.includes(d)) : [];
     const dirs = extra.length ? [...cur.draft.dirs, ...(await safeDirs(extra))] : cur.draft.dirs;
     const run = { ...cur, draft: { ...cur.draft, dirs, yolo } };
+    if (!(await secretsGate(key, t, [cwd, ...dirs]))) {
+      t.term.write(`\x1b[33m${T("sec.cancelled")}\x1b[0m\r\n`);
+      updateStatus();
+      $("#relaunch").disabled = false;
+      return;
+    }
     // The built-in odev ai launch, or the user's own command for this folder (Settings → Advanced).
     const line = isDefaultLauncher(cur)
       ? await call("pty_spawn", {
@@ -3006,7 +3012,6 @@ async function launch(cur = state.current, background = false) {
     t.term.write(`\x1b[90m${line}\x1b[0m\r\n`);
     t.alive = !t.exited;
     renderList();
-    scanSecrets(key, [cwd, ...dirs]);
     if (!cur.session) {
       const p = state.pendingNew.find((x) => x.key === key);
       if (p) p.started = Date.now() / 1000 - 5;
@@ -7595,14 +7600,65 @@ async function scanSecrets(key, folders) {
   if (!paths.length || secrets.running.has(key)) return;
   secrets.running.add(key);
   renderSecrets();
+  let report;
   try {
-    secrets.reports.set(key, await invoke("secrets_scan", { paths }));
+    report = await invoke("secrets_scan", { paths });
   } catch {
-    secrets.reports.set(key, { status: "error", scanned: [], findings: [], failed: [] });
+    report = { status: "error", scanned: [], findings: [], failed: [] };
   }
+  secrets.reports.set(key, report);
   secrets.running.delete(key);
   renderTabs();
   renderSecrets();
+  return report;
+}
+let secretsAsk = Promise.resolve();
+/** The findings in the modal; resolves true when the user starts anyway. One modal at a time. */
+function confirmSecrets(report) {
+  const ask = secretsAsk.then(
+    () =>
+      new Promise((resolve) => {
+        const modal = $("#secretsModal");
+        const done = (ok) => {
+          modal.hidden = true;
+          document.removeEventListener("keydown", onKey, true);
+          resolve(ok);
+        };
+        const onKey = (e) => e.key === "Escape" && (e.stopPropagation(), done(false));
+        $("#secModalList").replaceChildren(
+          ...report.findings.map((f) => el("li", "", `${f.rule} — ${shortPath(f.file)}:${f.line}`)),
+        );
+        $("#secModalCancel").onclick = () => done(false);
+        $("#secModalGo").onclick = () => done(true);
+        document.addEventListener("keydown", onKey, true);
+        modal.hidden = false;
+        $("#secModalCancel").focus();
+      }),
+  );
+  secretsAsk = ask;
+  return ask;
+}
+/**
+ * Scans before the terminal starts: findings need the user's explicit go, journaled by rule and
+ * count only. Any other outcome (clean, gitleaks missing, old odev, error) lets it start, the
+ * pill telling what happened. --allow-secrets is never added: odev ai scans on its own as well.
+ */
+async function secretsGate(key, t, folders) {
+  t.term.write(`\x1b[90m${T("sec.scanning")}\x1b[0m\r\n`);
+  const report = await scanSecrets(key, folders);
+  if (report?.status !== "findings") return true;
+  const ok = await confirmSecrets(report);
+  if (ok) {
+    invoke("audit_add", {
+      kind: "secrets.override",
+      detail: {
+        findings: report.findings.length,
+        rules: [...new Set(report.findings.map((f) => f.rule))].sort(),
+        folders: folders.filter(Boolean).length,
+      },
+    }).catch(() => {});
+  }
+  return ok;
 }
 function secretsDrawerEl() {
   let d = $("#secretsDrawer");

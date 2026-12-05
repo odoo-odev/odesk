@@ -26,6 +26,10 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   la conversation sont analysés par `odev ai-scan` (gitleaks). Le rapport liste règle et `fichier:ligne`, jamais les
   valeurs ; un onglet porte un ⚠ s'il y a des résultats. Le journal garde le statut, le nombre et les règles
   (`secrets.scan`). Sans gitleaks ou avec un odev trop ancien, la barre d'état l'indique sans erreur.
+  Au démarrage (au clic pour un onglet différé, pas à la restauration), l'analyse se termine avant le terminal : s'il y
+  a des résultats, une fenêtre les liste et le démarrage attend « Lancer quand même » (journalisé `secrets.override`,
+  règles et nombre seulement) ou « Annuler ». Odesk n'ajoute jamais `--allow-secrets` : `odev ai` refait sa propre
+  analyse et peut redemander dans le terminal.
 - **Skills** (activation + PR distante), édition d'`odev.cfg` et du `CLAUDE.md` principal avec historique.
 - **Réseau du sandbox** : questions d'odev, historique et règles ; domaines autorisés par profil
   (`ai.net_allow_<profil>` d'`odev.cfg`) à ajouter ou retirer dans les réglages, chaque changement journalisé.

@@ -5119,3 +5119,15 @@ body.resizing-v .bp-body {
   color: var(--danger);
   font-size: 0.8rem;
 }
+.sec-list {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  max-height: 40vh;
+  overflow: auto;
+  font-size: 0.8rem;
+}
+.btn.danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}

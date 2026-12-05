@@ -716,6 +716,13 @@ const I18N = {
     "sec.absent": "This odev has no ai-scan command yet: update odev and its ai plugin to scan for secrets.",
     "sec.error": "The scan gave no usable answer. Try again.",
     "audit.k.secrets.scan": "Secret scan of a conversation",
+    "sec.scanning": "Scanning the folders for secrets…",
+    "sec.cancelled": "Start cancelled: secrets were found in the folders.",
+    "sec.modal_title": "Possible secrets in the folders",
+    "sec.modal_hint":
+      "The AI will be able to read these files. Move the secrets out or rotate them, or start anyway. odev ai runs its own scan too and may ask again.",
+    "sec.modal_go": "Start anyway",
+    "audit.k.secrets.override": "Started despite secrets found",
     "feed.hint":
       "odoo-feeder fills an Odoo demo database with realistic data for the prospect's industry. An odev ai conversation then opens to go on with the demo.",
     "feed.url": "Odoo URL",
@@ -1721,6 +1728,13 @@ const I18N = {
       "Cet odev n'a pas encore la commande ai-scan : mettez à jour odev et son plugin ai pour détecter les secrets.",
     "sec.error": "L'analyse n'a pas donné de réponse exploitable. Réessayez.",
     "audit.k.secrets.scan": "Analyse de secrets d'une conversation",
+    "sec.scanning": "Analyse des dossiers à la recherche de secrets…",
+    "sec.cancelled": "Démarrage annulé : des secrets ont été trouvés dans les dossiers.",
+    "sec.modal_title": "Secrets possibles dans les dossiers",
+    "sec.modal_hint":
+      "L'IA pourra lire ces fichiers. Sortez les secrets ou changez-les, ou lancez quand même. odev ai fait aussi sa propre analyse et peut redemander.",
+    "sec.modal_go": "Lancer quand même",
+    "audit.k.secrets.override": "Lancée malgré des secrets trouvés",
     "feed.hint":
       "odoo-feeder remplit une base de démo Odoo avec des données réalistes pour le secteur du prospect. Une conversation odev ai s'ouvre ensuite pour continuer la démo.",
     "feed.url": "URL Odoo",

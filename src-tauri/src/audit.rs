@@ -110,6 +110,11 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_window_cannot_forge_what_the_backend_journals() {
+        assert!(audit_add("secrets.scan".into(), json!({})).is_err());
+    }
+
+    #[test]
     fn strips_credentials_from_a_url() {
         assert_eq!(
             clean_url("https://me:tok@github.com/a/b.git"),
