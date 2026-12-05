@@ -2381,21 +2381,6 @@ body.condensed .group {
   margin-top: 2px;
 }
 
-.git-wt-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-  font-size: 12px;
-  color: var(--muted);
-}
-.git-wt-row select {
-  width: auto;
-  max-width: 560px;
-  font: 12px var(--f-mono);
-  padding: 4px 28px 4px 8px;
-}
-
 #gitTabs button[aria-selected="true"] {
   background: var(--accent);
   color: var(--on-accent);
@@ -4165,14 +4150,53 @@ body.no-side .git-panel.diff-max .git-diff-wrap {
   border-top: 1px solid var(--line);
   font-size: 12px;
 }
-.git-target .git-branch {
-  font-size: 12px;
-  margin-top: 2px;
+/* labelled rows: Folder, Worktree, Branch (what it tracks, and whether it is in step) */
+.git-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 3px 0;
 }
-.git-target .git-wt-row select {
-  max-width: 100%;
-  min-width: 0;
+.git-row[hidden] {
+  display: none;
+}
+.git-k {
+  flex: none;
+  width: 64px;
+  color: var(--faint);
+}
+.git-v {
   flex: 1;
+  min-width: 0;
+}
+.git-v select {
+  width: 100%;
+  max-width: 100%;
+  font: 12px var(--f-mono);
+  padding: 4px 28px 4px 8px;
+}
+.git-v .hint {
+  margin-top: 3px;
+}
+.git-target .git-branch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  font-size: 12px;
+  margin-top: 0;
+}
+.git-br {
+  font-weight: 600;
+}
+.git-up {
+  color: var(--muted);
+}
+.git-target .git-sync {
+  margin-left: 0;
+}
+.git-target .git-sync.ok {
+  color: var(--ok);
 }
 /* one repository */
 .git-repo {

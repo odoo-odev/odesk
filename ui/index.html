@@ -538,14 +538,28 @@
         </div>
         <!-- The repository the commit box, push and pull request act on -->
         <div class="git-target">
-          <div class="git-root mono" id="gitRoot"></div>
-          <div class="git-wt" id="gitWt" hidden></div>
-          <div class="git-wt-row" id="gitWtRow" hidden>
-            <label for="gitWtSel" data-i18n="git.wt_label">Worktree</label>
-            <select class="input" id="gitWtSel"></select>
-            <span class="hint" id="gitWtN"></span>
+          <div class="git-row">
+            <span class="git-k" data-i18n="git.k_folder">Folder</span>
+            <div class="git-v">
+              <div class="git-root mono" id="gitRoot"></div>
+              <div class="git-wt" id="gitWt" hidden></div>
+            </div>
           </div>
-          <div class="git-branch mono"><span id="gitBranch"></span> <span class="git-sync" id="gitSync"></span></div>
+          <div class="git-row" id="gitWtRow" hidden>
+            <label class="git-k" for="gitWtSel" data-i18n="git.wt_label">Worktree</label>
+            <div class="git-v">
+              <select class="input" id="gitWtSel"></select>
+              <div class="hint" id="gitWtN"></div>
+            </div>
+          </div>
+          <div class="git-row">
+            <span class="git-k" data-i18n="git.k_branch">Branch</span>
+            <div class="git-v git-branch mono">
+              <span class="git-br" id="gitBranch"></span>
+              <span class="git-up" id="gitUp"></span>
+              <span class="git-sync" id="gitSync"></span>
+            </div>
+          </div>
         </div>
         <footer class="git-foot">
           <textarea

@@ -3865,9 +3865,14 @@ function renderGitHead() {
   $("#gitWt").hidden = !st.main_repo;
   if (st.main_repo) $("#gitWt").textContent = T("git.worktree_of", { repo: shortPath(st.main_repo) });
   const br = st.branch || `${T("git.detached")} ${st.head}`;
-  $("#gitBranch").textContent = `⎇ ${br}${st.upstream ? `  →  ${st.upstream}` : ""}`;
-  const sync = [st.ahead && `↑${st.ahead}`, st.behind && `↓${st.behind}`].filter(Boolean).join(" ");
-  $("#gitSync").textContent = sync;
+  $("#gitBranch").textContent = `⎇ ${br}`;
+  $("#gitUp").textContent = st.upstream ? T("git.tracks", { remote: st.upstream }) : T("git.no_upstream");
+  const sync = [
+    st.ahead && T("git.ahead_short", { n: st.ahead }),
+    st.behind && T("git.behind_short", { n: st.behind }),
+  ];
+  $("#gitSync").textContent = sync.filter(Boolean).join(" · ") || (st.upstream ? `✓ ${T("git.in_sync")}` : "");
+  $("#gitSync").classList.toggle("ok", !st.ahead && !st.behind);
   const r = gitp.remote;
   const push = $("#gitPush");
   push.textContent = st.ahead ? T("git.push_n", { n: st.ahead }) : T("git.push");
