@@ -115,11 +115,11 @@ fn scan_installed_hooks(hooks_dir: &Path) -> (bool, bool) {
         };
         let slice = &bytes[..bytes.len().min(HOOK_READ_CAP)];
         let text = String::from_utf8_lossy(slice);
-        if text.contains("pre-commit") || text.contains("pre_commit") {
-            pre_commit = true;
-        }
+        // A lefthook script names the hook it runs, which must not count as pre-commit's.
         if text.contains("lefthook") {
             lefthook = true;
+        } else if text.contains("pre-commit") || text.contains("pre_commit") {
+            pre_commit = true;
         }
     }
     (pre_commit, lefthook)
