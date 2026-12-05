@@ -4025,17 +4025,23 @@ body.csd .win-resize {
 }
 
 /* ---------------------------------------------------------------- source control, docked */
-/* A third column of the app, beside the terminal: one section per repository, the diff of
+/* Docked under the header, beside the terminal: one section per repository, the diff of
    the picked file beside them (or over the terminal, widened). */
-body.git-dock .app {
-  grid-template-columns: var(--side-w, 290px) minmax(0, 1fr) var(--git-col, 380px);
+.chat-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
 }
-body.no-side.git-dock .app {
-  grid-template-columns: 0 minmax(0, 1fr) var(--git-col, 380px);
+.chat-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 .git-panel {
-  grid-column: 3;
-  grid-row: 1;
+  flex: none;
+  width: var(--git-col, 380px);
   position: relative;
   min-width: 0;
   min-height: 0;

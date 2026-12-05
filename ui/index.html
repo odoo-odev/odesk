@@ -318,305 +318,313 @@
             data-i18n-aria="head.win_close"
           ></button>
         </div>
-        <div class="conv-bar" id="convBar" hidden>
-          <span class="conv-cwd mono" id="convCwd"></span>
-          <span class="conv-bar-pills" id="convBarPills"></span>
-          <span class="grow"></span>
-          <span class="conv-bar-actions" id="convBarActions"></span>
-        </div>
-        <div class="terms" id="terms">
-          <div class="empty" id="empty">
-            <div class="new-tab wiz" id="wizard" role="region" aria-label="New conversation" data-i18n-aria="wiz.title">
-              <div class="wiz-top">
-                <div class="wiz-mode">
-                  <div class="seg" id="wizMode" role="radiogroup" aria-label="Mode" data-i18n-aria="wiz.mode">
-                    <button role="radio" data-mode="conv" data-i18n="wiz.mode_conv">Conversation</button
-                    ><button role="radio" data-mode="analyze" data-i18n="wiz.mode_analyze" hidden>Analyze a task</button
-                    ><button role="radio" data-mode="scaffold" data-i18n="wiz.mode_scaffold" hidden>Write the module</button
-                    ><button role="radio" data-mode="feed" data-i18n="wiz.mode_feed">Demo database (odoo-feeder)</button>
-                  </div>
-                </div>
-                <div class="wiz-agent" id="wizAgentRow" hidden>
-                  <div class="seg" id="wizAgent" role="radiogroup" aria-label="AI" data-i18n-aria="wiz.agent"></div>
-                </div>
-              </div>
-              <div class="wiz-body">
-                <!-- The working folder: a conversation's, or where odev analyze / scaffold run. -->
-                <div class="wiz-folder" id="wizFolder">
-                  <div class="lbl-row">
-                    <div class="lbl" data-i18n="wiz.step_cwd">Working folder</div>
-                    <span class="hint" id="wizCwdHint"></span>
-                  </div>
-                  <div class="choices" id="wizCwds"></div>
-                  <div class="risk" id="wizRisk" role="alert" hidden></div>
-                  <button class="btn sm" id="wizPickCwd" hidden data-i18n="wiz.pick_other">Choose another folder…</button>
-                </div>
-                <section class="wiz-step" data-step="cwd">
-                  <div class="wiz-other-dirs">
-                    <div class="lbl-row">
-                      <div class="lbl" data-i18n="wiz.dirs">Other folders (optional)</div>
-                      <span class="hint" data-i18n="dirs.hint"
-                        >Claude can read and change the files in them, as in its working folder.</span
-                      >
-                    </div>
-                    <div class="choices" id="wizOtherDirs"></div>
-                    <div id="wizDirRisk" class="stack"></div>
-                  </div>
-                  <div class="wiz-msg">
-                    <label class="lbl" for="wizPrompt" data-i18n="wiz.prompt">First message (optional)</label>
-                    <textarea class="input" id="wizPrompt" rows="2" data-i18n-placeholder="wiz.prompt_ph"></textarea>
-                    <div class="attach" id="wizAttach">
-                      <ul class="files" id="wizFiles" aria-live="polite"></ul>
-                      <button class="link-btn" id="wizAddFiles" type="button">
-                        <span class="bi" data-icon="file"></span><span data-i18n="wiz.attach">Attach documents</span>
-                      </button>
-                      <span class="hint" data-i18n="wiz.attach_hint">or drop them here · a long pasted text becomes a file</span>
-                    </div>
-                  </div>
-                </section>
-                <section class="wiz-step" data-step="task" hidden>
-                  <ol class="task-steps">
-                    <li data-i18n="task.step_copy">In your browser, open the task and copy its description (select it, then Ctrl+C).</li>
-                    <li data-i18n="task.step_launch">
-                      Click Start: odev reads what you copied, with its images and links, and the task it was copied from.
-                    </li>
-                  </ol>
-                  <div id="taskIdBox" hidden>
-                    <label class="lbl" for="taskId" data-i18n="task.id">Another Ps-Tools task (optional)</label>
-                    <input class="input" id="taskId" inputmode="numeric" data-i18n-placeholder="task.id_ph" />
-                    <p class="hint" data-i18n="task.id_hint">
-                      The task is found from the page you copy the description on. Fill this only to deliver the analysis to another task,
-                      and copy the description last.
-                    </p>
-                  </div>
-                  <label class="lbl" for="taskComment" data-i18n="task.comment">Note for the AI (optional)</label>
-                  <textarea class="input" id="taskComment" rows="2" data-i18n-placeholder="task.comment_ph"></textarea>
-                  <div class="cmd" id="taskCmd"></div>
-                </section>
-                <section class="wiz-step" data-step="feed" hidden>
-                  <p class="hint" data-i18n="feed.hint">
-                    odoo-feeder fills an Odoo demo database with realistic data for the prospect's industry. An odev ai conversation then
-                    opens to go on with the demo.
-                  </p>
-                  <div class="form-grid">
-                    <label for="feedUrl"><span data-i18n="feed.url">Odoo URL</span> *</label>
-                    <input class="input" id="feedUrl" type="url" placeholder="https://mycompany.odoo.com" />
-                    <label for="feedLogin"><span data-i18n="feed.login">Login</span> *</label>
-                    <input class="input" id="feedLogin" placeholder="admin" />
-                    <label for="feedDb" data-i18n="feed.db">Database</label>
-                    <input class="input" id="feedDb" data-i18n-placeholder="feed.db_ph" />
-                    <label for="feedScope"><span data-i18n="feed.scope">Industry</span> *</label>
-                    <input class="input" id="feedScope" data-i18n-placeholder="feed.scope_ph" />
-                    <label for="feedCompany" data-i18n="feed.company">Company</label>
-                    <input class="input" id="feedCompany" />
-                    <label for="feedWebsite" data-i18n="feed.website">Website</label>
-                    <input class="input" id="feedWebsite" type="url" placeholder="https://" />
-                    <span class="form-lbl" data-i18n="feed.size">Data volume</span>
-                    <div class="seg" id="feedSize" role="radiogroup" aria-label="Data volume" data-i18n-aria="feed.size">
-                      <button role="radio" data-val="small" data-i18n="feed.small">Small</button
-                      ><button role="radio" data-val="medium" data-i18n="feed.medium">Medium</button
-                      ><button role="radio" data-val="big" data-i18n="feed.big">Big</button>
-                    </div>
-                    <label for="feedTemplate" data-i18n="feed.template">Template</label>
-                    <textarea class="input mono" id="feedTemplate" rows="4" data-i18n-placeholder="feed.template_ph"></textarea>
-                  </div>
-                  <p class="hint" data-i18n="feed.secret">
-                    🔒 The API key (or password) is asked in the terminal: Odesk never sees or stores it.
-                  </p>
-                </section>
-              </div>
-              <footer class="wiz-foot">
-                <label class="yolo-inline" id="wizYoloBox" hidden data-i18n-title="wiz.yolo_sub">
-                  <input type="checkbox" id="wizYolo" />
-                  <span data-i18n="wiz.yolo">Yolo mode</span>
-                </label>
-                <span class="grow"></span>
-                <button class="btn" id="wizCancel" hidden data-i18n="wiz.cancel">Cancel</button>
-                <button class="btn primary" id="wizNext" data-i18n="wiz.launch">▶ Start</button>
-              </footer>
+        <div class="chat-body">
+          <div class="chat-main">
+            <div class="conv-bar" id="convBar" hidden>
+              <span class="conv-cwd mono" id="convCwd"></span>
+              <span class="conv-bar-pills" id="convBarPills"></span>
+              <span class="grow"></span>
+              <span class="conv-bar-actions" id="convBarActions"></span>
             </div>
-            <section class="dyk" id="dyk" aria-live="polite">
-              <header><span class="dyk-ic" aria-hidden="true">💡</span><b data-i18n="dyk.title">Did you know?</b></header>
-              <p class="dyk-text" id="dykText"></p>
-              <div class="dyk-code" id="dykCode" hidden>
-                <code id="dykCmd"></code>
+            <div class="terms" id="terms">
+              <div class="empty" id="empty">
+                <div class="new-tab wiz" id="wizard" role="region" aria-label="New conversation" data-i18n-aria="wiz.title">
+                  <div class="wiz-top">
+                    <div class="wiz-mode">
+                      <div class="seg" id="wizMode" role="radiogroup" aria-label="Mode" data-i18n-aria="wiz.mode">
+                        <button role="radio" data-mode="conv" data-i18n="wiz.mode_conv">Conversation</button
+                        ><button role="radio" data-mode="analyze" data-i18n="wiz.mode_analyze" hidden>Analyze a task</button
+                        ><button role="radio" data-mode="scaffold" data-i18n="wiz.mode_scaffold" hidden>Write the module</button
+                        ><button role="radio" data-mode="feed" data-i18n="wiz.mode_feed">Demo database (odoo-feeder)</button>
+                      </div>
+                    </div>
+                    <div class="wiz-agent" id="wizAgentRow" hidden>
+                      <div class="seg" id="wizAgent" role="radiogroup" aria-label="AI" data-i18n-aria="wiz.agent"></div>
+                    </div>
+                  </div>
+                  <div class="wiz-body">
+                    <!-- The working folder: a conversation's, or where odev analyze / scaffold run. -->
+                    <div class="wiz-folder" id="wizFolder">
+                      <div class="lbl-row">
+                        <div class="lbl" data-i18n="wiz.step_cwd">Working folder</div>
+                        <span class="hint" id="wizCwdHint"></span>
+                      </div>
+                      <div class="choices" id="wizCwds"></div>
+                      <div class="risk" id="wizRisk" role="alert" hidden></div>
+                      <button class="btn sm" id="wizPickCwd" hidden data-i18n="wiz.pick_other">Choose another folder…</button>
+                    </div>
+                    <section class="wiz-step" data-step="cwd">
+                      <div class="wiz-other-dirs">
+                        <div class="lbl-row">
+                          <div class="lbl" data-i18n="wiz.dirs">Other folders (optional)</div>
+                          <span class="hint" data-i18n="dirs.hint"
+                            >Claude can read and change the files in them, as in its working folder.</span
+                          >
+                        </div>
+                        <div class="choices" id="wizOtherDirs"></div>
+                        <div id="wizDirRisk" class="stack"></div>
+                      </div>
+                      <div class="wiz-msg">
+                        <label class="lbl" for="wizPrompt" data-i18n="wiz.prompt">First message (optional)</label>
+                        <textarea class="input" id="wizPrompt" rows="2" data-i18n-placeholder="wiz.prompt_ph"></textarea>
+                        <div class="attach" id="wizAttach">
+                          <ul class="files" id="wizFiles" aria-live="polite"></ul>
+                          <button class="link-btn" id="wizAddFiles" type="button">
+                            <span class="bi" data-icon="file"></span><span data-i18n="wiz.attach">Attach documents</span>
+                          </button>
+                          <span class="hint" data-i18n="wiz.attach_hint">or drop them here · a long pasted text becomes a file</span>
+                        </div>
+                      </div>
+                    </section>
+                    <section class="wiz-step" data-step="task" hidden>
+                      <ol class="task-steps">
+                        <li data-i18n="task.step_copy">
+                          In your browser, open the task and copy its description (select it, then Ctrl+C).
+                        </li>
+                        <li data-i18n="task.step_launch">
+                          Click Start: odev reads what you copied, with its images and links, and the task it was copied from.
+                        </li>
+                      </ol>
+                      <div id="taskIdBox" hidden>
+                        <label class="lbl" for="taskId" data-i18n="task.id">Another Ps-Tools task (optional)</label>
+                        <input class="input" id="taskId" inputmode="numeric" data-i18n-placeholder="task.id_ph" />
+                        <p class="hint" data-i18n="task.id_hint">
+                          The task is found from the page you copy the description on. Fill this only to deliver the analysis to another
+                          task, and copy the description last.
+                        </p>
+                      </div>
+                      <label class="lbl" for="taskComment" data-i18n="task.comment">Note for the AI (optional)</label>
+                      <textarea class="input" id="taskComment" rows="2" data-i18n-placeholder="task.comment_ph"></textarea>
+                      <div class="cmd" id="taskCmd"></div>
+                    </section>
+                    <section class="wiz-step" data-step="feed" hidden>
+                      <p class="hint" data-i18n="feed.hint">
+                        odoo-feeder fills an Odoo demo database with realistic data for the prospect's industry. An odev ai conversation
+                        then opens to go on with the demo.
+                      </p>
+                      <div class="form-grid">
+                        <label for="feedUrl"><span data-i18n="feed.url">Odoo URL</span> *</label>
+                        <input class="input" id="feedUrl" type="url" placeholder="https://mycompany.odoo.com" />
+                        <label for="feedLogin"><span data-i18n="feed.login">Login</span> *</label>
+                        <input class="input" id="feedLogin" placeholder="admin" />
+                        <label for="feedDb" data-i18n="feed.db">Database</label>
+                        <input class="input" id="feedDb" data-i18n-placeholder="feed.db_ph" />
+                        <label for="feedScope"><span data-i18n="feed.scope">Industry</span> *</label>
+                        <input class="input" id="feedScope" data-i18n-placeholder="feed.scope_ph" />
+                        <label for="feedCompany" data-i18n="feed.company">Company</label>
+                        <input class="input" id="feedCompany" />
+                        <label for="feedWebsite" data-i18n="feed.website">Website</label>
+                        <input class="input" id="feedWebsite" type="url" placeholder="https://" />
+                        <span class="form-lbl" data-i18n="feed.size">Data volume</span>
+                        <div class="seg" id="feedSize" role="radiogroup" aria-label="Data volume" data-i18n-aria="feed.size">
+                          <button role="radio" data-val="small" data-i18n="feed.small">Small</button
+                          ><button role="radio" data-val="medium" data-i18n="feed.medium">Medium</button
+                          ><button role="radio" data-val="big" data-i18n="feed.big">Big</button>
+                        </div>
+                        <label for="feedTemplate" data-i18n="feed.template">Template</label>
+                        <textarea class="input mono" id="feedTemplate" rows="4" data-i18n-placeholder="feed.template_ph"></textarea>
+                      </div>
+                      <p class="hint" data-i18n="feed.secret">
+                        🔒 The API key (or password) is asked in the terminal: Odesk never sees or stores it.
+                      </p>
+                    </section>
+                  </div>
+                  <footer class="wiz-foot">
+                    <label class="yolo-inline" id="wizYoloBox" hidden data-i18n-title="wiz.yolo_sub">
+                      <input type="checkbox" id="wizYolo" />
+                      <span data-i18n="wiz.yolo">Yolo mode</span>
+                    </label>
+                    <span class="grow"></span>
+                    <button class="btn" id="wizCancel" hidden data-i18n="wiz.cancel">Cancel</button>
+                    <button class="btn primary" id="wizNext" data-i18n="wiz.launch">▶ Start</button>
+                  </footer>
+                </div>
+                <section class="dyk" id="dyk" aria-live="polite">
+                  <header><span class="dyk-ic" aria-hidden="true">💡</span><b data-i18n="dyk.title">Did you know?</b></header>
+                  <p class="dyk-text" id="dykText"></p>
+                  <div class="dyk-code" id="dykCode" hidden>
+                    <code id="dykCmd"></code>
+                    <button
+                      class="icon-btn sm"
+                      id="dykCopy"
+                      title="Copy"
+                      data-i18n-title="dyk.copy"
+                      aria-label="Copy"
+                      data-i18n-aria="dyk.copy"
+                    >
+                      ⧉
+                    </button>
+                  </div>
+                  <footer>
+                    <span class="dyk-dots" id="dykDots" aria-hidden="true"></span>
+                    <button class="btn sm" id="dykNext" data-i18n="dyk.next">Next tip →</button>
+                  </footer>
+                </section>
+              </div>
+            </div>
+            <!-- Bottom panel: what Odesk runs on this machine (Output) and shells (Terminal) -->
+            <section class="bpanel" id="bpanel" hidden>
+              <div
+                class="bp-resizer"
+                id="bpResizer"
+                role="separator"
+                aria-orientation="horizontal"
+                tabindex="0"
+                aria-label="Panel height (drag, or up/down arrows)"
+                data-i18n-aria="bp.resizer"
+              ></div>
+              <header class="bp-head">
+                <div class="bp-tabs" id="bpTabs" role="tablist"></div>
                 <button
                   class="icon-btn sm"
-                  id="dykCopy"
-                  title="Copy"
-                  data-i18n-title="dyk.copy"
-                  aria-label="Copy"
-                  data-i18n-aria="dyk.copy"
+                  id="bpNew"
+                  title="New terminal"
+                  data-i18n-title="bp.new"
+                  aria-label="New terminal"
+                  data-i18n-aria="bp.new"
                 >
-                  ⧉
+                  +
                 </button>
-              </div>
-              <footer>
-                <span class="dyk-dots" id="dykDots" aria-hidden="true"></span>
-                <button class="btn sm" id="dykNext" data-i18n="dyk.next">Next tip →</button>
-              </footer>
+                <button class="icon-btn sm" id="bpHide" data-icon="close" title="Hide (Ctrl+J)" data-i18n-title="bp.hide"></button>
+              </header>
+              <div class="bp-body" id="bpBody"></div>
             </section>
           </div>
-        </div>
-        <!-- Bottom panel: what Odesk runs on this machine (Output) and shells (Terminal) -->
-        <section class="bpanel" id="bpanel" hidden>
-          <div
-            class="bp-resizer"
-            id="bpResizer"
-            role="separator"
-            aria-orientation="horizontal"
-            tabindex="0"
-            aria-label="Panel height (drag, or up/down arrows)"
-            data-i18n-aria="bp.resizer"
-          ></div>
-          <header class="bp-head">
-            <div class="bp-tabs" id="bpTabs" role="tablist"></div>
-            <button
-              class="icon-btn sm"
-              id="bpNew"
-              title="New terminal"
-              data-i18n-title="bp.new"
-              aria-label="New terminal"
-              data-i18n-aria="bp.new"
-            >
-              +
-            </button>
-            <button class="icon-btn sm" id="bpHide" data-icon="close" title="Hide (Ctrl+J)" data-i18n-title="bp.hide"></button>
-          </header>
-          <div class="bp-body" id="bpBody"></div>
-        </section>
-      </main>
 
-      <!-- Source control of the open conversation's repositories: docked on the right -->
-      <aside class="git-panel" id="gitPanel" aria-labelledby="gitTitle" hidden>
-        <div
-          class="git-resizer"
-          id="gitResizer"
-          role="separator"
-          aria-orientation="vertical"
-          tabindex="0"
-          aria-label="Source control width (drag, or left/right arrows)"
-          title="Drag to widen · double-click: default width"
-          data-i18n-aria="git.resizer"
-          data-i18n-title="list.resizer_tip"
-        ></div>
-        <header class="git-head">
-          <h3 id="gitTitle" data-i18n="git.title">Source control</h3>
-          <div class="seg" id="gitTabs" role="tablist">
-            <button role="tab" data-tab="changes" data-i18n="git.tab_changes">Changes</button
-            ><button role="tab" data-tab="pr" data-i18n="git.tab_pr">Pull request</button>
-          </div>
-          <button
-            class="icon-btn"
-            id="gitRefresh"
-            data-icon="refresh"
-            title="Refresh"
-            data-i18n-title="git.refresh"
-            aria-label="Refresh"
-            data-i18n-aria="git.refresh"
-          ></button>
-          <button
-            class="icon-btn"
-            id="gitClose"
-            data-icon="close"
-            title="Close"
-            data-i18n-title="set.close"
-            aria-label="Close"
-            data-i18n-aria="set.close"
-          ></button>
-        </header>
-        <div class="git-body">
-          <div class="git-files" id="gitRepos"></div>
-          <div class="git-diff-wrap" id="gitDiffWrap" hidden>
-            <div class="git-diff-head">
-              <span class="mono" id="gitDiffName"></span>
-              <button class="icon-btn sm" id="gitDiffMax" title="Wider" data-i18n-title="git.diff_max">⤢</button>
-              <button class="icon-btn sm" id="gitDiffClose" data-icon="close" title="Close" data-i18n-title="set.close"></button>
+          <!-- Source control of the open conversation's repositories: docked on the right -->
+          <aside class="git-panel" id="gitPanel" aria-labelledby="gitTitle" hidden>
+            <div
+              class="git-resizer"
+              id="gitResizer"
+              role="separator"
+              aria-orientation="vertical"
+              tabindex="0"
+              aria-label="Source control width (drag, or left/right arrows)"
+              title="Drag to widen · double-click: default width"
+              data-i18n-aria="git.resizer"
+              data-i18n-title="list.resizer_tip"
+            ></div>
+            <header class="git-head">
+              <h3 id="gitTitle" data-i18n="git.title">Source control</h3>
+              <div class="seg" id="gitTabs" role="tablist">
+                <button role="tab" data-tab="changes" data-i18n="git.tab_changes">Changes</button
+                ><button role="tab" data-tab="pr" data-i18n="git.tab_pr">Pull request</button>
+              </div>
+              <button
+                class="icon-btn"
+                id="gitRefresh"
+                data-icon="refresh"
+                title="Refresh"
+                data-i18n-title="git.refresh"
+                aria-label="Refresh"
+                data-i18n-aria="git.refresh"
+              ></button>
+              <button
+                class="icon-btn"
+                id="gitClose"
+                data-icon="close"
+                title="Close"
+                data-i18n-title="set.close"
+                aria-label="Close"
+                data-i18n-aria="set.close"
+              ></button>
+            </header>
+            <div class="git-body">
+              <div class="git-files" id="gitRepos"></div>
+              <div class="git-diff-wrap" id="gitDiffWrap" hidden>
+                <div class="git-diff-head">
+                  <span class="mono" id="gitDiffName"></span>
+                  <button class="icon-btn sm" id="gitDiffMax" title="Wider" data-i18n-title="git.diff_max">⤢</button>
+                  <button class="icon-btn sm" id="gitDiffClose" data-icon="close" title="Close" data-i18n-title="set.close"></button>
+                </div>
+                <pre class="git-diff" id="gitDiff" aria-label="Diff"></pre>
+              </div>
             </div>
-            <pre class="git-diff" id="gitDiff" aria-label="Diff"></pre>
-          </div>
+            <!-- The repository the commit box, push and pull request act on -->
+            <div class="git-target">
+              <div class="git-row">
+                <span class="git-k" data-i18n="git.k_folder">Folder</span>
+                <div class="git-v">
+                  <div class="git-root mono" id="gitRoot"></div>
+                  <div class="git-wt" id="gitWt" hidden></div>
+                </div>
+              </div>
+              <div class="git-row" id="gitWtRow" hidden>
+                <label class="git-k" for="gitWtSel" data-i18n="git.wt_label">Worktree</label>
+                <div class="git-v">
+                  <select class="input" id="gitWtSel"></select>
+                  <div class="hint" id="gitWtN"></div>
+                </div>
+              </div>
+              <div class="git-row">
+                <span class="git-k" data-i18n="git.k_branch">Branch</span>
+                <div class="git-v git-branch mono">
+                  <span class="git-br" id="gitBranch"></span>
+                  <span class="git-up" id="gitUp"></span>
+                  <span class="git-sync" id="gitSync"></span>
+                </div>
+              </div>
+            </div>
+            <footer class="git-foot">
+              <textarea
+                class="input"
+                id="gitMsg"
+                rows="3"
+                data-i18n-placeholder="git.msg_ph"
+                placeholder="Commit message (Ctrl+Enter to commit)"
+              ></textarea>
+              <div class="row">
+                <button class="btn primary" id="gitCommit" disabled data-i18n="git.commit">✓ Commit</button>
+                <button
+                  class="btn gen"
+                  id="gitGen"
+                  title="Write the message with AI"
+                  data-i18n-title="git.gen"
+                  aria-label="Write the message with AI"
+                  data-i18n-aria="git.gen"
+                >
+                  ⚡
+                </button>
+                <button class="btn" id="gitPush" data-i18n="git.push">⬆ Push</button>
+                <button class="btn" id="gitFetch" data-i18n="git.fetch">⤓ Fetch</button>
+              </div>
+              <p class="hint warn-text" id="gitAccess" hidden></p>
+              <pre class="git-out" id="gitOut" hidden></pre>
+            </footer>
+            <!-- Pull request of the branch, through the GitHub CLI -->
+            <section class="git-pr" id="gitPr">
+              <p class="hint" id="prLoading" data-i18n="pr.loading">Asking GitHub…</p>
+              <p class="hint warn-text" id="prWarn" hidden></p>
+              <div class="pr-cur" id="prCur" hidden></div>
+              <div class="pr-form" id="prForm" hidden>
+                <div class="pr-branches">
+                  <label for="prBase" data-i18n="pr.base">Into</label>
+                  <input class="input mono" id="prBase" list="prBases" autocomplete="off" spellcheck="false" />
+                  <datalist id="prBases"></datalist>
+                  <span class="pr-arrow">←</span>
+                  <span class="mono pr-head" id="prHead"></span>
+                  <span class="hint" id="prCommitsN"></span>
+                </div>
+                <label for="prTitle" data-i18n="pr.title">Title</label>
+                <input class="input" id="prTitle" />
+                <div class="row between">
+                  <label for="prBody" data-i18n="pr.body">Description</label>
+                  <button class="btn sm" id="prFill" data-i18n="pr.fill">↺ Fill from the commits</button>
+                </div>
+                <textarea class="input mono" id="prBody"></textarea>
+                <div class="row">
+                  <button class="btn primary" id="prCreate" data-i18n="pr.create">Create pull request</button>
+                  <label class="pr-draft"
+                    ><input type="checkbox" class="switch" id="prDraft" /> <span data-i18n="pr.draft">Draft</span></label
+                  >
+                  <span class="hint" id="prPushHint" hidden data-i18n="pr.push_first">The branch is pushed first.</span>
+                </div>
+                <pre class="git-out" id="prOut" hidden></pre>
+              </div>
+            </section>
+          </aside>
         </div>
-        <!-- The repository the commit box, push and pull request act on -->
-        <div class="git-target">
-          <div class="git-row">
-            <span class="git-k" data-i18n="git.k_folder">Folder</span>
-            <div class="git-v">
-              <div class="git-root mono" id="gitRoot"></div>
-              <div class="git-wt" id="gitWt" hidden></div>
-            </div>
-          </div>
-          <div class="git-row" id="gitWtRow" hidden>
-            <label class="git-k" for="gitWtSel" data-i18n="git.wt_label">Worktree</label>
-            <div class="git-v">
-              <select class="input" id="gitWtSel"></select>
-              <div class="hint" id="gitWtN"></div>
-            </div>
-          </div>
-          <div class="git-row">
-            <span class="git-k" data-i18n="git.k_branch">Branch</span>
-            <div class="git-v git-branch mono">
-              <span class="git-br" id="gitBranch"></span>
-              <span class="git-up" id="gitUp"></span>
-              <span class="git-sync" id="gitSync"></span>
-            </div>
-          </div>
-        </div>
-        <footer class="git-foot">
-          <textarea
-            class="input"
-            id="gitMsg"
-            rows="3"
-            data-i18n-placeholder="git.msg_ph"
-            placeholder="Commit message (Ctrl+Enter to commit)"
-          ></textarea>
-          <div class="row">
-            <button class="btn primary" id="gitCommit" disabled data-i18n="git.commit">✓ Commit</button>
-            <button
-              class="btn gen"
-              id="gitGen"
-              title="Write the message with AI"
-              data-i18n-title="git.gen"
-              aria-label="Write the message with AI"
-              data-i18n-aria="git.gen"
-            >
-              ⚡
-            </button>
-            <button class="btn" id="gitPush" data-i18n="git.push">⬆ Push</button>
-            <button class="btn" id="gitFetch" data-i18n="git.fetch">⤓ Fetch</button>
-          </div>
-          <p class="hint warn-text" id="gitAccess" hidden></p>
-          <pre class="git-out" id="gitOut" hidden></pre>
-        </footer>
-        <!-- Pull request of the branch, through the GitHub CLI -->
-        <section class="git-pr" id="gitPr">
-          <p class="hint" id="prLoading" data-i18n="pr.loading">Asking GitHub…</p>
-          <p class="hint warn-text" id="prWarn" hidden></p>
-          <div class="pr-cur" id="prCur" hidden></div>
-          <div class="pr-form" id="prForm" hidden>
-            <div class="pr-branches">
-              <label for="prBase" data-i18n="pr.base">Into</label>
-              <input class="input mono" id="prBase" list="prBases" autocomplete="off" spellcheck="false" />
-              <datalist id="prBases"></datalist>
-              <span class="pr-arrow">←</span>
-              <span class="mono pr-head" id="prHead"></span>
-              <span class="hint" id="prCommitsN"></span>
-            </div>
-            <label for="prTitle" data-i18n="pr.title">Title</label>
-            <input class="input" id="prTitle" />
-            <div class="row between">
-              <label for="prBody" data-i18n="pr.body">Description</label>
-              <button class="btn sm" id="prFill" data-i18n="pr.fill">↺ Fill from the commits</button>
-            </div>
-            <textarea class="input mono" id="prBody"></textarea>
-            <div class="row">
-              <button class="btn primary" id="prCreate" data-i18n="pr.create">Create pull request</button>
-              <label class="pr-draft"><input type="checkbox" class="switch" id="prDraft" /> <span data-i18n="pr.draft">Draft</span></label>
-              <span class="hint" id="prPushHint" hidden data-i18n="pr.push_first">The branch is pushed first.</span>
-            </div>
-            <pre class="git-out" id="prOut" hidden></pre>
-          </div>
-        </section>
-      </aside>
+      </main>
 
       <footer class="statusbar" id="statusbar">
         <button class="sb" id="sbLive" title="Open terminals" data-i18n-title="sb.live_tip">● 0 running</button>
