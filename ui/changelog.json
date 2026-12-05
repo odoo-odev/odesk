@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.11.1",
+    "date": "2026-12-05",
+    "items": [
+      {
+        "en": "Run secret scans, session listing, folder audits and skills branch switches off the main UI thread so Odesk never freezes at startup",
+        "fr": "Exécution hors du thread UI principal des scans de secrets, du chargement des sessions, de l'audit des dossiers et du changement de branche des skills pour éviter tout gel au démarrage"
+      }
+    ]
+  },
+  {
     "version": "0.11.0",
     "date": "2026-12-05",
     "items": [
