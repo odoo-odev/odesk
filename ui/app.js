@@ -2106,7 +2106,8 @@ function renderProfileBadge() {
 }
 
 function profileTabBtn(id, label, accent, selected) {
-  const btn = el("button", "profile-tab");
+  // "All" is no profile: neutral grey when picked, the accent belongs to a profile.
+  const btn = el("button", id ? "profile-tab" : "profile-tab all");
   btn.type = "button";
   btn.role = "tab";
   btn.setAttribute("aria-selected", String(selected));
