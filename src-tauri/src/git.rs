@@ -5,6 +5,7 @@ mod exec;
 pub mod hooks;
 mod info;
 mod nested;
+mod odoo;
 mod porcelain;
 pub mod pr;
 mod remote;

@@ -7075,7 +7075,19 @@ function repoHookHealth(r) {
   };
 }
 
+/** Odoo series read from the manifests of the repositories, next to the hooks pill. */
+function renderOdooPill() {
+  const pill = $("#sbOdoo");
+  const found = hooksState.repos.filter((r) => r.odoo_version);
+  const series = [...new Set(found.map((r) => r.odoo_version))];
+  pill.hidden = !series.length;
+  if (!series.length) return;
+  pill.textContent = T("odoo.pill", { version: series.join(" · ") });
+  pill.title = found.map((r) => `${r.name}: ${r.odoo_version}`).join("\n");
+}
+
 function renderHooksPill() {
+  renderOdooPill();
   const pill = $("#sbHooks");
   if (!pill) return;
   const repos = hooksState.repos;

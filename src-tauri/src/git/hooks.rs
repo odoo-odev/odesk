@@ -51,6 +51,8 @@ pub struct RepoHookStatus {
     pub pre_commit_bin: bool,
     pub lefthook_bin: bool,
     pub hooks_dir: Option<String>,
+    /// Odoo series of the modules in the repository (`19.0`), from their manifests.
+    pub odoo_version: Option<String>,
 }
 
 type RemoteCacheEntry = (Instant, Option<String>);
@@ -261,6 +263,7 @@ fn inspect_repo(
         pre_commit_bin,
         lefthook_bin,
         hooks_dir: hooks_dir.map(|p| p.to_string_lossy().into_owned()),
+        odoo_version: super::odoo::odoo_series(root),
     }
 }
 

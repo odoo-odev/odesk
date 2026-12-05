@@ -16,7 +16,8 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
 - **Terminal intégré** qui lance `odev ai`, donc le sandbox bwrap / seatbelt d'odev ; dossiers ajoutés par conversation ; l'analyse et le scaffold d'une tâche acceptent ses documents (PDF…), copiés hors du dépôt
   et ouverts à l'agent (`-d`).
 - **Contrôle de source** : changements, diff, commit, push, pull request (titre et description écrits par l'IA depuis
-  les commits de la branche, via `odev ai --headless`), worktrees, hooks git.
+  les commits de la branche, via `odev ai --headless`), worktrees, hooks git, version d'Odoo
+  (lue dans les `__manifest__.py`) dans la barre d'état.
 - **Skills** (activation + PR distante), édition d'`odev.cfg` et du `CLAUDE.md` principal avec historique.
 - **Réseau du sandbox** : questions d'odev, historique et règles.
 - **Tokens GitHub** (si `gh` est installé) : un token fine-grained par organisation, enregistré chiffré par odev
