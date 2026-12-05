@@ -301,13 +301,15 @@ body.no-side .profile-badge.head-badge:not([hidden]) {
   border-color: var(--line);
 }
 .tool-btn[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--ok) 14%, transparent);
-  color: var(--ok);
-  border-color: color-mix(in srgb, var(--ok) 36%, transparent);
+  background: color-mix(in srgb, var(--ok) 10%, var(--surface-2));
+  color: var(--fg);
+  border-color: color-mix(in srgb, var(--ok) 32%, var(--line));
 }
-.tool-btn[aria-pressed="true"] .ti,
+.tool-btn[aria-pressed="true"] .ti {
+  color: color-mix(in srgb, var(--ok) 55%, var(--muted));
+}
 .tool-btn[aria-pressed="true"] .tv {
-  color: var(--ok);
+  color: var(--fg);
 }
 .tool-btn .ti {
   color: var(--faint);
@@ -861,7 +863,8 @@ h3 {
   color: var(--muted);
 }
 /* Starting: the conversations of the last run are being reopened, none to pick yet */
-body.starting .empty-card {
+body.starting .empty-card,
+body.starting .new-tab {
   visibility: hidden;
 }
 .empty-card .keys {
@@ -898,15 +901,18 @@ body.starting .empty-card {
   font-family: var(--f-mono);
   font-size: 0.7rem;
 }
-.statusbar .sb:hover {
-  background: var(--surface-2);
-  color: var(--fg);
-}
 .statusbar .sb.ok {
-  color: var(--ok);
+  color: color-mix(in srgb, var(--ok) 38%, var(--muted));
+}
+.statusbar .sb.warn {
+  color: color-mix(in srgb, var(--warn) 82%, var(--muted));
 }
 .statusbar .sb.bad {
   color: var(--danger);
+}
+.statusbar .sb:hover {
+  background: var(--surface-2);
+  color: var(--fg);
 }
 .statusbar .sb-gap {
   flex: 1;
@@ -2018,13 +2024,14 @@ body.no-side .side {
   border: 0;
 }
 
-/* home screen: one centred column, with a wider "Did you know?" */
+/* home screen / New Tab: compact centred column with "Did you know?" underneath */
 .empty {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 28px;
+  gap: 16px;
+  padding: 18px 24px;
   overflow: auto;
 }
 .empty-card {
@@ -2033,10 +2040,10 @@ body.no-side .side {
 .dyk {
   margin-top: 0;
   width: min(760px, 100%);
-  padding: 18px 22px;
+  padding: 12px 18px;
 }
 .dyk .dyk-text {
-  font-size: 1rem;
+  font-size: 0.9rem;
 }
 
 /* shortcuts */
@@ -2970,7 +2977,7 @@ html.translucent .empty {
   flex: 1;
   min-width: 0;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 4px;
   overflow-x: auto;
   scrollbar-width: none;
@@ -2987,7 +2994,7 @@ body.tabs-mode .chat-head .ttl-wrap:has(.ttl-edit:not([hidden])) {
 }
 .tab {
   position: relative;
-  flex: 1 1 0;
+  flex: 1 1 260px;
   min-width: 110px;
   max-width: 260px;
   height: 30px;
@@ -3017,14 +3024,45 @@ body.tabs-mode .chat-head .ttl-wrap:has(.ttl-edit:not([hidden])) {
   opacity: 0.5;
 }
 /* tab groups, one per profile (as Chrome's): a chip in the profile's colour folds its tabs,
-   which are underlined in that colour; folded, the chip counts them and lights up when one waits */
+   underlined by one continuous bar with the active tab rising over it; folded, the chip counts
+   them and lights up when one waits */
+.tab-group {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  flex: 0 1 auto;
+  padding-bottom: 2px;
+}
+.tab-group:not(.has-tabs) {
+  align-self: center;
+  padding-bottom: 0;
+}
+.tab-group + .tab-group,
+.tab-group + .tab,
+.tab + .tab-group {
+  margin-left: 6px;
+}
+.tab-group.has-tabs::after {
+  content: "";
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--grp, var(--muted));
+  z-index: 1;
+  pointer-events: none;
+}
 .tab-chip {
   flex: none;
+  align-self: center;
   height: 22px;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  margin-left: 4px;
+  margin-right: 4px;
   padding: 0 9px;
   border: 0;
   border-radius: 11px;
@@ -3036,8 +3074,8 @@ body.tabs-mode .chat-head .ttl-wrap:has(.ttl-edit:not([hidden])) {
   white-space: nowrap;
   cursor: pointer;
 }
-.tab-chip:first-child {
-  margin-left: 0;
+.tab-group:not(.has-tabs) .tab-chip {
+  margin-right: 0;
 }
 .tab-chip:hover {
   background: color-mix(in srgb, var(--grp, var(--muted)) 38%, transparent);
@@ -3057,16 +3095,21 @@ body.tabs-mode .chat-head .ttl-wrap:has(.ttl-edit:not([hidden])) {
   border-radius: 50%;
   background: var(--warn);
 }
-.tab.in-group::after {
-  content: "";
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: 0;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--grp, var(--muted));
-  opacity: 0.85;
+.tab.in-group {
+  border-radius: 8px 8px 0 0;
+}
+.tab.in-group[aria-selected="true"] {
+  z-index: 2;
+  height: 32px;
+  margin-bottom: -2px;
+  padding-bottom: 2px;
+  background: var(--surface-2);
+  border: 2px solid var(--grp, var(--muted));
+  border-bottom: 0;
+  box-shadow: none;
+}
+.tab.two-lines.in-group[aria-selected="true"] {
+  height: 38px;
 }
 .tab-ic {
   display: inline-grid;
@@ -3224,11 +3267,72 @@ body.tabs-mode .chat-head .ttl-wrap:has(.ttl-edit:not([hidden])) {
   height: 13px;
 }
 
-/* New conversation, compact: folders as one-line pills, extra options folded away, and the
-   dialog only as tall as its content so the first message is in view. */
-.wiz {
+/* In Tabs mode, the "+" in the tab bar replaces the sidebar's "+ New conversation" button. */
+body.open-tabs #newConv {
+  display: none;
+}
+
+/* New conversation as a New Tab inside #empty: compact, no scroll, unified folder grids. */
+.new-tab.wiz {
+  width: min(760px, 100%);
   height: auto;
-  max-height: min(760px, 92vh);
+  max-height: none;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+}
+.new-tab .wiz-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.new-tab .wiz-mode {
+  padding: 0;
+  border-bottom: none;
+}
+.new-tab .wiz-agent {
+  margin: 0;
+  display: flex;
+  align-items: center;
+}
+.new-tab .wiz-body {
+  padding: 14px 18px;
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.new-tab .wiz-folder,
+.new-tab .wiz-step,
+.new-tab .wiz-other-dirs,
+.new-tab .wiz-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.new-tab .wiz-folder:not([hidden]) + .wiz-step,
+.new-tab .wiz-folder:not([hidden]) ~ .wiz-step {
+  margin-top: 0;
+}
+.new-tab .wiz-step {
+  gap: 12px;
+}
+.new-tab .lbl-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.new-tab .lbl-row .hint {
+  margin: 0;
+  font-size: 0.76rem;
 }
 .wiz .choices {
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
@@ -3239,59 +3343,66 @@ body.tabs-mode .chat-head .ttl-wrap:has(.ttl-edit:not([hidden])) {
   border-radius: 7px;
 }
 .wiz .choice b {
-  font-size: 0.86rem;
+  font-size: 0.85rem;
+}
+.wiz .choice.dir-opt {
+  border-style: dashed;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+.wiz .choice.dir-opt::before {
+  content: "+";
+  font-size: 0.8rem;
+  color: var(--muted);
+  flex: none;
+}
+.wiz .choice.dir-opt[aria-checked="true"] {
+  border-style: dashed;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: none;
+}
+.wiz .choice.dir-opt[aria-checked="true"]::before {
+  content: "✓";
+  color: var(--accent);
+  font-weight: 700;
 }
 .wiz .choice.other {
   border-style: dashed;
   color: var(--muted);
-  font-size: 0.86rem;
+  font-size: 0.85rem;
 }
 .wiz .choice.other:hover {
   color: var(--fg);
 }
-.wiz-more {
-  border-top: 1px solid var(--line);
-  padding-top: 12px;
-  margin-top: 4px;
-}
-.wiz-more > summary {
-  cursor: pointer;
-  color: var(--muted);
-  font-size: 0.84rem;
-  font-weight: 400;
-  user-select: none;
-  list-style: none;
+.new-tab .wiz-foot {
   display: flex;
   align-items: center;
-  gap: 6px;
-}
-.wiz-more > summary::-webkit-details-marker {
-  display: none;
-}
-.wiz-more > summary::before {
-  content: "▸";
-  font-size: 0.8rem;
-  transition: transform 0.12s;
-}
-.wiz-more[open] > summary::before {
-  transform: rotate(90deg);
-}
-/* <details> does not lay out as flex in every WebKit: the spacing lives on this inner box,
-   the same as in the rest of the dialog. */
-.wiz-more-body {
-  display: flex;
-  flex-direction: column;
   gap: 10px;
-  padding: 14px 0 4px 14px;
+  padding: 10px 18px;
+  border-top: 1px solid var(--line);
 }
-.wiz-more-body .hint {
-  margin-top: -4px;
+.yolo-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.82rem;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
 }
-.wiz-more-body .lbl:not(:first-child) {
-  margin-top: 6px;
-}
-.wiz-more > summary:hover {
+.yolo-inline:hover {
   color: var(--fg);
+}
+.yolo-inline input {
+  accent-color: var(--accent);
+}
+.tab.tab-new .tab-ic {
+  color: var(--muted);
+}
+.tab.tab-new[aria-selected="true"] .tab-ic {
+  color: var(--accent);
 }
 
 /* New conversation → Analyze a task / Write the module: two numbered steps */
@@ -3401,11 +3512,45 @@ body.head-icons .head-text {
 body.head-icons .chat-head .ttl-wrap {
   justify-content: center;
 }
-body.head-icons.tabs-mode .chat-head .ttl-wrap {
-  display: flex;
-}
 body.head-icons .ttl {
   text-align: center;
+}
+/* Chrome-style 2-tier header in tabs mode:
+   Row 1 = window bar + tabs + "+" right after the last tab + global controls.
+   Row 2 (.conv-bar) = active tab's context (folder path, pills, Folders/Push/Git). */
+.head-drag {
+  display: none !important;
+}
+body.head-icons.tabs-mode .head-drag {
+  display: block !important;
+  flex: 1 0 24px;
+  align-self: stretch;
+}
+body.head-icons.tabs-mode .chat-head {
+  background: var(--side);
+  padding: 6px 10px 0;
+  gap: 6px;
+  border-bottom: 0;
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+body.head-icons.tabs-mode .chat-head > :not(.tabbar):not(.head-drag) {
+  margin-bottom: 4px;
+}
+body.head-icons.tabs-mode .chat-head .tabbar {
+  flex: 0 1 auto;
+  align-self: flex-end;
+}
+body.head-icons.tabs-mode .tab[aria-selected="true"] {
+  background: var(--surface);
+  border-radius: 8px 8px 0 0;
+  box-shadow:
+    inset 1px 0 0 var(--line),
+    inset -1px 0 0 var(--line),
+    inset 0 1px 0 var(--line);
+}
+body.head-icons.tabs-mode .tab.in-group[aria-selected="true"] {
+  background: var(--surface);
+  box-shadow: none;
 }
 /* Folders and Git: their icon alone, the count stays */
 body.head-icons #dirsBtn .lbl,
@@ -3424,15 +3569,33 @@ body.head-icons #gitBtn:hover:not(:disabled) {
 #gitBtn .bi {
   display: inline-grid;
 }
-/* tabs on their own row under the header */
-.tabrow {
+/* Active tab contextual toolbar under the tab strip */
+.conv-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 4px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.conv-bar[hidden] {
   display: none;
 }
-body.head-icons.tabs-mode .tabrow {
-  display: flex;
-  padding: 4px 8px;
-  border-bottom: 1px solid var(--line);
-  background: var(--bg);
+.conv-cwd {
+  font-size: 0.76rem;
+  color: var(--muted);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.conv-bar-pills,
+.conv-bar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
 }
 
 /* overview of the open conversations */
@@ -4383,21 +4546,6 @@ body.resizing-v .bp-body {
   color: var(--muted);
   cursor: pointer;
   font-size: 1rem;
-}
-#sbNet.ok {
-  color: var(--ok);
-}
-#sbNet.warn {
-  color: var(--warn);
-}
-#sbHooks.ok {
-  color: var(--ok);
-}
-#sbHooks.warn {
-  color: var(--warn);
-}
-#sbServices.ok {
-  color: var(--ok);
 }
 .svc-drawer {
   position: fixed;

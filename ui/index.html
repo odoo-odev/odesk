@@ -184,7 +184,9 @@
             data-i18n-title="side.show_tip"
             data-i18n-aria="side.show"
           ></button>
-          <div class="head-new head-only">
+          <span class="profile-badge head-badge" id="headProfileBadge" hidden></span>
+          <div class="tabbar" id="tabbar" role="tablist" aria-label="Open conversations" data-i18n-aria="tabs.aria" hidden></div>
+          <div class="head-new head-only" id="headNewWrap">
             <button
               class="icon-btn"
               id="headNew"
@@ -206,8 +208,7 @@
               <span class="bi" data-icon="chevron"></span>
             </button>
           </div>
-          <span class="profile-badge head-badge" id="headProfileBadge" hidden></span>
-          <div class="tabbar" id="tabbar" role="tablist" aria-label="Open conversations" data-i18n-aria="tabs.aria" hidden></div>
+          <div class="head-drag head-only" data-tauri-drag-region></div>
           <div class="ttl-wrap" data-tauri-drag-region>
             <div class="ttl" id="ttl" title="Double-click to rename" data-i18n-title="head.rename_tip">No conversation open</div>
             <input class="input ttl-edit" id="ttlEdit" hidden aria-label="New title" data-i18n-aria="conv.new_title" />
@@ -317,14 +318,122 @@
             data-i18n-aria="head.win_close"
           ></button>
         </div>
-        <div class="tabrow" id="tabRow" data-tauri-drag-region></div>
+        <div class="conv-bar" id="convBar" hidden>
+          <span class="conv-cwd mono" id="convCwd"></span>
+          <span class="conv-bar-pills" id="convBarPills"></span>
+          <span class="grow"></span>
+          <span class="conv-bar-actions" id="convBarActions"></span>
+        </div>
         <div class="terms" id="terms">
           <div class="empty" id="empty">
-            <div class="empty-card">
-              <h2 data-i18n="empty.title">Pick a conversation</h2>
-              <p data-i18n="empty.text">Clicking a conversation resumes it in odev ai, inside its sandbox.</p>
-              <button class="btn primary" id="emptyNew" data-i18n="list.new">+ New conversation</button>
-              <p class="keys" data-i18n="empty.keys">Ctrl+N new · Ctrl+K search · Ctrl+, settings · F1 all shortcuts</p>
+            <div class="new-tab wiz" id="wizard" role="region" aria-label="New conversation" data-i18n-aria="wiz.title">
+              <div class="wiz-top">
+                <div class="wiz-mode">
+                  <div class="seg" id="wizMode" role="radiogroup" aria-label="Mode" data-i18n-aria="wiz.mode">
+                    <button role="radio" data-mode="conv" data-i18n="wiz.mode_conv">Conversation</button
+                    ><button role="radio" data-mode="analyze" data-i18n="wiz.mode_analyze" hidden>Analyze a task</button
+                    ><button role="radio" data-mode="scaffold" data-i18n="wiz.mode_scaffold" hidden>Write the module</button
+                    ><button role="radio" data-mode="feed" data-i18n="wiz.mode_feed">Demo database (odoo-feeder)</button>
+                  </div>
+                </div>
+                <div class="wiz-agent" id="wizAgentRow" hidden>
+                  <div class="seg" id="wizAgent" role="radiogroup" aria-label="AI" data-i18n-aria="wiz.agent"></div>
+                </div>
+              </div>
+              <div class="wiz-body">
+                <!-- The working folder: a conversation's, or where odev analyze / scaffold run. -->
+                <div class="wiz-folder" id="wizFolder">
+                  <div class="lbl-row">
+                    <div class="lbl" data-i18n="wiz.step_cwd">Working folder</div>
+                    <span class="hint" id="wizCwdHint"></span>
+                  </div>
+                  <div class="choices" id="wizCwds"></div>
+                  <div class="risk" id="wizRisk" role="alert" hidden></div>
+                  <button class="btn sm" id="wizPickCwd" hidden data-i18n="wiz.pick_other">Choose another folder…</button>
+                </div>
+                <section class="wiz-step" data-step="cwd">
+                  <div class="wiz-other-dirs">
+                    <div class="lbl-row">
+                      <div class="lbl" data-i18n="wiz.dirs">Other folders (optional)</div>
+                      <span class="hint" data-i18n="dirs.hint"
+                        >Claude can read and change the files in them, as in its working folder.</span
+                      >
+                    </div>
+                    <div class="choices" id="wizOtherDirs"></div>
+                    <div id="wizDirRisk" class="stack"></div>
+                  </div>
+                  <div class="wiz-msg">
+                    <label class="lbl" for="wizPrompt" data-i18n="wiz.prompt">First message (optional)</label>
+                    <textarea class="input" id="wizPrompt" rows="2" data-i18n-placeholder="wiz.prompt_ph"></textarea>
+                    <div class="attach" id="wizAttach">
+                      <ul class="files" id="wizFiles" aria-live="polite"></ul>
+                      <button class="link-btn" id="wizAddFiles" type="button">
+                        <span class="bi" data-icon="file"></span><span data-i18n="wiz.attach">Attach documents</span>
+                      </button>
+                      <span class="hint" data-i18n="wiz.attach_hint">or drop them here · a long pasted text becomes a file</span>
+                    </div>
+                  </div>
+                </section>
+                <section class="wiz-step" data-step="task" hidden>
+                  <ol class="task-steps">
+                    <li data-i18n="task.step_copy">In your browser, open the task and copy its description (select it, then Ctrl+C).</li>
+                    <li data-i18n="task.step_launch">
+                      Click Start: odev reads what you copied, with its images and links, and the task it was copied from.
+                    </li>
+                  </ol>
+                  <div id="taskIdBox" hidden>
+                    <label class="lbl" for="taskId" data-i18n="task.id">Another Ps-Tools task (optional)</label>
+                    <input class="input" id="taskId" inputmode="numeric" data-i18n-placeholder="task.id_ph" />
+                    <p class="hint" data-i18n="task.id_hint">
+                      The task is found from the page you copy the description on. Fill this only to deliver the analysis to another task,
+                      and copy the description last.
+                    </p>
+                  </div>
+                  <label class="lbl" for="taskComment" data-i18n="task.comment">Note for the AI (optional)</label>
+                  <textarea class="input" id="taskComment" rows="2" data-i18n-placeholder="task.comment_ph"></textarea>
+                  <div class="cmd" id="taskCmd"></div>
+                </section>
+                <section class="wiz-step" data-step="feed" hidden>
+                  <p class="hint" data-i18n="feed.hint">
+                    odoo-feeder fills an Odoo demo database with realistic data for the prospect's industry. An odev ai conversation then
+                    opens to go on with the demo.
+                  </p>
+                  <div class="form-grid">
+                    <label for="feedUrl"><span data-i18n="feed.url">Odoo URL</span> *</label>
+                    <input class="input" id="feedUrl" type="url" placeholder="https://mycompany.odoo.com" />
+                    <label for="feedLogin"><span data-i18n="feed.login">Login</span> *</label>
+                    <input class="input" id="feedLogin" placeholder="admin" />
+                    <label for="feedDb" data-i18n="feed.db">Database</label>
+                    <input class="input" id="feedDb" data-i18n-placeholder="feed.db_ph" />
+                    <label for="feedScope"><span data-i18n="feed.scope">Industry</span> *</label>
+                    <input class="input" id="feedScope" data-i18n-placeholder="feed.scope_ph" />
+                    <label for="feedCompany" data-i18n="feed.company">Company</label>
+                    <input class="input" id="feedCompany" />
+                    <label for="feedWebsite" data-i18n="feed.website">Website</label>
+                    <input class="input" id="feedWebsite" type="url" placeholder="https://" />
+                    <span class="form-lbl" data-i18n="feed.size">Data volume</span>
+                    <div class="seg" id="feedSize" role="radiogroup" aria-label="Data volume" data-i18n-aria="feed.size">
+                      <button role="radio" data-val="small" data-i18n="feed.small">Small</button
+                      ><button role="radio" data-val="medium" data-i18n="feed.medium">Medium</button
+                      ><button role="radio" data-val="big" data-i18n="feed.big">Big</button>
+                    </div>
+                    <label for="feedTemplate" data-i18n="feed.template">Template</label>
+                    <textarea class="input mono" id="feedTemplate" rows="4" data-i18n-placeholder="feed.template_ph"></textarea>
+                  </div>
+                  <p class="hint" data-i18n="feed.secret">
+                    🔒 The API key (or password) is asked in the terminal: Odesk never sees or stores it.
+                  </p>
+                </section>
+              </div>
+              <footer class="wiz-foot">
+                <label class="yolo-inline" id="wizYoloBox" hidden data-i18n-title="wiz.yolo_sub">
+                  <input type="checkbox" id="wizYolo" />
+                  <span data-i18n="wiz.yolo">Yolo mode</span>
+                </label>
+                <span class="grow"></span>
+                <button class="btn" id="wizCancel" hidden data-i18n="wiz.cancel">Cancel</button>
+                <button class="btn primary" id="wizNext" data-i18n="wiz.launch">▶ Start</button>
+              </footer>
             </div>
             <section class="dyk" id="dyk" aria-live="polite">
               <header><span class="dyk-ic" aria-hidden="true">💡</span><b data-i18n="dyk.title">Did you know?</b></header>
@@ -551,127 +660,6 @@
       </div>
       <div class="cmd" id="popCmd"></div>
       <button class="btn primary" id="popApply" data-i18n="pop.apply">Save and restart</button>
-    </div>
-
-    <!-- New conversation wizard -->
-    <div class="overlay" id="wizard" hidden>
-      <div class="modal wiz" role="dialog" aria-modal="true" aria-labelledby="wizTitle">
-        <header class="modal-head">
-          <div>
-            <h2 id="wizTitle" data-i18n="wiz.title">New conversation</h2>
-            <p class="sub" data-i18n="wiz.sub">It starts in odev ai, inside its sandbox.</p>
-          </div>
-          <button class="icon-btn" data-close aria-label="Close" data-i18n-aria="wiz.close">✕</button>
-        </header>
-        <div class="wiz-mode">
-          <div class="seg" id="wizMode" role="radiogroup" aria-label="Mode" data-i18n-aria="wiz.mode">
-            <button role="radio" data-mode="conv" data-i18n="wiz.mode_conv">Conversation</button
-            ><button role="radio" data-mode="analyze" data-i18n="wiz.mode_analyze" hidden>Analyze a task</button
-            ><button role="radio" data-mode="scaffold" data-i18n="wiz.mode_scaffold" hidden>Write the module</button
-            ><button role="radio" data-mode="feed" data-i18n="wiz.mode_feed">Demo database (odoo-feeder)</button>
-          </div>
-        </div>
-        <div class="wiz-body">
-          <!-- The working folder: a conversation's, or where odev analyze / scaffold run. -->
-          <div class="wiz-folder" id="wizFolder">
-            <div class="wiz-agent" id="wizAgentRow" hidden>
-              <div class="lbl" data-i18n="wiz.agent">AI</div>
-              <div class="seg" id="wizAgent" role="radiogroup" aria-label="AI" data-i18n-aria="wiz.agent"></div>
-            </div>
-            <div class="lbl" data-i18n="wiz.step_cwd">Working folder</div>
-            <p class="hint" id="wizCwdHint">Claude works in this folder. It cannot be changed later for this conversation.</p>
-            <div class="choices" id="wizCwds"></div>
-            <div class="risk" id="wizRisk" role="alert" hidden></div>
-            <button class="btn sm" id="wizPickCwd" hidden data-i18n="wiz.pick_other">Choose another folder…</button>
-          </div>
-          <section class="wiz-step" data-step="cwd">
-            <label class="lbl" for="wizPrompt" data-i18n="wiz.prompt">First message (optional)</label>
-            <textarea class="input" id="wizPrompt" rows="3" data-i18n-placeholder="wiz.prompt_ph"></textarea>
-            <div class="attach" id="wizAttach">
-              <ul class="files" id="wizFiles" aria-live="polite"></ul>
-              <button class="link-btn" id="wizAddFiles" type="button">
-                <span class="bi" data-icon="file"></span><span data-i18n="wiz.attach">Attach documents</span>
-              </button>
-              <span class="hint" data-i18n="wiz.attach_hint">or drop them here · a long pasted text becomes a file</span>
-            </div>
-            <details class="wiz-more" id="wizMore">
-              <summary data-i18n="wiz.more">More options</summary>
-              <div class="wiz-more-body">
-                <div class="lbl" data-i18n="wiz.dirs">Other folders Claude can open (optional)</div>
-                <p class="hint" data-i18n="dirs.hint">Claude can read and change the files in them, as in its working folder.</p>
-                <ul class="dirs" id="wizDirs"></ul>
-                <div id="wizDirRisk" class="stack"></div>
-                <div class="chips" id="wizRecentDirs"></div>
-                <button class="btn sm" id="wizAddDir" data-i18n="wiz.add_dir">+ Add a folder…</button>
-                <label class="yolo-box" id="wizYoloBox" hidden>
-                  <input type="checkbox" id="wizYolo" />
-                  <span
-                    ><b data-i18n="wiz.yolo">Yolo mode</b>
-                    <span class="hint" data-i18n="wiz.yolo_sub"
-                      >Claude runs every command without asking first (odev ai -y). Still inside the sandbox.</span
-                    ></span
-                  >
-                </label>
-              </div>
-            </details>
-          </section>
-          <section class="wiz-step" data-step="task" hidden>
-            <ol class="task-steps">
-              <li data-i18n="task.step_copy">In your browser, open the task and copy its description (select it, then Ctrl+C).</li>
-              <li data-i18n="task.step_launch">
-                Click Start: odev reads what you copied, with its images and links, and the task it was copied from.
-              </li>
-            </ol>
-            <div id="taskIdBox" hidden>
-              <label class="lbl" for="taskId" data-i18n="task.id">Another Ps-Tools task (optional)</label>
-              <input class="input" id="taskId" inputmode="numeric" data-i18n-placeholder="task.id_ph" />
-              <p class="hint" data-i18n="task.id_hint">
-                The task is found from the page you copy the description on. Fill this only to deliver the analysis to another task, and
-                copy the description last.
-              </p>
-            </div>
-            <label class="lbl" for="taskComment" data-i18n="task.comment">Note for the AI (optional)</label>
-            <textarea class="input" id="taskComment" rows="2" data-i18n-placeholder="task.comment_ph"></textarea>
-            <div class="cmd" id="taskCmd"></div>
-          </section>
-          <section class="wiz-step" data-step="feed" hidden>
-            <p class="hint" data-i18n="feed.hint">
-              odoo-feeder fills an Odoo demo database with realistic data for the prospect's industry. An odev ai conversation then opens to
-              go on with the demo.
-            </p>
-            <div class="form-grid">
-              <label for="feedUrl"><span data-i18n="feed.url">Odoo URL</span> *</label>
-              <input class="input" id="feedUrl" type="url" placeholder="https://mycompany.odoo.com" />
-              <label for="feedLogin"><span data-i18n="feed.login">Login</span> *</label>
-              <input class="input" id="feedLogin" placeholder="admin" />
-              <label for="feedDb" data-i18n="feed.db">Database</label>
-              <input class="input" id="feedDb" data-i18n-placeholder="feed.db_ph" />
-              <label for="feedScope"><span data-i18n="feed.scope">Industry</span> *</label>
-              <input class="input" id="feedScope" data-i18n-placeholder="feed.scope_ph" />
-              <label for="feedCompany" data-i18n="feed.company">Company</label>
-              <input class="input" id="feedCompany" />
-              <label for="feedWebsite" data-i18n="feed.website">Website</label>
-              <input class="input" id="feedWebsite" type="url" placeholder="https://" />
-              <span class="form-lbl" data-i18n="feed.size">Data volume</span>
-              <div class="seg" id="feedSize" role="radiogroup" aria-label="Data volume" data-i18n-aria="feed.size">
-                <button role="radio" data-val="small" data-i18n="feed.small">Small</button
-                ><button role="radio" data-val="medium" data-i18n="feed.medium">Medium</button
-                ><button role="radio" data-val="big" data-i18n="feed.big">Big</button>
-              </div>
-              <label for="feedTemplate" data-i18n="feed.template">Template</label>
-              <textarea class="input mono" id="feedTemplate" rows="5" data-i18n-placeholder="feed.template_ph"></textarea>
-            </div>
-            <p class="hint" data-i18n="feed.secret">
-              🔒 The API key (or password) is asked in the terminal: Odesk never sees or stores it.
-            </p>
-          </section>
-        </div>
-        <footer class="modal-foot">
-          <button class="btn" data-close data-i18n="wiz.cancel">Cancel</button>
-          <span class="grow"></span>
-          <button class="btn primary" id="wizNext" data-i18n="wiz.launch">▶ Start</button>
-        </footer>
-      </div>
     </div>
 
     <!-- Project settings: the folders and MCP servers of every conversation working in a folder -->

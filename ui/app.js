@@ -548,6 +548,7 @@ function applyTheme() {
   $$("#prefStart button").forEach((b) => b.setAttribute("aria-checked", b.dataset.val === state.prefs.startOn));
   $$("#prefLabel button").forEach((b) => b.setAttribute("aria-checked", b.dataset.val === state.prefs.label));
   $$("#prefOpenAs button").forEach((b) => b.setAttribute("aria-checked", b.dataset.val === state.prefs.openAs));
+  document.body.classList.toggle("open-tabs", state.prefs.openAs === "tabs");
   $$("#termCursor button").forEach((b) => b.setAttribute("aria-checked", b.dataset.val === state.prefs.termCursor));
   syncTermThemeSelect();
   const th = termTheme();
@@ -1328,10 +1329,14 @@ function toggleTabGroup(id) {
 
 function renderTabs() {
   const bar = $("#tabbar");
+  const inTabs = state.prefs.openAs === "tabs";
+  document.body.classList.toggle("open-tabs", inTabs);
   // In the header, in place of the title, as in Ghostty's title bar.
-  const on = state.prefs.openAs === "tabs" && state.terms.size > 0;
+  const showNewTab = wiz.open || !state.current;
+  const on = inTabs && (state.terms.size > 0 || showNewTab);
   bar.hidden = !on;
   document.body.classList.toggle("tabs-mode", on);
+  syncConvBar();
   if (!on) return renderProfileBadge();
   const groups = tabGroups();
   // One group open: a chip would only repeat what the switcher or the tab says.
@@ -1345,14 +1350,50 @@ function renderTabs() {
       continue;
     }
     const isFolded = folded.includes(g.id);
-    nodes.push(tabChip(g, isFolded));
     // Folded, its tab on screen stays: what is shown always has its tab.
-    const shown = isFolded ? g.keys.filter((k) => k === state.current?.key) : g.keys;
-    nodes.push(...shown.map((key) => tabEl(key, g)));
+    const shown = isFolded ? g.keys.filter((k) => !wiz.active && k === state.current?.key) : g.keys;
+    const wrap = el("div", `tab-group${shown.length ? " has-tabs" : ""}`);
+    if (g.accent) wrap.style.setProperty("--grp", g.accent);
+    wrap.append(tabChip(g, isFolded), ...shown.map((key) => tabEl(key, g)));
+    nodes.push(wrap);
   }
+  if (showNewTab) nodes.push(newTabEl());
   bar.replaceChildren(...nodes);
   $(".tab[aria-selected='true']", bar)?.scrollIntoView({ block: "nearest", inline: "nearest" });
   renderProfileBadge();
+}
+
+/** The "New conversation" tab shown when creating a session or when no session is open. */
+function newTabEl() {
+  const tab = el("div", "tab tab-new");
+  tab.role = "tab";
+  tab.tabIndex = 0;
+  tab.setAttribute("aria-selected", String(wiz.active || !state.current));
+  tab.append(icon("plus", "tab-ic"));
+  const title = el("span", "tab-t", T("head.new"));
+  tab.title = T("head.new");
+  const cwd = wiz.draft?.cwd || "";
+  if (state.prefs.tabPath && cwd) {
+    const label = el("span", "tab-lbl");
+    label.append(title, el("span", "tab-p", baseName(cwd)));
+    tab.title += `\n${shortPath(cwd)}`;
+    tab.classList.add("two-lines");
+    tab.append(label);
+  } else tab.append(title);
+  if (state.terms.size > 0) {
+    const x = el("button", "tab-x", "✕");
+    x.title = T("wiz.close");
+    x.setAttribute("aria-label", T("wiz.close"));
+    x.onclick = (e) => {
+      e.stopPropagation();
+      closeWizard();
+    };
+    tab.append(x);
+    tab.onauxclick = (e) => e.button === 1 && closeWizard();
+  }
+  tab.onclick = () => focusWizard();
+  tab.onkeydown = (e) => e.key === "Enter" && focusWizard();
+  return tab;
 }
 
 /** One tab; in a group, underlined in its colour as Chrome does. */
@@ -1365,7 +1406,7 @@ function tabEl(key, group) {
   }
   tab.role = "tab";
   tab.tabIndex = 0;
-  tab.setAttribute("aria-selected", state.current?.key === key);
+  tab.setAttribute("aria-selected", !wiz.active && state.current?.key === key);
   tab.classList.toggle("ended", !t.alive);
   if (t.waiting) tab.classList.add("waiting");
   const s = state.sessions.find((x) => x.id === key);
@@ -1552,6 +1593,7 @@ function openConvMenu(s, anchorEl, x, y) {
   showMenu(
     [
       state.terms.get(s.id)?.alive && [T("conv.stop"), "", () => stopConv(s.id)],
+      [T("conv.new_same"), "", () => quickCreate(s)],
       isClaude(s) && [T("conv.rename"), "F2", () => startRename(s.id)],
       [pinned ? T("conv.unpin") : T("conv.pin"), "", () => togglePin(s.id)],
       // With profiles, a conversation's section is its folder's profile: nothing to move.
@@ -1833,7 +1875,7 @@ function applyLang() {
   if (state.current) showCurrent();
   else $("#ttl").textContent = T("head.none");
   updateCheckBadges();
-  if (!$("#wizard").hidden) renderWizard();
+  if (wizVisible()) renderWizard();
   const tab = $("#overlay nav [aria-selected='true']")?.dataset.tab;
   if (!$("#overlay").hidden && tab && tab !== "ui") openTab(tab);
 }
@@ -2458,6 +2500,7 @@ function showCurrent() {
   if (dockOpen()) gitp.conv && gitp.root === (curCwd() || null) ? gitRefresh() : openGitPanel();
   updateGitButton();
   updateStatus();
+  syncConvBar();
   // Tasks and not-yet-saved conversations do not replace the conversation to reopen.
   if (cur.session && !PROJECT && state.prefs.lastOpen !== cur.session.id) rememberOpen(cur.session.id);
   for (const [k, t] of state.terms) {
@@ -2467,6 +2510,7 @@ function showCurrent() {
     }
     t.el.hidden = k !== cur.key;
   }
+  wiz.active = false;
   $("#empty").hidden = state.terms.has(cur.key);
   const t = state.terms.get(cur.key);
   if (t) {
@@ -2957,6 +3001,7 @@ function disposeTerm(key) {
 /** Back to the home screen when the open conversation or task is closed. */
 function clearCurrent() {
   state.current = null;
+  wiz.active = false;
   $("#ttl").textContent = T("head.none");
   $("#empty").hidden = false;
   $("#status").hidden = true;
@@ -2965,6 +3010,10 @@ function clearCurrent() {
   $("#dirsBtn").disabled = $("#relaunch").disabled = $("#addFileBtn").disabled = true;
   updateGitButton();
   updateStatusbar();
+  if (!wiz.draft) initWizDraft();
+  renderWizard();
+  renderWizFiles();
+  renderTabs();
 }
 /** Quit a running conversation (as /exit would): its terminal closes; clicking it resumes it. */
 /** The tab to show once `key` closes: the one before it, or the one after for the first. */
@@ -3261,6 +3310,7 @@ function renderNetPill() {
   if (!pill.onclick) {
     pill.onclick = () => {
       net.drawerOpen = !net.drawerOpen;
+      if (net.drawerOpen) closeStatusDrawers("net");
       renderNet();
     };
   }
@@ -3355,6 +3405,7 @@ function renderNetDrawer() {
   };
   head.append(tabs, close);
   drawer.replaceChildren(head, net.drawerTab === "history" ? netHistoryBody() : netRulesBody());
+  positionDrawerAbove(drawer, $("#sbNet"));
 }
 function renderNet() {
   const panel = netPanel();
@@ -4631,7 +4682,8 @@ $("#prCreate").onclick = async () => {
 function openDirsPop() {
   const cur = state.current;
   if (!cur || cur.task) return;
-  $("#dirsPop").hidden = false;
+  const pop = $("#dirsPop");
+  pop.hidden = false;
   $("#popCwd").textContent = shortPath(cur.draft.cwd) || T("pop.playground");
   $("#popApply").textContent = cur.session ? T("pop.apply") : T("pop.launch");
   const sel = $("#popRecent");
@@ -4640,6 +4692,13 @@ function openDirsPop() {
   for (const f of recentFolders()) if (f !== cur.draft.cwd) sel.add(new Option(shortPath(f), f));
   renderDirList($("#popDirs"), cur.draft.dirs, renderDirsPop);
   renderDirsPop();
+  const rect = $("#dirsBtn").getBoundingClientRect();
+  const width = pop.offsetWidth || 380;
+  const pad = 12;
+  const left = Math.max(pad, Math.min(rect.right - width, window.innerWidth - width - pad));
+  pop.style.top = `${Math.round(rect.bottom + 6)}px`;
+  pop.style.left = `${Math.round(left)}px`;
+  pop.style.right = "auto";
 }
 function renderDirsPop() {
   renderDirList($("#popDirs"), state.current.draft.dirs, renderDirsPop);
@@ -4711,8 +4770,8 @@ $("#addFileBtn").onclick = async () => {
 try {
   window.__TAURI__.webview?.getCurrentWebview().onDragDropEvent((e) => {
     if (e.payload.type !== "drop") return;
-    // In the New conversation dialog, dropped files become its documents.
-    if (!$("#wizard").hidden && wiz.mode === "conv") addWizPaths(e.payload.paths);
+    // In the New conversation tab, dropped files become its documents.
+    if (wizVisible() && wiz.mode === "conv") addWizPaths(e.payload.paths);
     else addFiles(e.payload.paths);
   });
 } catch {
@@ -4751,8 +4810,9 @@ $("#popApply").onclick = async () => {
 // simply said in the first message.
 const WIZ_STEPS = { conv: ["cwd"], feed: ["feed"], analyze: ["task"], scaffold: ["task"] };
 const FEEDER_URL = "https://raw.githubusercontent.com/odoo-ps/odoo-feeder/main/feed.sh";
-const wiz = { mode: "conv", step: 0, draft: null, targets: null };
+const wiz = { mode: "conv", step: 0, draft: null, targets: null, open: false, active: false, dirty: false };
 const wizStep = () => WIZ_STEPS[wiz.mode][wiz.step];
+const wizVisible = () => wiz.active || !state.current;
 
 // ------------------------------------------------------------------ task analysis / scaffold
 // Odesk only starts the command: odev reads the copied task from the clipboard itself. It
@@ -4791,8 +4851,7 @@ $("#taskComment").oninput = (e) => {
   renderWizTask(wiz.draft);
 };
 
-function openWizard(cwd) {
-  // By default, in the folder of the conversation open, else the window's project.
+function initWizDraft(cwd) {
   if (cwd === undefined) cwd = currentCwd() || PROJECT || undefined;
   // Where odev's playground is, to merge it with the "odev playground" choice.
   if (state.playground === undefined) {
@@ -4800,12 +4859,13 @@ function openWizard(cwd) {
     invoke("check_workdir", { path: "~" })
       .then((r) => {
         state.playground = r?.playground || null;
-        if (!$("#wizard").hidden) renderWizard();
+        if (wizVisible()) renderWizard();
       })
       .catch(() => {});
   }
   wiz.mode = state.prefs.feeder && state.prefs.lastWizMode === "feed" ? "feed" : "conv";
   wiz.step = 0;
+  wiz.dirty = false;
   wiz.draft = {
     cwd: "",
     dirs: [],
@@ -4832,19 +4892,74 @@ function openWizard(cwd) {
     wiz.mode = "conv";
     setWizCwd(wiz.draft, cwd);
   }
-  $("#wizard").hidden = false;
-  renderWizard();
-  renderWizFiles();
-  $("#wizNext").focus();
   refreshYoloOk().then((changed) => {
-    if (!changed || $("#wizard").hidden) return;
+    if (!changed || !wiz.draft) return;
     // Its default follows: a folder that starts in yolo gets the box ticked once authorized.
     if (wiz.draft.cwd) wiz.draft.yolo = yoloFor(wiz.draft.cwd);
-    renderWizard();
+    if (wizVisible()) renderWizard();
   });
 }
+function focusWizard() {
+  if (!wiz.draft) initWizDraft();
+  wiz.open = true;
+  wiz.active = true;
+  for (const t of state.terms.values()) t.el.hidden = true;
+  $("#empty").hidden = false;
+  renderWizard();
+  renderWizFiles();
+  renderTabs();
+  syncConvBar();
+  renderTip();
+  $("#wizNext").focus();
+}
+function openWizard(cwd) {
+  // Reuse the open New conversation tab if the user already started editing it; otherwise
+  // pre-fill from the active conversation (or the requested folder).
+  if (!wiz.open || !wiz.dirty || cwd !== undefined) initWizDraft(cwd);
+  focusWizard();
+}
 function closeWizard() {
-  $("#wizard").hidden = true;
+  wiz.open = false;
+  wiz.active = false;
+  wiz.dirty = false;
+  if (state.current && state.terms.has(state.current.key)) {
+    showCurrent();
+    renderTabs();
+  } else if (state.terms.size > 0) {
+    openTabKey(tabOrder().at(-1));
+  } else {
+    initWizDraft();
+    renderWizard();
+    renderWizFiles();
+    renderTabs();
+  }
+}
+function pickQuickAgent(cwd, preferred) {
+  const on = usableAgents();
+  const project = agentFor(cwd);
+  if (on.length < 2) return project && on.includes(project) ? project : "";
+  const cli = preferred || project || state.prefs.lastCli || "";
+  return on.includes(cli) ? cli : on[0];
+}
+/** Start a new conversation right away with the same folder, AI, extra folders and yolo as the current one. */
+async function quickCreate(fromSession = null) {
+  const s = fromSession || currentSession();
+  const cwd = s?.cwd || currentCwd() || PROJECT || "";
+  if (cwd && (await workdirRisk(cwd))?.risky) return openWizard(cwd);
+  const src = s ? state.settings[s.id] || {} : state.current?.draft || {};
+  const dirs = [...(src.dirs?.length ? src.dirs : projectDirsFor(cwd))];
+  const cli = pickQuickAgent(cwd, s?.agent || src.cli);
+  const yoloAllowed = (state.yoloOk && state.prefs.allowYolo) || yoloFor(cwd);
+  const yolo = yoloAllowed && !!(src.yolo ?? yoloFor(cwd));
+  wiz.open = wiz.active = wiz.dirty = false;
+  wiz.draft = null;
+  state.current = {
+    key: `new-${Date.now()}`,
+    session: null,
+    task: null,
+    draft: { cwd, dirs, model: src.model || "", yolo, cli, db: "", version: "", prompt: "", files: [] },
+  };
+  await launch();
 }
 
 // ------------------------------------------------------------------ risky folders
@@ -4952,6 +5067,7 @@ function feedMissing(f) {
 }
 
 function renderWizard() {
+  if (!wiz.draft) initWizDraft();
   const d = wiz.draft;
   const step = wizStep();
   // The demo-database mode only when switched on in Settings → Interface; the task modes only
@@ -4966,10 +5082,16 @@ function renderWizard() {
   $$(".wiz-step").forEach((sec) => (sec.hidden = sec.dataset.step !== step));
   $("#wizNext").textContent = T("wiz.launch");
   $("#wizNext").disabled = false;
+  $("#wizCancel").hidden = state.terms.size === 0;
   $("#wizFolder").hidden = step === "feed";
-  if (step === "feed") return renderWizFeed(d);
+  if (step === "feed") {
+    $("#wizAgentRow").hidden = true;
+    $("#wizYoloBox").hidden = true;
+    return renderWizFeed(d);
+  }
   if (step === "task") {
     $("#wizAgentRow").hidden = true;
+    $("#wizYoloBox").hidden = true;
     renderWizCwd(d);
     renderWizTask(d);
     return updateWizRisk();
@@ -4983,10 +5105,6 @@ function renderWizard() {
   const yoloShown = (state.yoloOk && state.prefs.allowYolo) || yoloFor(d.cwd);
   $("#wizYoloBox").hidden = !yoloShown;
   $("#wizYolo").checked = yoloShown && !!d.yolo;
-  // The options' title names yolo only where the box is there.
-  const more = $("#wizMore summary");
-  more.dataset.i18n = yoloShown ? "wiz.more" : "wiz.more_dirs";
-  more.textContent = T(more.dataset.i18n);
   updateWizRisk();
 }
 /** The AI to start, offered when Settings → Interface → "Conversations from" lists several. */
@@ -5011,6 +5129,7 @@ function renderWizAgent(d) {
       b.append(ic, AGENT_LABEL[a]);
       b.onclick = () => {
         d.cli = a;
+        wiz.dirty = true;
         renderWizard();
       };
       return b;
@@ -5040,7 +5159,9 @@ function renderWizCwd(d) {
     c.title = o.v ? `${o.s}` : o.s;
     c.onclick = () => {
       setWizCwd(d, o.v);
+      wiz.dirty = true;
       renderWizard();
+      renderTabs();
     };
     c.ondblclick = () => {
       setWizCwd(d, o.v);
@@ -5057,21 +5178,40 @@ function renderWizCwd(d) {
   const other = el("button", "choice other", T("wiz.other_folder"));
   other.onclick = () => $("#wizPickCwd").click();
   box.append(other);
-  // Extra folders or yolo already set: show them rather than hide them in the closed section.
-  if (d.dirs.length || d.yolo) $("#wizMore").open = true;
 }
 function renderWizAccess(d) {
-  renderDirList($("#wizDirs"), d.dirs, renderWizard);
-  const chips = $("#wizRecentDirs");
-  chips.innerHTML = "";
-  for (const f of recentFolders(10).filter((f) => f !== d.cwd && !d.dirs.includes(f))) {
-    const c = el("button", "chip", `+ ${baseName(f)}`);
-    c.title = f;
+  const box = $("#wizOtherDirs");
+  box.innerHTML = "";
+  // Same grid of pills as Working folder, with multi-select (dashed accent border when active).
+  const extras = recentFolders(10).filter((f) => f !== d.cwd && f !== state.playground && !d.dirs.includes(f));
+  const list = [...d.dirs, ...extras].slice(0, Math.max(6, d.dirs.length));
+  for (const f of list) {
+    const selected = d.dirs.includes(f);
+    const c = el("button", "choice dir-opt");
+    c.role = "checkbox";
+    c.setAttribute("aria-checked", String(selected));
+    c.append(el("b", "", baseName(f)));
+    c.title = shortPath(f);
     c.onclick = async () => {
-      if (await addDir(d.dirs, f, d.cwd)) renderWizard();
+      if (selected) {
+        d.dirs = d.dirs.filter((x) => x !== f);
+        wiz.dirty = true;
+        renderWizard();
+      } else if (await addDir(d.dirs, f, d.cwd)) {
+        wiz.dirty = true;
+        renderWizard();
+      }
     };
-    chips.append(c);
+    box.append(c);
   }
+  const other = el("button", "choice other", T("wiz.other_folder"));
+  other.onclick = async () => {
+    if (await addDir(d.dirs, await pickDir(), d.cwd)) {
+      wiz.dirty = true;
+      renderWizard();
+    }
+  };
+  box.append(other);
   renderDirRisks($("#wizDirRisk"), d.dirs);
 }
 function renderWizFeed(d) {
@@ -5093,13 +5233,12 @@ $("#wizPickCwd").onclick = async () => {
   const p = await pickDir();
   if (p) {
     setWizCwd(wiz.draft, p);
+    wiz.dirty = true;
     renderWizard();
+    renderTabs();
   }
 };
-$("#wizAddDir").onclick = async () => {
-  await addDir(wiz.draft.dirs, await pickDir(), wiz.draft.cwd);
-  renderWizard();
-};
+$("#wizCancel").onclick = () => closeWizard();
 $$("#wizMode button").forEach(
   (b) =>
     (b.onclick = () => {
@@ -5108,8 +5247,14 @@ $$("#wizMode button").forEach(
       renderWizard();
     }),
 );
-$("#wizPrompt").oninput = (e) => (wiz.draft.prompt = e.target.value);
-$("#wizYolo").onchange = (e) => (wiz.draft.yolo = e.target.checked);
+$("#wizPrompt").oninput = (e) => {
+  wiz.draft.prompt = e.target.value;
+  wiz.dirty = true;
+};
+$("#wizYolo").onchange = (e) => {
+  wiz.draft.yolo = e.target.checked;
+  wiz.dirty = true;
+};
 for (const [id, key] of [
   ["feedUrl", "url"],
   ["feedLogin", "login"],
@@ -5125,29 +5270,32 @@ for (const [id, key] of [
   };
 $$("#feedSize button").forEach((b) => (b.onclick = () => ((wiz.draft.feed.size = b.dataset.val), renderWizard())));
 $("#wizNext").onclick = async () => {
-  if ((wiz.mode === "conv" || isTaskMode()) && (await workdirRisk(wiz.draft.cwd))?.risky) return updateWizRisk();
-  if (wiz.mode === "feed" && feedMissing(wiz.draft.feed)) return;
-  if (isTaskMode()) {
-    if (!wiz.draft.cwd) return updateWizRisk();
-    closeWizard();
-    state.prefs.lastWizMode = wiz.mode;
+  const draft = wiz.draft;
+  if ((wiz.mode === "conv" || isTaskMode()) && (await workdirRisk(draft.cwd))?.risky) return updateWizRisk();
+  if (wiz.mode === "feed" && feedMissing(draft.feed)) return;
+  const mode = wiz.mode;
+  wiz.open = false;
+  wiz.active = false;
+  wiz.dirty = false;
+  wiz.draft = null;
+  if (mode === "analyze" || mode === "scaffold") {
+    if (!draft.cwd) return updateWizRisk();
+    state.prefs.lastWizMode = mode;
     savePrefs();
-    return runTask(T(`task.title_${wiz.mode}`), taskCommand(wiz.draft), undefined, wiz.draft.cwd, { conv: true });
+    return runTask(T(`task.title_${mode}`), taskCommand(draft), undefined, draft.cwd, { conv: true });
   }
-  closeWizard();
-  if (wiz.draft.cli) state.prefs.lastCli = wiz.draft.cli;
-  state.prefs.lastWizMode = wiz.mode;
+  if (draft.cli) state.prefs.lastCli = draft.cli;
+  state.prefs.lastWizMode = mode;
   savePrefs();
-  if (wiz.mode === "feed") {
-    const keep = { ...wiz.draft.feed };
+  if (mode === "feed") {
+    const keep = { ...draft.feed };
     delete keep.template;
     state.prefs.lastFeed = keep;
     savePrefs();
-    return runFeeder(wiz.draft.feed);
+    return runFeeder(draft.feed);
   }
-  savePrefs();
-  if (wiz.draft.files.length) await stageWizFiles(wiz.draft);
-  state.current = { key: `new-${Date.now()}`, session: null, task: null, draft: wiz.draft };
+  if (draft.files.length) await stageWizFiles(draft);
+  state.current = { key: `new-${Date.now()}`, session: null, task: null, draft };
   await launch();
 };
 
@@ -5248,8 +5396,7 @@ function runFeeder(f) {
   });
 }
 $("#newConv").onclick = () => openWizard();
-$("#emptyNew").onclick = () => openWizard();
-// Ctrl+Enter starts from anywhere in the dialog (the first message included).
+// Ctrl+Enter starts from anywhere in the New conversation tab (the first message included).
 $("#wizard").addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !$("#wizNext").disabled) {
     e.preventDefault();
@@ -5301,18 +5448,26 @@ $$("#updMenu [data-upd]").forEach(
       runUpdateKeys([which]);
     }),
 );
+function clickedInside(e, ...els) {
+  const path = e.composedPath ? e.composedPath() : [];
+  return els.some((node) => node && (path.includes(node) || node.contains(e.target)));
+}
 document.addEventListener("click", (e) => {
   if (!e.target.closest(".menu-wrap")) closeMenus();
-  if (!$("#dirsPop").hidden && !e.target.closest("#dirsPop, #dirsBtn")) $("#dirsPop").hidden = true;
-  if (hooksState.open && !e.target.closest("#hooksDrawer, #sbHooks")) {
+  if (!$("#dirsPop").hidden && !clickedInside(e, $("#dirsPop"), $("#dirsBtn"))) $("#dirsPop").hidden = true;
+  if (hooksState.open && !clickedInside(e, $("#hooksDrawer"), $("#sbHooks"))) {
     hooksState.open = false;
     renderHooksDrawer();
     renderHooksPill();
   }
-  if (servicesState.open && !e.target.closest("#servicesDrawer, #sbServices")) {
+  if (servicesState.open && !clickedInside(e, $("#servicesDrawer"), $("#sbServices"))) {
     servicesState.open = false;
     renderServicesDrawer();
     renderServicesPill();
+  }
+  if (net.drawerOpen && !clickedInside(e, $("#netDrawer"), $("#sbNet"))) {
+    net.drawerOpen = false;
+    renderNet();
   }
 });
 
@@ -5703,13 +5858,32 @@ $("#hideSide").onclick = toggleSidebar;
 // sits among Windows ones. The first-run setup covers the header: the system title bar is back
 // while it is shown, or the window could be neither moved nor closed.
 const csdOk = () => /Linux/.test(navigator.userAgent) && !state.wsl;
+function syncConvBar() {
+  const bar = $("#convBar");
+  if (!bar) return;
+  const inBar = !!state.prefs.headIcons && document.body.classList.contains("tabs-mode");
+  if (inBar) {
+    $("#convBarPills").append($("#status"), $("#yoloPill"));
+    $("#convBarActions").append($("#dirsBtn"), $("#quickPush"), $("#gitBtn"));
+    const cwd = currentCwd();
+    const cwdEl = $("#convCwd");
+    cwdEl.textContent = cwd ? shortPath(cwd) : "";
+    cwdEl.title = cwd || "";
+    cwdEl.hidden = !cwd;
+  } else {
+    const ttlWrap = $(".chat-head .ttl-wrap");
+    if (ttlWrap) ttlWrap.after($("#status"), $("#yoloPill"), $("#dirsBtn"));
+    const addFile = $("#addFileBtn");
+    if (addFile) addFile.after($("#quickPush"), $("#gitBtn"));
+  }
+  bar.hidden = !inBar || !state.current || wiz.active;
+}
 function applyHeadLayout() {
   const on = !!state.prefs.headIcons;
   const csd = on && csdOk() && $("#setup").hidden;
   document.body.classList.toggle("head-icons", on);
   document.body.classList.toggle("csd", csd);
-  if (on) $("#tabRow").append($("#tabbar"));
-  else $("#showSide").after($("#tabbar"));
+  syncConvBar();
   if (/Linux/.test(navigator.userAgent))
     try {
       window.__TAURI__.window
@@ -5735,13 +5909,15 @@ $$(".win-resize [data-dir]").forEach(
 );
 const currentCwd = () => state.current?.session?.cwd || state.current?.draft?.cwd || "";
 const usable = (sel) => !$(sel).hidden && !$(sel).disabled;
-$("#headNew").onclick = () => openWizard();
+$("#headNew").onclick = (e) => (e.shiftKey ? quickCreate() : openWizard());
+$("#headNew").onauxclick = (e) => e.button === 1 && quickCreate();
 $("#headNewMore").onclick = (e) => {
   e.stopPropagation();
   const cwd = currentCwd();
   showMenu(
     [
       [T("list.new"), "Ctrl+N", () => openWizard()],
+      [T("head.quick_new"), "Ctrl+Alt+N", () => quickCreate()],
       cwd && PROJECT !== cwd && [T("win.open_here", { name: baseName(cwd) }), "", () => openProjectWindow(cwd)],
       [T("win.open_pick"), "", pickProjectWindow],
     ],
@@ -5842,6 +6018,7 @@ const focusSearch = () => {
 // [group, label key, keys shown, keys accepted outside a terminal, keys accepted in a terminal, action]
 const SHORTCUTS = [
   ["sc.g_conv", "sc.new", "Ctrl+N", ["ctrl+n"], ["ctrl+shift+n"], () => openWizard()],
+  ["sc.g_conv", "sc.quick_new", "Ctrl+Alt+N", ["ctrl+alt+n"], ["ctrl+alt+n"], () => quickCreate()],
   ["sc.g_conv", "sc.palette", "Ctrl+P", ["ctrl+p"], ["ctrl+shift+p"], () => openPalette()],
   [
     "sc.g_conv",
@@ -5922,9 +6099,11 @@ document.addEventListener("contextmenu", (e) => {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     if ($(".modal.settings").classList.contains("full")) return $("[data-fullscreen]").click();
+    const hadOverlay = $$(".overlay").some((o) => !o.hidden);
     $$(".overlay").forEach((o) => (o.hidden = true));
     closeSetup();
     $("#dirsPop").hidden = true;
+    if (!hadOverlay && wiz.active && state.terms.size > 0) closeWizard();
     if (hooksState.open) {
       hooksState.open = false;
       renderHooksDrawer();
@@ -6858,9 +7037,12 @@ function renderHooksDrawer() {
     renderHooksPill();
   };
   head.append(refresh, close);
+  const prevScroll = $(".hooks-drawer-list", drawer)?.scrollTop || 0;
   const list = el("div", "hooks-drawer-list");
   for (const r of hooksState.repos) list.append(hookRepoRow(r));
   drawer.replaceChildren(head, list);
+  if (prevScroll) list.scrollTop = prevScroll;
+  positionDrawerAbove(drawer, $("#sbHooks"));
 }
 
 async function refreshHooks({ force = false, checkRemote = false } = {}) {
@@ -6902,6 +7084,7 @@ async function refreshHooks({ force = false, checkRemote = false } = {}) {
 
 $("#sbHooks").onclick = () => {
   hooksState.open = !hooksState.open;
+  if (hooksState.open) closeStatusDrawers("hooks");
   renderHooksPill();
   renderHooksDrawer();
 };
@@ -7005,6 +7188,7 @@ function renderServicesDrawer() {
   foot.append(cfgBtn);
 
   drawer.replaceChildren(head, list, foot);
+  positionDrawerAbove(drawer, $("#sbServices"));
 }
 
 async function refreshServices() {
@@ -7048,9 +7232,47 @@ async function refreshServices() {
 
 $("#sbServices").onclick = () => {
   servicesState.open = !servicesState.open;
+  if (servicesState.open) closeStatusDrawers("services");
   renderServicesPill();
   renderServicesDrawer();
 };
+
+/** Position a status-bar popup directly above its trigger button, clamped to the viewport. */
+function positionDrawerAbove(drawer, anchor) {
+  if (!drawer || drawer.hidden || !anchor || anchor.hidden) return;
+  const rect = anchor.getBoundingClientRect();
+  const width = drawer.offsetWidth || 440;
+  const pad = 12;
+  const idealLeft = rect.left + rect.width / 2 - width / 2;
+  const left = Math.max(pad, Math.min(idealLeft, window.innerWidth - width - pad));
+  const bottom = Math.max(34, window.innerHeight - rect.top + 6);
+  drawer.style.left = `${Math.round(left)}px`;
+  drawer.style.right = "auto";
+  drawer.style.bottom = `${Math.round(bottom)}px`;
+}
+
+function closeStatusDrawers(except = "") {
+  if (except !== "hooks" && hooksState.open) {
+    hooksState.open = false;
+    renderHooksPill();
+    renderHooksDrawer();
+  }
+  if (except !== "services" && servicesState.open) {
+    servicesState.open = false;
+    renderServicesPill();
+    renderServicesDrawer();
+  }
+  if (except !== "net" && net.drawerOpen) {
+    net.drawerOpen = false;
+    renderNet();
+  }
+}
+
+window.addEventListener("resize", () => {
+  if (hooksState.open) positionDrawerAbove($("#hooksDrawer"), $("#sbHooks"));
+  if (servicesState.open) positionDrawerAbove($("#servicesDrawer"), $("#sbServices"));
+  if (net.drawerOpen) positionDrawerAbove($("#netDrawer"), $("#sbNet"));
+});
 
 setInterval(() => {
   const key = state.current?.key;
@@ -7672,6 +7894,12 @@ window.addEventListener("unhandledrejection", (e) =>
     .then((tc) => (state.taskCommands = tc))
     .catch(() => {});
   await loadPage(true);
+  if (!state.current) {
+    initWizDraft();
+    renderWizard();
+    renderWizFiles();
+    renderTabs();
+  }
   setInterval(refresh, 15000);
   // A conversation appeared in an agent's store (a new one, Claude's /clear or /new): read the
   // list at once rather than at the next refresh. At most one read per half second, as
