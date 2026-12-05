@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.8.1",
+    "date": "2026-12-05",
+    "items": [
+      {
+        "en": "Hooks: a lefthook script is no longer taken for a pre-commit one",
+        "fr": "Hooks : un script lefthook n'est plus pris pour un script pre-commit"
+      }
+    ]
+  },
+  {
     "version": "0.8.0",
     "date": "2026-12-05",
     "items": [
