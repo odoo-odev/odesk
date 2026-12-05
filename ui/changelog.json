@@ -1,5 +1,32 @@
 [
   {
+    "version": "0.8.0",
+    "date": "2026-12-05",
+    "items": [
+      {
+        "en": "Tokens and estimated cost per conversation, with an editable price table",
+        "fr": "Jetons et coût estimé par conversation, avec une table de prix modifiable"
+      },
+      {
+        "en": "Pull request title and description written by the AI from the branch's commits",
+        "fr": "Titre et description de pull request rédigés par l'IA à partir des commits de la branche"
+      },
+      {
+        "en": "Odoo version of the repository in the status bar",
+        "fr": "Version d'Odoo du dépôt dans la barre d'état"
+      },
+      {
+        "en": "Allowed domains per profile in the settings",
+        "fr": "Domaines autorisés par profil dans les réglages"
+      },
+      {
+        "en": "Database choice for a new conversation, with an opt-in keep and a confirmation for non-neutralized databases",
+        "fr": "Choix de la base d'une nouvelle conversation, avec conservation optionnelle et confirmation pour les bases non neutralisées"
+      },
+      { "en": "gitleaks checked by the setup assistant", "fr": "gitleaks vérifié par l'assistant de démarrage" }
+    ]
+  },
+  {
     "version": "0.7.0",
     "date": "2026-12-05",
     "items": [
