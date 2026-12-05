@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.9.1",
+    "date": "2026-12-05",
+    "items": [
+      {
+        "en": "A conversation whose folders hold secrets waits for your confirmation before it starts (the choice is journaled)",
+        "fr": "Une conversation dont les dossiers contiennent des secrets attend votre confirmation avant de démarrer (le choix est journalisé)"
+      }
+    ]
+  },
+  {
     "version": "0.9.0",
     "date": "2026-12-05",
     "items": [
