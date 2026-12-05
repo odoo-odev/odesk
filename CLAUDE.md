@@ -27,8 +27,11 @@ themselves: say so, never claim the Rust code was compiled.
 
 - **Commits**: one concern per commit, `[TAG] scope: what changed` (tags: ADD FIX IMP REF REM REV MOV REL I18N PERF
   CLN LINT MERGE), enforced by `scripts/check-commit-msg.mjs`. Never `--no-verify`; fix what the hooks report.
-- **Hooks** (`lefthook.yml`): commit = prettier, eslint, rustfmt, clippy, gitleaks on staged files; push = polyscan,
-  eslint, prettier, rust on the whole tree. Same checks as the CI.
+- **Hooks** (`lefthook.yml`): commit = prettier, eslint, rustfmt, clippy, gitleaks on staged files; push = version bump
+  (`scripts/check-version.mjs`), polyscan, eslint, prettier, rust on the whole tree. Same checks as the CI.
+- **Version**: semver, identical in `package.json`, `src-tauri/Cargo.toml` (+ `Cargo.lock`) and
+  `src-tauri/tauri.conf.json`. A push changing `ui/` or `src-tauri/src` needs a bump: minor if it holds an `[ADD]`
+  commit, patch otherwise.
 - **Polyscan ratchet**: `max_complexity` in `.polyscan.toml` only goes down. A function over the limit is split,
   the limit is never raised.
 - **Pinned dependencies**: exact versions in `package.json`, no `^`. A new dependency needs a reason; npm is a

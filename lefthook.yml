@@ -47,6 +47,9 @@ pre-commit:
 pre-push:
   parallel: true
   commands:
+    # The app changed: the version (semver) was bumped, the same in the three files.
+    version:
+      run: node scripts/check-version.mjs
     # Complexity, dead code and dependency cycles; thresholds in .polyscan.toml.
     polyscan:
       run: npx --no-install polyscan check --quiet .
