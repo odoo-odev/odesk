@@ -2979,6 +2979,9 @@ html.translucent .empty {
 .tabbar.fade-l.fade-r {
   mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
 }
+body.tab-scroll .tab {
+  flex: 0 0 180px;
+}
 body.tabs-mode .chat-head .ttl-wrap {
   display: none;
 }
@@ -2994,7 +2997,7 @@ body.tabs-mode .chat-head .ttl-wrap:has(.ttl-edit:not([hidden])) {
   height: 30px;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 6px;
   padding: 0 22px 0 12px;
   border-radius: 7px;
@@ -3440,7 +3443,7 @@ body.open-tabs #newConv {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   line-height: 1.2;
 }
 .tab-lbl .tab-t {
@@ -3565,6 +3568,27 @@ body.head-icons.tabs-mode .tab[aria-selected="true"] {
 body.head-icons.tabs-mode .tab.in-group[aria-selected="true"] {
   background: var(--surface);
   box-shadow: none;
+}
+/* Default "line" tab style: no outline, each tab has its own underline in its group's colour,
+   not joined to its neighbours; the active one is solid, the others faint. */
+body:not(.tab-chrome) .tab-group.has-tabs::after {
+  display: none;
+}
+body:not(.tab-chrome) .tab.in-group.in-group,
+body:not(.tab-chrome) .tab.in-group.in-group[aria-selected="true"] {
+  height: 30px;
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border: 0;
+  border-radius: 7px 7px 0 0;
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--grp, var(--muted)) 35%, transparent);
+}
+body:not(.tab-chrome) .tab.two-lines.in-group,
+body:not(.tab-chrome) .tab.two-lines.in-group[aria-selected="true"] {
+  height: 36px;
+}
+body:not(.tab-chrome) .tab.in-group.in-group.in-group[aria-selected="true"] {
+  box-shadow: inset 0 -2px 0 var(--grp, var(--muted));
 }
 /* "Joined" tab style, as in Chrome: the active tab is the page's own colour, outlined in its
    group's colour (the accent without one) on top and sides. The outline flares out through two

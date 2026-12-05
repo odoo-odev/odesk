@@ -209,6 +209,7 @@ const PREF_DEFAULTS = {
   activeProfile: "", // selected profile id in the sidebar switcher ("" = all)
   label: "title",
   openAs: "list", // running conversations: "list" (Active group) or "tabs" (above the terminal)
+  tabOverflow: "shrink", // many tabs: "shrink" them down to a minimum width, or "scroll" at a fixed width
   tabStyle: "line", // active tab: "line" (outlined, as before) or "chrome" (joined to the content, rounded)
   tabPath: true, // the folder name under each tab's title
   sidePeek: true, // list hidden: pointing at the left edge slides it over the terminal
@@ -1884,7 +1885,7 @@ function setPref(key, value) {
   state.prefs[key] = value;
   savePrefs();
   if (key === "lang") return applyLang();
-  if (key === "headIcons" || key === "tabStyle") applyHeadLayout();
+  if (key === "headIcons" || key === "tabStyle" || key === "tabOverflow") applyHeadLayout();
   if (key === "sbHidden") applySbItems();
   syncPrefControls();
   if (needsAll() !== was) loadPage(true);
@@ -5999,6 +6000,7 @@ function applyHeadLayout() {
   const csd = on && csdOk() && $("#setup").hidden;
   document.body.classList.toggle("head-icons", on);
   document.body.classList.toggle("tab-chrome", state.prefs.tabStyle === "chrome");
+  document.body.classList.toggle("tab-scroll", state.prefs.tabOverflow === "scroll");
   document.body.classList.toggle("csd", csd);
   syncConvBar();
   if (/Linux/.test(navigator.userAgent))
