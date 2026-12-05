@@ -4112,7 +4112,11 @@ async function gitRun(cmd, extra = {}) {
   });
   gitp.busy = false;
   out.classList.add(res.ok ? "ok" : "ko");
-  out.textContent = `${lastLines(res.output) || (res.ok ? T("git.done") : T("git.failed"))}\n${T("git.see_output")}`;
+  // The Output panel already holds what git said: one line here, the tail only for a fetch
+  // that failed, as the panel stays closed for it.
+  const verdict = res.ok ? T("git.done") : T("git.failed");
+  const tail = cmd === "git_fetch" && !res.ok ? `${lastLines(res.output)}\n` : "";
+  out.textContent = `${tail}${verdict} ${T("git.see_output")}`;
   if (res.ok && cmd === "git_commit") $("#gitMsg").value = "";
   gitCache.delete(gitp.path);
   await gitRefresh();
@@ -4686,7 +4690,7 @@ $("#prCreate").onclick = async () => {
   });
   btn.disabled = false;
   out.classList.add(res.ok ? "ok" : "ko");
-  out.textContent = `${lastLines(res.output) || (res.ok ? T("git.done") : T("git.failed"))}\n${T("git.see_output")}`;
+  out.textContent = `${res.ok ? T("git.done") : T("git.failed")} ${T("git.see_output")}`;
   gitCache.delete(gitp.path);
   requestGitInfo(true);
   if (!res.ok) return;
