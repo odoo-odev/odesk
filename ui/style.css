@@ -2821,11 +2821,24 @@ nav .ico {
   padding-right: 52px;
 }
 /* one line: the time sits after the title, so the room for the button goes after the time */
-body.condensed .conv.has-quit {
-  padding-right: 60px;
-}
 body.condensed .conv.has-quit .t {
   padding-right: 0;
+}
+/* one line: no room kept for the "⋯", it takes the place of the time on hover */
+body.condensed .conv {
+  padding-right: 8px;
+}
+body.condensed .conv.has-quit {
+  padding-right: 30px;
+}
+body.condensed .conv[aria-selected="true"]:not(:hover):not(:focus-within) .more:not([aria-expanded="true"]),
+body.condensed .conv[aria-selected="true"]:not(:hover):not(:focus-within) .quit {
+  opacity: 0;
+}
+body.condensed .conv:hover .m,
+body.condensed .conv:focus-within .m,
+body.condensed .conv:has(.more[aria-expanded="true"]) .m {
+  visibility: hidden;
 }
 
 /* list shown / hidden: one button each side */
