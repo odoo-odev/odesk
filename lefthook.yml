@@ -39,6 +39,10 @@ pre-commit:
       skip:
         - run: "! command -v gitleaks >/dev/null"
       run: gitleaks git --staged --redact --no-banner
+    # README badges (lines of code, polyscan score, versions) rebuilt from the code, staged with it.
+    badges:
+      glob: "*.{js,css,html,rs,toml}"
+      run: node scripts/badges.mjs && git add docs/badges
 
 pre-push:
   parallel: true
