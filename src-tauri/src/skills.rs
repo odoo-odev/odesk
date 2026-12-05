@@ -177,7 +177,13 @@ fn valid_branch(name: &str) -> bool {
 /// Set `[skills] branch` in `odev.cfg` and switch the local `ps-ai-skills` clone in place so
 /// existing odev symlinks keep pointing to the same directory.
 #[tauri::command]
-pub fn set_skills_branch(branch: String) -> Result<String, String> {
+pub async fn set_skills_branch(branch: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || set_skills_branch_sync(branch))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn set_skills_branch_sync(branch: String) -> Result<String, String> {
     let clean = branch.trim().to_string();
     if !valid_branch(&clean) {
         return Err(format!("Invalid branch name: {clean}"));

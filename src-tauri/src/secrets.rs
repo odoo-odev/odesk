@@ -81,8 +81,7 @@ fn rules(findings: &[Finding]) -> Vec<&str> {
     names
 }
 
-#[tauri::command]
-pub fn secrets_scan(paths: Vec<String>) -> Result<ScanReport, String> {
+fn secrets_scan_sync(paths: Vec<String>) -> Result<ScanReport, String> {
     let mut dirs: Vec<String> = paths
         .iter()
         .filter_map(|p| Path::new(p).canonicalize().ok())
@@ -111,6 +110,13 @@ pub fn secrets_scan(paths: Vec<String>) -> Result<ScanReport, String> {
         }),
     );
     Ok(report)
+}
+
+#[tauri::command]
+pub async fn secrets_scan(paths: Vec<String>) -> Result<ScanReport, String> {
+    tauri::async_runtime::spawn_blocking(move || secrets_scan_sync(paths))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]

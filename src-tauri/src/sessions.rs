@@ -379,7 +379,16 @@ fn attach_profile(mut s: Session, profiles: &[crate::profiles::Profile]) -> Sess
 /// CLI), most recently used first. With a query, titles and working directories are
 /// matched case-insensitively.
 #[tauri::command]
-pub fn list_sessions(offset: usize, limit: usize, query: Option<String>) -> Page {
+pub async fn list_sessions(offset: usize, limit: usize, query: Option<String>) -> Page {
+    tauri::async_runtime::spawn_blocking(move || list_sessions_sync(offset, limit, query))
+        .await
+        .unwrap_or(Page {
+            items: vec![],
+            total: 0,
+        })
+}
+
+fn list_sessions_sync(offset: usize, limit: usize, query: Option<String>) -> Page {
     let files = scan();
     let others = agents::sessions();
     let profiles = crate::profiles::load_profiles();

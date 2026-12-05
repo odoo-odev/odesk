@@ -233,7 +233,13 @@ pub fn save_projects_config(config: ProjectsConfig) -> Result<ProjectsConfig, St
 }
 
 #[tauri::command]
-pub fn audit_folders() -> Result<FolderAudit, String> {
+pub async fn audit_folders() -> Result<FolderAudit, String> {
+    tauri::async_runtime::spawn_blocking(audit_folders_sync)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn audit_folders_sync() -> Result<FolderAudit, String> {
     let path = projects_file();
     let cfg = read_at(&path)?;
     let convs = load_convs();
