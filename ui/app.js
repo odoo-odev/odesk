@@ -6120,7 +6120,7 @@ function folderAuditDirRow(entry, d) {
   return row;
 }
 function folderAuditCard(entry) {
-  const card = el("div", "card");
+  const card = el("div", "card folder-card");
   const head = el("div", "row between");
   const title = el("div", "row");
   title.append(
@@ -8302,7 +8302,7 @@ function domainCard(list) {
     }
     chips.append(chip);
   }
-  card.append(chips);
+  if (list.hosts.length) card.append(chips);
   if (!profile) return (card.append(el("p", "hint", T("dom.shared_hint"))), card);
   if (!list.hosts.length) card.append(el("p", "hint", T("dom.none")));
   const input = el("input", "input mono");

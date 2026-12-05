@@ -1484,14 +1484,28 @@ body.starting #profileSwitch {
   flex-wrap: wrap;
   gap: 6px;
 }
+.dom-card,
+.folder-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+}
+.dom-card .hint,
+.folder-card .hint {
+  margin: 0;
+}
 .dom-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   border: 1px solid var(--line-strong);
   border-radius: 999px;
-  padding: 2px 4px 2px 10px;
+  padding: 3px 10px;
   font-size: 0.76rem;
+}
+.dom-chip:has(.net-close) {
+  padding-right: 4px;
 }
 .chip {
   border: 1px dashed var(--line-strong);
