@@ -426,6 +426,8 @@ const I18N = {
       "{path} is one of your personal top-level folders (Documents, Downloads, Desktop…): the agent would get read/write access to all of it.",
     "risk.odev_home":
       "{path} is inside odev's own folder ({odev}): the agent could change odev's worktrees and virtualenvs.",
+    "risk.desk_config":
+      "{path} exposes Odesk's own configuration: an agent must never be able to modify its folders, launchers or profiles.",
     "risk.fallback":
       "odev does not work there: it silently starts in its playground ({playground}) instead. Pick “odev playground”, or a folder outside odev's.",
     "risk.blocked": "Pick another working directory to continue.",
@@ -974,6 +976,24 @@ const I18N = {
     "audit.k.net.revoke": "Network: host removed",
     "audit.k.net.allow_add": "Network: domain allowed for a profile",
     "audit.k.net.allow_remove": "Network: domain no longer allowed for a profile",
+    "audit.k.dirs.project": "Folders: project extra folders updated",
+    "nav.folders": "Folder audit",
+    "folders.title": "Folder audit",
+    "folders.sub":
+      "Extra folders configured across projects, groups and conversations (stored in projects.json and conversations.json, outside the sandbox).",
+    "folders.open_cfg": "Show projects.json",
+    "folders.refresh": "↻ Refresh",
+    "folders.empty": "No extra folders configured.",
+    "folders.summary": "{total} folder(s) across {entries} item(s) · {warnings} warning(s)",
+    "folders.scope_project": "Project",
+    "folders.scope_group": "Group",
+    "folders.scope_conversation": "Conversation",
+    "folders.too_many": "Many folders ({n})",
+    "folders.blocked": "Blocked (Odesk config)",
+    "folders.risky": "Too broad ({reason})",
+    "folders.missing": "Missing on disk",
+    "folders.remove": "Remove {path}",
+    "folders.removed": "Folder removed",
     "nav.domains": "Allowed domains",
     "dom.title": "Allowed domains",
     "dom.sub":
@@ -1423,6 +1443,8 @@ const I18N = {
       "{path} est un de vos dossiers personnels de premier niveau (Documents, Téléchargements, Bureau…) : l'agent aurait accès en lecture/écriture à tout son contenu.",
     "risk.odev_home":
       "{path} est dans le dossier d'odev lui-même ({odev}) : l'agent pourrait modifier les worktrees et virtualenvs d'odev.",
+    "risk.desk_config":
+      "{path} expose la configuration d'Odesk : un agent ne doit jamais pouvoir modifier ses dossiers, lanceurs ou profils.",
     "risk.fallback":
       "odev n'y travaille pas : il démarre sans prévenir dans son playground ({playground}). Choisissez « odev playground », ou un dossier hors de celui d'odev.",
     "risk.blocked": "Choisissez un autre dossier de travail pour continuer.",
@@ -1983,6 +2005,24 @@ const I18N = {
     "audit.k.net.revoke": "Réseau : hôte retiré",
     "audit.k.net.allow_add": "Réseau : domaine autorisé pour un profil",
     "audit.k.net.allow_remove": "Réseau : domaine retiré d'un profil",
+    "audit.k.dirs.project": "Dossiers : dossiers de projet mis à jour",
+    "nav.folders": "Audit dossiers",
+    "folders.title": "Audit des dossiers",
+    "folders.sub":
+      "Dossiers supplémentaires configurés par projet, groupe et conversation (stockés dans projects.json et conversations.json, hors sandbox).",
+    "folders.open_cfg": "Afficher projects.json",
+    "folders.refresh": "↻ Rafraîchir",
+    "folders.empty": "Aucun dossier supplémentaire configuré.",
+    "folders.summary": "{total} dossier(s) sur {entries} élément(s) · {warnings} alerte(s)",
+    "folders.scope_project": "Projet",
+    "folders.scope_group": "Groupe",
+    "folders.scope_conversation": "Conversation",
+    "folders.too_many": "Beaucoup de dossiers ({n})",
+    "folders.blocked": "Bloqué (config Odesk)",
+    "folders.risky": "Trop large ({reason})",
+    "folders.missing": "Introuvable sur le disque",
+    "folders.remove": "Retirer {path}",
+    "folders.removed": "Dossier retiré",
     "nav.domains": "Domaines autorisés",
     "dom.title": "Domaines autorisés",
     "dom.sub":

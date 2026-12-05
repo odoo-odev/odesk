@@ -99,14 +99,15 @@ clic droit → Ouvrir, ou `xattr -dr com.apple.quarantine "/Applications/Odesk.a
 
 ## Fichiers utilisés
 
-| Quoi                      | Où                                                                                                                              |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Conversations             | `~/.claude/projects/*/*.jsonl` (lecture seule)                                                                                  |
-| Réglages par conversation | `~/.config/odev-desk/conversations.json`                                                                                        |
-| Prix des tokens           | `~/.config/odev-desk/prices.json` (estimation du coût d'une conversation ; réglages > Avancé)                                   |
-| Profils par dossiers      | `~/.config/odev-desk/profiles.json`                                                                                             |
-| Documents d'une tâche     | `~/.config/odev-desk/task-docs/<horodatage>/` (copies des fichiers joints à l'analyse ou au scaffold d'une tâche)               |
-| Historique de CLAUDE.md   | `~/.config/odev-desk/claude-md-history/`                                                                                        |
-| Journal de sécurité       | `~/.config/odev-desk/audit.jsonl` (réponses réseau, pushs, analyses de secrets ; réglages > Journal ; tourne à 2 Mo)            |
-| Config odev               | `~/.config/odev/odev.cfg` (copie `odev.cfg.odev-desk.bak` au premier enregistrement)                                            |
-| Skills                    | `<paths.repositories>/<dépôt>/skills/*/SKILL.md`, dépôts lus dans `[skills] repositories` (défaut : ps-ai-skills, bs-ai-skills) |
+| Quoi                       | Où                                                                                                                              |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Conversations              | `~/.claude/projects/*/*.jsonl` (lecture seule)                                                                                  |
+| Réglages par conversation  | `~/.config/odev-desk/conversations.json`                                                                                        |
+| Réglages projets & groupes | `~/.config/odev-desk/projects.json` (dossiers supplémentaires, lanceurs, agent et yolo par projet/groupe ; hors sandbox)        |
+| Prix des tokens            | `~/.config/odev-desk/prices.json` (estimation du coût d'une conversation ; réglages > Avancé)                                   |
+| Profils par dossiers       | `~/.config/odev-desk/profiles.json`                                                                                             |
+| Documents d'une tâche      | `~/.config/odev-desk/task-docs/<horodatage>/` (copies des fichiers joints à l'analyse ou au scaffold d'une tâche)               |
+| Historique de CLAUDE.md    | `~/.config/odev-desk/claude-md-history/`                                                                                        |
+| Journal de sécurité        | `~/.config/odev-desk/audit.jsonl` (réponses réseau, pushs, analyses de secrets ; réglages > Journal ; tourne à 2 Mo)            |
+| Config odev                | `~/.config/odev/odev.cfg` (copie `odev.cfg.odev-desk.bak` au premier enregistrement)                                            |
+| Skills                     | `<paths.repositories>/<dépôt>/skills/*/SKILL.md`, dépôts lus dans `[skills] repositories` (défaut : ps-ai-skills, bs-ai-skills) |

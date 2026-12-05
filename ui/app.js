@@ -237,9 +237,43 @@ const PREF_DEFAULTS = {
   allowYolo: false,
   mdFull: false,
 };
+const PROJECT_CFG_KEYS = ["projectDirs", "groupSettings", "launchers", "projectAgent", "projectYolo", "allowYolo"];
+function projectConfigPayload() {
+  return {
+    projectDirs: state.prefs.projectDirs || {},
+    groupSettings: state.prefs.groupSettings || {},
+    launchers: state.prefs.launchers || [],
+    projectAgent: state.prefs.projectAgent || {},
+    projectYolo: state.prefs.projectYolo || {},
+    allowYolo: !!state.prefs.allowYolo,
+  };
+}
+function applyProjectConfig(cfg) {
+  if (!cfg || typeof cfg !== "object") return;
+  for (const k of PROJECT_CFG_KEYS) if (k in cfg) state.prefs[k] = cfg[k];
+}
+async function loadProjectConfig() {
+  const cfg = await call("get_projects_config").catch(() => null);
+  applyProjectConfig(cfg);
+}
+async function saveProjectConfig() {
+  try {
+    const saved = await invoke("save_projects_config", { config: projectConfigPayload() });
+    applyProjectConfig(saved);
+  } catch (e) {
+    toast(String(e), true);
+  }
+}
+function uiPrefsSnapshot() {
+  const copy = { ...state.prefs };
+  for (const k of PROJECT_CFG_KEYS) delete copy[k];
+  return copy;
+}
 function loadPrefs() {
   try {
-    const p = { ...PREF_DEFAULTS, ...JSON.parse(localStorage.getItem(PREFS_KEY) || "{}") };
+    const raw = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}");
+    for (const k of PROJECT_CFG_KEYS) delete raw[k];
+    const p = { ...PREF_DEFAULTS, ...raw };
     // A launcher equal to a built-in default is not a customisation: follow the current default.
     if (p.launcher === DEFAULT_LAUNCHER || OLD_DEFAULT_LAUNCHERS.includes(p.launcher)) p.launcher = null;
     // The former role became explicit choices: Sales → demo databases, Marketing → documentation.
@@ -257,7 +291,7 @@ function loadPrefs() {
 }
 function savePrefs() {
   try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify(state.prefs));
+    localStorage.setItem(PREFS_KEY, JSON.stringify(uiPrefsSnapshot()));
   } catch {
     /* not persisted */
   }
@@ -1411,6 +1445,8 @@ function newTabEl() {
   const title = el("span", "tab-t", T("head.new"));
   tab.title = T("head.new");
   const cwd = wiz.draft?.cwd || "";
+  const newAccent = (cwd ? profileForCwd(cwd)?.accent : "") || activeProfileObj()?.accent || "";
+  if (newAccent) tab.style.setProperty("--grp", newAccent);
   if (state.prefs.tabPath && cwd) {
     const label = el("span", "tab-lbl");
     label.append(title, el("span", "tab-p", baseName(cwd)));
@@ -1731,6 +1767,7 @@ function openGroupMenu(g, x, y) {
           state.prefs.groupSettings = settings;
           if (state.prefs.groupFilter === g.id) state.prefs.groupFilter = null;
           savePrefs();
+          saveProjectConfig();
           renderList();
         },
       ],
@@ -2197,7 +2234,8 @@ function profileForCwd(cwd) {
 }
 
 const activeProfileObj = () => profileById(PROFILE_WIN || state.prefs.activeProfile);
-const effectiveProfile = () => activeProfileObj() || state.currentProfile;
+const wizardProfile = () => (wiz.active && wiz.draft?.cwd ? profileForCwd(wiz.draft.cwd) : null);
+const effectiveProfile = () => wizardProfile() || activeProfileObj() || state.currentProfile;
 /** The profile id of conversation `s` ("" for none): the backend's, else its folder's. */
 const sessionProfileId = (s) => profileById(s.profile)?.id || profileForCwd(s.cwd || s.last_cwd)?.id || "";
 function sessionMatchesProfile(s, profile) {
@@ -5044,6 +5082,8 @@ function focusWizard() {
   if (!wiz.draft) initWizDraft();
   wiz.open = true;
   wiz.active = true;
+  applyBrand();
+  renderProfileBadge();
   for (const t of state.terms.values()) t.el.hidden = true;
   $("#empty").hidden = false;
   renderWizard();
@@ -5115,7 +5155,11 @@ async function addDir(dirs, path, cwd = "") {
   if (!path || dirs.includes(path)) return false;
   const [r, w] = await Promise.all([workdirRisk(path), workdirRisk(cwd)]);
   if (r?.risky) {
-    toast(T("risk.dir_refused", { path: shortPath(r.resolved) }), true);
+    const msg =
+      r.reason === "desk_config"
+        ? T("risk.desk_config", { path: shortPath(r.resolved) })
+        : T("risk.dir_refused", { path: shortPath(r.resolved) });
+    toast(msg, true);
     return false;
   }
   // The working directory again: nothing more is opened, and its odev plugins stay read-only.
@@ -5753,6 +5797,7 @@ const TABS = [
   "adv",
   "hist",
   "audit",
+  "folders",
   "system",
   "news",
   "debug",
@@ -5779,6 +5824,7 @@ async function openTab(tab) {
   if (tab === "adv") (syncPrefControls(), renderLaunchers(), loadUpdateChannel(), loadPrices());
   if (tab === "hist") renderActivity();
   if (tab === "audit") renderAudit();
+  if (tab === "folders") await renderFoldersAudit();
   if (tab === "domains") renderDomains();
   if (tab === "news") loadNews();
   if (tab === "debug") await loadDebug();
@@ -5924,7 +5970,7 @@ function addFolderLauncher(folder) {
   const list = state.prefs.launchers || [];
   if (!list.some((l) => l.folder === folder)) {
     state.prefs.launchers = [...list, { folder, template: state.prefs.launcher || DEFAULT_LAUNCHER }];
-    savePrefs();
+    saveProjectConfig();
   }
   openTab("adv").then(() => {
     const i = state.prefs.launchers.findIndex((l) => l.folder === folder);
@@ -5954,7 +6000,7 @@ $("#pickDirBrowse").onclick = async () => {
 };
 $("#prefYolo").onchange = (e) => {
   state.prefs.allowYolo = e.target.checked;
-  savePrefs();
+  saveProjectConfig();
 };
 $("#prefNotify").addEventListener("change", (e) => e.target.value !== "off" && askNotifyPermission());
 
@@ -6040,6 +6086,75 @@ $("#auditExport").onclick = async () => {
   const list = await call("audit_log", { prefix: "", limit: 2000 });
   copyText(JSON.stringify(list, null, 2), T("audit.copied"));
 };
+let lastFolderAuditPath = "";
+function folderAuditLabel(entry) {
+  if (entry.scope === "group") {
+    const g = (state.prefs.groups || []).find((x) => x.id === entry.key);
+    return g ? g.name : entry.key;
+  }
+  if (entry.scope === "conversation") {
+    const s = state.sessions.find((x) => x.id === entry.key);
+    return s?.title || entry.key;
+  }
+  return shortPath(entry.key);
+}
+function folderAuditDirRow(entry, d) {
+  const row = el("div", "row between");
+  const left = el("div", "row");
+  const pathEl = el("span", "mono", shortPath(d.path));
+  pathEl.title = d.resolved;
+  left.append(pathEl);
+  if (d.blocked) left.append(el("span", "pill err", T("folders.blocked")));
+  else if (d.risky) left.append(el("span", "pill warn", T("folders.risky", { reason: d.reason || "" })));
+  if (d.missing) left.append(el("span", "pill", T("folders.missing")));
+  const del = el("button", "icon-btn sm", "✕");
+  del.setAttribute("aria-label", T("folders.remove", { path: shortPath(d.path) }));
+  del.onclick = async () => {
+    await call("remove_audited_folder", { scope: entry.scope, key: entry.key, dir: d.path });
+    await loadProjectConfig();
+    state.settings = await call("get_conv_settings").catch(() => state.settings);
+    toast(T("folders.removed"));
+    await renderFoldersAudit();
+  };
+  row.append(left, del);
+  return row;
+}
+function folderAuditCard(entry) {
+  const card = el("div", "card");
+  const head = el("div", "row between");
+  const title = el("div", "row");
+  title.append(
+    el("span", "pill", T(`folders.scope_${entry.scope}`)),
+    el("strong", entry.scope === "project" ? "mono" : "", folderAuditLabel(entry)),
+  );
+  if (entry.tooMany) head.append(title, el("span", "pill warn", T("folders.too_many", { n: entry.dirs.length })));
+  else head.append(title);
+  const body = el("div", "stack");
+  body.append(...entry.dirs.map((d) => folderAuditDirRow(entry, d)));
+  card.append(head, body);
+  return card;
+}
+function updateFoldersBadge(warnings) {
+  const badge = $("#navFolders");
+  if (!badge) return;
+  badge.hidden = !warnings;
+  badge.textContent = warnings ? String(warnings) : "";
+}
+async function renderFoldersAudit() {
+  const report = await call("audit_folders").catch(() => null);
+  if (!report) return;
+  lastFolderAuditPath = report.configPath || "";
+  updateFoldersBadge(report.warningCount);
+  $("#foldersSummary").textContent = T("folders.summary", {
+    total: report.totalDirs,
+    entries: report.entries.length,
+    warnings: report.warningCount,
+  });
+  $("#foldersEmpty").hidden = report.entries.length > 0;
+  $("#foldersList").replaceChildren(...report.entries.map(folderAuditCard));
+}
+$("#foldersRefresh").onclick = () => renderFoldersAudit();
+$("#foldersReveal").onclick = () => lastFolderAuditPath && invoke("reveal_path", { path: lastFolderAuditPath });
 $("#histClear").onclick = () => {
   try {
     localStorage.removeItem(HIST_KEY);
@@ -6105,14 +6220,14 @@ function renderLaunchers() {
       input.setAttribute("aria-label", T("adv.template_for", { folder: l.folder }));
       input.onchange = () => {
         list[i].template = input.value.trim();
-        savePrefs();
+        saveProjectConfig();
         renderLaunchPreview();
       };
       const del = el("button", "icon-btn sm", "✕");
       del.setAttribute("aria-label", T("adv.remove"));
       del.onclick = () => {
         list.splice(i, 1);
-        savePrefs();
+        saveProjectConfig();
         renderLaunchers();
       };
       row.append(folder, input, del);
@@ -6683,6 +6798,11 @@ function setWizCwd(d, cwd) {
   const agent = agentFor(cwd);
   if (agent && usableAgents().includes(agent)) d.cli = agent;
   d.yolo = yoloFor(cwd);
+  if (wiz.active && wiz.draft === d) {
+    applyBrand();
+    renderProfileBadge();
+    renderTabs();
+  }
 }
 // Right-click on a folder → Project settings: its other folders and its MCP servers, saved
 // together by the dialog's Save.
@@ -6802,14 +6922,14 @@ function saveGroupSettings() {
   if (Object.keys(gs).length) all[pdirs.group] = gs;
   else delete all[pdirs.group];
   state.prefs.groupSettings = all;
-  savePrefs();
+  saveProjectConfig();
 }
 function saveProjectDirs() {
   const all = { ...(state.prefs.projectDirs || {}) };
   if (pdirs.dirs.length) all[pdirs.folder] = [...pdirs.dirs];
   else delete all[pdirs.folder];
   state.prefs.projectDirs = all;
-  savePrefs();
+  saveProjectConfig();
 }
 function renderProjectDirs() {
   const rerender = () => renderProjectDirs();
@@ -8598,22 +8718,29 @@ window.addEventListener("unhandledrejection", (e) =>
   // Another window changed the preferences: follow them. WebKitGTK does not always deliver the
   // storage event to the other windows, so a window also re-reads them when it gets the focus:
   // otherwise it kept, and saved back on its next change, a list shown since hidden elsewhere.
-  const followPrefs = () => {
-    if (localStorage.getItem(PREFS_KEY) === JSON.stringify(state.prefs)) return;
-    state.prefs = loadPrefs();
-    syncPrefControls();
-    renderProfileSwitch();
-    renderProfileBadge();
-    applyHeadLayout();
-    document.body.classList.toggle("no-side", !!state.prefs.sideHidden);
-    applySideWidth();
-    renderList();
+  const followPrefs = async () => {
+    const prevProject = projectConfigPayload();
+    if (localStorage.getItem(PREFS_KEY) !== JSON.stringify(uiPrefsSnapshot())) {
+      state.prefs = { ...loadPrefs(), ...prevProject };
+      syncPrefControls();
+      renderProfileSwitch();
+      renderProfileBadge();
+      applyHeadLayout();
+      document.body.classList.toggle("no-side", !!state.prefs.sideHidden);
+      applySideWidth();
+      renderList();
+    }
+    await loadProjectConfig();
   };
   window.addEventListener("storage", (e) => e.key === PREFS_KEY && followPrefs());
   window.addEventListener("focus", followPrefs);
   document.addEventListener("visibilitychange", () => !document.hidden && followPrefs());
   state.settings = await call("get_conv_settings").catch(() => ({}));
+  await loadProjectConfig();
   await loadProfiles();
+  call("audit_folders")
+    .then((r) => updateFoldersBadge(r?.warningCount || 0))
+    .catch(() => {});
   invoke("yolo_authorized")
     .then((ok) => (state.yoloOk = !!ok))
     .catch(() => {});

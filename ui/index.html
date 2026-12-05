@@ -872,6 +872,10 @@
             <button role="tab" data-tab="audit">
               <span class="ico" data-icon="clock"></span><span data-i18n="nav.audit">Journal</span>
             </button>
+            <button role="tab" data-tab="folders">
+              <span class="ico" data-icon="folder"></span><span data-i18n="nav.folders">Folder audit</span>
+              <span class="badge" id="navFolders" hidden></span>
+            </button>
             <button role="tab" data-tab="news">
               <span class="ico" data-icon="sparkles"></span><span data-i18n="nav.news">What's new</span>
             </button>
@@ -1427,6 +1431,25 @@
             </div>
             <p class="hint" id="auditEmpty" data-i18n="audit.empty">Nothing yet.</p>
             <div id="auditList" class="stack"></div>
+          </section>
+
+          <section class="pane" id="pane-folders" hidden>
+            <div class="pane-head row between">
+              <div>
+                <h3 data-i18n="folders.title">Folder audit</h3>
+                <p class="sub" data-i18n="folders.sub">
+                  Extra folders configured across projects, groups and conversations (stored in projects.json and conversations.json,
+                  outside the sandbox).
+                </p>
+              </div>
+              <div class="row">
+                <button class="btn sm" id="foldersReveal" data-i18n="folders.open_cfg">Show projects.json</button>
+                <button class="btn sm" id="foldersRefresh" data-i18n="folders.refresh">↻ Refresh</button>
+              </div>
+            </div>
+            <p class="hint" id="foldersSummary"></p>
+            <p class="hint" id="foldersEmpty" data-i18n="folders.empty" hidden>No extra folders configured.</p>
+            <div id="foldersList" class="stack"></div>
           </section>
 
           <section class="pane" id="pane-system" hidden>

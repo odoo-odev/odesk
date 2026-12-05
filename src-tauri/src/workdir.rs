@@ -11,10 +11,10 @@ use std::path::{Component, Path, PathBuf};
 
 #[derive(Serialize, Debug, PartialEq)]
 pub struct WorkdirCheck {
-    risky: bool,
-    /// `"home"`, `"user_dir"` or `"odev_home"`, `None` when not risky.
-    reason: Option<String>,
-    resolved: String,
+    pub(crate) risky: bool,
+    /// `"home"`, `"user_dir"`, `"odev_home"` or `"desk_config"`, `None` when not risky.
+    pub(crate) reason: Option<String>,
+    pub(crate) resolved: String,
     playground: String,
     /// odev plugins inside `path`: odev ai mounts them read-only over it, whatever the folder's
     /// own mode, as the agent must not change code odev runs outside its sandbox. Only one of
@@ -104,6 +104,39 @@ fn odev_home(home: &Path) -> PathBuf {
     }
 }
 
+/// Directories holding Odesk's own configuration and WebView storage: an agent must never get
+/// access to them (otherwise it could widen its own extra folders, launchers or yolo flags).
+pub(crate) fn protected_desk_dirs(home: &Path, config_home: &Path) -> Vec<PathBuf> {
+    let data_home = std::env::var_os("XDG_DATA_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".local/share"));
+    vec![
+        resolve(&config_home.join("odev-desk")),
+        resolve(&data_home.join("com.odoo.odev-desk")),
+        resolve(&home.join("Library/Application Support/com.odoo.odev-desk")),
+        resolve(&home.join("Library/WebKit/com.odoo.odev-desk")),
+    ]
+}
+
+fn touches_desk_config(target: &Path, home: &Path, config_home: &Path) -> bool {
+    protected_desk_dirs(home, config_home)
+        .iter()
+        .any(|d| target.starts_with(d) || d.starts_with(target))
+}
+
+/// True when `path` is inside, equal to, or an ancestor of Odesk's own config/storage folders.
+pub(crate) fn is_desk_config_path(path: &str) -> bool {
+    let home = resolve(&dirs::home_dir().unwrap_or_default());
+    let config_home = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".config"));
+    let cwd = std::env::current_dir().unwrap_or_else(|_| home.clone());
+    let target = resolve(&cwd.join(expand_tilde(path.trim(), &home)));
+    touches_desk_config(&target, &home, &config_home)
+}
+
 fn risk_reason(
     target: &Path,
     home: &Path,
@@ -115,6 +148,8 @@ fn risk_reason(
         None
     } else if target == home {
         Some("home")
+    } else if touches_desk_config(target, home, config_home) {
+        Some("desk_config")
     } else if home_root_folders(home, config_home)
         .iter()
         .any(|d| d == target)
@@ -241,8 +276,24 @@ mod tests {
         // Not directly under home, or outside it: not guarded.
         assert_eq!(reason(&h.check("~/Media/Pictures")), None);
         assert_eq!(reason(&h.check("/mnt/music")), None);
-        // Not a configured user dir.
-        assert_eq!(reason(&h.check("~/.config")), None);
+        // Not a configured user dir and does not expose Odesk's config.
+        assert_eq!(reason(&h.check("~/.cache")), None);
+    }
+
+    #[test]
+    fn desk_config_paths_are_guarded() {
+        let h = FakeHome::new(false);
+        assert_eq!(reason(&h.check("~/.config/odev-desk")), Some("desk_config"));
+        assert_eq!(
+            reason(&h.check("~/.config/odev-desk/projects.json")),
+            Some("desk_config")
+        );
+        // Parent folders that would expose Odesk's config/storage are also guarded.
+        assert_eq!(reason(&h.check("~/.config")), Some("desk_config"));
+        assert_eq!(
+            reason(&h.check("~/.local/share/com.odoo.odev-desk")),
+            Some("desk_config")
+        );
     }
 
     #[test]

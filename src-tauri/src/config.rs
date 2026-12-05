@@ -23,11 +23,29 @@ fn conv_file() -> PathBuf {
     desk_dir().join("conversations.json")
 }
 
-fn load_convs() -> Map<String, Value> {
+pub(crate) fn load_convs() -> Map<String, Value> {
     fs::read_to_string(conv_file())
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default()
+}
+
+pub(crate) fn write_private(path: &std::path::Path, text: &str) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    fs::write(path, text).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
+    }
+    Ok(())
+}
+
+pub(crate) fn save_convs(all: &Map<String, Value>) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(all).map_err(|e| e.to_string())?;
+    write_private(&conv_file(), &text)
 }
 
 /// Settings of every conversation, keyed by session id: `{dirs: [], model: ""}`.
@@ -38,11 +56,18 @@ pub fn get_conv_settings() -> Map<String, Value> {
 
 #[tauri::command]
 pub fn set_conv_settings(id: String, settings: Value) -> Result<(), String> {
+    if let Some(dirs) = settings.get("dirs").and_then(|v| v.as_array()) {
+        for dir in dirs.iter().filter_map(|v| v.as_str()) {
+            if crate::workdir::is_desk_config_path(dir) {
+                return Err(format!(
+                    "Cannot expose Odesk configuration directory to an agent: {dir}"
+                ));
+            }
+        }
+    }
     let mut all = load_convs();
     all.insert(id, settings);
-    fs::create_dir_all(desk_dir()).map_err(|e| e.to_string())?;
-    let text = serde_json::to_string_pretty(&all).map_err(|e| e.to_string())?;
-    fs::write(conv_file(), text).map_err(|e| e.to_string())
+    save_convs(&all)
 }
 
 // ---------------------------------------------------------------- odev.cfg

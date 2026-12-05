@@ -9,6 +9,7 @@ mod mcp;
 mod netguard;
 mod odev;
 mod profiles;
+mod projects;
 mod pty;
 mod search;
 mod secrets;
@@ -144,6 +145,10 @@ pub fn run() {
             profiles::save_profiles,
             profiles::delete_profile,
             profiles::resolve_profile,
+            projects::get_projects_config,
+            projects::save_projects_config,
+            projects::audit_folders,
+            projects::remove_audited_folder,
             config::read_odev_cfg,
             config::set_odev_cfg,
             config::read_claude_md,
