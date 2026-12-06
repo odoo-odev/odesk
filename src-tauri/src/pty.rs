@@ -9,12 +9,14 @@ use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize}
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{mpsc, Arc, Mutex, MutexGuard};
 use tauri::{AppHandle, Emitter, State, Window};
 
 struct Pty {
     master: Box<dyn MasterPty + Send>,
-    writer: Box<dyn Write + Send>,
+    /// Bytes for the terminal, written in order by its own thread: a large paste into a
+    /// program that is not reading would otherwise block the main thread.
+    input: mpsc::Sender<Vec<u8>>,
     child: Box<dyn Child + Send + Sync>,
     /// Label of the window showing this terminal: a conversation runs in one window only.
     owner: String,
@@ -108,7 +110,16 @@ fn spawn(
     let child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
     drop(pair.slave);
     let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
-    let writer = pair.master.take_writer().map_err(|e| e.to_string())?;
+    let mut writer = pair.master.take_writer().map_err(|e| e.to_string())?;
+    let (input, keys) = mpsc::channel::<Vec<u8>>();
+    // Ends when the terminal is dropped (its sender with it) or its process is gone.
+    std::thread::spawn(move || {
+        for bytes in keys {
+            if writer.write_all(&bytes).is_err() {
+                break;
+            }
+        }
+    });
 
     let (data_ev, exit_ev) = (format!("pty-data-{id}"), format!("pty-exit-{id}"));
     let replaced = Arc::new(AtomicBool::new(false));
@@ -133,7 +144,7 @@ fn spawn(
         id,
         Pty {
             master: pair.master,
-            writer,
+            input,
             child,
             owner: owner.label().to_string(),
             replaced,
@@ -208,11 +219,11 @@ pub fn pty_spawn_shell(
 
 #[tauri::command]
 pub fn pty_write(state: State<PtyState>, id: String, data: String) -> Result<(), String> {
-    let mut map = lock(&state);
-    let pty = map.get_mut(&id).ok_or("terminal closed")?;
-    pty.writer
-        .write_all(data.as_bytes())
-        .map_err(|e| e.to_string())
+    let map = lock(&state);
+    let pty = map.get(&id).ok_or("terminal closed")?;
+    pty.input
+        .send(data.into_bytes())
+        .map_err(|_| "terminal closed".to_string())
 }
 
 #[tauri::command]
