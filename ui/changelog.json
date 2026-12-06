@@ -1,5 +1,257 @@
 [
   {
+    "version": "0.15.5",
+    "date": "2026-12-06",
+    "items": [
+      {
+        "en": "Source control: one click on a repository's header folds or unfolds it",
+        "fr": "Gestion de source : un seul clic sur l'en-tête d'un dépôt le replie ou le déplie"
+      },
+      {
+        "en": "What's new lists every version again",
+        "fr": "Nouveautés liste à nouveau toutes les versions"
+      }
+    ]
+  },
+  {
+    "version": "0.15.4",
+    "date": "2026-12-06",
+    "items": [
+      {
+        "en": "Wizard: pick the agent for a task analysis or scaffold",
+        "fr": "Assistant : choix de l'agent pour l'analyse ou le scaffold d'une tâche"
+      },
+      {
+        "en": "Wizard: says why Start waits for a working folder in a task mode",
+        "fr": "Assistant : indique pourquoi Démarrer attend un dossier de travail dans un mode tâche"
+      }
+    ]
+  },
+  {
+    "version": "0.15.3",
+    "date": "2026-12-06",
+    "items": [
+      {
+        "en": "Menus have icons, groups and submenus",
+        "fr": "Les menus ont des icônes, des groupes et des sous-menus"
+      },
+      {
+        "en": "A conversation waits for a running secret scan and says its outcome in the terminal",
+        "fr": "Une conversation attend la fin du scan de secrets en cours et en affiche le résultat dans le terminal"
+      }
+    ]
+  },
+  {
+    "version": "0.15.2",
+    "date": "2026-12-06",
+    "items": [
+      {
+        "en": "Source control keeps a conversation's repository after a cd into an added folder",
+        "fr": "La gestion de source garde le dépôt d'une conversation après un cd dans un dossier ajouté"
+      },
+      {
+        "en": "The Output panel opens only on a click, a failure or a question",
+        "fr": "Le panneau Sortie ne s'ouvre que sur un clic, un échec ou une question"
+      },
+      {
+        "en": "Git is confined only where the sandbox can mount what it needs",
+        "fr": "Git n'est confiné que là où le sandbox peut monter ce dont il a besoin"
+      }
+    ]
+  },
+  {
+    "version": "0.15.1",
+    "date": "2026-12-06",
+    "items": [
+      {
+        "en": "Ctrl+V pastes a copied image in the terminal again",
+        "fr": "Ctrl+V colle à nouveau une image copiée dans le terminal"
+      },
+      {
+        "en": "The instructions editor takes its full height",
+        "fr": "L'éditeur d'instructions occupe toute sa hauteur"
+      }
+    ]
+  },
+  {
+    "version": "0.15.0",
+    "date": "2026-12-06",
+    "items": [
+      {
+        "en": "Odesk tells you when a newer package is out",
+        "fr": "Odesk signale qu'un paquet plus récent est disponible"
+      },
+      {
+        "en": "Odesk runs only the commands it wrote or that you allowed in a native dialog",
+        "fr": "Odesk n'exécute que les commandes qu'il a écrites ou que vous avez autorisées dans une boîte de dialogue native"
+      },
+      {
+        "en": "Linux packages for arm64, signed and notarized macOS build",
+        "fr": "Paquets Linux pour arm64, build macOS signé et notarisé"
+      },
+      {
+        "en": "Faster conversation list and token counts in project windows",
+        "fr": "Liste des conversations et comptage des jetons plus rapides dans les fenêtres de projet"
+      }
+    ]
+  },
+  {
+    "version": "0.14.2",
+    "date": "2026-12-06",
+    "items": [
+      {
+        "en": "Security: git and its hooks are confined to the repository, exports, skills and installers are checked more strictly",
+        "fr": "Sécurité : git et ses hooks sont confinés au dépôt, exports, skills et installeurs sont vérifiés plus strictement"
+      },
+      {
+        "en": "Asks before closing a tab whose agent is working, dropping unsaved Markdown edits or removing a token, folder or domain",
+        "fr": "Demande confirmation avant de fermer un onglet dont l'agent travaille, d'abandonner des modifications Markdown ou de supprimer un jeton, un dossier ou un domaine"
+      },
+      {
+        "en": "macOS: Cmd for the app's shortcuts, login shell PATH, Homebrew PostgreSQL found",
+        "fr": "macOS : Cmd pour les raccourcis de l'app, PATH du shell de connexion, PostgreSQL de Homebrew trouvé"
+      },
+      {
+        "en": "Linux: no more blank window with NVIDIA's driver",
+        "fr": "Linux : plus de fenêtre blanche avec le pilote NVIDIA"
+      },
+      {
+        "en": "Smoother terminals and fewer backend calls for badges and the status bar",
+        "fr": "Terminaux plus fluides et moins d'appels au backend pour les badges et la barre d'état"
+      }
+    ]
+  },
+  {
+    "version": "0.14.1",
+    "date": "2026-12-06",
+    "items": [
+      {
+        "en": "The terminal keeps the focus after a Ctrl+V paste",
+        "fr": "Le terminal garde le focus après un collage Ctrl+V"
+      }
+    ]
+  },
+  {
+    "version": "0.14.0",
+    "date": "2026-12-06",
+    "items": [
+      {
+        "en": "Show and edit a conversation's instructions",
+        "fr": "Affichage et modification des instructions d'une conversation"
+      }
+    ]
+  },
+  {
+    "version": "0.13.2",
+    "date": "2026-12-06",
+    "items": [
+      {
+        "en": "Ctrl+V pastes a copied text in the terminal",
+        "fr": "Ctrl+V colle un texte copié dans le terminal"
+      }
+    ]
+  },
+  {
+    "version": "0.13.1",
+    "date": "2026-12-06",
+    "items": [
+      {
+        "en": "Outgoing commits show their hash apart from their subject",
+        "fr": "Les commits à pousser affichent leur hash séparé de leur titre"
+      }
+    ]
+  },
+  {
+    "version": "0.13.0",
+    "date": "2026-12-06",
+    "items": [
+      {
+        "en": "Source control lists the commits to push and shows their diff",
+        "fr": "La gestion de source liste les commits à pousser et affiche leur diff"
+      },
+      {
+        "en": "Allowed domains: odev's default hosts are marked, shared ones can be removed, and a Sync button",
+        "fr": "Domaines autorisés : les hôtes par défaut d'odev sont signalés, les partagés peuvent être retirés, et un bouton Synchroniser"
+      },
+      {
+        "en": "The sandbox network history is grouped by root domain",
+        "fr": "L'historique réseau du sandbox est groupé par domaine racine"
+      },
+      {
+        "en": "The wizard's Start button shows the secret scan",
+        "fr": "Le bouton Démarrer de l'assistant affiche le scan de secrets"
+      }
+    ]
+  },
+  {
+    "version": "0.12.0",
+    "date": "2026-12-06",
+    "items": [
+      {
+        "en": "~/.agents/ is a git-backed tree, with external references and per-file history",
+        "fr": "~/.agents/ est un arbre versionné avec git, avec références externes et historique par fichier"
+      },
+      {
+        "en": "Allowing a host grants it on every session, wildcards match, and errors are shown in the Network drawer",
+        "fr": "Autoriser un hôte l'accorde à toutes les sessions, les jokers fonctionnent, et les erreurs s'affichent dans le panneau Réseau"
+      }
+    ]
+  },
+  {
+    "version": "0.11.6",
+    "date": "2026-12-06",
+    "items": [
+      {
+        "en": "Global ~/.agents/AGENTS.md managed with per-agent links",
+        "fr": "AGENTS.md global (~/.agents/) géré avec des liens par agent"
+      },
+      {
+        "en": "The secret scan command can be set in Settings → Advanced, split into cards",
+        "fr": "La commande du scan de secrets est réglable dans Réglages → Avancé, découpé en cartes"
+      }
+    ]
+  },
+  {
+    "version": "0.11.5",
+    "date": "2026-12-06",
+    "items": [
+      {
+        "en": "The terminal keeps its scroll position when the bottom panel closes",
+        "fr": "Le terminal garde sa position de défilement à la fermeture du panneau du bas"
+      }
+    ]
+  },
+  {
+    "version": "0.11.4",
+    "date": "2026-12-06",
+    "items": [
+      {
+        "en": "Secret pre-scan inline in the wizard and a multi-folder picker",
+        "fr": "Pré-scan des secrets intégré à l'assistant et sélecteur de plusieurs dossiers"
+      }
+    ]
+  },
+  {
+    "version": "0.11.3",
+    "date": "2026-12-05",
+    "items": [
+      {
+        "en": "A conversation's folders are no longer scanned twice for secrets",
+        "fr": "Les dossiers d'une conversation ne sont plus scannés deux fois"
+      }
+    ]
+  },
+  {
+    "version": "0.11.2",
+    "date": "2026-12-05",
+    "items": [
+      {
+        "en": "A deferred conversation is no longer launched twice",
+        "fr": "Une conversation différée n'est plus lancée deux fois"
+      }
+    ]
+  },
+  {
     "version": "0.11.1",
     "date": "2026-12-05",
     "items": [
@@ -87,7 +339,10 @@
         "en": "Database choice for a new conversation, with an opt-in keep and a confirmation for non-neutralized databases",
         "fr": "Choix de la base d'une nouvelle conversation, avec conservation optionnelle et confirmation pour les bases non neutralisées"
       },
-      { "en": "gitleaks checked by the setup assistant", "fr": "gitleaks vérifié par l'assistant de démarrage" }
+      {
+        "en": "gitleaks checked by the setup assistant",
+        "fr": "gitleaks vérifié par l'assistant de démarrage"
+      }
     ]
   },
   {
@@ -184,7 +439,10 @@
     "version": "0.3.0",
     "date": "2026-12-05",
     "items": [
-      { "en": "Version check before every push", "fr": "Vérification de la version avant chaque push" },
+      {
+        "en": "Version check before every push",
+        "fr": "Vérification de la version avant chaque push"
+      },
       {
         "en": "Breathing AI icon on tabs whose terminal is producing output",
         "fr": "Icône de l'IA qui respire sur les onglets dont le terminal produit du texte"
