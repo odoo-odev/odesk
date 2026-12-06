@@ -13,6 +13,7 @@ use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::Instant;
 
 #[derive(Serialize, Clone, Copy, Default, Debug, PartialEq)]
 pub struct Tokens {
@@ -97,7 +98,24 @@ struct Totals {
     messages: HashMap<String, (String, Tokens)>,
 }
 
-static CACHE: Mutex<Option<HashMap<PathBuf, Totals>>> = Mutex::new(None);
+/// Transcripts read lately, with when each was last asked for: a long-running app opens many
+/// conversations, so the least recently asked ones are let go of past `CACHE_MAX`.
+type Cache = HashMap<PathBuf, (Instant, Totals)>;
+const CACHE_MAX: usize = 64;
+static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
+
+fn evict(cache: &mut Cache, max: usize) {
+    while cache.len() > max {
+        let Some(oldest) = cache
+            .iter()
+            .min_by_key(|(_, (at, _))| *at)
+            .map(|(p, _)| p.clone())
+        else {
+            break;
+        };
+        cache.remove(&oldest);
+    }
+}
 
 fn count(usage: &Value, key: &str) -> u64 {
     usage.get(key).and_then(Value::as_u64).unwrap_or(0)
@@ -158,14 +176,18 @@ fn totals_of(path: &Path) -> Totals {
     let size = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
     let mut guard = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     let cache = guard.get_or_insert_with(HashMap::new);
-    let mut totals = match cache.get(path) {
-        Some(t) if t.size == size => return t.clone(),
-        Some(t) if t.size < size => t.clone(),
+    let mut totals = match cache.get_mut(path) {
+        Some((at, t)) if t.size == size => {
+            *at = Instant::now();
+            return t.clone();
+        }
+        Some((_, t)) if t.size < size => t.clone(),
         _ => Totals::default(),
     };
     read_from(path, &mut totals);
     totals.size = size;
-    cache.insert(path.to_path_buf(), totals.clone());
+    cache.insert(path.to_path_buf(), (Instant::now(), totals.clone()));
+    evict(cache, CACHE_MAX);
     totals
 }
 
@@ -243,6 +265,19 @@ pub async fn session_usage(id: String) -> Result<Usage, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_least_recently_asked_transcripts_go_first() {
+        let now = Instant::now();
+        let at = |s: u64| now + std::time::Duration::from_secs(s);
+        let mut cache: Cache = [("a", 2), ("b", 1), ("c", 3)]
+            .into_iter()
+            .map(|(p, s)| (PathBuf::from(p), (at(s), Totals::default())))
+            .collect();
+        evict(&mut cache, 2);
+        assert!(!cache.contains_key(Path::new("b")));
+        assert_eq!(cache.len(), 2);
+    }
 
     const LINE: &str = r#"{"type":"assistant","uuid":"u","message":{"id":"m1","model":"claude-opus-5-5","usage":{"input_tokens":2,"output_tokens":10,"cache_read_input_tokens":1000000,"cache_creation_input_tokens":4}}}"#;
 
