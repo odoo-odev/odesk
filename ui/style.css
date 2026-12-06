@@ -1568,6 +1568,16 @@ body.starting #profileSwitch {
   background: var(--danger);
   color: #fff;
 }
+.toast-copy {
+  margin-left: 12px;
+  padding: 2px 8px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
 
 /* risky working directories (same rule as odev's playground fallback) */
 .risk {

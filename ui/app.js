@@ -31,19 +31,39 @@ const state = {
 
 // ------------------------------------------------------------------ helpers
 let toastTimer;
-function toast(msg, err = false) {
+/** A short message; `detail` (an error's full text) adds a button copying it. */
+function toast(msg, err = false, detail = "") {
   const t = $("#toast");
-  t.textContent = msg;
+  t.replaceChildren(el("span", "", msg));
+  if (detail && detail !== msg) {
+    const copy = el("button", "toast-copy", T("toast.copy_detail"));
+    copy.onclick = () => copyText(detail, T("toast.copied"));
+    t.append(copy);
+  }
   t.classList.toggle("err", err);
   t.hidden = false;
+  const hide = () => (toastTimer = setTimeout(() => (t.hidden = true), err ? 8000 : 2600));
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (t.hidden = true), err ? 6000 : 2600);
+  hide();
+  // Kept while the pointer is over it, to read it or reach its button.
+  t.onmouseenter = () => clearTimeout(toastTimer);
+  t.onmouseleave = hide;
 }
+/** First line of an error, short enough to read at a glance: the whole of it is copied on demand. */
+function errorSummary(e) {
+  const line = String(e)
+    .split("\n")
+    .map((l) => l.trim())
+    .find(Boolean);
+  if (!line) return T("toast.error");
+  return line.length > 200 ? `${line.slice(0, 199)}…` : line;
+}
+const toastError = (e) => toast(errorSummary(e), true, String(e));
 async function call(cmd, args) {
   try {
     return await invoke(cmd, args);
   } catch (e) {
-    toast(String(e), true);
+    toastError(e);
     throw e;
   }
 }
@@ -272,7 +292,7 @@ async function saveProjectConfig() {
     const saved = await invoke("save_projects_config", { config: projectConfigPayload() });
     applyProjectConfig(saved);
   } catch (e) {
-    toast(String(e), true);
+    toastError(e);
   }
 }
 function uiPrefsSnapshot() {
@@ -2859,7 +2879,7 @@ function createTerminal(parent) {
   // Links (OSC 8 ones and plain URLs, Ctrl+click as in other terminals) open in the default
   // browser: xterm's own handler asked for a confirmation and opened them in the app's webview.
   const openLink = (e, uri) => {
-    if (e.button === 0 && (e.ctrlKey || e.metaKey)) openUrl(uri).catch((err) => toast(String(err), true));
+    if (e.button === 0 && (e.ctrlKey || e.metaKey)) openUrl(uri).catch((err) => toastError(err));
   };
   term.options.linkHandler = { activate: openLink, allowNonHttpProtocols: false };
   term.registerLinkProvider({
@@ -3584,7 +3604,7 @@ function netHistoryRow(sids, ev, count = 1, extra = "") {
           .then(() => renderNet())
           .catch((e) => {
             btn.disabled = false;
-            toast(String(e), true);
+            toastError(e);
           });
       };
       row.append(btn);
@@ -4600,7 +4620,7 @@ $("#gitGen").onclick = async () => {
     logRun({ title: T("hist.commit_msg"), command: r.command, cwd: gitp.path, ok: true, output: r.output });
     renderGitHead();
   } catch (e) {
-    toast(String(e), true);
+    toastError(e);
     logRun({
       title: T("hist.commit_msg"),
       command: "odev ai --headless …",
@@ -5088,7 +5108,7 @@ $("#prAi").onclick = async () => {
     prs.edited = false;
     logRun({ title: T("hist.pr_text"), command: "odev ai --headless …", cwd: gitp.path, ok: true, output: r.title });
   } catch (e) {
-    toast(String(e), true);
+    toastError(e);
     logRun({ title: T("hist.pr_text"), command: "odev ai --headless …", cwd: gitp.path, ok: false, output: String(e) });
   } finally {
     btn.disabled = false;
@@ -5323,7 +5343,7 @@ async function addFiles(paths) {
     try {
       names.push(await invoke("add_file", { src, dir }));
     } catch (e) {
-      toast(String(e), true);
+      toastError(e);
     }
   }
   if (!names.length) return;
@@ -7583,7 +7603,7 @@ async function loadMcp(dir) {
   try {
     mcp.config = await invoke("read_project_mcp", { dir });
   } catch (e) {
-    toast(String(e), true);
+    toastError(e);
     return false;
   }
   mcp.dir = dir;
@@ -8155,7 +8175,7 @@ function serviceRow(svc) {
 
   const actions = el("div", "svc-actions");
   const openBtn = el("button", "btn sm primary", T("svc.open"));
-  openBtn.onclick = () => openUrl(url).catch((err) => toast(String(err), true));
+  openBtn.onclick = () => openUrl(url).catch((err) => toastError(err));
   const copyBtn = el("button", "btn sm", T("svc.copy"));
   copyBtn.onclick = async () => {
     try {
@@ -9315,7 +9335,7 @@ async function loadPlan() {
   try {
     setup.plan = await invoke("setup_plan", { docs: !!state.prefs.docs });
   } catch (e) {
-    toast(String(e), true);
+    toastError(e);
   }
   renderSetup();
   return setup.plan;
