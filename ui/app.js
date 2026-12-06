@@ -3398,7 +3398,7 @@ async function launchOnce(cur, background) {
  * (an analysis or a scaffold: `odev ai` under another name), the agent's session file turns
  * it into a conversation like any other, in its folder's group, once it appears.
  */
-async function runTask(title, command, after, cwd = "", { conv = false } = {}) {
+async function runTask(title, command, after, cwd = "", { conv = false, cli = "" } = {}) {
   const key = `task-${Date.now()}`;
   const task = { key, title, command, cwd };
   state.tasks.unshift(task);
@@ -3422,7 +3422,7 @@ async function runTask(title, command, after, cwd = "", { conv = false } = {}) {
     t.term.write(`\x1b[90m${line}\x1b[0m\r\n`);
     t.alive = !t.exited;
     if (conv) {
-      const draft = { dirs: [], model: "", cwd, cli: "claude" };
+      const draft = { dirs: [], model: "", cwd, cli: cli || "claude" };
       state.pendingNew.push({ key, cwd, started: Date.now() / 1000 - 5, draft, task: true });
       watchNew();
     }
@@ -5628,6 +5628,8 @@ function taskArgs(d, docs) {
   // The analysis command is `analysis` in today's plugins, `analyze` in older ones.
   const name = wiz.mode === "analyze" ? state.taskCommands?.analyze || "analyze" : wiz.mode;
   const args = [name, "--paste"];
+  // analysis and scaffold are `odev ai` aliases: the agent is picked the same way.
+  if (d.cli) args.push("--cli", d.cli);
   // Bound to a Ps-Tools task, the analysis is delivered there: the only session allowed to write.
   const task = wiz.mode === "analyze" && state.taskCommands?.analyze_task && taskIdOf(d.taskId);
   if (task) args.push("--task", task);
@@ -6001,8 +6003,8 @@ function renderWizard() {
     return renderWizFeed(d);
   }
   if (step === "task") {
-    $("#wizAgentRow").hidden = true;
     $("#wizYoloBox").hidden = true;
+    renderWizAgent(d);
     renderWizCwd(d);
     renderWizTask(d);
     fillFileList($("#taskFiles"));
@@ -6308,9 +6310,11 @@ $("#wizNext").onclick = async () => {
   wiz.draft = null;
   if (mode === "analyze" || mode === "scaffold") {
     state.prefs.lastWizMode = mode;
+    if (draft.cli) state.prefs.lastCli = draft.cli;
     savePrefs();
     const docs = draft.files.length ? await stageTaskDocs(draft) : undefined;
-    return runOdevTask(T(`task.title_${mode}`), taskArgs(draft, docs), undefined, draft.cwd, { conv: true });
+    const opts = { conv: true, cli: draft.cli };
+    return runOdevTask(T(`task.title_${mode}`), taskArgs(draft, docs), undefined, draft.cwd, opts);
   }
   if (draft.cli) state.prefs.lastCli = draft.cli;
   if (mode === "conv" && draft.db) auditDbChoice(draft);
