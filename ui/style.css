@@ -5334,8 +5334,13 @@ body.resizing-v .bp-body {
 .instr-ed {
   flex-shrink: 0;
 }
+/* Toast UI writes its height option (100%) inline on this element, which resolves to nothing in a
+   scrolling body and leaves only the toolbar: the real height has to win over it. */
 .instr-ed {
-  height: 280px;
+  height: min(55vh, 520px) !important;
+}
+.modal.mcp.instr {
+  width: min(920px, calc(100vw - 32px));
 }
 .instr-state {
   margin: 0;

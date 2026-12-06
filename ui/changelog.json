@@ -10,6 +10,10 @@
       {
         "en": "Folder audit hides the conversations without warning (a switch shows them all) and has a search box",
         "fr": "L'audit des dossiers masque les conversations sans alerte (un interrupteur les affiche toutes) et a un champ de recherche"
+      },
+      {
+        "en": "AI instructions: the folder editor shows its text again, in a wider dialog",
+        "fr": "Instructions IA : l'éditeur du dossier affiche à nouveau son texte, dans une fenêtre plus large"
       }
     ]
   },
