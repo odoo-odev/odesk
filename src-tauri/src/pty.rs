@@ -137,6 +137,11 @@ fn spawn(
     Ok(dir.unwrap_or_default())
 }
 
+/// `odev ai` started in yolo mode, as the app writes it (`-y`).
+fn asks_yolo(args: &[String]) -> bool {
+    args.first().is_some_and(|a| a == "ai") && args.iter().any(|a| a == "-y" || a == "--yolo")
+}
+
 /// Start `odev <args>` in a new terminal named `id`; output arrives as
 /// `pty-data-<id>` events and the end of the process as `pty-exit-<id>`.
 #[tauri::command]
@@ -152,6 +157,9 @@ pub fn pty_spawn(
     rows: u16,
     scanned_dirs: Option<Vec<String>>,
 ) -> Result<String, String> {
+    if asks_yolo(&args) && !crate::yolo::yolo_authorized() {
+        return Err("Yolo mode is not authorized on this computer (odesk --yolo on).".into());
+    }
     let line = std::iter::once("odev".to_string())
         .chain(args.iter().map(|a| shell_quote(a)))
         .collect::<Vec<_>>()
@@ -523,6 +531,15 @@ pub fn pty_listening_ports(state: State<PtyState>, id: String) -> Vec<ListeningS
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn yolo_is_spotted_in_odev_ai_only() {
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(asks_yolo(&args(&["ai", "-f", "-y"])));
+        assert!(asks_yolo(&args(&["ai", "--yolo"])));
+        assert!(!asks_yolo(&args(&["ai", "-f", "--resume", "x"])));
+        assert!(!asks_yolo(&args(&["update", "-y"])));
+    }
 
     #[test]
     fn infers_known_service_names() {
