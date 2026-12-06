@@ -6,11 +6,11 @@
 //! is never touched.
 
 use crate::config::{cfg_get, set_odev_cfg};
+use crate::git::{change_git, gh_cli, read_git, remote_git};
 use chrono::Local;
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 const DEFAULT_REPOS: &[&str] = &["odoo-ps/ps-ai-skills", "odoo-ps/bs-ai-skills"];
 
@@ -191,11 +191,10 @@ fn set_skills_branch_sync(branch: String) -> Result<String, String> {
     set_odev_cfg("skills".into(), "branch".into(), clean.clone())?;
     let clone = repositories_root().join(DEFAULT_REPOS[0]);
     if clone.is_dir() {
-        run(&clone, "git", &["fetch", "origin"])?;
+        remote_git(&clone, &["fetch", "origin"])?;
         let target = if clean.is_empty() {
-            run(
+            read_git(
                 &clone,
-                "git",
                 &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
             )
             .ok()
@@ -205,7 +204,7 @@ fn set_skills_branch_sync(branch: String) -> Result<String, String> {
             clean.clone()
         };
         let remote_ref = format!("origin/{target}");
-        run(&clone, "git", &["checkout", "-B", &target, &remote_ref])?;
+        change_git(&clone, &["checkout", "-B", &target, &remote_ref, "--"])?;
     }
     Ok(clean)
 }
@@ -223,87 +222,89 @@ pub fn read_skill(path: String) -> Result<String, String> {
     fs::read_to_string(file).map_err(|e| e.to_string())
 }
 
-fn run(dir: &Path, program: &str, args: &[&str]) -> Result<String, String> {
-    let out = Command::new(program)
-        .args(args)
-        .current_dir(dir)
-        .output()
-        .map_err(|e| format!("{program}: {e}"))?;
-    if out.status.success() {
-        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
-    } else {
-        Err(format!(
-            "{program} {}: {}",
-            args.join(" "),
-            String::from_utf8_lossy(&out.stderr).trim()
-        ))
-    }
+/// A new, empty folder of the temporary directory for a worktree, only the user's: created
+/// in one step, so a folder someone else prepared under the same name is never used.
+fn private_dir(name: &str) -> Result<PathBuf, String> {
+    use std::os::unix::fs::DirBuilderExt;
+    let dir = std::env::temp_dir().join(name);
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))?;
+    Ok(dir)
 }
 
 /// Commit `content` as the new `skills/<dir>/SKILL.md` of `repo` on a new branch and open
 /// a draft pull request with `gh`. Returns the pull request URL.
 #[tauri::command]
-pub fn propose_skill_pr(
+pub async fn propose_skill_pr(
     repo: String,
     dir: String,
     content: String,
     title: String,
     body: String,
 ) -> Result<String, String> {
-    if !repos().contains(&repo) {
+    tauri::async_runtime::spawn_blocking(move || {
+        propose_skill_pr_sync(&repo, &dir, &content, &title, &body)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn propose_skill_pr_sync(
+    repo: &str,
+    dir: &str,
+    content: &str,
+    title: &str,
+    body: &str,
+) -> Result<String, String> {
+    if !repos().iter().any(|r| r == repo) {
         return Err(format!("{repo} is not a configured skills repository"));
     }
     if dir.contains('/') || dir.contains("..") || title.trim().is_empty() {
         return Err("invalid skill or title".into());
     }
-    let clone = repositories_root().join(&repo);
-    run(&clone, "git", &["fetch", "origin"])?;
-    let base = run(&clone, "git", &["rev-parse", "--abbrev-ref", "origin/HEAD"])
+    let clone = repositories_root().join(repo);
+    remote_git(&clone, &["fetch", "origin"])?;
+    let base = read_git(&clone, &["rev-parse", "--abbrev-ref", "origin/HEAD"])
         .unwrap_or_else(|_| "origin/main".into());
     let base_branch = base.trim_start_matches("origin/").to_string();
     let branch = format!("odesk/{dir}-{}", Local::now().format("%Y%m%d-%H%M%S"));
-    let worktree = std::env::temp_dir().join(branch.replace('/', "-"));
+    let worktree = private_dir(&branch.replace('/', "-"))?;
     let wt = worktree.display().to_string();
+    let subject = format!("[IMP] {dir}: {title}");
 
-    run(
-        &clone,
-        "git",
-        &["worktree", "add", "-b", &branch, &wt, &base],
-    )?;
-    let result = (|| {
-        let file = worktree.join("skills").join(&dir).join("SKILL.md");
-        fs::create_dir_all(file.parent().unwrap()).map_err(|e| e.to_string())?;
-        fs::write(&file, &content).map_err(|e| e.to_string())?;
-        run(&worktree, "git", &["add", "-A"])?;
-        run(
-            &worktree,
-            "git",
-            &["commit", "-m", &format!("[IMP] {dir}: {title}")],
-        )?;
-        run(&worktree, "git", &["push", "-u", "origin", &branch])?;
-        run(
-            &worktree,
-            "gh",
-            &[
-                "pr",
-                "create",
-                "--draft",
-                "--repo",
-                &repo,
-                "--base",
-                &base_branch,
-                "--head",
-                &branch,
-                "--title",
-                &format!("[IMP] {dir}: {title}"),
-                "--body",
-                &body,
-            ],
-        )
-    })();
-    let _ = run(&clone, "git", &["worktree", "remove", "--force", &wt]);
+    let result =
+        remote_git(&clone, &["worktree", "add", "-b", &branch, &wt, &base]).and_then(|_| {
+            let file = worktree.join("skills").join(dir).join("SKILL.md");
+            fs::create_dir_all(file.parent().unwrap_or(&worktree)).map_err(|e| e.to_string())?;
+            fs::write(&file, content).map_err(|e| e.to_string())?;
+            change_git(&worktree, &["add", "-A"])?;
+            change_git(&worktree, &["commit", "-m", &subject])?;
+            remote_git(&worktree, &["push", "-u", "origin", &branch])?;
+            gh_cli(
+                &worktree,
+                &[
+                    "pr",
+                    "create",
+                    "--draft",
+                    "--repo",
+                    repo,
+                    "--base",
+                    &base_branch,
+                    "--head",
+                    &branch,
+                    "--title",
+                    &subject,
+                    "--body",
+                    body,
+                ],
+            )
+        });
+    let _ = remote_git(&clone, &["worktree", "remove", "--force", &wt]);
+    let _ = fs::remove_dir_all(&worktree);
     if result.is_err() {
-        let _ = run(&clone, "git", &["branch", "-D", &branch]);
+        let _ = change_git(&clone, &["branch", "-D", &branch]);
     }
     result
 }

@@ -457,6 +457,40 @@ fn push(path: &str) -> GitRun {
     run(path, args, Opts::write(NETWORK_TIMEOUT).online())
 }
 
+// ---------------------------------------------------------------- for other modules
+
+fn result(out: &GitOut) -> Result<String, String> {
+    match out.ok() {
+        true => Ok(out.stdout_text().trim().to_string()),
+        false => Err(match GitRun::from_out(out).output {
+            text if text.is_empty() => out.error(),
+            text => text,
+        }),
+    }
+}
+
+/// git for the rest of the app, through the same runner (settings check, timeouts): a
+/// read-only command, its stdout.
+pub(crate) fn read_git(dir: &Path, args: &[&str]) -> Result<String, String> {
+    result(&git(dir, args, &Opts::read()))
+}
+
+/// A command changing the repository, confined to it with its hooks (see [`jail`]).
+pub(crate) fn change_git(dir: &Path, args: &[&str]) -> Result<String, String> {
+    result(&git(dir, args, &Opts::write(COMMIT_TIMEOUT)))
+}
+
+/// A command reaching a remote (fetch, push) or writing outside the repository (adding a
+/// worktree): outside the jail, without hooks.
+pub(crate) fn remote_git(dir: &Path, args: &[&str]) -> Result<String, String> {
+    result(&git(dir, args, &Opts::write(NETWORK_TIMEOUT).online()))
+}
+
+/// `gh args` in `dir`, refused like git when the repository's settings run a command.
+pub(crate) fn gh_cli(dir: &Path, args: &[&str]) -> Result<String, String> {
+    result(&pr::gh(dir, args, Opts::write(NETWORK_TIMEOUT))?)
+}
+
 // ---------------------------------------------------------------- commands
 
 /// Brief git state of each path (key: the path as given), `None` outside a work tree.
