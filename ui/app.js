@@ -6339,6 +6339,25 @@ async function closeOverlay(o) {
   return true;
 }
 $$("[data-close]").forEach((b) => (b.onclick = () => closeOverlay(b.closest(".overlay"))));
+// An open overlay takes the focus and makes the app behind it inert (keys no longer reach a
+// terminal under an aria-modal); the focus goes back where it was when the last one closes.
+const overlayFocus = new Map();
+const FOCUSABLE = "[autofocus], input:not([type=hidden]), select, textarea, button:not([data-close]), [tabindex='0']";
+new MutationObserver((changes) => {
+  const overlays = changes.map((c) => c.target).filter((o) => o.classList.contains("overlay"));
+  if (!overlays.length) return;
+  for (const o of overlays) {
+    if (!o.hidden && !overlayFocus.has(o)) {
+      overlayFocus.set(o, document.activeElement);
+      requestAnimationFrame(() => [...o.querySelectorAll(FOCUSABLE)].find((e) => e.offsetParent)?.focus());
+    } else if (o.hidden && overlayFocus.has(o)) {
+      const back = overlayFocus.get(o);
+      overlayFocus.delete(o);
+      if (back?.isConnected) back.focus();
+    }
+  }
+  $(".app").inert = $$(".overlay").some((o) => !o.hidden);
+}).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["hidden"] });
 $$(".overlay").forEach((o) => o.addEventListener("click", (e) => e.target === o && closeOverlay(o)));
 $$("#prefTheme button").forEach((b) => (b.onclick = () => setPref("theme", b.dataset.val)));
 $$("#prefLang button").forEach((b) => (b.onclick = () => setPref("lang", b.dataset.val)));
