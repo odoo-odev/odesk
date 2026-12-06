@@ -82,7 +82,7 @@ fn detect_lefthook_config(root: &Path) -> Option<String> {
         .map(|name| (*name).to_string())
 }
 
-fn resolve_hooks_dir(root: &Path) -> Option<PathBuf> {
+pub(super) fn resolve_hooks_dir(root: &Path) -> Option<PathBuf> {
     let out = git(root, &["rev-parse", "--git-path", "hooks"], &Opts::read());
     if !out.ok() {
         return None;
@@ -212,7 +212,7 @@ fn latest_copier_tag(root: &Path, src_path: &str) -> Option<String> {
     let out = git(
         root,
         &["ls-remote", "--tags", "--refs", "--", src_path],
-        &Opts::read().timeout(REMOTE_TIMEOUT),
+        &Opts::read().timeout(REMOTE_TIMEOUT).online(),
     );
     let latest = if out.ok() {
         latest_tag_from_ls_remote(&out.stdout_text())

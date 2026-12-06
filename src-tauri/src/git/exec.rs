@@ -2,6 +2,7 @@
 //! a commit message is fed, killed with its whole process group after a timeout.
 
 use super::guard;
+use super::jail::{self, Line};
 use std::io::{self, Read, Write};
 use std::os::unix::process::CommandExt;
 use std::path::Path;
@@ -31,6 +32,8 @@ pub(super) struct Opts<'a> {
     merged: bool,
     stdin: Option<&'a str>,
     cap: usize,
+    /// Reaches a remote with the user's credentials: runs outside the jail, without hooks.
+    online: bool,
 }
 
 impl<'a> Opts<'a> {
@@ -41,6 +44,7 @@ impl<'a> Opts<'a> {
             merged: false,
             stdin: None,
             cap: READ_CAP,
+            online: false,
         }
     }
 
@@ -52,11 +56,19 @@ impl<'a> Opts<'a> {
             merged: true,
             stdin: None,
             cap: RUN_CAP,
+            online: false,
         }
     }
 
     pub(super) fn timeout(self, timeout: Duration) -> Self {
         Opts { timeout, ..self }
+    }
+
+    pub(super) fn online(self) -> Self {
+        Opts {
+            online: true,
+            ..self
+        }
     }
 
     pub(super) fn cap(self, cap: usize) -> Self {
@@ -114,10 +126,9 @@ impl GitOut {
     }
 }
 
-fn command(program: &Path, dir: &Path, args: &[&str], opts: &Opts) -> Command {
-    let mut cmd = Command::new(program);
+fn command(line: &Line, dir: &Path, opts: &Opts) -> Command {
+    let mut cmd = line.command();
     cmd.current_dir(dir)
-        .args(args)
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("LC_ALL", "C")
         .env("GH_PROMPT_DISABLED", "1")
@@ -150,13 +161,8 @@ fn drain(mut pipe: impl Read + Send + 'static, cap: usize) -> Drained {
 }
 
 /// Start git, returning the child and the receivers of (stdout, stderr).
-fn spawn(
-    program: &Path,
-    dir: &Path,
-    args: &[&str],
-    opts: &Opts,
-) -> io::Result<(Child, Drained, Option<Drained>)> {
-    let mut cmd = command(program, dir, args, opts);
+fn spawn(line: &Line, dir: &Path, opts: &Opts) -> io::Result<(Child, Drained, Option<Drained>)> {
+    let mut cmd = command(line, dir, opts);
     let merged = if opts.merged {
         let (reader, writer) = io::pipe()?;
         cmd.stdout(writer.try_clone()?).stderr(writer);
@@ -209,28 +215,53 @@ fn collect(rx: &Drained) -> (Vec<u8>, bool) {
 }
 
 /// Run `git args...` in `dir`, unless its repository's settings make git run a command
-/// (see [`guard`]). Hooks run only for commands changing the repository.
+/// (see [`guard`]). It runs confined to the repository (see [`jail`]), unless it reaches a
+/// remote; hooks run only for confined commands changing the repository.
 pub(super) fn git(dir: &Path, args: &[&str], opts: &Opts) -> GitOut {
     let git = Path::new("git");
     if let Some(key) = guard::unsafe_setting(git, dir) {
         return GitOut::failed(guard::refusal(&key));
     }
     let mut argv: Vec<&str> = guard::ALWAYS.to_vec();
-    if opts.read_only {
-        argv.extend(guard::READ_ONLY);
+    if opts.read_only || opts.online {
+        argv.extend(guard::NO_HOOKS);
     }
     argv.extend(args);
-    program(git, dir, &argv, opts)
+    let line = match opts.online {
+        true => Line::plain(git, &argv),
+        false => jail::line(git, dir, &argv, &jail_access(opts)),
+    };
+    run_line(&line, dir, opts)
+}
+
+fn jail_access(opts: &Opts) -> jail::Access {
+    jail::Access {
+        write: !opts.read_only,
+    }
 }
 
 /// Run `program args...` in `dir` (argv, never through a shell).
 pub(super) fn program(program: &Path, dir: &Path, args: &[&str], opts: &Opts) -> GitOut {
-    let name = program
+    run_line(&Line::plain(program, args), dir, opts)
+}
+
+/// Run `program args...` in `dir`, confined to its repository like git (a hook).
+pub(super) fn confined(program: &Path, dir: &Path, args: &[&str], opts: &Opts) -> GitOut {
+    run_line(
+        &jail::line(program, dir, args, &jail_access(opts)),
+        dir,
+        opts,
+    )
+}
+
+fn run_line(line: &Line, dir: &Path, opts: &Opts) -> GitOut {
+    let name = line
+        .program
         .file_name()
         .unwrap_or_default()
         .to_string_lossy()
         .into_owned();
-    let (mut child, out, err) = match spawn(program, dir, args, opts) {
+    let (mut child, out, err) = match spawn(line, dir, opts) {
         Ok(spawned) => spawned,
         Err(e) => return GitOut::failed(format!("Cannot run {name}: {e}")),
     };
@@ -250,5 +281,49 @@ pub(super) fn program(program: &Path, dir: &Path, args: &[&str], opts: &Opts) ->
             stderr: format!("{name} timed out ({} s)", opts.timeout.as_secs()).into_bytes(),
             truncated,
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+
+    /// A hook run by a commit Odesk makes can't write outside the repository.
+    #[test]
+    fn a_commit_hook_runs_confined() {
+        if !jail::available() {
+            return;
+        }
+        let home = dirs::home_dir().unwrap();
+        let repo = env_dir("odesk-jail-repo");
+        let marker = home.join(format!(".odesk-escaped-{}", std::process::id()));
+        let init = git(&repo, &["init", "-q"], &Opts::write(WRITE_TIMEOUT));
+        assert!(init.ok(), "{}", String::from_utf8_lossy(&init.stdout));
+        let hook = repo.join(".git/hooks/pre-commit");
+        let script = format!("#!/bin/sh\ntouch '{}'\ntouch inside\n", marker.display());
+        fs::write(&hook, script).unwrap();
+        fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+        let commit = ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q"];
+        let commit: Vec<&str> = commit
+            .into_iter()
+            .chain(["--allow-empty", "-m", "x"])
+            .collect();
+        let out = git(&repo, &commit, &Opts::write(WRITE_TIMEOUT));
+        let escaped = marker.exists();
+        let inside = repo.join("inside").exists();
+        let _ = fs::remove_file(&marker);
+        let _ = fs::remove_dir_all(&repo);
+        assert!(out.ok(), "{}", String::from_utf8_lossy(&out.stdout));
+        assert!(inside, "the hook ran in the repository");
+        assert!(!escaped, "the hook wrote to the home");
+    }
+
+    fn env_dir(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
     }
 }

@@ -5,10 +5,12 @@ mod exec;
 mod guard;
 pub mod hooks;
 mod info;
+mod jail;
 mod nested;
 mod odoo;
 mod porcelain;
 pub mod pr;
+mod prepush;
 mod remote;
 mod usage;
 mod worktrees;
@@ -447,7 +449,12 @@ fn push(path: &str) -> GitRun {
             return GitRun::fail("No upstream branch and no \"origin\" remote to push to.")
         }
     };
-    run(path, args, Opts::write(NETWORK_TIMEOUT))
+    if let Some(hook) = prepush::run(&root, has_upstream) {
+        if !hook.ok() {
+            return GitRun::from_out(&hook);
+        }
+    }
+    run(path, args, Opts::write(NETWORK_TIMEOUT).online())
 }
 
 // ---------------------------------------------------------------- commands
@@ -537,7 +544,11 @@ pub async fn git_push(path: String) -> GitRun {
 #[tauri::command]
 pub async fn git_fetch(path: String) -> GitRun {
     tauri::async_runtime::spawn_blocking(move || {
-        run(&path, &["fetch", "--prune"], Opts::write(NETWORK_TIMEOUT))
+        run(
+            &path,
+            &["fetch", "--prune"],
+            Opts::write(NETWORK_TIMEOUT).online(),
+        )
     })
     .await
     .unwrap_or_else(|e| GitRun::fail(e.to_string()))

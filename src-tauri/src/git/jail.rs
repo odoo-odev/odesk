@@ -1,0 +1,361 @@
+//! Git confined to the repository it works on: bubblewrap on Linux, Seatbelt on macOS,
+//! as odev confines the agent. A hook run by a commit (pre-commit, lefthook) reads its
+//! configuration from the work tree, which the agent can write: inside the jail it sees
+//! the repository, the system and the tools on the PATH, but not the user's home (keys,
+//! tokens, Odesk's settings), and it can write only to the repository and the hook cache.
+//! Commands reaching a remote (fetch, push) need the user's credentials: they run outside,
+//! without hooks.
+
+use std::collections::HashMap;
+use std::env;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+/// How long the repository folders of a directory are remembered.
+const ROOTS_TTL: Duration = Duration::from_secs(60);
+
+/// Variables passed into the jail; everything else (tokens in the environment...) stays out.
+const KEPT_ENV: &[&str] = &[
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "LANG",
+    // Seatbelt lets git write to the per-user temporary folder; bwrap gives a fresh /tmp.
+    #[cfg(target_os = "macos")]
+    "TMPDIR",
+    "XDG_CACHE_HOME",
+    "PRE_COMMIT_HOME",
+];
+
+/// Files of the home git reads (user settings).
+const HOME_GIT_FILES: &[&str] = &[".gitconfig", ".config/git"];
+
+/// Home folders a hook may need to read: tool installations, never settings or secrets.
+const HOME_TOOL_DIRS: &[&str] = &[
+    ".local/bin",
+    ".local/share/pipx",
+    ".local/pipx",
+    ".local/share/uv",
+    ".pyenv",
+    ".npm-global",
+    ".cargo/bin",
+    ".rustup",
+    ".nvm",
+];
+
+/// Under the home on macOS, where Seatbelt cannot hide but can deny reading.
+#[cfg(target_os = "macos")]
+const MAC_SECRETS: &[&str] = &[
+    ".ssh",
+    ".gnupg",
+    ".aws",
+    ".docker",
+    ".kube",
+    ".netrc",
+    ".pypirc",
+    ".npmrc",
+    ".config/gh",
+    ".config/odev",
+    ".config/odev-desk",
+    "Library/Application Support/com.odoo.odev-desk",
+    "Library/Cookies",
+    "Library/Mail",
+    "Library/Messages",
+    "Library/Safari",
+];
+
+/// What the confined git may do.
+pub(super) struct Access {
+    /// Write to the repository (stage, commit) and run its hooks.
+    pub(super) write: bool,
+}
+
+/// A command line ready to start: the program, its arguments, and whether the environment
+/// must be cleared (the caller then adds only its own variables).
+pub(super) struct Line {
+    pub(super) program: PathBuf,
+    pub(super) args: Vec<String>,
+    pub(super) clear_env: bool,
+}
+
+impl Line {
+    pub(super) fn plain(program: &Path, args: &[&str]) -> Self {
+        Line {
+            program: program.to_path_buf(),
+            args: args.iter().map(|a| a.to_string()).collect(),
+            clear_env: false,
+        }
+    }
+
+    /// The process to spawn, environment trimmed to [`KEPT_ENV`] when confined.
+    pub(super) fn command(&self) -> Command {
+        let mut cmd = Command::new(&self.program);
+        cmd.args(&self.args);
+        if self.clear_env {
+            cmd.env_clear();
+            for name in KEPT_ENV {
+                if let Some(value) = env::var_os(name) {
+                    cmd.env(name, value);
+                }
+            }
+        }
+        cmd
+    }
+}
+
+/// `program args` (git, or a hook) run in `dir`, confined when the system offers it. Without a working sandbox
+/// (no bwrap, user namespaces disabled) git runs as before: [`super::guard`] still applies.
+pub(super) fn line(program: &Path, dir: &Path, args: &[&str], access: &Access) -> Line {
+    if !available() {
+        return Line::plain(program, args);
+    }
+    let roots = repository_roots(Path::new("git"), dir);
+    match confine(program, dir, args, &roots, access) {
+        Some(line) => line,
+        None => Line::plain(program, args),
+    }
+}
+
+fn home() -> Option<PathBuf> {
+    dirs::home_dir().filter(|h| h.is_absolute() && h != Path::new("/"))
+}
+
+/// Where pre-commit keeps the environments of its hooks.
+fn pre_commit_cache(home: &Path) -> PathBuf {
+    if let Some(dir) = env::var_os("PRE_COMMIT_HOME") {
+        return PathBuf::from(dir);
+    }
+    match env::var_os("XDG_CACHE_HOME") {
+        Some(cache) => PathBuf::from(cache).join("pre-commit"),
+        None => home.join(".cache/pre-commit"),
+    }
+}
+
+/// Folders the repository of `dir` lives in: its work tree and its git folder, which is
+/// elsewhere for a linked worktree. Asked to git outside the jail, which only prints them.
+fn repository_roots(git: &Path, dir: &Path) -> Vec<PathBuf> {
+    type Cache = Mutex<HashMap<PathBuf, (Instant, Vec<PathBuf>)>>;
+    static CACHE: OnceLock<Cache> = OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    if let Some((at, roots)) = cache.lock().unwrap_or_else(|e| e.into_inner()).get(dir) {
+        if at.elapsed() < ROOTS_TTL {
+            return roots.clone();
+        }
+    }
+    let out = Command::new(git)
+        .current_dir(dir)
+        .args(super::guard::ALWAYS)
+        .args(super::guard::NO_HOOKS)
+        .args(["rev-parse", "--path-format=absolute", "--show-toplevel"])
+        .args(["--git-common-dir"])
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output();
+    let mut roots: Vec<PathBuf> = match out {
+        Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .filter(|l| !l.is_empty())
+            .map(PathBuf::from)
+            .collect(),
+        _ => Vec::new(),
+    };
+    if roots.is_empty() {
+        roots.push(dir.to_path_buf());
+    }
+    let mut kept: Vec<PathBuf> = Vec::new();
+    for root in roots.into_iter().filter_map(|r| r.canonicalize().ok()) {
+        if !kept.iter().any(|k| root.starts_with(k)) {
+            kept.retain(|k| !k.starts_with(&root));
+            kept.push(root);
+        }
+    }
+    cache
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(dir.to_path_buf(), (Instant::now(), kept.clone()));
+    kept
+}
+
+/// The PATH folders under the home, with the virtualenv each belongs to (its `python`
+/// links into `lib/`), so a tool installed there still starts.
+fn home_path_dirs(home: &Path, path: &std::ffi::OsStr) -> Vec<PathBuf> {
+    env::split_paths(path)
+        .filter(|p| p.starts_with(home) && p != home)
+        .map(|p| match p.parent() {
+            Some(venv) if venv.join("pyvenv.cfg").is_file() => venv.to_path_buf(),
+            _ => p,
+        })
+        .collect()
+}
+
+/// Folders and files of the home the jail shows, read-only.
+fn home_reads(home: &Path) -> Vec<PathBuf> {
+    let mut reads: Vec<PathBuf> = HOME_GIT_FILES
+        .iter()
+        .chain(HOME_TOOL_DIRS)
+        .map(|rel| home.join(rel))
+        .chain(home_path_dirs(
+            home,
+            &env::var_os("PATH").unwrap_or_default(),
+        ))
+        .filter(|p| p.exists())
+        .collect();
+    reads.sort();
+    reads.dedup();
+    reads
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn available() -> bool {
+    static OK: OnceLock<bool> = OnceLock::new();
+    *OK.get_or_init(|| {
+        Command::new("bwrap")
+            .args(["--unshare-all", "--ro-bind", "/", "/", "true"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn confine(
+    git: &Path,
+    dir: &Path,
+    args: &[&str],
+    roots: &[PathBuf],
+    access: &Access,
+) -> Option<Line> {
+    let home = home()?;
+    let s = |p: &Path| p.to_string_lossy().into_owned();
+    let mut a: Vec<String> = vec!["--die-with-parent".into(), "--unshare-all".into()];
+    if access.write {
+        // pre-commit installs a hook's environment the first time it runs.
+        a.push("--share-net".into());
+    }
+    for sys in ["/usr", "/etc", "/opt", "/nix", "/snap"] {
+        a.extend(["--ro-bind-try".into(), sys.into(), sys.into()]);
+    }
+    for link in ["/bin", "/sbin", "/lib", "/lib64", "/lib32"] {
+        a.extend(["--ro-bind-try".into(), link.into(), link.into()]);
+    }
+    // /run carries the DNS stub resolv.conf points to; the user's sockets stay hidden.
+    a.extend(["--ro-bind-try".into(), "/run".into(), "/run".into()]);
+    a.extend(["--tmpfs".into(), "/run/user".into()]);
+    a.extend([
+        "--dev".into(),
+        "/dev".into(),
+        "--proc".into(),
+        "/proc".into(),
+    ]);
+    a.extend(["--tmpfs".into(), "/tmp".into(), "--tmpfs".into(), s(&home)]);
+    for read in home_reads(&home) {
+        a.extend(["--ro-bind".into(), s(&read), s(&read)]);
+    }
+    let bind = if access.write { "--bind" } else { "--ro-bind" };
+    if access.write {
+        let cache = pre_commit_cache(&home);
+        let _ = std::fs::create_dir_all(&cache);
+        a.extend(["--bind-try".into(), s(&cache), s(&cache)]);
+    }
+    for root in roots {
+        a.extend([bind.into(), s(root), s(root)]);
+    }
+    a.extend(["--chdir".into(), s(dir), "--".into(), s(git)]);
+    a.extend(args.iter().map(|x| x.to_string()));
+    Some(Line {
+        program: PathBuf::from("bwrap"),
+        args: a,
+        clear_env: true,
+    })
+}
+
+#[cfg(target_os = "macos")]
+const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
+
+#[cfg(target_os = "macos")]
+pub(super) fn available() -> bool {
+    Path::new(SANDBOX_EXEC).is_file()
+}
+
+/// A path as a Seatbelt string, canonical (Seatbelt matches `/private/var`, not `/var`).
+#[cfg(target_os = "macos")]
+fn sbpl(path: &Path) -> String {
+    let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let text = path.to_string_lossy();
+    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+#[cfg(target_os = "macos")]
+fn confine(
+    git: &Path,
+    _dir: &Path,
+    args: &[&str],
+    roots: &[PathBuf],
+    access: &Access,
+) -> Option<Line> {
+    let home = home()?;
+    let mut p = vec!["(version 1)".to_string(), "(allow default)".into()];
+    p.push("(deny file-write*)".into());
+    for dev in ["/dev/null", "/dev/zero", "/dev/tty", "/dev/dtracehelper"] {
+        p.push(format!(
+            "(allow file-write* (literal {}))",
+            sbpl(Path::new(dev))
+        ));
+    }
+    let mut writable = vec![PathBuf::from("/private/tmp")];
+    if let Some(tmp) = env::var_os("TMPDIR") {
+        writable.push(PathBuf::from(tmp));
+    }
+    if access.write {
+        let cache = pre_commit_cache(&home);
+        let _ = std::fs::create_dir_all(&cache);
+        writable.push(cache);
+        writable.extend(roots.iter().cloned());
+    } else {
+        p.push("(deny network*)".into());
+    }
+    for w in &writable {
+        p.push(format!("(allow file-write* (subpath {}))", sbpl(w)));
+    }
+    for secret in MAC_SECRETS {
+        let path = home.join(secret);
+        if path.exists() {
+            p.push(format!("(deny file-read* (subpath {}))", sbpl(&path)));
+        }
+    }
+    let mut a = vec![
+        "-p".to_string(),
+        p.join("\n"),
+        git.to_string_lossy().into_owned(),
+    ];
+    a.extend(args.iter().map(|x| x.to_string()));
+    Some(Line {
+        program: PathBuf::from(SANDBOX_EXEC),
+        args: a,
+        clear_env: true,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_virtualenv_on_the_path_is_shown_whole() {
+        let home = env::temp_dir().join(format!("odesk-jail-{}", std::process::id()));
+        let venv = home.join(".config/odev/venv");
+        std::fs::create_dir_all(venv.join("bin")).unwrap();
+        std::fs::write(venv.join("pyvenv.cfg"), "").unwrap();
+        std::fs::create_dir_all(home.join(".local/bin")).unwrap();
+        let path = env::join_paths([venv.join("bin"), home.join(".local/bin")]).unwrap();
+        let dirs = home_path_dirs(&home, &path);
+        let _ = std::fs::remove_dir_all(&home);
+        assert_eq!(dirs, vec![venv, home.join(".local/bin")]);
+    }
+}

@@ -18,6 +18,16 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
 - **Contrôle de source** : changements, diff, commit, push, pull request (titre et description écrits par l'IA depuis
   les commits de la branche, via `odev ai --headless`), worktrees, hooks git, version d'Odoo
   (lue dans les `__manifest__.py`) dans la barre d'état.
+  Git tourne hors du sandbox d'odev, dans des dossiers que l'agent peut modifier, donc Odesk l'enferme à son tour :
+  - Odesk refuse un dépôt dont la configuration locale lance une commande (`filter.*`, `core.sshCommand`…, sauf le
+    filtre de git-lfs).
+  - Les lectures (état, diff, historique) et le commit, hooks compris, tournent dans bwrap (Linux) ou sandbox-exec
+    (macOS) : ils voient le dépôt, le système et les outils du PATH, mais pas le reste du dossier personnel (clés,
+    tokens, réglages d'Odesk). Ils n'écrivent que dans le dépôt et le cache de pre-commit.
+  - Fetch et push ont besoin des identifiants de l'utilisateur, donc ils tournent dehors, sans hooks. Le hook
+    `pre-push` est lancé avant, dans le sandbox, et un échec annule le push.
+  - Un commit signé par GPG ne fonctionne pas depuis Odesk, car `~/.gnupg` reste caché : faire ce commit dans un
+    terminal.
 - **Base de données d'une nouvelle conversation** : aucune, démo ou autre base locale. La conversation travaille sur une
   copie jetable ; la garder (`--keep-db=NOM`) est un choix, avec l'avertissement qu'elle n'est enregistrée que si la
   conversation est fermée proprement. Une base ni neutralisée ni de démo demande de retaper son nom ; le choix est
