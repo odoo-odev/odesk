@@ -703,6 +703,10 @@ pub(crate) const ODEV_INSTALL: &str = "test -d ~/odoo/repositories/odoo-odev/ode
 
 /// rtk's hook in Claude Code's global settings: Bash outputs filtered before they reach Claude.
 const RTK_HOOK: &str = "rtk init -g --auto-patch";
+/// rtk's install script at a release tag, its SHA-256, and the version it installs: a
+/// change upstream is never run unseen. Bump the three together.
+const RTK_VERSION: &str = "v1.3.0";
+const RTK_SCRIPT_SHA256: &str = "421809b558208d823054754db0dafcbf2b47cdf1fee8b78dc7232066048dd844";
 
 /// Fix that is not a package install, run after the packages.
 fn extra_fix(item: &str, pm: &str) -> Option<String> {
@@ -727,8 +731,12 @@ fn extra_fix(item: &str, pm: &str) -> Option<String> {
         ("rtk", "brew") => return Some(format!("brew install rtk && {RTK_HOOK}")),
         ("rtk", _) => {
             return Some(format!(
-                "curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh \
-                 && ~/.local/bin/{RTK_HOOK}"
+                "(d=$(mktemp -d) && trap 'rm -rf \"$d\"' EXIT && f=\"$d/install.sh\" \
+                 && curl -fsSL -o \"$f\" \
+                 https://raw.githubusercontent.com/rtk-ai/rtk/refs/tags/{RTK_VERSION}/install.sh \
+                 && echo \"{RTK_SCRIPT_SHA256}  $f\" \
+                 | {{ sha256sum -c - 2>/dev/null || shasum -a 256 -c -; }} \
+                 && RTK_VERSION={RTK_VERSION} sh \"$f\") && ~/.local/bin/{RTK_HOOK}"
             ))
         }
         _ => return None,
