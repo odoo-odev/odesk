@@ -4621,9 +4621,9 @@ function repoSection(repo) {
   if (st.files.length) head.append(el("span", "rc", st.files.length));
   head.title = st.root || repo.path;
   head.setAttribute("aria-expanded", String(open));
-  // A first click picks it (the commit box acts on it), the next ones fold it.
+  // Every click folds or unfolds it, and picks it for the commit box.
   head.onclick = () => {
-    gitp.open.set(repo.path, active ? !open : true);
+    gitp.open.set(repo.path, !open);
     if (!active) setActive(repo.path);
     renderRepos();
   };
