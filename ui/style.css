@@ -5276,6 +5276,11 @@ body.resizing-v .bp-body {
 .instr-files .skip {
   color: var(--muted);
 }
+/* The dialog's body scrolls: its sections keep their height instead of squeezing the editor. */
+.instr .proj-sec,
+.instr-ed {
+  flex-shrink: 0;
+}
 .instr-ed {
   height: 280px;
 }
