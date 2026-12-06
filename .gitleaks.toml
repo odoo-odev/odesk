@@ -1,0 +1,14 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Generated, vendored, and build directories"
+paths = [
+  '''(^|/)\.git(/|$).*''',
+  '''(^|/)node_modules(/|$).*''',
+  '''(^|/)ui/vendor(/|$).*''',
+  '''(^|/)src-tauri/target(/|$).*''',
+  '''(^|/)src-tauri/gen(/|$).*''',
+  '''(^|/)\.code-review-graph(/|$).*''',
+  '''(^|/)polyscan-report[^/]*\.html$''',
+]
