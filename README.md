@@ -119,8 +119,9 @@ WSL (WSLg) : l'échelle d'affichage de Windows est reprise au lancement (`GDK_SC
 Les badges ci-dessus sont régénérés à chaque commit par lefthook (`scripts/badges.mjs`, résultat dans
 `docs/badges/`). Les conventions du projet sont dans `CLAUDE.md`.
 
-En CI (`.forgejo/workflows/build.yml`), chaque push sur `main` publie le .rpm / .deb sur
-packages.soez.be et construit un .dmg universel (artefact `odesk-macos`) sur un runner
+En CI (`.forgejo/workflows/build.yml`), chaque push sur `main` publie le .rpm / .deb (x86_64) sur
+packages.soez.be, construit ceux d'arm64 sur un runner `linux-arm64` (artefact `odesk-packages-arm64`, pas encore
+publié) et construit un .dmg universel (artefact `odesk-macos`) sur un runner
 macOS (label `macos`). Avec un Developer ID Apple dans les secrets du dépôt (`APPLE_CERTIFICATE`,
 `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, et pour la notarisation `APPLE_ID`, `APPLE_PASSWORD`,
 `APPLE_TEAM_ID`), le .dmg est signé et notarisé. Sinon il n'est signé qu'ad hoc : au premier lancement,

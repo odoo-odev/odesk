@@ -13,8 +13,19 @@ on:
   workflow_dispatch:
 
 jobs:
+  # amd64 builds, tests and publishes. arm64 builds and tests on a runner registered with the
+  # label "linux-arm64" and keeps its packages as an artifact (odesk-packages-arm64), not
+  # published yet: without such a runner it waits in the queue, amd64 is not held back.
   build:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: linux-arm64
+    runs-on: ${{ matrix.runner }}
     container:
       # Ubuntu 22.04 on purpose: the binary then needs glibc >= 2.35, so the packages install
       # on Ubuntu 22.04+, Debian 12+ and every supported Fedora. act-latest (24.04) would not.
@@ -25,6 +36,9 @@ jobs:
       CARGO_BUILD_JOBS: "1"
       CARGO_INCREMENTAL: "0"
       CARGO_TERM_COLOR: never
+      ARCH: ${{ matrix.arch }}
+      # The artifacts and caches of amd64 keep the names they had before arm64.
+      SUFFIX: ${{ matrix.arch == 'arm64' && '-arm64' || '' }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -58,11 +72,10 @@ jobs:
             ~/.cargo/git
             src-tauri/target
           # "-lint": clippy's own build (debug) is kept with the release one.
-          key: odesk-cargo-lint-${{ hashFiles('src-tauri/Cargo.lock') }}
-          # The caches from before the rename (Odev Desk) still save a slow first build.
+          # arm64's prefix is no prefix of amd64's: neither restores the other's build.
+          key: odesk-cargo-${{ matrix.arch == 'arm64' && 'arm64-' || '' }}lint-${{ hashFiles('src-tauri/Cargo.lock') }}
           restore-keys: |
-            odesk-cargo-
-            odev-desk-cargo-
+            odesk-cargo-${{ matrix.arch == 'arm64' && 'arm64-' || '' }}lint-
 
       # The hooks' checks (lefthook.yml), which a machine without cargo or gitleaks skips:
       # nothing is published that does not pass them.
@@ -84,6 +97,7 @@ jobs:
       # Fetched anonymously: this job's token is scoped to odev-desk, so actions/checkout of
       # another repo fails ("The target couldn't be found").
       - name: Fetch the shared publisher (SoEz/apps)
+        if: matrix.arch == 'amd64'
         run: |
           set -e
           mkdir -p .soez-apps/scripts
@@ -108,6 +122,8 @@ jobs:
             sed -i -E "s/^Version: (.*)$/Version: \1-$REL/" /tmp/deb/DEBIAN/control
             dpkg-deb --root-owner-group -b /tmp/deb /tmp/publish/
           done
+          # Architecture "all": built once, with amd64.
+          if [ "$ARCH" != amd64 ]; then ls -l /tmp/publish; exit 0; fi
           # Odev Desk is now Odesk. dnf follows the rpm's Obsoletes, but apt never moves to a
           # package of another name: an empty odev-desk, newer than the last real one, pulls
           # odesk in at the next `apt upgrade` (odesk Replaces odev-desk << 0.2.0 only).
@@ -127,10 +143,11 @@ jobs:
       - name: Keep the packages as build artifacts
         uses: actions/upload-artifact@v3
         with:
-          name: odesk-packages
+          name: odesk-packages${{ env.SUFFIX }}
           path: /tmp/publish/
 
       - name: Publish & Sign Structured Repositories (DNF & APT)
+        if: matrix.arch == 'amd64'
         shell: bash
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY || secrets.GPG_KEY || secrets.GPG_SECRET || vars.GPG_PRIVATE_KEY || vars.GPG_KEY }}
