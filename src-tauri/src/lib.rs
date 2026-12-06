@@ -6,6 +6,7 @@ mod config;
 mod files;
 mod git;
 mod github;
+mod instructions;
 mod mcp;
 mod netguard;
 mod odev;
@@ -178,6 +179,8 @@ pub fn run() {
             updates::update_status,
             targets::list_odoo_targets,
             workdir::check_workdir,
+            instructions::instructions_overview,
+            instructions::save_folder_instructions,
             files::add_file,
             odev::task_commands,
             odev::odev_release_notes,

@@ -5353,3 +5353,56 @@ body.resizing-v .bp-body {
   border-radius: 4px;
   flex-shrink: 0;
 }
+
+/* instructions of the open conversation */
+.instr-preview {
+  max-height: 140px;
+  overflow: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  white-space: pre-wrap;
+  font-size: 0.85rem;
+}
+.instr-preview.empty,
+.instr-files .skip {
+  color: var(--muted);
+}
+.instr-ed {
+  height: 280px;
+}
+.instr-state {
+  margin: 0;
+  font-size: 0.85rem;
+}
+.instr-state.ok {
+  color: var(--ok);
+}
+.instr-state.warn {
+  color: var(--warn);
+}
+.instr-details summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+.instr-files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.82rem;
+}
+.instr-files li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.instr-files .path {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

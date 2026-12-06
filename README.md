@@ -30,6 +30,11 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   a des résultats, une fenêtre les liste et le démarrage attend « Lancer quand même » (journalisé `secrets.override`,
   règles et nombre seulement) ou « Annuler ». Odesk n'ajoute jamais `--allow-secrets` : `odev ai` refait sa propre
   analyse et peut redemander dans le terminal.
+- **Consignes d'une conversation** (bouton « Consignes ») : les consignes générales (`~/.agents/AGENTS.md`) et celles
+  de chaque dossier de la conversation, modifiables en clair. Celles d'un dossier vont dans son `AGENTS.md` ; Odesk
+  ajoute un `CLAUDE.md` qui l'importe (`@AGENTS.md`), Claude Code ne lisant pas `AGENTS.md` de lui-même. Les détails
+  techniques listent chaque fichier lu (`CLAUDE.md` des dossiers parents, imports `@`, sous-dossiers lus à la demande)
+  et ceux qui ne le sont pas : sous Linux, le sandbox ne monte pas les dossiers au-dessus de la conversation.
 - **Skills** (activation + PR distante), édition d'`odev.cfg` et de `~/.agents/` (`AGENTS.md`, arborescence et fichiers
   référencés, historique git local).
 - **Réseau du sandbox** : questions d'odev, historique (par domaine ou chronologique) et règles ; domaines autorisés

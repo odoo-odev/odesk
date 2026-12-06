@@ -239,6 +239,16 @@
             <span class="count" id="dirCount" hidden></span>
           </button>
           <button
+            class="btn sm"
+            id="instrBtn"
+            disabled
+            aria-haspopup="dialog"
+            title="What the AI is told to follow in this conversation"
+            data-i18n-title="instr.tip"
+          >
+            <span class="bi" data-icon="sparkles"></span><span class="lbl" data-i18n="instr.btn">Instructions</span>
+          </button>
+          <button
             id="addFileBtn"
             disabled
             title="Copy a file into the conversation's folder and mention it in the prompt (or drop it on the terminal)"
@@ -746,6 +756,48 @@
       </div>
       <div class="cmd" id="popCmd"></div>
       <button class="btn primary" id="popApply" data-i18n="pop.apply">Save and restart</button>
+    </div>
+
+    <!-- Instructions of the open conversation: global, per folder (AGENTS.md), and what is read -->
+    <div class="overlay" id="instrModal" hidden>
+      <div class="modal mcp instr" role="dialog" aria-modal="true" aria-labelledby="instrTitle">
+        <header class="modal-head">
+          <div>
+            <h2 id="instrTitle" data-i18n="instr.title">AI instructions</h2>
+            <p class="sub" data-i18n="instr.sub">What the AI reads when the conversation starts, before your request.</p>
+          </div>
+          <button class="icon-btn" data-close aria-label="Close" data-i18n-aria="set.close">✕</button>
+        </header>
+        <div class="mcp-body">
+          <section class="proj-sec">
+            <h3 data-i18n="instr.global">For all your conversations</h3>
+            <p class="hint" data-i18n="instr.global_hint">Your general rules: language, tone, habits. The same for every AI.</p>
+            <div class="instr-preview" id="instrGlobal"></div>
+            <button class="btn sm" id="instrGlobalEdit" data-i18n="instr.global_edit">Edit in Settings</button>
+          </section>
+          <section class="proj-sec">
+            <h3 data-i18n="instr.folder">For this folder</h3>
+            <p class="hint" data-i18n="instr.folder_hint">
+              Rules for the work done in this folder: the project, the customer, what to avoid. Kept in its AGENTS.md file.
+            </p>
+            <select class="input auto" id="instrFolder" aria-label="Folder" data-i18n-aria="instr.folder_aria"></select>
+            <p class="instr-state" id="instrState" aria-live="polite"></p>
+            <div class="instr-ed" id="instrEd"></div>
+            <div class="row">
+              <button class="btn primary sm" id="instrSave" data-i18n="instr.save">Save</button>
+              <button class="btn sm" id="instrRestart" hidden data-i18n="instr.restart">Restart the conversation now</button>
+              <span class="hint" id="instrSaved" hidden data-i18n="instr.saved">Saved: the AI reads it at its next start.</span>
+            </div>
+          </section>
+          <details class="proj-sec instr-details">
+            <summary data-i18n="instr.details">Technical details: files read</summary>
+            <p class="hint" data-i18n="instr.details_hint">
+              Claude reads every CLAUDE.md of the folder and of the folders above it, and the files they import with @.
+            </p>
+            <ul class="instr-files" id="instrFiles"></ul>
+          </details>
+        </div>
+      </div>
     </div>
 
     <!-- Project settings: the folders and MCP servers of every conversation working in a folder -->

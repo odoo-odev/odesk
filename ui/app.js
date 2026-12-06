@@ -2604,7 +2604,7 @@ function showCurrent() {
     !cur.task &&
     (cur.draft.yolo || yoloFor(cur.draft.cwd || cur.session?.cwd))
   );
-  $("#dirsBtn").disabled = !!cur.task;
+  $("#dirsBtn").disabled = $("#instrBtn").disabled = !!cur.task;
   $("#addFileBtn").disabled = !!cur.task;
   $("#relaunch").disabled = !state.terms.has(cur.key);
   const n = cur.draft.dirs.length;
@@ -3198,7 +3198,7 @@ function clearCurrent() {
   $("#status").hidden = true;
   $("#renameBtn").hidden = true;
   $("#stopBtn").hidden = true;
-  $("#dirsBtn").disabled = $("#relaunch").disabled = $("#addFileBtn").disabled = true;
+  $("#dirsBtn").disabled = $("#instrBtn").disabled = $("#relaunch").disabled = $("#addFileBtn").disabled = true;
   updateGitButton();
   updateStatusbar();
   if (!wiz.draft) initWizDraft();
@@ -5186,6 +5186,96 @@ function renderDirList(ul, dirs, rerender) {
     ul.append(li);
   });
 }
+// ------------------------------------------------------------------ instructions (open conversation)
+// What the agent is told to follow: the global AGENTS.md, then the AGENTS.md of each folder of the
+// conversation, edited here in plain words; the files Claude actually reads are in the details.
+const instr = { cwd: "", dirs: [], data: null, folder: "" };
+async function openInstructions() {
+  const cur = state.current;
+  if (!cur || cur.task) return;
+  instr.cwd = (await conversationDir()) || cur.draft.cwd || "~";
+  instr.dirs = [...cur.draft.dirs];
+  instr.folder = instr.cwd;
+  $("#instrSaved").hidden = $("#instrRestart").hidden = true;
+  $("#instrModal").hidden = false;
+  await loadInstructions();
+}
+async function loadInstructions() {
+  instr.data = await call("instructions_overview", { cwd: instr.cwd, dirs: instr.dirs });
+  const g = $("#instrGlobal");
+  g.textContent = instr.data.global_content.trim() || T("instr.global_none");
+  g.classList.toggle("empty", !instr.data.global_content.trim());
+  g.title = instr.data.global_path;
+  renderInstrFolders();
+  renderInstrFiles();
+}
+function renderInstrFolders() {
+  const sel = $("#instrFolder");
+  sel.innerHTML = "";
+  for (const f of instr.data.folders) {
+    const label = f.added ? T("instr.added_folder", { dir: shortPath(f.dir) }) : shortPath(f.dir);
+    sel.add(new Option(label, f.dir));
+  }
+  sel.hidden = instr.data.folders.length < 2;
+  if (!instr.data.folders.some((f) => f.dir === instr.folder)) instr.folder = instr.data.folders[0]?.dir || "";
+  sel.value = instr.folder;
+  renderInstrFolder();
+}
+const instrCurrent = () => instr.data.folders.find((f) => f.dir === instr.folder);
+function instrStateText(f) {
+  if (f.added && !instr.data.added_read) return ["warn", T("instr.state_added_off")];
+  if (!f.file) return ["", T("instr.state_none")];
+  if (!f.read_by_claude) return ["warn", T("instr.state_unread")];
+  return ["ok", T("instr.state_read")];
+}
+function renderInstrFolder() {
+  const f = instrCurrent();
+  if (!f) return;
+  const [cls, text] = instrStateText(f);
+  const st = $("#instrState");
+  st.className = `instr-state ${cls}`.trim();
+  st.textContent = text;
+  st.title = f.file || "";
+  mdSet("instrEd", f.content);
+  mdTheme();
+}
+const INSTR_KINDS = ["global", "project", "parent", "local", "added", "nested", "import"];
+function renderInstrFiles() {
+  const ul = $("#instrFiles");
+  ul.innerHTML = "";
+  if (!instr.data.files.length) ul.append(el("li", "skip", T("instr.files_none")));
+  for (const f of instr.data.files) {
+    const li = el("li", f.skipped ? "skip" : "");
+    li.style.paddingLeft = `${f.depth * 14}px`;
+    li.append(el("span", "", f.skipped ? "○" : "●"));
+    li.append(el("span", "path mono", shortPath(f.path)));
+    const kind = INSTR_KINDS.includes(f.kind) ? T(`instr.kind_${f.kind}`) : f.kind;
+    li.append(el("span", "hint", f.skipped ? `${kind} · ${T(`instr.skip_${f.skipped}`)}` : kind));
+    li.title = f.path;
+    ul.append(li);
+  }
+}
+$("#instrBtn").onclick = openInstructions;
+$("#instrFolder").onchange = (e) => {
+  instr.folder = e.target.value;
+  $("#instrSaved").hidden = true;
+  renderInstrFolder();
+};
+$("#instrGlobalEdit").onclick = () => {
+  $("#instrModal").hidden = true;
+  openTab("claude");
+};
+$("#instrSave").onclick = async () => {
+  const content = mdGet("instrEd");
+  await call("save_folder_instructions", { cwd: instr.cwd, dirs: instr.dirs, dir: instr.folder, content });
+  await loadInstructions();
+  $("#instrSaved").hidden = false;
+  $("#instrRestart").hidden = !state.terms.get(state.current?.key)?.alive;
+};
+$("#instrRestart").onclick = () => {
+  $("#instrModal").hidden = true;
+  $("#relaunch").click();
+};
 // ------------------------------------------------------------------ add a file
 /** Folder the agent of the open conversation works in, where a handed file goes. */
 async function conversationDir() {
@@ -6709,7 +6799,7 @@ function syncConvBar() {
   const inBar = !!state.prefs.headIcons && document.body.classList.contains("tabs-mode");
   if (inBar) {
     $("#convBarPills").append($("#status"), $("#yoloPill"));
-    $("#convBarActions").append($("#dirsBtn"), $("#quickPush"), $("#gitBtn"));
+    $("#convBarActions").append($("#dirsBtn"), $("#instrBtn"), $("#quickPush"), $("#gitBtn"));
     const cwd = currentCwd();
     const cwdEl = $("#convCwd");
     cwdEl.textContent = cwd ? shortPath(cwd) : "";
@@ -6717,7 +6807,7 @@ function syncConvBar() {
     cwdEl.hidden = !cwd;
   } else {
     const ttlWrap = $(".chat-head .ttl-wrap");
-    if (ttlWrap) ttlWrap.after($("#status"), $("#yoloPill"), $("#dirsBtn"));
+    if (ttlWrap) ttlWrap.after($("#status"), $("#yoloPill"), $("#dirsBtn"), $("#instrBtn"));
     const addFile = $("#addFileBtn");
     if (addFile) addFile.after($("#quickPush"), $("#gitBtn"));
   }
