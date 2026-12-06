@@ -212,11 +212,15 @@ fn set_skills_branch_sync(branch: String) -> Result<String, String> {
 
 #[tauri::command]
 pub fn read_skill(path: String) -> Result<String, String> {
-    let root = repositories_root();
-    if !Path::new(&path).starts_with(&root) {
+    // Canonical paths: `<root>/../..` would pass a plain prefix check.
+    let root = repositories_root()
+        .canonicalize()
+        .map_err(|e| e.to_string())?;
+    let file = Path::new(&path).canonicalize().map_err(|e| e.to_string())?;
+    if !file.starts_with(&root) {
         return Err("path outside the odev repositories".into());
     }
-    fs::read_to_string(path).map_err(|e| e.to_string())
+    fs::read_to_string(file).map_err(|e| e.to_string())
 }
 
 fn run(dir: &Path, program: &str, args: &[&str]) -> Result<String, String> {
