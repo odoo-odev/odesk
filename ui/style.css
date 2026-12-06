@@ -5296,3 +5296,11 @@ body.resizing-v .bp-body {
   color: var(--warn);
   border-color: color-mix(in srgb, var(--warn) 45%, var(--line));
 }
+.gf.gc-item .gch {
+  font-size: 0.72rem;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 1px 5px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}

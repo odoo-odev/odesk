@@ -42,6 +42,14 @@ pub struct GitBrief {
     main_repo: Option<String>,
 }
 
+#[derive(Serialize, Debug, Clone)]
+pub struct GitCommit {
+    hash: String,
+    short: String,
+    subject: String,
+    date: String,
+}
+
 #[derive(Serialize, Debug)]
 pub struct GitStatus {
     root: String,
@@ -51,6 +59,7 @@ pub struct GitStatus {
     ahead: u32,
     behind: u32,
     files: Vec<GitFile>,
+    outgoing: Vec<GitCommit>,
     main_repo: Option<String>,
 }
 
@@ -248,18 +257,93 @@ fn truncated(text: &str) -> String {
 
 // ---------------------------------------------------------------- operations
 
+fn outgoing_commits(root: &Path, p: &Parsed, ahead: u32) -> Vec<GitCommit> {
+    if ahead == 0 || p.head().is_empty() {
+        return Vec::new();
+    }
+    let args: Vec<&str> = if p.upstream.is_some() {
+        vec![
+            "log",
+            "-n",
+            "30",
+            "--format=%H%x1f%h%x1f%ad%x1f%s",
+            "--date=short",
+            "@{u}..HEAD",
+        ]
+    } else {
+        vec![
+            "log",
+            "-n",
+            "30",
+            "--format=%H%x1f%h%x1f%ad%x1f%s",
+            "--date=short",
+            "HEAD",
+            "--not",
+            "--remotes",
+        ]
+    };
+    let out = git(root, &args, &Opts::read());
+    if !out.ok() {
+        return Vec::new();
+    }
+    out.stdout_text()
+        .lines()
+        .filter_map(|line| {
+            let mut parts = line.splitn(4, '\x1f');
+            Some(GitCommit {
+                hash: parts.next()?.to_string(),
+                short: parts.next()?.to_string(),
+                date: parts.next()?.to_string(),
+                subject: parts.next()?.to_string(),
+            })
+        })
+        .collect()
+}
+
 fn status(path: &str) -> Result<GitStatus, String> {
     let root = root_of(path)?;
     let p = read_status(&root)?;
+    let ahead = to_push(&root, &p);
+    let outgoing = outgoing_commits(&root, &p, ahead);
     Ok(GitStatus {
         root: root.to_string_lossy().into_owned(),
         head: p.head(),
-        ahead: to_push(&root, &p),
+        ahead,
         branch: p.branch,
         upstream: p.upstream,
         behind: p.behind,
         files: p.files,
+        outgoing,
         main_repo: main_worktree(&root),
+    })
+}
+
+fn commit_diff(path: &str, hash: &str) -> Result<String, String> {
+    if hash.len() < 7 || hash.len() > 40 || !hash.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err("invalid commit hash".into());
+    }
+    let root = root_of(path)?;
+    let opts = Opts::read().cap(DIFF_CAP);
+    let out = git(
+        &root,
+        &[
+            "show",
+            "--stat",
+            "--patch",
+            "--no-color",
+            "--no-ext-diff",
+            hash,
+        ],
+        &opts,
+    );
+    if !out.ok() {
+        return Err(out.error());
+    }
+    let text = out.stdout_text();
+    Ok(if out.truncated {
+        truncated(&text)
+    } else {
+        text
     })
 }
 
@@ -399,6 +483,14 @@ pub async fn git_status(path: String) -> Result<GitStatus, String> {
 #[tauri::command]
 pub async fn git_diff(path: String, file: String, staged: bool) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || diff(&path, &file, staged))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Stat + unified diff of one commit (`git show`).
+#[tauri::command]
+pub async fn git_commit_diff(path: String, hash: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || commit_diff(&path, &hash))
         .await
         .map_err(|e| e.to_string())?
 }

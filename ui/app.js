@@ -4215,12 +4215,36 @@ function fileSection(repo, title, files, staged) {
   list.append(...files.map((f) => fileRow(repo, f, staged)));
   return [head, list];
 }
+function commitRow(repo, c) {
+  const row = el("li", "gf gc-item");
+  const sel = gitp.sel;
+  if (sel?.repo === repo.path && sel.commit?.hash === c.hash) row.classList.add("sel");
+  row.append(el("span", "gch mono", c.short));
+  const name = el("span", "gn");
+  name.append(el("b", "", c.subject));
+  row.append(name);
+  row.title = `${c.short} (${c.date}) — ${c.subject}`;
+  row.onclick = () => {
+    setActive(repo.path);
+    gitp.sel = { repo: repo.path, commit: c };
+    renderRepos();
+    showDiff();
+  };
+  return row;
+}
+function commitSection(repo, commits) {
+  const head = el("div", "git-sec");
+  head.append(el("span", "", T("git.outgoing")), el("span", "gc", commits.length));
+  const list = el("ul", "git-list");
+  list.append(...commits.map((c) => commitRow(repo, c)));
+  return [head, list];
+}
 const repoBusy = (r) => r.status.files.length > 0 || r.status.ahead > 0;
 /** One repository: its head (name, branch, ↑↓, changes), then its files when unfolded. */
 function repoSection(repo) {
   const st = repo.status;
   const active = repo.path === gitp.path;
-  const open = gitp.open.has(repo.path) ? gitp.open.get(repo.path) : st.files.length > 0 || active;
+  const open = gitp.open.has(repo.path) ? gitp.open.get(repo.path) : st.files.length > 0 || st.ahead > 0 || active;
   const sec = el("section", `git-repo${active ? " active" : ""}`);
   const head = el("button", "git-repo-head");
   head.append(
@@ -4259,9 +4283,11 @@ function repoSection(repo) {
   const body = el("div", "git-repo-body");
   const staged = st.files.filter((f) => f.staged);
   const changes = st.files.filter((f) => f.unstaged || f.untracked || f.conflicted);
+  const outgoing = st.outgoing || [];
   if (staged.length) body.append(...fileSection(repo, T("git.staged"), staged, true));
   if (changes.length) body.append(...fileSection(repo, T("git.changes"), changes, false));
-  if (!st.files.length) body.append(el("p", "hint", T("git.empty")));
+  if (outgoing.length) body.append(...commitSection(repo, outgoing));
+  if (!st.files.length && !outgoing.length) body.append(el("p", "hint", T("git.empty")));
   sec.append(body);
   return sec;
 }
@@ -4302,11 +4328,18 @@ async function showDiff() {
     $("#gitDiffWrap").hidden = false;
     applyGitWidth();
   }
-  $("#gitDiffName").textContent = `${baseName(s.repo)} · ${s.file}${s.staged ? ` · ${T("git.staged")}` : ""}`;
-  $("#gitDiffName").title = `${s.repo}/${s.file}`;
+  if (s.commit) {
+    $("#gitDiffName").textContent = `${baseName(s.repo)} · ${s.commit.short} · ${s.commit.subject}`;
+    $("#gitDiffName").title = `${s.commit.hash} — ${s.commit.subject}`;
+  } else {
+    $("#gitDiffName").textContent = `${baseName(s.repo)} · ${s.file}${s.staged ? ` · ${T("git.staged")}` : ""}`;
+    $("#gitDiffName").title = `${s.repo}/${s.file}`;
+  }
   let text;
   try {
-    text = await invoke("git_diff", { path: s.repo, file: s.file, staged: s.staged });
+    text = s.commit
+      ? await invoke("git_commit_diff", { path: s.repo, hash: s.commit.hash })
+      : await invoke("git_diff", { path: s.repo, file: s.file, staged: s.staged });
   } catch (e) {
     text = String(e);
   }

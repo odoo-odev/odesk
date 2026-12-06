@@ -121,6 +121,7 @@ pub fn run() {
             github::github_token_save,
             github::github_token_remove,
             git::git_diff,
+            git::git_commit_diff,
             git::git_stage,
             git::git_unstage,
             git::git_commit,
