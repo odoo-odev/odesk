@@ -1796,16 +1796,50 @@ body.starting #profileSwitch {
 }
 .menu.ctx button {
   flex-direction: row;
-  justify-content: space-between;
   align-items: center;
-  gap: 18px;
+  gap: 10px;
   white-space: nowrap;
   font-size: 0.86rem;
-  padding: 7px 10px;
+  padding: 6px 10px;
+}
+.menu.ctx .ml {
+  flex: 1;
 }
 .menu.ctx kbd {
   font-size: 0.66rem;
   color: var(--muted);
+  margin-left: 14px;
+}
+/* Line icons in the muted text color: a landmark, not a decoration. */
+.menu.ctx .mi {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+.menu.ctx .mi.caret {
+  width: 14px;
+  height: 14px;
+  margin-right: -4px;
+}
+.menu.ctx button:hover .mi,
+.menu.ctx button:focus-visible .mi,
+.menu.ctx button[aria-expanded="true"] .mi {
+  color: var(--fg);
+}
+.menu.ctx button[aria-expanded="true"] {
+  background: var(--surface-2);
+}
+.menu.ctx button.danger,
+.menu.ctx button.danger .mi {
+  color: var(--danger);
+}
+.menu.ctx hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 4px 6px;
+}
+#subMenu {
+  z-index: 31;
 }
 /* readable list tools and group counts */
 .tool-btn .ti {

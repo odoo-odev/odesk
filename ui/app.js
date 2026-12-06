@@ -128,6 +128,28 @@ const ICONS = {
   refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
   branch:
     '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 4-6 3-11.5 7.5"/>',
+  // menus
+  "chevron-right": '<path d="M10 7l5 5-5 5"/>',
+  tick: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  "folder-plus":
+    '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10.5v5M9.5 13h5"/>',
+  "folder-move":
+    '<path d="M3 11V7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1"/><path d="M3 13.5h9M9.5 11l2.5 2.5L9.5 16"/>',
+  code: '<path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/>',
+  paste: '<path d="M9 4h6v3H9z"/><path d="M15 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/>',
+  select: '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/>',
+  eraser: '<path d="M8 20l-4-4 10-10 6 6-8 8z"/><path d="M8 20h12M9 11l6 6"/>',
+  window: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/>',
+  zap: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>',
+  download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  hash: '<path d="M5 9h15M4 15h15M10 4L8 20M16 4l-2 16"/>',
+  paperclip: '<path d="M20 11l-8.5 8.5a5 5 0 0 1-7-7L13 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L14 7"/>',
+  eye: '<path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7z"/><circle cx="12" cy="12" r="2.5"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  "arrow-up": '<path d="M12 20V5M6 11l6-6 6 6"/>',
   // agents
   claude: '<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9"/>',
   copilot:
@@ -934,8 +956,8 @@ function profileSections(out, rest, active) {
 function openProfileSectionMenu(profile, x, y) {
   showMenu(
     [
-      profile && [T("profiles.only", { name: profile.name }), "", () => setActiveProfile(profile.id)],
-      [T("profiles.edit"), "", () => openTab("profiles")],
+      profile && [T("profiles.only", { name: profile.name }), "", () => setActiveProfile(profile.id), "eye"],
+      [T("profiles.edit"), "", () => openTab("profiles"), "user"],
     ],
     null,
     x,
@@ -1759,58 +1781,169 @@ async function requestGitInfo(force) {
 
 // ------------------------------------------------------------------ conversation menu ("⋯" or right-click)
 /** Show the floating menu with `entries` ([label, shortcut, action], falsy entries skipped). */
+/**
+ * The context menu. An entry is `[label, shortcut, action, icon, danger]`, where `action` is a
+ * function or the entries of a submenu; `"-"` is a separator; a falsy entry is left out.
+ */
 function showMenu(entries, anchorEl, x, y) {
   closeMenus();
   const menu = $("#convMenu");
-  menu.replaceChildren(
-    ...entries.filter(Boolean).map(([label, hint, fn]) => {
-      const b = el("button");
-      b.role = "menuitem";
-      b.append(el("span", "", label));
-      if (hint) b.append(el("kbd", "", keyLabel(hint)));
-      b.onclick = (e) => {
-        e.stopPropagation();
-        menu.hidden = true;
-        fn();
-      };
-      return b;
-    }),
-  );
+  fillMenu(menu, entries);
   menu.hidden = false;
   const r = anchorEl ? anchorEl.getBoundingClientRect() : { left: x, right: x, bottom: y, top: y };
   const w = menu.offsetWidth;
   const h = menu.offsetHeight;
   menu.style.left = `${Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8))}px`;
   menu.style.top = `${r.bottom + h + 8 > window.innerHeight ? r.top - h - 4 : r.bottom + 4}px`;
-  $("button", menu).focus();
+  $("button", menu)?.focus();
+}
+/** Entries without the falsy ones, nor a separator at either end or after another. */
+function tidyEntries(entries) {
+  const out = [];
+  for (const e of entries.filter(Boolean)) if (e !== "-" || (out.length && out.at(-1) !== "-")) out.push(e);
+  if (out.at(-1) === "-") out.pop();
+  return out;
+}
+function fillMenu(menu, entries) {
+  menu.replaceChildren(...tidyEntries(entries).map((e) => (e === "-" ? el("hr") : menuButton(menu, e))));
+}
+/** A menu entry's icon, or an empty slot of its size so that labels line up. */
+function menuIcon(name, cls = "") {
+  const svg = svgIcon(name);
+  svg.classList.add("mi", ...cls.split(" ").filter(Boolean));
+  return svg;
+}
+function menuButton(menu, [label, hint, action, iconName, danger]) {
+  const b = el("button", danger ? "danger" : "");
+  b.role = "menuitem";
+  b.append(menuIcon(iconName), el("span", "ml", label));
+  if (hint) b.append(el("kbd", "", keyLabel(hint)));
+  const sub = Array.isArray(action) ? action : null;
+  if (sub) {
+    b.setAttribute("aria-haspopup", "menu");
+    b.setAttribute("aria-expanded", "false");
+    b.append(menuIcon("chevron-right", "caret"));
+  }
+  // Hovering an entry of the menu opens its submenu, or closes the one another entry opened.
+  b.onmouseenter = () => (sub ? openSubMenu(b, sub) : menu.id === "convMenu" && closeSubMenu());
+  b.onclick = (e) => {
+    e.stopPropagation();
+    if (sub) return openSubMenu(b, sub, true);
+    closeCtxMenus();
+    action();
+  };
+  return b;
+}
+let subParent = null;
+function openSubMenu(parent, entries, focus = false) {
+  const sub = $("#subMenu");
+  if (subParent !== parent) {
+    closeSubMenu();
+    fillMenu(sub, entries);
+    subParent = parent;
+    parent.setAttribute("aria-expanded", "true");
+    sub.hidden = false;
+    // Beside its entry, on the left when there is no room on the right.
+    const r = parent.getBoundingClientRect();
+    const w = sub.offsetWidth;
+    const h = sub.offsetHeight;
+    const left = r.right + 2 + w > window.innerWidth - 8 ? r.left - w - 2 : r.right + 2;
+    sub.style.left = `${Math.max(8, left)}px`;
+    sub.style.top = `${Math.max(8, Math.min(r.top - 5, window.innerHeight - h - 8))}px`;
+  }
+  if (focus) $("button", sub)?.focus();
+}
+function closeSubMenu() {
+  $("#subMenu").hidden = true;
+  subParent?.setAttribute("aria-expanded", "false");
+  subParent = null;
+}
+function closeCtxMenus() {
+  closeSubMenu();
+  $("#convMenu").hidden = true;
+}
+/** Arrows move through a menu; right opens a submenu, left or Escape goes back from it. */
+function menuKeys(e) {
+  const menu = e.currentTarget;
+  const items = $$("button", menu);
+  const i = items.indexOf(document.activeElement);
+  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  if (step) {
+    e.preventDefault();
+    items[(i + step + items.length) % items.length]?.focus();
+  } else if (e.key === "ArrowRight" && items[i]?.hasAttribute("aria-haspopup")) {
+    e.preventDefault();
+    items[i].click();
+  } else if (menu.id === "subMenu" && (e.key === "ArrowLeft" || e.key === "Escape")) {
+    e.preventDefault();
+    e.stopPropagation();
+    const parent = subParent;
+    closeSubMenu();
+    parent?.focus();
+  } else if (e.key === "Escape") closeCtxMenus();
+}
+$("#convMenu").onkeydown = $("#subMenu").onkeydown = menuKeys;
+/** "Move to ▸": the other groups, then a new one. None with profiles: a section is a profile. */
+function moveToEntry(label, others, move, newLabel, create) {
+  if (state.profiles.length) return null;
+  const groups = others.map((g) => [g.name, "", () => move(g.id), "folder-move"]);
+  return [label, "", [...groups, "-", [newLabel, "", create, "folder-plus"]], "folder-move"];
+}
+/** One entry for a single folder, a submenu of them for several. */
+function perFolder(folders, oneLabel, manyLabel, run, iconName, hint = "") {
+  if (!folders.length) return null;
+  if (folders.length === 1) return [oneLabel(folders[0]), hint, () => run(folders[0]), iconName];
+  const items = folders.map((d, i) => [baseName(d), i === 0 ? hint : "", () => run(d), iconName]);
+  return [manyLabel, "", items, iconName];
+}
+/** A new window: for the open folder or another one. */
+function newWindowEntry(cwd) {
+  if (!cwd || PROJECT === cwd) return [T("win.open_pick"), "", pickProjectWindow, "window"];
+  const here = [baseName(cwd), "", () => openProjectWindow(cwd), "folder"];
+  return [T("menu.windows"), "", [here, [T("win.other"), "", pickProjectWindow, "folder-plus"]], "window"];
 }
 function openConvMenu(s, anchorEl, x, y) {
   const pinned = state.prefs.pinned.includes(s.id);
   const dir = gitCwd(s);
   showMenu(
     [
-      state.terms.get(s.id)?.alive && [T("conv.stop"), "", () => closeTabKey(s.id)],
-      [T("conv.new_same"), "", () => quickCreate(s)],
-      isClaude(s) && [T("conv.rename"), "F2", () => startRename(s.id)],
-      [pinned ? T("conv.unpin") : T("conv.pin"), "", () => togglePin(s.id)],
-      // With profiles, a conversation's section is its folder's profile: nothing to move.
-      ...(state.profiles.length
-        ? []
-        : groupList()
-            .filter((g) => g.id !== groupIdOf(s))
-            .map((g) => [T("groups.move_to", { name: g.name }), "", () => moveToGroup(s, g.id)])),
-      !state.profiles.length && [T("groups.new_with"), "", () => newGroup({ session: s })],
-      (gitCache.get(dir) || gitCache.get(s.cwd)) && [T("git.open"), "Ctrl+Shift+G", () => openGitPanel(dir, s.id)],
-      dir && [T("editor.open"), "Ctrl+Alt+E", () => openInEditor(dir)],
-      // The conversation's workspace, and where Claude went last when it left it (cd).
-      s.cwd && [T("reveal.folder"), "", () => openFolder(s.cwd)],
-      dir && dir !== s.cwd && [T("reveal.folder_last", { name: baseName(dir) }), "", () => openFolder(dir)],
-      s.cwd && [T("folder.terminal"), "", () => openTerminalIn(s.cwd)],
-      dir && dir !== s.cwd && [T("menu.terminal", { name: baseName(dir) }), "", () => openTerminalIn(dir)],
-      s.cwd && PROJECT !== s.cwd && [T("win.open_here", { name: baseName(s.cwd) }), "", () => openProjectWindow(s.cwd)],
-      s.cwd && [T("proj.menu"), "", () => openProjectSettings(s.cwd)],
-      isClaude(s) && [T("conv.export"), "", () => exportSession(s)],
-      [T("conv.copy_id"), "", () => copyText(s.id, T("copy.session"))],
+      [T("conv.new_same"), "", () => quickCreate(s), "plus"],
+      isClaude(s) && [T("conv.rename"), "F2", () => startRename(s.id), "pencil"],
+      [pinned ? T("conv.unpin") : T("conv.pin"), "", () => togglePin(s.id), "pin"],
+      "-",
+      (gitCache.get(dir) || gitCache.get(s.cwd)) && [
+        T("git.open"),
+        "Ctrl+Shift+G",
+        () => openGitPanel(dir, s.id),
+        "branch",
+      ],
+      dir && [T("editor.open"), "Ctrl+Alt+E", () => openInEditor(dir), "code"],
+      // The conversation's workspace, and the worktree of it where Claude went last.
+      s.cwd && [T("reveal.folder"), "", () => openFolder(s.cwd), "folder"],
+      dir && dir !== s.cwd && [T("reveal.folder_last", { name: baseName(dir) }), "", () => openFolder(dir), "folder"],
+      s.cwd && [T("folder.terminal"), "", () => openTerminalIn(s.cwd), "terminal"],
+      dir && dir !== s.cwd && [T("menu.terminal", { name: baseName(dir) }), "", () => openTerminalIn(dir), "terminal"],
+      "-",
+      moveToEntry(
+        T("groups.move"),
+        groupList().filter((g) => g.id !== groupIdOf(s)),
+        (id) => moveToGroup(s, id),
+        T("groups.new_with"),
+        () => newGroup({ session: s }),
+      ),
+      s.cwd &&
+        PROJECT !== s.cwd && [
+          T("win.open_here", { name: baseName(s.cwd) }),
+          "",
+          () => openProjectWindow(s.cwd),
+          "window",
+        ],
+      s.cwd && [T("proj.menu"), "", () => openProjectSettings(s.cwd), "sliders"],
+      "-",
+      isClaude(s) && [T("conv.export"), "", () => exportSession(s), "download"],
+      [T("conv.copy_id"), "", () => copyText(s.id, T("copy.session")), "hash"],
+      "-",
+      state.terms.get(s.id)?.alive && [T("conv.stop"), "", () => closeTabKey(s.id), "stop", true],
     ],
     anchorEl,
     x,
@@ -1862,16 +1995,19 @@ function openGroupMenu(g, x, y) {
   const only = state.prefs.groupFilter === g.id;
   showMenu(
     [
-      [T("gset.menu"), "", () => openGroupSettings(g)],
-      [T("groups.rename"), "", () => ((state.renamingGroup = g.id), renderList())],
-      [only ? T("groups.all") : T("groups.only"), "", () => setGroupFilter(only ? null : g.id)],
+      [only ? T("groups.all") : T("groups.only"), "", () => setGroupFilter(only ? null : g.id), "eye"],
+      [T("groups.rename"), "", () => ((state.renamingGroup = g.id), renderList()), "pencil"],
+      [T("gset.menu"), "", () => openGroupSettings(g), "sliders"],
+      "-",
       // Any folder, a parent of projects included (~/perso): everything under it comes along.
       [
         T("groups.add_folder"),
         "",
         () => pickDirs().then((dirs) => dirs.forEach((dir) => moveFolderToGroup(dir, g.id))),
+        "folder-move",
       ],
-      [T("groups.new"), "", () => newGroup()],
+      [T("groups.new"), "", () => newGroup(), "folder-plus"],
+      "-",
       // Default stays: it holds everything not moved elsewhere.
       g.id !== "default" && [
         T("groups.delete"),
@@ -1889,6 +2025,8 @@ function openGroupMenu(g, x, y) {
           saveProjectConfig();
           renderList();
         },
+        "trash",
+        true,
       ],
     ],
     null,
@@ -1900,22 +2038,30 @@ function openFolderMenu(folder, x, y) {
   const pinned = (state.prefs.pinnedFolders || []).includes(folder);
   showMenu(
     [
-      [T("folder.new_here"), "", () => openWizard(folder)],
-      [pinned ? T("folder.unpin") : T("folder.pin"), "", () => togglePinFolder(folder)],
-      gitCache.get(folder) && [T("git.open"), "", () => openGitPanel(folder)],
-      [T("editor.open"), "", () => openInEditor(folder)],
-      [T("reveal.folder"), "", () => openFolder(folder)],
-      [T("folder.terminal"), "", () => openTerminalIn(folder)],
-      [T("folder.copy_path"), "", () => copyText(folder, T("copy.path"))],
-      [T("proj.menu"), "", () => openProjectSettings(folder)],
+      [T("folder.new_here"), "", () => openWizard(folder), "plus"],
+      [pinned ? T("folder.unpin") : T("folder.pin"), "", () => togglePinFolder(folder), "pin"],
+      "-",
+      gitCache.get(folder) && [T("git.open"), "", () => openGitPanel(folder), "branch"],
+      [T("editor.open"), "", () => openInEditor(folder), "code"],
+      [T("reveal.folder"), "", () => openFolder(folder), "folder"],
+      [T("folder.terminal"), "", () => openTerminalIn(folder), "terminal"],
+      [T("folder.copy_path"), "", () => copyText(folder, T("copy.path")), "copy"],
+      "-",
       // With profiles, a folder's section is its profile's: its roots say where it goes.
-      ...(state.profiles.length
-        ? []
-        : groupList()
-            .filter((g) => g.id !== folderGroupFor(folder))
-            .map((g) => [T("groups.move_folder_to", { name: g.name }), "", () => moveFolderToGroup(folder, g.id)])),
-      !state.profiles.length && [T("groups.new_with_folder"), "", () => newGroup({ folder })],
-      PROJECT !== folder && [T("win.open_here", { name: baseName(folder) }), "", () => openProjectWindow(folder)],
+      moveToEntry(
+        T("groups.move_folder"),
+        groupList().filter((g) => g.id !== folderGroupFor(folder)),
+        (id) => moveFolderToGroup(folder, id),
+        T("groups.new_with_folder"),
+        () => newGroup({ folder }),
+      ),
+      PROJECT !== folder && [
+        T("win.open_here", { name: baseName(folder) }),
+        "",
+        () => openProjectWindow(folder),
+        "window",
+      ],
+      [T("proj.menu"), "", () => openProjectSettings(folder), "sliders"],
     ],
     null,
     x,
@@ -2096,7 +2242,7 @@ function syncPrefControls() {
   applyTheme();
 }
 function closeMenus(except) {
-  $("#convMenu").hidden = true;
+  closeCtxMenus();
   $$(".menu-wrap").forEach((w) => {
     if (w === except) return;
     $(".menu", w).hidden = true;
@@ -3040,9 +3186,9 @@ async function ensureTerm(key, onExit) {
     const sel = term.getSelection() || box.rightSel;
     showMenu(
       [
-        sel && [T("term.copy"), "", () => copyText(sel)],
-        [T("term.paste"), "", paste],
-        [T("term.select_all"), "", () => (term.selectAll(), term.focus())],
+        sel && [T("term.copy"), "", () => copyText(sel), "copy"],
+        [T("term.paste"), "", paste, "paste"],
+        [T("term.select_all"), "", () => (term.selectAll(), term.focus()), "select"],
       ],
       null,
       e.clientX,
@@ -4392,8 +4538,8 @@ function fileRow(repo, f, staged) {
     e.preventDefault();
     showMenu(
       [
-        [T("reveal.file"), "", () => revealPath(filePath())],
-        [T("folder.copy_path"), "", () => copyText(filePath(), T("copy.path"))],
+        [T("reveal.file"), "", () => revealPath(filePath()), "file"],
+        [T("folder.copy_path"), "", () => copyText(filePath(), T("copy.path")), "copy"],
       ],
       null,
       e.clientX,
@@ -4485,10 +4631,10 @@ function repoSection(repo) {
     e.preventDefault();
     showMenu(
       [
-        [T("editor.open"), "", () => openInEditor(dir)],
-        [T("reveal.folder"), "", () => openFolder(dir)],
-        [T("folder.terminal"), "", () => openTerminalIn(dir)],
-        [T("folder.copy_path"), "", () => copyText(dir, T("copy.path"))],
+        [T("editor.open"), "", () => openInEditor(dir), "code"],
+        [T("reveal.folder"), "", () => openFolder(dir), "folder"],
+        [T("folder.terminal"), "", () => openTerminalIn(dir), "terminal"],
+        [T("folder.copy_path"), "", () => copyText(dir, T("copy.path")), "copy"],
       ],
       null,
       e.clientX,
@@ -4646,6 +4792,7 @@ function quickPush() {
       `${baseName(f.path)}  ${f.publish ? `${T("git.publish_short")} ` : ""}${f.n ? `↑${f.n}` : ""}`,
       shortPath(f.path),
       () => pushFolders([f.path]),
+      "arrow-up",
     ]),
     $("#quickPush"),
   );
@@ -4767,10 +4914,11 @@ function bpTerminal(key) {
     const sel = term.getSelection() || box.rightSel;
     showMenu(
       [
-        sel && [T("term.copy"), "", () => copyText(sel)],
-        key !== "out" && [T("term.paste"), "", () => readClip().then((c) => c.text && term.paste(c.text))],
-        [T("term.select_all"), "", () => term.selectAll()],
-        key === "out" && [T("bp.clear"), "", () => term.clear()],
+        sel && [T("term.copy"), "", () => copyText(sel), "copy"],
+        key !== "out" && [T("term.paste"), "", () => readClip().then((c) => c.text && term.paste(c.text)), "paste"],
+        [T("term.select_all"), "", () => term.selectAll(), "select"],
+        key === "out" && "-",
+        key === "out" && [T("bp.clear"), "", () => term.clear(), "eraser"],
       ],
       null,
       e.clientX,
@@ -6979,10 +7127,12 @@ $("#headNewMore").onclick = (e) => {
   const cwd = currentCwd();
   showMenu(
     [
-      [T("list.new"), "Ctrl+N", () => openWizard()],
-      [T("head.quick_new"), "Ctrl+Alt+N", () => quickCreate()],
-      cwd && PROJECT !== cwd && [T("win.open_here", { name: baseName(cwd) }), "", () => openProjectWindow(cwd)],
-      [T("win.open_pick"), "", pickProjectWindow],
+      [T("list.new"), "Ctrl+N", () => openWizard(), "plus"],
+      [T("head.quick_new"), "Ctrl+Alt+N", () => quickCreate(), "zap"],
+      "-",
+      cwd &&
+        PROJECT !== cwd && [T("win.open_here", { name: baseName(cwd) }), "", () => openProjectWindow(cwd), "window"],
+      [T("win.open_pick"), "", pickProjectWindow, "window"],
     ],
     $("#headNewMore"),
   );
@@ -6990,22 +7140,30 @@ $("#headNewMore").onclick = (e) => {
 $("#mainMenuBtn").onclick = (e) => {
   e.stopPropagation();
   const cwd = currentCwd();
+  const folders = convFolders();
   showMenu(
     [
+      usable("#relaunch") && [T("menu.restart"), "Ctrl+Shift+R", () => $("#relaunch").click(), "refresh"],
+      !$("#renameBtn").hidden && [T("conv.rename"), "F2", startHeaderRename, "pencil"],
+      usable("#addFileBtn") && [T("menu.addfile"), "", () => $("#addFileBtn").click(), "paperclip"],
+      "-",
       // With the command of Settings → Advanced, else in the file manager.
-      ...convFolders().flatMap((d, i) => [
-        [T("menu.folder", { name: baseName(d) }), "", () => openFolder(d)],
-        [T("menu.terminal", { name: baseName(d) }), i === 0 ? "Ctrl+Alt+T" : "", () => openTerminalIn(d)],
-      ]),
-      usable("#addFileBtn") && [T("menu.addfile"), "", () => $("#addFileBtn").click()],
-      !$("#renameBtn").hidden && [T("conv.rename"), "F2", startHeaderRename],
-      usable("#relaunch") && [T("menu.restart"), "Ctrl+Shift+R", () => $("#relaunch").click()],
-      usable("#stopBtn") && [T("conv.stop"), "", () => $("#stopBtn").click()],
-      (cwd || PROJECT) && [T("editor.open"), "Ctrl+Alt+E", () => openInEditor(cwd || PROJECT)],
-      (cwd || PROJECT) && [T("proj.menu"), "", () => openProjectSettings(cwd || PROJECT)],
-      cwd && PROJECT !== cwd && [T("win.open_here", { name: baseName(cwd) }), "", () => openProjectWindow(cwd)],
-      [T("win.open_pick"), "", pickProjectWindow],
-      [T("menu.settings"), "Ctrl+,", () => openTab("ui")],
+      perFolder(folders, (d) => T("menu.folder", { name: baseName(d) }), T("menu.folders"), openFolder, "folder"),
+      perFolder(
+        folders,
+        (d) => T("menu.terminal", { name: baseName(d) }),
+        T("menu.terminals"),
+        openTerminalIn,
+        "terminal",
+        "Ctrl+Alt+T",
+      ),
+      (cwd || PROJECT) && [T("editor.open"), "Ctrl+Alt+E", () => openInEditor(cwd || PROJECT), "code"],
+      "-",
+      newWindowEntry(cwd),
+      (cwd || PROJECT) && [T("proj.menu"), "", () => openProjectSettings(cwd || PROJECT), "sliders"],
+      [T("menu.settings"), "Ctrl+,", () => openTab("ui"), "settings"],
+      "-",
+      usable("#stopBtn") && [T("conv.stop"), "", () => $("#stopBtn").click(), "stop", true],
     ],
     $("#mainMenuBtn"),
   );
@@ -7925,7 +8083,7 @@ $("#statusbar").oncontextmenu = (e) => {
   e.preventDefault();
   showMenu(
     SB_ITEMS.map(([id, key]) => [
-      `${sbShown(id) ? "✓" : "\u2003"} ${T(key)}`,
+      T(key),
       "",
       () => {
         const hidden = new Set(state.prefs.sbHidden || []);
@@ -7933,6 +8091,7 @@ $("#statusbar").oncontextmenu = (e) => {
         else hidden.add(id);
         setPref("sbHidden", [...hidden]);
       },
+      sbShown(id) ? "tick" : "",
     ]),
     null,
     e.clientX,
