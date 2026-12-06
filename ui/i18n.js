@@ -649,7 +649,7 @@ const I18N = {
     "ui.notify_claude": "When Claude asks",
     "ui.notify_guess": "Also guess from a pause",
     "ui.notify_off": "Off",
-    "notify.waiting": "Claude is waiting for you.",
+    "notify.waiting": "{agent} is waiting for you.",
     "net.ask": "The agent wants to reach {host}",
     "net.where": "{folder} · profile {profile} · refused in a minute without an answer",
     "net.once": "Once",
@@ -727,6 +727,9 @@ const I18N = {
     "sec.modal_hint":
       "The AI will be able to read these files. Move the secrets out or rotate them, or start anyway. odev ai runs its own scan too and may ask again.",
     "sec.modal_go": "Start anyway",
+    "sec.wiz_clean": "No secrets found",
+    "sec.wiz_found": "{n} potential secret(s) found in the selected folders:",
+    "sec.wiz_allow": "Start anyway despite these potential secrets",
     "audit.k.secrets.override": "Started despite secrets found",
     "feed.hint":
       "odoo-feeder fills an Odoo demo database with realistic data for the prospect's industry. An odev ai conversation then opens to go on with the demo.",
@@ -1680,7 +1683,7 @@ const I18N = {
     "ui.notify_claude": "Quand Claude le demande",
     "ui.notify_guess": "Deviner aussi à partir d'une pause",
     "ui.notify_off": "Désactivées",
-    "notify.waiting": "Claude vous attend.",
+    "notify.waiting": "{agent} vous attend.",
     "net.ask": "L'agent veut accéder à {host}",
     "net.where": "{folder} · profil {profile} · refusé dans une minute sans réponse",
     "net.once": "Une fois",
@@ -1762,6 +1765,9 @@ const I18N = {
     "sec.modal_hint":
       "L'IA pourra lire ces fichiers. Sortez les secrets ou changez-les, ou lancez quand même. odev ai fait aussi sa propre analyse et peut redemander.",
     "sec.modal_go": "Lancer quand même",
+    "sec.wiz_clean": "Aucun secret trouvé",
+    "sec.wiz_found": "{n} secret(s) potentiel(s) trouvé(s) dans les dossiers sélectionnés :",
+    "sec.wiz_allow": "Lancer quand même malgré ces secrets potentiels",
     "audit.k.secrets.override": "Lancée malgré des secrets trouvés",
     "feed.hint":
       "odoo-feeder remplit une base de démo Odoo avec des données réalistes pour le secteur du prospect. Une conversation odev ai s'ouvre ensuite pour continuer la démo.",

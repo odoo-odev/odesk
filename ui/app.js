@@ -142,6 +142,15 @@ async function pickDir() {
   const dir = await dialog.open({ directory: true, multiple: false, defaultPath: await pickStart() });
   return typeof dir === "string" ? dir : null;
 }
+async function pickDirs() {
+  const dirs = await dialog.open({ directory: true, multiple: true, defaultPath: await pickStart() });
+  return Array.isArray(dirs) ? dirs.filter((d) => typeof d === "string") : typeof dirs === "string" ? [dirs] : [];
+}
+async function addDirs(dirs, paths, cwd = "") {
+  let added = false;
+  for (const p of paths) if (await addDir(dirs, p, cwd)) added = true;
+  return added;
+}
 
 // ------------------------------------------------------------------ preferences
 const PREFS_KEY = "odev-desk.prefs";
@@ -167,8 +176,9 @@ async function pickProjectWindow() {
 }
 /** How a conversation is started. [segments] are dropped when a {value} in them is empty. */
 const DEFAULT_LAUNCHER =
-  "odev ai [--cli {cli}] [--resume {id}] [-d {dirs}] [--model {model}] [{yolo}] [{db}] [{keep}] [-V {version}] [{prompt}]";
+  "odev ai -f [--cli {cli}] [--resume {id}] [-d {dirs}] [--model {model}] [{yolo}] [{db}] [{keep}] [-V {version}] [{prompt}]";
 const OLD_DEFAULT_LAUNCHERS = [
+  "odev ai [--cli {cli}] [--resume {id}] [-d {dirs}] [--model {model}] [{yolo}] [{db}] [{keep}] [-V {version}] [{prompt}]",
   "odev ai [--cli {cli}] [--resume {id}] [-d {dirs}] [--model {model}] [{yolo}] [{db}] [-V {version}] [{prompt}]",
   "odev ai [--cli {cli}] [--resume {id}] [-d {dirs}] [--model {model}] [{db}] [-V {version}] [{prompt}]",
   "odev ai [--resume {id}] [-d {dirs}] [--model {model}] [{db}] [-V {version}] [{prompt}]",
@@ -1300,6 +1310,7 @@ function openTabKey(key) {
   showCurrent();
 }
 function closeTabKey(key) {
+  secrets.pending.get(key)?.done(false);
   if (state.tasks.some((x) => x.key === key)) closeTask(key);
   else stopConv(key);
 }
@@ -1758,7 +1769,11 @@ function openGroupMenu(g, x, y) {
       [T("groups.rename"), "", () => ((state.renamingGroup = g.id), renderList())],
       [only ? T("groups.all") : T("groups.only"), "", () => setGroupFilter(only ? null : g.id)],
       // Any folder, a parent of projects included (~/perso): everything under it comes along.
-      [T("groups.add_folder"), "", () => pickDir().then((dir) => dir && moveFolderToGroup(dir, g.id))],
+      [
+        T("groups.add_folder"),
+        "",
+        () => pickDirs().then((dirs) => dirs.forEach((dir) => moveFolderToGroup(dir, g.id))),
+      ],
       [T("groups.new"), "", () => newGroup()],
       // Default stays: it holds everything not moved elsewhere.
       g.id !== "default" && [
@@ -2157,7 +2172,7 @@ const launchLine = (cur) => renderLauncher(launcherFor(cur.draft.cwd), launchVal
 const isDefaultLauncher = (cur) => launcherFor(cur.draft.cwd) === DEFAULT_LAUNCHER;
 
 function argsFor(cur) {
-  const args = ["ai"];
+  const args = ["ai", "-f"];
   // Every conversation is resumed with its own agent (Claude included: odev's favorite_cli may
   // be another one), through odev so it keeps its sandbox.
   if (cur.session) args.push("--cli", cur.session.agent || "claude");
@@ -2166,9 +2181,15 @@ function argsFor(cur) {
   if (cur.draft.dirs.length) args.push("-d", cur.draft.dirs.join(","));
   if (cur.draft.model) args.push("--model", cur.draft.model);
   if (cur.draft.yolo) args.push("-y");
+  if (cur.draft.allowSecrets) args.push("--allow-secrets");
   // New conversations only: `odev ai [database] [-V version] [prompt]`.
   if (!cur.session) {
-    if (cur.draft.db) args.push(cur.draft.db);
+    if (cur.draft.db) {
+      args.push(cur.draft.db);
+      // Odesk already confirmed customer-data / neutralized databases in the wizard; with -f,
+      // odev's default=False confirm would otherwise silently drop the database (and --keep-db).
+      if (!cur.draft.yolo) args.push("--allow-customer-data");
+    }
     if (keepArg(cur.draft)) args.push(keepArg(cur.draft));
     if (cur.draft.version) args.push("-V", cur.draft.version);
     if (cur.draft.prompt?.trim()) args.push(cur.draft.prompt.trim());
@@ -2351,8 +2372,7 @@ function profileBrowseBtn(onPick) {
   const btn = el("button", "btn sm", T("profiles.add_folder"));
   btn.type = "button";
   btn.onclick = async () => {
-    const dir = await pickDir();
-    if (dir) onPick(dir);
+    for (const dir of await pickDirs()) onPick(dir);
   };
   return btn;
 }
@@ -2635,6 +2655,7 @@ function showCurrent() {
   if (reveal) unfoldTo(cur.key);
   renderList();
   if (reveal) $("#convs .conv[aria-selected='true']")?.scrollIntoView({ block: "nearest" });
+  renderTermSecGate();
 }
 
 /** Last conversation the list was brought to: a group folded by hand afterwards stays folded. */
@@ -2711,6 +2732,7 @@ async function reopenLast() {
     openSetReady = true;
     rememberOpenSet();
     await Promise.allSettled(runs);
+    preScanDeferred(curs.filter((c) => c !== shown));
   } finally {
     document.body.classList.remove("starting");
     openSetReady = true;
@@ -3014,11 +3036,23 @@ async function spawnPrepared(key, cur, t) {
   const extra = cur.session ? projectDirsFor(cwd).filter((d) => !cur.draft.dirs.includes(d)) : [];
   const dirs = extra.length ? [...cur.draft.dirs, ...(await safeDirs(extra))] : cur.draft.dirs;
   const run = { ...cur, draft: { ...cur.draft, dirs, yolo } };
-  if (!(await secretsGate(key, t, [cwd, ...dirs]))) {
-    t.term.write(`\x1b[33m${T("sec.cancelled")}\x1b[0m\r\n`);
-    updateStatus();
-    $("#relaunch").disabled = false;
-    return;
+  const folders = [cwd, ...dirs];
+  const preScan = cur.draft?.preScan;
+  const preMatched = preScan && wizScanSig(preScan.paths) === wizScanSig(folders);
+  if (preMatched) {
+    secrets.reports.set(key, preScan.report);
+    if (preScan.allowed) run.draft.allowSecrets = true;
+    renderTabs();
+    renderSecrets();
+  } else {
+    const gate = await secretsGate(key, t, folders);
+    if (!gate) {
+      t.term.write(`\x1b[33m${T("sec.cancelled")}\x1b[0m\r\n`);
+      updateStatus();
+      $("#relaunch").disabled = false;
+      return;
+    }
+    if (gate === "override") run.draft.allowSecrets = true;
   }
   const report = secrets.reports.get(key);
   const scannedDirs = report?.status === "clean" || report?.status === "findings" ? report.scanned || [] : [];
@@ -3347,9 +3381,18 @@ async function askNotifyPermission() {
 }
 const inBackground = (key) => !document.hasFocus() || state.current?.key !== key;
 function titleOf(key) {
-  return (
-    state.sessions.find((x) => x.id === key)?.title || state.tasks.find((x) => x.key === key)?.title || T("head.new")
-  );
+  const s = state.sessions.find((x) => x.id === key);
+  if (s) return s.title && s.title !== "(untitled)" ? s.title : baseName(s.cwd) || T("head.new");
+  const t = state.tasks.find((x) => x.key === key);
+  if (t?.title) return t.title;
+  const p = state.pendingNew.find((x) => x.key === key);
+  return baseName(p?.cwd) || T("head.new");
+}
+function agentOf(key) {
+  const s = state.sessions.find((x) => x.id === key);
+  if (s) return s.agent || "claude";
+  const p = state.pendingNew.find((x) => x.key === key);
+  return p?.draft?.cli || state.current?.draft?.cli || "claude";
 }
 /* Network of the `odev ai` sandboxes (netguard.rs): odev asks before the agent reaches a host
    its profile does not allow, and says which ports of the sandbox it published on the host. */
@@ -3464,13 +3507,14 @@ function renderNetPill() {
     };
   }
 }
-function netHistoryRow(sid, ev) {
+function netHistoryRow(sid, ev, count = 1) {
   const row = el("div", "net-ev");
   row.append(
     el("span", "net-ev-ts", ev.ts || ""),
     el("span", `net-badge ${ev.kind || "allow"}`, ev.kind || ""),
     el("span", "net-ev-host", `${ev.host}:${ev.port}`),
   );
+  if (count > 1) row.append(el("span", "net-ev-count", `×${count}`));
   if (ev.kind === "deny") {
     const btn = el("button", "btn sm", T("net.allow_btn"));
     btn.onclick = () => call("net_grant", { session: sid, host: ev.host, decision: "session" }).catch(() => {});
@@ -3481,14 +3525,26 @@ function netHistoryRow(sid, ev) {
 function netHistoryBody() {
   const box = el("div", "net-drawer-list");
   const rows = [];
+  let seq = 0;
   for (const [sid, s] of net.sessions) {
-    for (const ev of s.history) rows.push([sid, ev]);
+    for (const ev of s.history) rows.push({ sid, ev, seq: seq++ });
   }
   if (!rows.length) {
     box.append(el("div", "net-empty", T("net.empty_history")));
     return box;
   }
-  for (const [sid, ev] of rows.reverse().slice(0, 120)) box.append(netHistoryRow(sid, ev));
+  // Newest first across all active sandboxes, collapsing consecutive identical hits into ×N.
+  rows.sort((a, b) => (b.ev.ts || "").localeCompare(a.ev.ts || "") || b.seq - a.seq);
+  const grouped = [];
+  for (const { sid, ev } of rows) {
+    const prev = grouped.at(-1);
+    if (prev && prev.ev.kind === ev.kind && prev.ev.host === ev.host && prev.ev.port === ev.port) {
+      prev.count += 1;
+    } else {
+      grouped.push({ sid, ev, count: 1 });
+    }
+  }
+  for (const { sid, ev, count } of grouped.slice(0, 120)) box.append(netHistoryRow(sid, ev, count));
   return box;
 }
 function netRuleChip(sid, label, kind, revocable) {
@@ -3536,7 +3592,8 @@ function renderNetDrawer() {
   drawer.hidden = !net.drawerOpen || !net.sessions.size;
   if (drawer.hidden) return;
   const head = el("div", "net-drawer-head");
-  head.append(el("strong", "", T("net.drawer_title")));
+  const title = net.sessions.size > 1 ? `${T("net.drawer_title")} (${net.sessions.size})` : T("net.drawer_title");
+  head.append(el("strong", "", title));
   const tabs = el("div", "seg");
   for (const tab of ["history", "rules"]) {
     const b = el("button", "", T(`net.tab_${tab}`));
@@ -3629,7 +3686,8 @@ function attention(key, t) {
   if (state.prefs.notify === "off" || t.notified) return;
   t.notified = true;
   try {
-    notifApi()?.sendNotification({ title: titleOf(key), body: T("notify.waiting") });
+    const agent = AGENT_LABEL[agentOf(key)] || agentOf(key);
+    notifApi()?.sendNotification({ title: titleOf(key), body: T("notify.waiting", { agent }) });
   } catch {
     /* notifications unavailable */
   }
@@ -4977,7 +5035,7 @@ try {
 $("#dirsBtn").onclick = () => ($("#dirsPop").hidden ? openDirsPop() : ($("#dirsPop").hidden = true));
 $("#closeDirs").onclick = () => ($("#dirsPop").hidden = true);
 $("#popAddDir").onclick = async () => {
-  await addDir(state.current.draft.dirs, await pickDir(), state.current.draft.cwd || state.current.session?.cwd);
+  await addDirs(state.current.draft.dirs, await pickDirs(), state.current.draft.cwd || state.current.session?.cwd);
   renderDirsPop();
 };
 $("#popRecent").onchange = async (e) => {
@@ -5070,6 +5128,7 @@ function initWizDraft(cwd) {
   wiz.mode = state.prefs.feeder && state.prefs.lastWizMode === "feed" ? "feed" : "conv";
   wiz.step = 0;
   wiz.dirty = false;
+  resetWizScan();
   wiz.draft = {
     cwd: "",
     dirs: [],
@@ -5115,6 +5174,7 @@ function focusWizard() {
   renderProfileBadge();
   for (const t of state.terms.values()) t.el.hidden = true;
   $("#empty").hidden = false;
+  $("#termSecGate").hidden = true;
   renderWizard();
   renderWizFiles();
   renderTabs();
@@ -5232,6 +5292,86 @@ function riskMessage(r) {
   const odev = shortPath(r.playground.replace(/\/playground\/?$/, ""));
   return T(`risk.${r.reason}`, { path: shortPath(r.resolved), odev });
 }
+const wizScan = { sig: "", status: "idle", report: null, allow: false, seq: 0 };
+const wizScanFolders = (d) => [...new Set([d?.cwd, ...(d?.dirs || [])].filter(Boolean))].sort();
+const wizScanSig = (paths) => [...new Set((paths || []).filter(Boolean))].sort().join("\0");
+function resetWizScan() {
+  wizScan.sig = "";
+  wizScan.status = "idle";
+  wizScan.report = null;
+  wizScan.allow = false;
+  wizScan.seq += 1;
+}
+function wizSecretsBlocked(d) {
+  const paths = wizScanFolders(d);
+  if (!paths.length) return false;
+  if (wizScan.sig !== wizScanSig(paths)) return true;
+  if (wizScan.status === "running") return true;
+  return wizScan.status === "findings" && !wizScan.allow;
+}
+function renderWizSecrets() {
+  const box = $("#wizSecrets");
+  if (!box) return;
+  if (wiz.mode !== "conv" || !wizScan.sig || wizScan.status === "idle") {
+    box.hidden = true;
+    box.replaceChildren();
+    return;
+  }
+  box.hidden = false;
+  if (wizScan.status === "running") {
+    box.replaceChildren(el("p", "wiz-sec-status", T("sec.scanning")));
+    return;
+  }
+  if (wizScan.status === "clean") {
+    box.replaceChildren(el("p", "wiz-sec-status ok", `✓ ${T("sec.wiz_clean")}`));
+    return;
+  }
+  if (wizScan.status !== "findings") {
+    box.hidden = true;
+    box.replaceChildren();
+    return;
+  }
+  const findings = wizScan.report?.findings || [];
+  const card = el("div", "risk");
+  card.setAttribute("role", "alert");
+  const list = el("ul", "wiz-sec-list");
+  list.replaceChildren(...findings.map((f) => el("li", "", `${f.rule} — ${shortPath(f.file)}:${f.line}`)));
+  const lbl = el("label", "yolo-inline");
+  const cb = el("input");
+  cb.type = "checkbox";
+  cb.checked = wizScan.allow;
+  cb.onchange = () => {
+    wizScan.allow = cb.checked;
+    updateWizRisk();
+  };
+  lbl.append(cb, el("span", "", T("sec.wiz_allow")));
+  card.append(el("b", "", T("sec.wiz_found", { n: findings.length })), list, lbl);
+  box.replaceChildren(card);
+}
+function scheduleWizScan(d, risky) {
+  const paths = risky || wiz.mode !== "conv" ? [] : wizScanFolders(d);
+  const sig = wizScanSig(paths);
+  if (!sig) {
+    resetWizScan();
+    return renderWizSecrets();
+  }
+  if (sig === wizScan.sig) return renderWizSecrets();
+  const seq = ++wizScan.seq;
+  wizScan.sig = sig;
+  wizScan.status = "running";
+  wizScan.report = null;
+  wizScan.allow = false;
+  renderWizSecrets();
+  invoke("secrets_scan", { paths })
+    .catch(() => ({ status: "error", scanned: [], findings: [], failed: [] }))
+    .then((report) => {
+      if (seq !== wizScan.seq || !wiz.draft) return;
+      wizScan.report = report;
+      wizScan.status = report?.status || "error";
+      renderWizSecrets();
+      updateWizRisk();
+    });
+}
 async function updateWizRisk() {
   const d = wiz.draft;
   const r = await workdirRisk(d.cwd);
@@ -5239,7 +5379,9 @@ async function updateWizRisk() {
   const risky = !!r?.risky;
   const box = $("#wizRisk");
   box.hidden = !risky;
-  $("#wizNext").disabled = risky || (isTaskMode() && !d.cwd) || (wiz.mode === "conv" && wizDbBlocked(d));
+  if (wizVisible()) scheduleWizScan(d, risky);
+  $("#wizNext").disabled =
+    risky || (isTaskMode() && !d.cwd) || (wiz.mode === "conv" && (wizDbBlocked(d) || wizSecretsBlocked(d)));
   if (!risky) return;
   const example = `${shortPath(r.resolved)}/<project>`;
   box.replaceChildren(
@@ -5295,9 +5437,10 @@ function renderWizard() {
   $$("#wizMode button").forEach((b) => b.setAttribute("aria-checked", b.dataset.mode === wiz.mode));
   $$(".wiz-step").forEach((sec) => (sec.hidden = sec.dataset.step !== step));
   $("#wizNext").textContent = T("wiz.launch");
-  $("#wizNext").disabled = false;
+  $("#wizNext").disabled = wiz.mode === "conv" && (wizDbBlocked(d) || wizSecretsBlocked(d));
   $("#wizCancel").hidden = state.terms.size === 0;
   $("#wizFolder").hidden = step === "feed";
+  if (step !== "cwd") $("#wizSecrets").hidden = true;
   if (step === "feed") {
     $("#wizAgentRow").hidden = true;
     $("#wizYoloBox").hidden = true;
@@ -5529,7 +5672,7 @@ function renderWizAccess(d) {
   }
   const other = el("button", "choice other", T("wiz.other_folder"));
   other.onclick = async () => {
-    if (await addDir(d.dirs, await pickDir(), d.cwd)) {
+    if (await addDirs(d.dirs, await pickDirs(), d.cwd)) {
       wiz.dirty = true;
       renderWizard();
     }
@@ -5595,7 +5738,14 @@ $$("#feedSize button").forEach((b) => (b.onclick = () => ((wiz.draft.feed.size =
 $("#wizNext").onclick = async () => {
   const draft = wiz.draft;
   if ((wiz.mode === "conv" || isTaskMode()) && (await workdirRisk(draft.cwd))?.risky) return updateWizRisk();
+  if (wiz.mode === "conv" && wizSecretsBlocked(draft)) return updateWizRisk();
   if (wiz.mode === "feed" && feedMissing(draft.feed)) return;
+  const scanPaths = wizScanFolders(draft);
+  const preScan =
+    wiz.mode === "conv" && wizScan.report && wizScan.sig === wizScanSig(scanPaths)
+      ? { paths: scanPaths, report: wizScan.report, allowed: wizScan.allow }
+      : null;
+  if (preScan?.report?.status === "findings" && wizScan.allow) auditSecretsOverride(preScan.report, scanPaths);
   const mode = wiz.mode;
   wiz.open = false;
   wiz.active = false;
@@ -5620,6 +5770,7 @@ $("#wizNext").onclick = async () => {
     return runFeeder(draft.feed);
   }
   if (draft.files.length) await stageWizFiles(draft);
+  draft.preScan = preScan;
   state.current = { key: `new-${Date.now()}`, session: null, task: null, draft };
   await launch();
 };
@@ -6462,10 +6613,17 @@ function setPeek(on) {
   clearTimeout(peekTimer);
   document.body.classList.toggle("side-peek", on && !!state.prefs.sideHidden && !!state.prefs.sidePeek);
 }
-$("#sideEdge").onmouseenter = () => {
+$("#sideEdge").onmouseenter = (e) => {
+  // Selecting text in the terminal drags the pointer toward the left edge: do not slide the list in.
+  if (e.buttons) return;
   clearTimeout(peekTimer);
   peekTimer = setTimeout(() => setPeek(true), 120);
 };
+document.addEventListener(
+  "mousedown",
+  () => !document.body.classList.contains("side-peek") && clearTimeout(peekTimer),
+  true,
+);
 $("#sideEdge").onmouseleave = () => !document.body.classList.contains("side-peek") && clearTimeout(peekTimer);
 $(".side").onmouseenter = () => clearTimeout(peekTimer);
 $(".side").onmouseleave = (e) => {
@@ -7027,7 +7185,7 @@ function saveProjectLauncher() {
   state.prefs.launchers = list;
 }
 $("#pdirsAdd").onclick = async () => {
-  if (await addDir(pdirs.dirs, await pickDir())) renderProjectDirs();
+  if (await addDirs(pdirs.dirs, await pickDirs())) renderProjectDirs();
 };
 
 // ------------------------------------------------------------------ MCP servers of a folder
@@ -7742,11 +7900,26 @@ function positionDrawerAbove(drawer, anchor) {
 }
 
 // ------------------------------------------------------------------ secret scan (odev ai-scan)
-const secrets = { reports: new Map(), running: new Set(), open: false };
-/** Scans `folders` for the conversation `key`; the launch fires it without waiting for the result. */
-async function scanSecrets(key, folders) {
+const SECRETS_CACHE_MS = 120000;
+const secrets = { reports: new Map(), running: new Set(), pending: new Map(), cache: new Map(), open: false };
+function cachedSecretReport(folders) {
+  const entry = secrets.cache.get(wizScanSig(folders));
+  if (!entry || Date.now() - entry.at > SECRETS_CACHE_MS) return null;
+  return entry.report;
+}
+/** Scans `folders` for the conversation `key`; caches recent reports by folder set. */
+async function scanSecrets(key, folders, { useCache = false } = {}) {
   const paths = [...new Set(folders.filter(Boolean))];
   if (!paths.length || secrets.running.has(key)) return;
+  if (useCache) {
+    const cached = cachedSecretReport(paths);
+    if (cached) {
+      secrets.reports.set(key, cached);
+      renderTabs();
+      renderSecrets();
+      return cached;
+    }
+  }
   secrets.running.add(key);
   renderSecrets();
   let report;
@@ -7756,36 +7929,51 @@ async function scanSecrets(key, folders) {
     report = { status: "error", scanned: [], findings: [], failed: [] };
   }
   secrets.reports.set(key, report);
+  if (report?.status === "clean" || report?.status === "findings") {
+    secrets.cache.set(wizScanSig(paths), { report, at: Date.now() });
+  }
   secrets.running.delete(key);
   renderTabs();
   renderSecrets();
   return report;
 }
-let secretsAsk = Promise.resolve();
-/** The findings in the modal; resolves true when the user starts anyway. One modal at a time. */
-function confirmSecrets(report) {
-  const ask = secretsAsk.then(
-    () =>
-      new Promise((resolve) => {
-        const modal = $("#secretsModal");
-        const done = (ok) => {
-          modal.hidden = true;
-          document.removeEventListener("keydown", onKey, true);
-          resolve(ok);
-        };
-        const onKey = (e) => e.key === "Escape" && (e.stopPropagation(), done(false));
-        $("#secModalList").replaceChildren(
-          ...report.findings.map((f) => el("li", "", `${f.rule} — ${shortPath(f.file)}:${f.line}`)),
-        );
-        $("#secModalCancel").onclick = () => done(false);
-        $("#secModalGo").onclick = () => done(true);
-        document.addEventListener("keydown", onKey, true);
-        modal.hidden = false;
-        $("#secModalCancel").focus();
-      }),
-  );
-  secretsAsk = ask;
-  return ask;
+/** Background pre-scan of deferred tabs restored at startup so clicking one starts immediately. */
+async function preScanDeferred(curs) {
+  for (const c of curs) {
+    const t = state.terms.get(c.key);
+    if (!t?.deferred) continue;
+    const cwd = c.draft.cwd || c.session?.cwd;
+    const dirs = [...(c.draft.dirs || []), ...projectDirsFor(cwd)];
+    await scanSecrets(c.key, [cwd, ...dirs], { useCache: true });
+  }
+}
+function renderTermSecGate() {
+  const box = $("#termSecGate");
+  if (!box) return;
+  const p = state.current && !wizVisible() ? secrets.pending.get(state.current.key) : null;
+  box.hidden = !p;
+  if (!p) return box.replaceChildren();
+  const list = el("ul", "wiz-sec-list");
+  list.replaceChildren(...p.report.findings.map((f) => el("li", "", `${f.rule} — ${shortPath(f.file)}:${f.line}`)));
+  const cancel = el("button", "btn sm", T("wiz.cancel"));
+  cancel.onclick = () => p.done(false);
+  const go = el("button", "btn sm danger", T("sec.modal_go"));
+  go.onclick = () => p.done(true);
+  const actions = el("div", "row");
+  actions.append(cancel, go);
+  box.replaceChildren(el("b", "", T("sec.wiz_found", { n: p.report.findings.length })), list, actions);
+}
+/** Inline per-tab secret confirmation (no modal popup); resolves true when the user starts anyway. */
+function confirmSecretsInline(key, report) {
+  return new Promise((resolve) => {
+    const done = (ok) => {
+      secrets.pending.delete(key);
+      renderTermSecGate();
+      resolve(ok);
+    };
+    secrets.pending.set(key, { report, done });
+    renderTermSecGate();
+  });
 }
 /**
  * Scans before the terminal starts: findings need the user's explicit go, journaled by rule and
@@ -7793,22 +7981,25 @@ function confirmSecrets(report) {
  * pill telling what happened. When Odesk already scanned, those dirs are passed via
  * ODEV_SCANNED_DIRS so odev ai only scans any extra dirs or --scan-files.
  */
+function auditSecretsOverride(report, folders) {
+  invoke("audit_add", {
+    kind: "secrets.override",
+    detail: {
+      findings: report.findings.length,
+      rules: [...new Set(report.findings.map((f) => f.rule))].sort(),
+      folders: folders.filter(Boolean).length,
+    },
+  }).catch(() => {});
+}
 async function secretsGate(key, t, folders) {
-  t.term.write(`\x1b[90m${T("sec.scanning")}\x1b[0m\r\n`);
-  const report = await scanSecrets(key, folders);
+  const cached = cachedSecretReport(folders);
+  if (!cached) t.term.write(`\x1b[90m${T("sec.scanning")}\x1b[0m\r\n`);
+  const report = cached ? await scanSecrets(key, folders, { useCache: true }) : await scanSecrets(key, folders);
   if (report?.status !== "findings") return true;
-  const ok = await confirmSecrets(report);
-  if (ok) {
-    invoke("audit_add", {
-      kind: "secrets.override",
-      detail: {
-        findings: report.findings.length,
-        rules: [...new Set(report.findings.map((f) => f.rule))].sort(),
-        folders: folders.filter(Boolean).length,
-      },
-    }).catch(() => {});
-  }
-  return ok;
+  const ok = await confirmSecretsInline(key, report);
+  if (!ok) return false;
+  auditSecretsOverride(report, folders);
+  return "override";
 }
 function secretsDrawerEl() {
   let d = $("#secretsDrawer");
@@ -7883,6 +8074,7 @@ function renderSecretsDrawer() {
 function renderSecrets() {
   renderSecretsPill();
   renderSecretsDrawer();
+  renderTermSecGate();
 }
 $("#sbSecrets").onclick = () => {
   secrets.open = !secrets.open;

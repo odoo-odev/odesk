@@ -326,6 +326,7 @@
               <span class="grow"></span>
               <span class="conv-bar-actions" id="convBarActions"></span>
             </div>
+            <div class="sec-gate" id="termSecGate" role="alert" hidden></div>
             <div class="terms" id="terms">
               <div class="empty" id="empty">
                 <div class="new-tab wiz" id="wizard" role="region" aria-label="New conversation" data-i18n-aria="wiz.title">
@@ -477,6 +478,7 @@
                       </p>
                     </section>
                   </div>
+                  <div class="wiz-sec" id="wizSecrets" aria-live="polite" hidden></div>
                   <footer class="wiz-foot">
                     <label class="yolo-inline" id="wizYoloBox" hidden data-i18n-title="wiz.yolo_sub">
                       <input type="checkbox" id="wizYolo" />
@@ -814,26 +816,6 @@
           <button class="btn" data-close data-i18n="wiz.cancel">Cancel</button>
           <span class="grow"></span>
           <button class="btn primary" id="mcpSave" data-i18n="mcp.save">Save</button>
-        </footer>
-      </div>
-    </div>
-
-    <!-- Secrets found in a conversation's folders before it starts -->
-    <div class="overlay" id="secretsModal" hidden>
-      <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="secModalTitle">
-        <header class="modal-head">
-          <h2 id="secModalTitle" data-i18n="sec.modal_title">Possible secrets in the folders</h2>
-        </header>
-        <div class="mcp-body">
-          <p class="hint" data-i18n="sec.modal_hint">
-            The AI will be able to read these files. Move the secrets out or rotate them, or start anyway.
-          </p>
-          <ul class="sec-list mono" id="secModalList"></ul>
-        </div>
-        <footer class="modal-foot">
-          <button class="btn" id="secModalCancel" data-i18n="wiz.cancel">Cancel</button>
-          <span class="grow"></span>
-          <button class="btn danger" id="secModalGo" data-i18n="sec.modal_go">Start anyway</button>
         </footer>
       </div>
     </div>

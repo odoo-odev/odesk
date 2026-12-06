@@ -2169,7 +2169,6 @@ body.no-side .side {
   color: var(--muted);
 }
 .group .git {
-  margin-left: auto;
   text-transform: none;
   letter-spacing: 0;
   font-weight: 400;
@@ -2398,10 +2397,13 @@ body.condensed .group {
   min-width: max-content;
   padding: 0 6px;
 }
-/* folder headers: the name keeps priority over the branch */
+/* folder headers: the name keeps priority over the branch; actions stay right-aligned */
 .group.folder .gl {
   flex: 0 1 auto;
   min-width: 7ch;
+}
+.group.folder .gc {
+  margin-right: auto;
 }
 .group .git {
   flex: 0 1 auto;
@@ -2550,8 +2552,10 @@ body.condensed .group {
   background: none;
   cursor: pointer;
   font-size: 11px;
-  padding: 0 2px;
+  padding: 2px 3px;
+  border-radius: 4px;
   flex: none;
+  place-items: center;
 }
 /* Hidden until hovered: out of the layout, the folder name and its branch get the whole row. */
 .group .gpin:not(.on) {
@@ -2565,12 +2569,16 @@ body.condensed .group {
   color: var(--faint);
   display: inline-grid;
 }
+.group .gpin:hover {
+  color: var(--fg);
+  background: var(--surface-2);
+}
 .group .gpin.on {
   color: var(--muted);
 }
 .group .gpin .i {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
 }
 
 /* brand colours */
@@ -3511,6 +3519,7 @@ body.open-tabs #newConv {
 }
 .tab-lbl {
   min-width: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -3687,6 +3696,7 @@ body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"] {
   --tab-line: var(--grp, var(--accent));
   --ring: 1.5px;
   --r: 8px;
+  overflow: visible;
   border: var(--ring) solid var(--tab-line);
   border-bottom: 0;
   border-radius: calc(var(--r) + 2px) calc(var(--r) + 2px) 0 0;
@@ -5144,4 +5154,42 @@ body.resizing-v .bp-body {
   background: var(--danger);
   border-color: var(--danger);
   color: #fff;
+}
+.wiz-sec {
+  margin-top: 8px;
+  font-size: 0.82rem;
+}
+.wiz-sec-status {
+  color: var(--muted);
+  margin: 0;
+}
+.wiz-sec-status.ok {
+  color: var(--ok);
+}
+.wiz-sec-list {
+  margin: 6px 0 8px;
+  padding-left: 18px;
+  max-height: 120px;
+  overflow: auto;
+  font: 0.78rem var(--f-mono);
+}
+.net-ev-count {
+  font: 600 0.72rem var(--f-mono);
+  color: var(--muted);
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  flex: none;
+}
+.sec-gate {
+  margin: 8px 12px 0;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--line));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+  font-size: 0.84rem;
+}
+.sec-gate .row {
+  margin-top: 8px;
+  gap: 8px;
 }
