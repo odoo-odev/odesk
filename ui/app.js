@@ -1239,7 +1239,7 @@ function renderConv(s, showPath) {
     quit.setAttribute("aria-label", T("conv.stop"));
     quit.onclick = (e) => {
       e.stopPropagation();
-      stopConv(s.id);
+      closeTabKey(s.id);
     };
     li.append(quit);
     li.classList.add("has-quit");
@@ -1310,7 +1310,20 @@ function openTabKey(key) {
     : { key, session: null, task: null, draft: p?.draft || { dirs: [], model: "", cwd: "" } };
   showCurrent();
 }
-function closeTabKey(key) {
+/** Whether tab `key` may be stopped: asks when its agent is working or its task still runs. */
+async function mayStop(key) {
+  const t = state.terms.get(key);
+  const task = state.tasks.some((x) => x.key === key);
+  if (!t?.alive || !(t.working || task)) return true;
+  return dialog.ask(T(task ? "conv.busy_task" : "conv.busy_text"), {
+    title: T("conv.busy_title"),
+    kind: "warning",
+    okLabel: T("conv.busy_ok"),
+    cancelLabel: T("conv.busy_cancel"),
+  });
+}
+async function closeTabKey(key) {
+  if (!(await mayStop(key))) return;
   secrets.pending.get(key)?.done(false);
   if (state.tasks.some((x) => x.key === key)) closeTask(key);
   else stopConv(key);
@@ -1582,7 +1595,7 @@ function renderTask(task) {
   x.setAttribute("aria-label", T("task.close_aria"));
   x.onclick = (e) => {
     e.stopPropagation();
-    closeTask(task.key);
+    closeTabKey(task.key);
   };
   li.append(x);
   li.onclick = () => {
@@ -1693,7 +1706,7 @@ function openConvMenu(s, anchorEl, x, y) {
   const dir = gitCwd(s);
   showMenu(
     [
-      state.terms.get(s.id)?.alive && [T("conv.stop"), "", () => stopConv(s.id)],
+      state.terms.get(s.id)?.alive && [T("conv.stop"), "", () => closeTabKey(s.id)],
       [T("conv.new_same"), "", () => quickCreate(s)],
       isClaude(s) && [T("conv.rename"), "F2", () => startRename(s.id)],
       [pinned ? T("conv.unpin") : T("conv.pin"), "", () => togglePin(s.id)],
@@ -3375,7 +3388,7 @@ async function relaunch() {
   await launch();
 }
 $("#relaunch").onclick = relaunch;
-$("#stopBtn").onclick = () => state.current && !state.current.task && stopConv(state.current.key);
+$("#stopBtn").onclick = () => state.current && !state.current.task && closeTabKey(state.current.key);
 
 // ------------------------------------------------------------------ notifications
 // Claude's own bell / OSC notifications mark a conversation as waiting for its user, and send a
