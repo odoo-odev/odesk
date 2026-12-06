@@ -1,12 +1,8 @@
 [
   {
-    "version": "0.15.5",
+    "version": "0.15.6",
     "date": "2026-12-06",
     "items": [
-      {
-        "en": "Source control: one click on a repository's header folds or unfolds it",
-        "fr": "Gestion de source : un seul clic sur l'en-tête d'un dépôt le replie ou le déplie"
-      },
       {
         "en": "What's new lists every version again",
         "fr": "Nouveautés liste à nouveau toutes les versions"
@@ -14,6 +10,16 @@
       {
         "en": "Folder audit hides the conversations without warning (a switch shows them all) and has a search box",
         "fr": "L'audit des dossiers masque les conversations sans alerte (un interrupteur les affiche toutes) et a un champ de recherche"
+      }
+    ]
+  },
+  {
+    "version": "0.15.5",
+    "date": "2026-12-06",
+    "items": [
+      {
+        "en": "Source control: one click on a repository's header folds or unfolds it",
+        "fr": "Gestion de source : un seul clic sur l'en-tête d'un dépôt le replie ou le déplie"
       }
     ]
   },
