@@ -104,7 +104,7 @@ WSL (WSLg) : l'échelle d'affichage de Windows est reprise au lancement (`GDK_SC
 
     npm install
     npm run dev       # fenêtre de dev
-    npm run build     # .deb / .AppImage (Linux), .dmg (macOS)
+    npm run build     # .deb / .rpm (Linux), .dmg (macOS)
     npm run lint      # eslint, prettier, rustfmt, clippy
     npm run quality   # rapport polyscan (complexité, code mort, cycles)
 

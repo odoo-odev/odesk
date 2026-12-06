@@ -24,7 +24,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["deb", "rpm", "appimage", "dmg"],
+    "targets": ["deb", "rpm", "dmg"],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -41,6 +41,7 @@
     },
     "linux": {
       "deb": {
+        "recommends": ["bubblewrap", "wl-clipboard | xclip | xsel", "xdg-utils"],
         "replaces": ["odev-desk (<< 0.2.0)"],
         "conflicts": ["odev-desk (<< 0.2.0)"],
         "files": {
@@ -48,6 +49,7 @@
         }
       },
       "rpm": {
+        "recommends": ["bubblewrap", "wl-clipboard", "xdg-utils"],
         "obsoletes": ["odev-desk"],
         "files": {
           "/usr/bin/odev-desk": "compat/odev-desk"
