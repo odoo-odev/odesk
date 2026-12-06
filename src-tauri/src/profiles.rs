@@ -217,11 +217,8 @@ fn read_profiles_at(path: &Path) -> Result<Vec<Profile>, String> {
 }
 
 fn write_profiles_at(path: &Path, profiles: &[Profile]) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
     let text = serde_json::to_string_pretty(profiles).map_err(|e| e.to_string())?;
-    fs::write(path, format!("{text}\n")).map_err(|e| e.to_string())
+    crate::config::write_atomic(path, &format!("{text}\n"), None)
 }
 
 /// Load all configured profiles, falling back to an empty list on read/parse error.

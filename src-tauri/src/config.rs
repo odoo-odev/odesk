@@ -30,17 +30,44 @@ pub(crate) fn load_convs() -> Map<String, Value> {
         .unwrap_or_default()
 }
 
-pub(crate) fn write_private(path: &std::path::Path, text: &str) -> Result<(), String> {
+/// Replace `path` with `text` in one step: written beside it, then renamed over it, so a
+/// crash or a reader at the wrong moment (odev reads odev.cfg) never sees half a file. The
+/// file gets `mode`, or keeps its own when there is one.
+pub(crate) fn write_atomic(
+    path: &std::path::Path,
+    text: &str,
+    mode: Option<u32>,
+) -> Result<(), String> {
+    use std::io::Write;
+    use std::os::unix::fs::PermissionsExt;
+    let fail = |e: std::io::Error| format!("Cannot write {}: {e}", path.display());
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        fs::create_dir_all(parent).map_err(fail)?;
     }
-    fs::write(path, text).map_err(|e| e.to_string())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let tmp = path.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
+    let mode = mode.or_else(|| {
+        fs::metadata(path)
+            .ok()
+            .map(|m| m.permissions().mode() & 0o777)
+    });
+    let written = (|| {
+        let mut file = fs::File::create(&tmp)?;
+        if let Some(mode) = mode {
+            file.set_permissions(fs::Permissions::from_mode(mode))?;
+        }
+        file.write_all(text.as_bytes())?;
+        file.sync_all()?;
+        fs::rename(&tmp, path)
+    })();
+    if written.is_err() {
+        let _ = fs::remove_file(&tmp);
     }
-    Ok(())
+    written.map_err(fail)
+}
+
+pub(crate) fn write_private(path: &std::path::Path, text: &str) -> Result<(), String> {
+    write_atomic(path, text, Some(0o600))
 }
 
 pub(crate) fn save_convs(all: &Map<String, Value>) -> Result<(), String> {
@@ -178,7 +205,7 @@ pub fn set_odev_cfg(section: String, key: String, value: String) -> Result<(), S
     }
     let mut out = lines.join("\n");
     out.push('\n');
-    fs::write(&path, out).map_err(|e| e.to_string())
+    write_atomic(&path, &out, None)
 }
 
 // ---------------------------------------------------------------- AGENTS.md
@@ -554,5 +581,24 @@ mod agents_md_tests {
         );
 
         let _ = fs::remove_dir_all(&home);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn atomic_write_replaces_and_keeps_the_mode() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("odesk-atomic-{}", std::process::id()));
+        let file = dir.join("a.cfg");
+        write_atomic(&file, "one", Some(0o640)).unwrap();
+        write_atomic(&file, "two", None).unwrap();
+        let mode = fs::metadata(&file).unwrap().permissions().mode() & 0o777;
+        let text = fs::read_to_string(&file).unwrap();
+        let leftovers = fs::read_dir(&dir).unwrap().count();
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!((text.as_str(), mode, leftovers), ("two", 0o640, 1));
     }
 }

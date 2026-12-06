@@ -73,14 +73,8 @@ fn save_in(file: &Path, dir: &str, config: Value) -> Result<(), String> {
     } else {
         all.insert(dir.to_string(), config);
     }
-    if let Some(parent) = file.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
     let text = serde_json::to_string_pretty(&Value::Object(all)).map_err(|e| e.to_string())? + "\n";
-    let tmp = file.with_extension("json.tmp");
-    fs::write(&tmp, text)
-        .map_err(|e| format!("Écriture de {} impossible : {e}", file.display()))?;
-    fs::rename(&tmp, file).map_err(|e| format!("Écriture de {} impossible : {e}", file.display()))
+    crate::config::write_atomic(file, &text, None)
 }
 
 /// The servers configured for `dir` itself (not those it inherits from a parent folder).
