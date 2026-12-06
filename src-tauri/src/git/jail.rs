@@ -234,12 +234,17 @@ fn home_reads(home: &Path) -> Vec<PathBuf> {
     reads
 }
 
+/// Whether bwrap can set up what [`confine`] asks for: in a container (a CI job), unsharing
+/// works but mounting a new /proc is refused, and every confined git command would fail.
 #[cfg(target_os = "linux")]
 pub(super) fn available() -> bool {
     static OK: OnceLock<bool> = OnceLock::new();
     *OK.get_or_init(|| {
         Command::new("bwrap")
-            .args(["--unshare-all", "--ro-bind", "/", "/", "true"])
+            .args(["--die-with-parent", "--unshare-all", "--ro-bind", "/", "/"])
+            .args([
+                "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "true",
+            ])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
