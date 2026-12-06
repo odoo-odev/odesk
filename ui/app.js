@@ -2838,6 +2838,22 @@ function showCurrent() {
   const cur = state.current;
   syncCurrentProfile(cur);
   endHeaderRename(false);
+  syncHeader(cur);
+  // The docked source control follows the conversation shown (the same one: read again only,
+  // the commit message being typed is kept).
+  if (dockOpen()) gitp.conv && gitp.root === (curCwd() || null) ? gitRefresh() : openGitPanel();
+  updateGitButton();
+  updateStatus();
+  syncConvBar();
+  // Tasks and not-yet-saved conversations do not replace the conversation to reopen.
+  if (cur.session && !PROJECT && state.prefs.lastOpen !== cur.session.id) rememberOpen(cur.session.id);
+  showTerm(cur);
+  revealInList(cur);
+  renderTermSecGate();
+}
+
+/** Header of the conversation shown: title, pills and the buttons that depend on it. */
+function syncHeader(cur) {
   $("#ttl").textContent = cur.task ? cur.task.title : cur.session ? cur.session.title : T("head.new");
   $("#renameBtn").hidden = !cur.session || !isClaude(cur.session);
   $("#yoloPill").hidden = !(
@@ -2852,14 +2868,10 @@ function showCurrent() {
   $("#dirCount").hidden = !n;
   $("#dirCount").textContent = n;
   $("#dirsPop").hidden = true;
-  // The docked source control follows the conversation shown (the same one: read again only,
-  // the commit message being typed is kept).
-  if (dockOpen()) gitp.conv && gitp.root === (curCwd() || null) ? gitRefresh() : openGitPanel();
-  updateGitButton();
-  updateStatus();
-  syncConvBar();
-  // Tasks and not-yet-saved conversations do not replace the conversation to reopen.
-  if (cur.session && !PROJECT && state.prefs.lastOpen !== cur.session.id) rememberOpen(cur.session.id);
+}
+
+/** Show the terminal of `cur` alone, each hidden one keeping where it was scrolled to. */
+function showTerm(cur) {
   for (const [k, t] of state.terms) {
     if (!t.el.hidden && k !== cur.key) {
       const buf = t.term.buffer.active;
@@ -2870,35 +2882,41 @@ function showCurrent() {
   wiz.active = false;
   $("#empty").hidden = state.terms.has(cur.key);
   const t = state.terms.get(cur.key);
-  if (t?.deferred) {
+  if (!t) return;
+  if (t.deferred) {
     // Reopened at start without running: it starts now that it is wanted.
     t.deferred = false;
     launch(cur);
   }
-  if (t) {
-    // Opening a tab acknowledges its notification: the bell does not stay lit once viewed.
-    if (t.waiting || t.notified) {
-      t.waiting = false;
-      t.rang = false;
-      t.notified = false;
-      updateStatusbar();
-    }
-    if (!translucent()) setGpu(t.term, true);
-    requestAnimationFrame(() => {
-      t.fit.fit();
-      if (t.scrollLine == null) t.term.scrollToBottom();
-      else t.term.scrollToLine(t.scrollLine);
-      t.term.refresh(0, t.term.rows - 1);
-      t.term.focus();
-    });
-  }
-  // Shown from a tab, Ctrl+Tab or elsewhere: the list follows, as VS Code's explorer does.
+  acknowledgeTerm(t);
+  if (!translucent()) setGpu(t.term, true);
+  requestAnimationFrame(() => focusTerm(t));
+}
+
+/** Opening a tab acknowledges its notification: the bell does not stay lit once viewed. */
+function acknowledgeTerm(t) {
+  if (!t.waiting && !t.notified) return;
+  t.waiting = false;
+  t.rang = false;
+  t.notified = false;
+  updateStatusbar();
+}
+
+function focusTerm(t) {
+  t.fit.fit();
+  if (t.scrollLine == null) t.term.scrollToBottom();
+  else t.term.scrollToLine(t.scrollLine);
+  t.term.refresh(0, t.term.rows - 1);
+  t.term.focus();
+}
+
+/** Shown from a tab, Ctrl+Tab or elsewhere: the list follows, as VS Code's explorer does. */
+function revealInList(cur) {
   const reveal = cur.key !== revealedKey;
   revealedKey = cur.key;
   if (reveal) unfoldTo(cur.key);
   renderList();
   if (reveal) $("#convs .conv[aria-selected='true']")?.scrollIntoView({ block: "nearest" });
-  renderTermSecGate();
 }
 
 /** Last conversation the list was brought to: a group folded by hand afterwards stays folded. */
@@ -6293,45 +6311,58 @@ for (const [id, key] of [
 $$("#feedSize button").forEach((b) => (b.onclick = () => ((wiz.draft.feed.size = b.dataset.val), renderWizard())));
 $("#wizNext").onclick = async () => {
   const draft = wiz.draft;
-  if ((wiz.mode === "conv" || isTaskMode()) && (await workdirRisk(draft.cwd))?.risky) return updateWizRisk();
-  if (wiz.mode === "conv" && wizSecretsBlocked(draft)) return updateWizRisk();
-  if (wiz.mode === "feed" && feedMissing(draft.feed)) return;
-  if (isTaskMode() && !draft.cwd) return updateWizRisk();
-  const scanPaths = wizScanFolders(draft);
-  const preScan =
-    wiz.mode === "conv" && wizScan.report && wizScan.sig === wizScanSig(scanPaths)
-      ? { paths: scanPaths, report: wizScan.report, allowed: wizScan.allow }
-      : null;
-  if (preScan?.report?.status === "findings" && wizScan.allow) auditSecretsOverride(preScan.report, scanPaths);
+  if (await wizBlocked(draft)) return;
+  const preScan = wizPreScan(draft);
   const mode = wiz.mode;
   wiz.open = false;
   wiz.active = false;
   wiz.dirty = false;
   wiz.draft = null;
-  if (mode === "analyze" || mode === "scaffold") {
-    state.prefs.lastWizMode = mode;
-    if (draft.cli) state.prefs.lastCli = draft.cli;
-    savePrefs();
-    const docs = draft.files.length ? await stageTaskDocs(draft) : undefined;
-    const opts = { conv: true, cli: draft.cli };
-    return runOdevTask(T(`task.title_${mode}`), taskArgs(draft, docs), undefined, draft.cwd, opts);
-  }
   if (draft.cli) state.prefs.lastCli = draft.cli;
-  if (mode === "conv" && draft.db) auditDbChoice(draft);
   state.prefs.lastWizMode = mode;
+  if (mode === "analyze" || mode === "scaffold") return launchWizTask(mode, draft);
+  if (mode === "conv" && draft.db) auditDbChoice(draft);
+  if (mode === "feed") return launchWizFeed(draft);
   savePrefs();
-  if (mode === "feed") {
-    const keep = { ...draft.feed };
-    delete keep.template;
-    state.prefs.lastFeed = keep;
-    savePrefs();
-    return runFeeder(draft.feed);
-  }
   if (draft.files.length) await stageWizFiles(draft);
   draft.preScan = preScan;
   state.current = { key: `new-${Date.now()}`, session: null, task: null, draft };
   await launch();
 };
+
+/** True when the dialog cannot go on yet; the reason is then shown in it. */
+async function wizBlocked(draft) {
+  if ((wiz.mode === "conv" || isTaskMode()) && (await workdirRisk(draft.cwd))?.risky) return (updateWizRisk(), true);
+  if (wiz.mode === "conv" && wizSecretsBlocked(draft)) return (updateWizRisk(), true);
+  if (wiz.mode === "feed" && feedMissing(draft.feed)) return true;
+  if (isTaskMode() && !draft.cwd) return (updateWizRisk(), true);
+  return false;
+}
+
+/** The secrets scan already run in the dialog, reused at launch when the folders did not change. */
+function wizPreScan(draft) {
+  if (wiz.mode !== "conv") return null;
+  const scanPaths = wizScanFolders(draft);
+  if (!wizScan.report || wizScan.sig !== wizScanSig(scanPaths)) return null;
+  const preScan = { paths: scanPaths, report: wizScan.report, allowed: wizScan.allow };
+  if (preScan.report.status === "findings" && wizScan.allow) auditSecretsOverride(preScan.report, scanPaths);
+  return preScan;
+}
+
+async function launchWizTask(mode, draft) {
+  savePrefs();
+  const docs = draft.files.length ? await stageTaskDocs(draft) : undefined;
+  const opts = { conv: true, cli: draft.cli };
+  return runOdevTask(T(`task.title_${mode}`), taskArgs(draft, docs), undefined, draft.cwd, opts);
+}
+
+function launchWizFeed(draft) {
+  const keep = { ...draft.feed };
+  delete keep.template;
+  state.prefs.lastFeed = keep;
+  savePrefs();
+  return runFeeder(draft.feed);
+}
 
 // ------------------------------------------------------------------ documents of a new conversation
 // Picked, dropped or pasted in the dialog; copied into the working folder at launch and
