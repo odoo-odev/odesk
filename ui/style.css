@@ -1507,6 +1507,14 @@ body.starting #profileSwitch {
 .dom-chip:has(.net-close) {
   padding-right: 4px;
 }
+.dom-chip.def {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.dom-sync {
+  align-items: center;
+  justify-content: space-between;
+}
 .chip {
   border: 1px dashed var(--line-strong);
   border-radius: 999px;

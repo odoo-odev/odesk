@@ -8693,29 +8693,55 @@ $("#updateChannel").onchange = async (e) => {
 };
 
 // ------------------------------------------------------------------ allowed domains (ai.net_allow_<profile>)
+function domainChip(host, onRemove, isDefault = false) {
+  const chip = el("span", isDefault ? "dom-chip mono def" : "dom-chip mono", host);
+  if (isDefault) chip.title = T("dom.default_tip");
+  const rm = el("button", "net-close", "×");
+  rm.title = T("dom.remove", { host });
+  rm.setAttribute("aria-label", T("dom.remove", { host }));
+  rm.onclick = async () => {
+    await onRemove();
+    renderDomains();
+  };
+  chip.append(rm);
+  return chip;
+}
+function domainSyncRow(missing) {
+  const row = el("div", "row dom-sync");
+  row.append(el("span", "hint", T("dom.missing", { n: missing.length })));
+  const sync = el("button", "btn sm", T("dom.sync"));
+  sync.title = missing.join("\n");
+  sync.onclick = async () => {
+    const n = await call("net_allow_sync");
+    toast(T("dom.synced", { n }));
+    renderDomains();
+  };
+  row.append(sync);
+  return row;
+}
+/** The list shared by every profile: odev's defaults marked, each removable, the missing ones restored by Sync. */
+function sharedDomainCard(list, defaults) {
+  const card = el("div", "card dom-card");
+  card.append(el("div", "f-lbl", T("dom.shared")));
+  const isDefault = (h) => defaults.includes(h.toLowerCase());
+  const chips = el("div", "chips");
+  for (const host of list.hosts)
+    chips.append(domainChip(host, () => call("net_allow_shared_remove", { host }), isDefault(host)));
+  if (list.hosts.length) card.append(chips);
+  const have = new Set(list.hosts.map((h) => h.toLowerCase()));
+  const missing = defaults.filter((d) => !have.has(d));
+  if (missing.length) card.append(domainSyncRow(missing));
+  card.append(el("p", "hint", T("dom.shared_hint")));
+  return card;
+}
 function domainCard(list) {
   const profile = list.profile;
   const card = el("div", "card dom-card");
-  const name = profile ? state.profiles.find((p) => p.id === profile)?.name || profile : T("dom.shared");
-  card.append(el("div", "f-lbl", name));
+  card.append(el("div", "f-lbl", state.profiles.find((p) => p.id === profile)?.name || profile));
   const chips = el("div", "chips");
-  for (const host of list.hosts) {
-    const chip = el("span", "dom-chip mono", host);
-    if (profile) {
-      const rm = el("button", "net-close", "×");
-      rm.title = T("dom.remove", { host });
-      rm.setAttribute("aria-label", T("dom.remove", { host }));
-      rm.onclick = async () => {
-        await call("net_allow_remove", { profile, host });
-        renderDomains();
-      };
-      chip.append(rm);
-    }
-    chips.append(chip);
-  }
+  for (const host of list.hosts) chips.append(domainChip(host, () => call("net_allow_remove", { profile, host })));
   if (list.hosts.length) card.append(chips);
-  if (!profile) return (card.append(el("p", "hint", T("dom.shared_hint"))), card);
-  if (!list.hosts.length) card.append(el("p", "hint", T("dom.none")));
+  else card.append(el("p", "hint", T("dom.none")));
   const input = el("input", "input mono");
   input.placeholder = "api.example.com";
   input.setAttribute("aria-label", T("dom.host"));
@@ -8732,8 +8758,10 @@ function domainCard(list) {
   return card;
 }
 async function renderDomains() {
-  const lists = await call("net_allow_list");
-  $("#domLists").replaceChildren(...lists.map(domainCard));
+  const [lists, defaults] = await Promise.all([call("net_allow_list"), invoke("net_allow_defaults").catch(() => [])]);
+  $("#domLists").replaceChildren(
+    ...lists.map((list) => (list.profile ? domainCard(list) : sharedDomainCard(list, defaults))),
+  );
 }
 
 // ------------------------------------------------------------------ GitHub tokens (one per organisation)

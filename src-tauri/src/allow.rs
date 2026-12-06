@@ -1,7 +1,8 @@
 //! Hosts the sandbox of a profile reaches without asking: odev's `ai.net_allow_<profile>` keys in
-//! `odev.cfg`, listed with the shared `ai.net_allow` (read-only here: it holds odev's defaults
-//! when unset, and rewriting it from a partial view could drop them). Adding and removing a host
-//! of a profile is journaled. odev has no expiry for these entries, so there is none here either.
+//! `odev.cfg`, listed with the shared `ai.net_allow`. odev writes its default hosts to the shared
+//! key on its first run, so defaults added to odev-plugin-ai later never reach that config: they
+//! are read from the plugin's `net_allow_defaults.txt` to be shown and restored (Sync). Every
+//! change is journaled. odev has no expiry for these entries, so there is none here either.
 
 use crate::audit;
 use crate::config::{cfg_get, odev_cfg_path, parse_cfg, set_odev_cfg};
@@ -13,6 +14,8 @@ use std::fs;
 const SECTION: &str = "ai";
 const SHARED_KEY: &str = "net_allow";
 const PROFILE_PREFIX: &str = "net_allow_";
+/// Where odev installs a plugin (the repository name with underscores) and its list of defaults.
+const DEFAULTS_FILE: &str = ".config/odev/plugins/odev_plugin_ai/net_allow_defaults.txt";
 
 #[derive(Serialize, Debug, PartialEq)]
 pub struct ProfileHosts {
@@ -93,6 +96,21 @@ pub fn net_allow_list() -> Vec<ProfileHosts> {
     lists()
 }
 
+fn parse_defaults(text: &str) -> Vec<String> {
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#') && valid_host(l))
+        .map(str::to_lowercase)
+        .collect()
+}
+
+/// The hosts odev-plugin-ai allows by default; empty when the plugin is missing or too old.
+#[tauri::command]
+pub fn net_allow_defaults() -> Vec<String> {
+    let path = dirs::home_dir().unwrap_or_default().join(DEFAULTS_FILE);
+    parse_defaults(&fs::read_to_string(path).unwrap_or_default())
+}
+
 fn write(profile: &str, hosts: &[String]) -> Result<(), String> {
     set_odev_cfg(
         SECTION.into(),
@@ -105,6 +123,55 @@ fn current(profile: &str) -> Vec<String> {
     cfg_get(SECTION, &format!("{PROFILE_PREFIX}{profile}"))
         .map(|v| split(&v))
         .unwrap_or_default()
+}
+
+/// The shared list as odev reads it: unset, it is the defaults.
+fn shared() -> Vec<String> {
+    cfg_get(SECTION, SHARED_KEY)
+        .map(|v| split(&v))
+        .unwrap_or_else(net_allow_defaults)
+}
+
+fn write_shared(hosts: &[String]) -> Result<(), String> {
+    set_odev_cfg(SECTION.into(), SHARED_KEY.into(), hosts.join(","))
+}
+
+fn missing_defaults(hosts: &[String], defaults: Vec<String>) -> Vec<String> {
+    defaults
+        .into_iter()
+        .filter(|d| !hosts.iter().any(|h| h.eq_ignore_ascii_case(d)))
+        .collect()
+}
+
+/// Add the default hosts missing from the shared list; returns how many were added.
+#[tauri::command]
+pub fn net_allow_sync() -> Result<usize, String> {
+    let mut hosts = shared();
+    let added = missing_defaults(&hosts, net_allow_defaults());
+    if added.is_empty() {
+        return Ok(0);
+    }
+    hosts.extend(added.iter().cloned());
+    write_shared(&hosts)?;
+    audit::record("net.allow_sync", json!({"hosts": added}));
+    Ok(added.len())
+}
+
+/// Stop allowing `host` in every profile (a default comes back with Sync).
+#[tauri::command]
+pub fn net_allow_shared_remove(host: String) -> Result<(), String> {
+    let hosts = shared();
+    let kept: Vec<String> = hosts
+        .iter()
+        .filter(|h| !h.eq_ignore_ascii_case(host.trim()))
+        .cloned()
+        .collect();
+    if kept.len() == hosts.len() {
+        return Ok(());
+    }
+    write_shared(&kept)?;
+    audit::record("net.allow_remove", json!({"host": host.trim()}));
+    Ok(())
 }
 
 /// Allow `host` for good in the sandboxes of `profile`.
@@ -166,6 +233,13 @@ mod tests {
         assert!(!valid_host("-a.com"));
         assert!(valid_profile("odoo-ps_2"));
         assert!(!valid_profile("a=b"));
+    }
+
+    #[test]
+    fn reads_defaults_and_finds_the_missing_ones() {
+        let defaults = parse_defaults("# comment\n\nA.com\n*.b.com\nnot a host\n");
+        assert_eq!(defaults, ["a.com", "*.b.com"]);
+        assert_eq!(missing_defaults(&["a.com".into()], defaults), ["*.b.com"]);
     }
 
     #[test]

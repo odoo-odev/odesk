@@ -1037,7 +1037,12 @@ const I18N = {
     "dom.sub":
       "Hosts the sandbox of a profile reaches without asking (ai.net_allow_<profile> in odev.cfg). Applied by the next conversation; every change is written to the journal.",
     "dom.shared": "All profiles (shared)",
-    "dom.shared_hint": "Set with odev config ai.net_allow: shown here, not edited.",
+    "dom.shared_hint":
+      "odev ai.net_allow, used by every profile. Highlighted: odev's defaults. A removed default comes back with Sync.",
+    "dom.default_tip": "Allowed by default by odev",
+    "dom.missing": "{n} default domain(s) missing from this list",
+    "dom.sync": "Sync",
+    "dom.synced": "{n} default domain(s) restored",
     "dom.none": "No domain of its own.",
     "dom.host": "Host to allow",
     "dom.add": "Allow",
@@ -2104,7 +2109,12 @@ const I18N = {
     "dom.sub":
       "Hôtes que le sandbox d'un profil joint sans demander (ai.net_allow_<profil> dans odev.cfg). Appliqué à la prochaine conversation ; chaque changement est écrit au journal.",
     "dom.shared": "Tous les profils (commun)",
-    "dom.shared_hint": "Réglé par odev config ai.net_allow : affiché ici, pas modifié.",
+    "dom.shared_hint":
+      "ai.net_allow d'odev, utilisé par tous les profils. En surbrillance : les domaines par défaut d'odev. Un domaine par défaut retiré revient avec Sync.",
+    "dom.default_tip": "Autorisé par défaut par odev",
+    "dom.missing": "{n} domaine(s) par défaut absent(s) de cette liste",
+    "dom.sync": "Sync",
+    "dom.synced": "{n} domaine(s) par défaut restauré(s)",
     "dom.none": "Aucun domaine propre.",
     "dom.host": "Hôte à autoriser",
     "dom.add": "Autoriser",
