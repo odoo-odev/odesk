@@ -54,6 +54,39 @@ fn expand_home(path: &str) -> String {
     }
 }
 
+/// `pending` followed by `chunk` as text, keeping in `pending` a character the chunk cut
+/// in the middle (it ends in the next one). Invalid bytes become U+FFFD.
+fn utf8_text(pending: &mut Vec<u8>, chunk: &[u8]) -> String {
+    pending.extend_from_slice(chunk);
+    let mut text = String::with_capacity(pending.len());
+    let mut rest: &[u8] = pending;
+    loop {
+        match std::str::from_utf8(rest) {
+            Ok(valid) => {
+                text.push_str(valid);
+                rest = &[];
+                break;
+            }
+            Err(e) => {
+                let (valid, after) = rest.split_at(e.valid_up_to());
+                text.push_str(std::str::from_utf8(valid).unwrap_or_default());
+                match e.error_len() {
+                    Some(bad) => {
+                        text.push('\u{FFFD}');
+                        rest = &after[bad..];
+                    }
+                    None => {
+                        rest = after;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    *pending = rest.to_vec();
+    text
+}
+
 /// Run `script` with `$SHELL -lc` in a new terminal named `id` (replacing any terminal
 /// of that name); output arrives as `pty-data-<id>` events and the end of the process
 /// as `pty-exit-<id>`. Returns the working directory used.
@@ -124,19 +157,26 @@ fn spawn(
     let (data_ev, exit_ev) = (format!("pty-data-{id}"), format!("pty-exit-{id}"));
     let replaced = Arc::new(AtomicBool::new(false));
     let silent = Arc::clone(&replaced);
+    // Only the window showing the terminal gets its output, as text: a byte array would be
+    // serialized as JSON numbers, three to four times its size, on the app's busiest path.
+    let target = owner.label().to_string();
     std::thread::spawn(move || {
         let mut buf = [0u8; 16 * 1024];
+        let mut pending = Vec::new();
         loop {
             match reader.read(&mut buf) {
                 Ok(0) | Err(_) => break,
                 Ok(_) if silent.load(Ordering::SeqCst) => break,
                 Ok(n) => {
-                    let _ = app.emit(&data_ev, buf[..n].to_vec());
+                    let text = utf8_text(&mut pending, &buf[..n]);
+                    if !text.is_empty() {
+                        let _ = app.emit_to(target.as_str(), &data_ev, text);
+                    }
                 }
             }
         }
         if !silent.load(Ordering::SeqCst) {
-            let _ = app.emit(&exit_ev, ());
+            let _ = app.emit_to(target.as_str(), &exit_ev, ());
         }
     });
 
@@ -572,6 +612,16 @@ pub async fn pty_listening_ports(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_character_cut_between_chunks_is_kept_whole() {
+        let mut pending = Vec::new();
+        let e = "é".as_bytes();
+        assert_eq!(utf8_text(&mut pending, &[b'a', e[0]]), "a");
+        assert_eq!(utf8_text(&mut pending, &[e[1], b'b']), "éb");
+        assert!(pending.is_empty());
+        assert_eq!(utf8_text(&mut pending, &[0xff, b'c']), "\u{FFFD}c");
+    }
 
     #[test]
     fn descendants_come_breadth_first() {

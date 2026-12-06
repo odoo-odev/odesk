@@ -2995,11 +2995,10 @@ async function ensureTerm(key, onExit) {
   }).observe(box);
   t.unlisten.push(
     await listen(`pty-data-${safeKey(key)}`, (e) => {
-      term.write(new Uint8Array(e.payload));
+      term.write(e.payload);
       watchActivity(t.key || key, t, e.payload.length);
       // Tasks (fixes, updates, feeder) keep their output for the history.
-      if (key.startsWith("task-") && (t.log || "").length < HIST_OUT_CAP)
-        t.log = (t.log || "") + (t.dec ||= new TextDecoder()).decode(new Uint8Array(e.payload), { stream: true });
+      if (key.startsWith("task-") && (t.log || "").length < HIST_OUT_CAP) t.log = (t.log || "") + e.payload;
     }),
   );
   // Claude Code asks for attention with a bell or an OSC 9 / 777 notification. OSC 9;4 is a
@@ -4779,7 +4778,6 @@ function runOut({ title, label, script, cwd }) {
           term.write(`\r\n\x1b[1;36m$ ${label}\x1b[0m  \x1b[90m${shortPath(cwd)}\x1b[0m\r\n`);
           let output = "";
           let quiet;
-          const dec = new TextDecoder();
           const un = [];
           bp.run = { id };
           setSbOut({ state: "run", label, cwd });
@@ -4803,9 +4801,8 @@ function runOut({ title, label, script, cwd }) {
           };
           un.push(
             await listen(`pty-data-${id}`, (e) => {
-              const bytes = new Uint8Array(e.payload);
-              term.write(bytes);
-              output += dec.decode(bytes, { stream: true });
+              term.write(e.payload);
+              output += e.payload;
               // Nothing more for a while, on a line not ended: it waits for an answer, show it.
               clearTimeout(quiet);
               quiet = setTimeout(() => {
@@ -4858,7 +4855,7 @@ async function openBpTerm(dir) {
   const { term } = t;
   term.onData((data) => t.alive && invoke("pty_write", { id: key, data }).catch(() => {}));
   term.onResize(({ cols, rows }) => invoke("pty_resize", { id: key, cols, rows }).catch(() => {}));
-  t.un.push(await listen(`pty-data-${key}`, (e) => term.write(new Uint8Array(e.payload))));
+  t.un.push(await listen(`pty-data-${key}`, (e) => term.write(e.payload)));
   t.un.push(
     await listen(`pty-exit-${key}`, () => {
       t.alive = false;
@@ -9326,7 +9323,7 @@ async function runSetupStep(st) {
   const ended = new Promise((resolve) => (resolveEnd = resolve));
   // Both listeners are in place before the process starts, so no output or exit is missed.
   const unExit = await listen(`pty-exit-${key}`, () => resolveEnd());
-  const unData = await listen(`pty-data-${key}`, (e) => term.write(new Uint8Array(e.payload)));
+  const unData = await listen(`pty-data-${key}`, (e) => term.write(e.payload));
   setup.ptyKey = key;
   try {
     const line = await call("pty_spawn_shell", {
