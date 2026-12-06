@@ -572,12 +572,26 @@ const translucent = () => Number(state.prefs.termOpacity || 100) < 100;
  * Off when the terminal is see-through: in WebKitGTK the GPU canvas replaces what is under it
  * instead of blending over it, so its clear cells punched holes in the translucent surface and
  * 90 % opacity looked nearly transparent. The DOM renderer blends like the rest of the page. */
+/** WebKit keeps about 16 WebGL contexts and silently drops the oldest beyond: only the terminals
+ * shown last keep one, the others draw with the DOM renderer until shown again. */
+const GL_MAX = 6;
+const glTerms = []; // terminals holding a WebGL context, the most recently shown last
+const forgetGl = (term) => glTerms.includes(term) && glTerms.splice(glTerms.indexOf(term), 1);
 function setGpu(term, on) {
   if (!on) {
-    term._gl?.dispose();
+    try {
+      term._gl?.dispose();
+    } catch {
+      /* its terminal is already gone */
+    }
     term._gl = null;
+    forgetGl(term);
     return;
   }
+  forgetGl(term);
+  glTerms.push(term);
+  while (glTerms.length > GL_MAX) setGpu(glTerms[0], false);
+  // Attached again when shown, after a context loss too (it used to stay on the DOM renderer).
   if (term._gl) return;
   try {
     const gl = new WebglAddon.WebglAddon();
@@ -2705,6 +2719,7 @@ function showCurrent() {
       t.notified = false;
       updateStatusbar();
     }
+    if (!translucent()) setGpu(t.term, true);
     requestAnimationFrame(() => {
       t.fit.fit();
       if (t.scrollLine == null) t.term.scrollToBottom();
@@ -3249,6 +3264,7 @@ function disposeTerm(key) {
   if (!t) return;
   t.unlisten.forEach((u) => u());
   invoke("pty_kill", { id: safeKey(t.respawnKey || key) }).catch(() => {});
+  setGpu(t.term, false);
   t.term.dispose();
   t.el.remove();
   state.terms.delete(key);
@@ -3429,6 +3445,7 @@ async function relaunch() {
     // Started as a new conversation: from now on resume it under its real session id.
     t.unlisten.forEach((u) => u());
     invoke("pty_kill", { id: safeKey(t.respawnKey) }).catch(() => {});
+    setGpu(t.term, false);
     t.term.dispose();
     t.el.remove();
     state.terms.delete(cur.key);
@@ -4948,6 +4965,7 @@ function closeBpTerm(key) {
   if (!t) return;
   t.un.forEach((u) => u());
   invoke("pty_kill", { id: key }).catch(() => {});
+  setGpu(t.term, false);
   t.term.dispose();
   t.box.remove();
   bp.terms = bp.terms.filter((x) => x !== t);
