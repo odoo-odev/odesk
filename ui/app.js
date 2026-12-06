@@ -3407,6 +3407,7 @@ const net = {
   drawerTab: "history",
   historyView: "domain",
   historySort: "count",
+  collapsedRoots: new Set(),
 };
 function netPanel() {
   let panel = $("#netPanel");
@@ -3539,8 +3540,8 @@ function grantHostSessions(sids, host) {
     ),
   );
 }
-function netHistoryRow(sids, ev, count = 1) {
-  const row = el("div", "net-ev");
+function netHistoryRow(sids, ev, count = 1, extra = "") {
+  const row = el("div", extra ? `net-ev ${extra}` : "net-ev");
   row.append(
     el("span", "net-ev-ts", ev.ts || ""),
     el("span", `net-badge ${ev.kind || "allow"}`, ev.kind || ""),
@@ -3617,9 +3618,57 @@ function netByDomain(rows) {
       byKey.set(key, { sids: new Set([sid]), ev, count: 1 });
     }
   }
-  const byName = (a, b) => a.ev.host.localeCompare(b.ev.host) || String(a.ev.kind).localeCompare(String(b.ev.kind));
-  const cmp = net.historySort === "name" ? byName : (a, b) => b.count - a.count || byName(a, b);
-  return [...byKey.values()].sort(cmp);
+  return [...byKey.values()].sort(netHistoryCmp);
+}
+function netHistoryCmp(a, b) {
+  const byName = a.ev.host.localeCompare(b.ev.host) || String(a.ev.kind).localeCompare(String(b.ev.kind));
+  return net.historySort === "name" ? byName : b.count - a.count || byName;
+}
+/** Registrable domain, roughly: the last two labels, three under a short second level (co.uk, com.au). */
+function netRootDomain(host) {
+  if (/^[\d.]+$|:/.test(host)) return host;
+  const labels = host.split(".");
+  const n = labels.length > 2 && labels.at(-1).length === 2 && labels.at(-2).length <= 3 ? 3 : 2;
+  return labels.slice(-n).join(".");
+}
+function netRootGroups(lines) {
+  const roots = new Map();
+  for (const line of lines) {
+    const root = netRootDomain(line.ev.host);
+    const g = roots.get(root) || { root, lines: [], count: 0 };
+    g.lines.push(line);
+    g.count += line.count;
+    roots.set(root, g);
+  }
+  const groups = [...roots.values()];
+  return net.historySort === "name"
+    ? groups.sort((a, b) => a.root.localeCompare(b.root))
+    : groups.sort((a, b) => b.count - a.count || a.root.localeCompare(b.root));
+}
+function netRootHeader(g) {
+  const open = !net.collapsedRoots.has(g.root);
+  const head = el("button", "net-root", `${open ? "▾" : "▸"} ${g.root}`);
+  head.setAttribute("aria-expanded", String(open));
+  head.append(el("span", "net-ev-count", `(${g.count})`));
+  head.onclick = () => {
+    if (open) net.collapsedRoots.add(g.root);
+    else net.collapsedRoots.delete(g.root);
+    renderNetDrawer();
+  };
+  return head;
+}
+/** By domain: one block per root domain with its total, its hosts under it; a lone host stays a plain line. */
+function netAppendRootGroups(box, rows) {
+  for (const g of netRootGroups(netByDomain(rows))) {
+    if (g.lines.length === 1) {
+      const { sids, ev, count } = g.lines[0];
+      box.append(netHistoryRow(sids, ev, count));
+      continue;
+    }
+    box.append(netRootHeader(g));
+    if (net.collapsedRoots.has(g.root)) continue;
+    for (const { sids, ev, count } of g.lines) box.append(netHistoryRow(sids, ev, count, "nested"));
+  }
 }
 function netHistoryBody() {
   const box = el("div", "net-drawer-list");
@@ -3633,8 +3682,11 @@ function netHistoryBody() {
     return box;
   }
   rows.sort((a, b) => (b.ev.ts || "").localeCompare(a.ev.ts || "") || b.seq - a.seq);
-  const grouped = net.historyView === "domain" ? netByDomain(rows) : netTimeline(rows);
-  for (const { sids, ev, count } of grouped.slice(0, 120)) box.append(netHistoryRow(sids, ev, count));
+  if (net.historyView === "domain") {
+    netAppendRootGroups(box, rows);
+    return box;
+  }
+  for (const { sids, ev, count } of netTimeline(rows).slice(0, 120)) box.append(netHistoryRow(sids, ev, count));
   return box;
 }
 function netRuleChip(sid, label, kind, revocable) {

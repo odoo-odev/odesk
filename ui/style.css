@@ -5144,6 +5144,21 @@ body.resizing-v .bp-body {
   font-family: var(--f-mono);
   font-size: 0.76rem;
 }
+.net-ev.nested {
+  padding-left: 16px;
+}
+.net-root {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  padding: 4px 0 0;
+  font: 600 0.76rem var(--f-mono);
+  text-align: left;
+  cursor: pointer;
+}
 .net-ev-ts {
   color: var(--muted);
   flex: none;
