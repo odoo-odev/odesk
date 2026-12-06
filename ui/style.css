@@ -5341,6 +5341,10 @@ body.resizing-v .bp-body {
   color: var(--warn);
   border-color: color-mix(in srgb, var(--warn) 45%, var(--line));
 }
+/* hash, subject: the file grid's 18px status column is too narrow for a hash */
+.gf.gc-item {
+  grid-template-columns: auto minmax(0, 1fr);
+}
 .gf.gc-item .gch {
   font-size: 0.72rem;
   color: var(--accent);
