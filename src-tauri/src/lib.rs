@@ -125,7 +125,20 @@ fn complete_macos_env() {
     }
 }
 
+/// WebKitGTK's DMA-BUF renderer gives a blank or white window with NVIDIA's proprietary
+/// driver (worse with a transparent window): use its fallback there, unless the user chose.
+#[cfg(target_os = "linux")]
+fn avoid_nvidia_blank_window() {
+    let nvidia = std::path::Path::new("/sys/module/nvidia").exists();
+    if nvidia && std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+        // Called first thing in `run`, before any other thread exists.
+        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+    }
+}
+
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    avoid_nvidia_blank_window();
     #[cfg(target_os = "macos")]
     complete_macos_env();
     add_local_bin_to_path();
