@@ -15,8 +15,8 @@ pub(super) const ALWAYS: &[&str] = &[
     "protocol.ext.allow=never",
 ];
 
-/// Flags for commands that must not run a hook: read-only ones, and those reaching a
-/// remote, which run outside the jail (see [`super::jail`]).
+/// Flags for commands that must not run a hook: those reaching a remote, which run outside
+/// the jail (see [`super::jail`]).
 pub(super) const NO_HOOKS: &[&str] = &["-c", "core.hooksPath=/dev/null"];
 
 /// Keys whose value is a command git runs.

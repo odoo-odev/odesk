@@ -216,14 +216,16 @@ fn collect(rx: &Drained) -> (Vec<u8>, bool) {
 
 /// Run `git args...` in `dir`, unless its repository's settings make git run a command
 /// (see [`guard`]). It runs confined to the repository (see [`jail`]), unless it reaches a
-/// remote; hooks run only for confined commands changing the repository.
+/// remote, which then runs no hook.
 pub(super) fn git(dir: &Path, args: &[&str], opts: &Opts) -> GitOut {
     let git = Path::new("git");
     if let Some(key) = guard::unsafe_setting(git, dir) {
         return GitOut::failed(guard::refusal(&key));
     }
     let mut argv: Vec<&str> = guard::ALWAYS.to_vec();
-    if opts.read_only || opts.online {
+    // Read-only commands run no hook, and must see the real hooks path (the hooks status
+    // reads it); a remote's runs outside the jail, so it must run none.
+    if opts.online {
         argv.extend(guard::NO_HOOKS);
     }
     argv.extend(args);
