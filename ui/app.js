@@ -201,6 +201,7 @@ const PREF_DEFAULTS = {
   launcher: null,
   editorCmd: "code {dir}",
   folderCmd: "", // empty: the system's file manager
+  scanCmd: "", // empty: odev ai-scan --format json {dirs}
   browser: "", // empty: the system's default browser
   pickDir: "~", // where the folder picker opens
   agents: { claude: true, copilot: true, agy: true },
@@ -3508,6 +3509,12 @@ function renderNetPill() {
     };
   }
 }
+function netHostAllowed(sid, host) {
+  const s = net.sessions.get(sid);
+  if (!s || !host) return false;
+  const h = host.toLowerCase();
+  return s.grants.some((g) => (g.host || "").toLowerCase() === h) || s.allow.some((p) => p.toLowerCase() === h);
+}
 function netHistoryRow(sid, ev, count = 1) {
   const row = el("div", "net-ev");
   row.append(
@@ -3517,9 +3524,27 @@ function netHistoryRow(sid, ev, count = 1) {
   );
   if (count > 1) row.append(el("span", "net-ev-count", `×${count}`));
   if (ev.kind === "deny") {
-    const btn = el("button", "btn sm", T("net.allow_btn"));
-    btn.onclick = () => call("net_grant", { session: sid, host: ev.host, decision: "session" }).catch(() => {});
-    row.append(btn);
+    if (netHostAllowed(sid, ev.host)) {
+      row.append(el("span", "net-badge allow", T("net.allowed_btn")));
+    } else {
+      const btn = el("button", "btn sm", T("net.allow_btn"));
+      btn.onclick = () => {
+        btn.disabled = true;
+        call("net_grant", { session: sid, host: ev.host, decision: "session" })
+          .then(() => {
+            const s = net.sessions.get(sid);
+            if (s && !netHostAllowed(sid, ev.host)) {
+              s.grants.push({ host: ev.host, scope: "session" });
+              renderNetDrawer();
+            }
+          })
+          .catch((e) => {
+            btn.disabled = false;
+            toast(String(e), true);
+          });
+      };
+      row.append(btn);
+    }
   }
   return row;
 }
@@ -3849,7 +3874,25 @@ function updateGitButton() {
 // conversation to the next (and between launches) until it is closed.
 const dockOpen = () => !$("#gitPanel").hidden;
 const GIT_W = 380;
-function applyGitWidth() {
+function snapshotTermScroll() {
+  const saved = [];
+  state.terms.forEach((t) => {
+    if (t.el.hidden) return;
+    const buf = t.term.buffer.active;
+    const atBottom = !buf || buf.viewportY >= buf.baseY;
+    saved.push({ t, atBottom, line: !buf || atBottom ? null : buf.viewportY });
+  });
+  return saved;
+}
+function restoreTermScroll(saved) {
+  for (const { t, atBottom, line } of saved) {
+    if (t.el.hidden) continue;
+    t.fit.fit();
+    if (atBottom) t.term.scrollToBottom();
+    else if (line != null) t.term.scrollToLine(Math.min(line, t.term.buffer.active.baseY));
+  }
+}
+function applyGitWidth(saved = snapshotTermScroll()) {
   const panel = $("#gitPanel");
   const w = Math.min(900, Math.max(260, state.prefs.gitWidth || GIT_W));
   const side = document.body.classList.contains("no-side") ? 0 : state.prefs.sideWidth || 290;
@@ -3861,9 +3904,10 @@ function applyGitWidth() {
       : 0;
   document.documentElement.style.setProperty("--git-w", `${w}px`);
   document.documentElement.style.setProperty("--git-col", `${w + diff}px`);
-  requestAnimationFrame(() => state.terms.forEach((t) => !t.el.hidden && t.fit.fit()));
+  requestAnimationFrame(() => restoreTermScroll(saved));
 }
 function setDock(open) {
+  const saved = snapshotTermScroll();
   $("#gitPanel").hidden = !open;
   document.body.classList.toggle("git-dock", open);
   if (!open) closeDiff();
@@ -3871,7 +3915,7 @@ function setDock(open) {
     state.prefs.gitDock = open;
     savePrefs();
   }
-  applyGitWidth();
+  applyGitWidth(saved);
   if (open && !gitp.repos.length) renderRepos();
   updateGitButton();
 }
@@ -4337,19 +4381,17 @@ async function gitRun(cmd, extra = {}) {
 $("#gitWtSel").onchange = (e) => switchWorktree(e.target.value);
 $("#gitOut").onclick = $("#prOut").onclick = () => showBp("out");
 const GIT_CMDS = { git_commit: "git commit -F -", git_push: "git push", git_fetch: "git fetch --prune" };
-/** Push the open conversation's folder, or pick among its linked folders with commits to push. */
+/** Push the open conversation's folder, or pick one repo when multiple repos are attached. */
 function quickPush() {
   const ahead = foldersToPush();
-  if (ahead.length < 2) return pushFolders(ahead.length ? ahead.map((f) => f.path) : [curCwd()]);
+  if (convRepos().length <= 1) return pushFolders(ahead.length ? [ahead[0].path] : [curCwd()]);
+  if (!ahead.length) return;
   showMenu(
-    [
-      ...ahead.map((f) => [
-        `${baseName(f.path)}  ${f.publish ? `${T("git.publish_short")} ` : ""}${f.n ? `↑${f.n}` : ""}`,
-        shortPath(f.path),
-        () => pushFolders([f.path]),
-      ]),
-      [T("git.push_all", { n: ahead.length }), "", () => pushFolders(ahead.map((f) => f.path))],
-    ],
+    ahead.map((f) => [
+      `${baseName(f.path)}  ${f.publish ? `${T("git.publish_short")} ` : ""}${f.n ? `↑${f.n}` : ""}`,
+      shortPath(f.path),
+      () => pushFolders([f.path]),
+    ]),
     $("#quickPush"),
   );
 }
@@ -5376,7 +5418,7 @@ function scheduleWizScan(d, risky) {
   wizScan.report = null;
   wizScan.allow = false;
   renderWizSecrets();
-  invoke("secrets_scan", { paths })
+  invoke("secrets_scan", { paths, command: (state.prefs.scanCmd || "").trim() || null })
     .catch(() => ({ status: "error", scanned: [], findings: [], failed: [] }))
     .then((report) => {
       if (seq !== wizScan.seq || !wiz.draft) return;
@@ -6181,6 +6223,17 @@ $("#folderCmd").onchange = (e) => {
   state.prefs.folderCmd = e.target.value.trim();
   savePrefs();
 };
+$("#scanCmd").onchange = (e) => {
+  state.prefs.scanCmd = e.target.value.trim();
+  secrets.cache.clear();
+  savePrefs();
+};
+$("#scanReset").onclick = () => {
+  state.prefs.scanCmd = "";
+  $("#scanCmd").value = "";
+  secrets.cache.clear();
+  savePrefs();
+};
 $("#pickDirPref").onchange = (e) => {
   state.prefs.pickDir = e.target.value.trim() || "~";
   savePrefs();
@@ -6431,10 +6484,11 @@ function renderLaunchers() {
   $("#launcherNone").hidden = list.length > 0;
   $("#editorCmd").value = state.prefs.editorCmd || "code {dir}";
   $("#folderCmd").value = state.prefs.folderCmd || "";
+  $("#scanCmd").value = state.prefs.scanCmd || "";
   $("#pickDirPref").value = state.prefs.pickDir || "~";
   $("#prefYolo").checked = !!state.prefs.allowYolo;
   // Not even shown until the command line authorized yolo.
-  $("#prefYolo").closest(".field").hidden = !state.yoloOk;
+  $("#advYoloCard").hidden = !state.yoloOk;
   renderLaunchPreview();
 }
 function renderLaunchPreview() {
@@ -7938,7 +7992,7 @@ async function scanSecrets(key, folders, { useCache = false } = {}) {
   renderSecrets();
   let report;
   try {
-    report = await invoke("secrets_scan", { paths });
+    report = await invoke("secrets_scan", { paths, command: (state.prefs.scanCmd || "").trim() || null });
   } catch {
     report = { status: "error", scanned: [], findings: [], failed: [] };
   }
@@ -8723,7 +8777,27 @@ let selectedVersion = null;
 async function loadClaudeMd() {
   mdSet("mdEd", await call("read_claude_md"));
   mdTheme();
-  await loadHistory();
+  await Promise.all([loadHistory(), loadAgentsMdLinks()]);
+}
+async function loadAgentsMdLinks() {
+  const box = $("#agentsMdLinks");
+  if (!box) return;
+  const targets = (await call("agents_md_status")) || [];
+  const visible = targets.filter((t) => t.state !== "not_installed");
+  const labels = {
+    linked: T("md.link_linked"),
+    separate: T("md.link_separate"),
+    other_link: T("md.link_other"),
+    missing: T("md.link_missing"),
+  };
+  box.replaceChildren(
+    ...visible.map((t) => {
+      const cls = t.state === "linked" ? "ok" : t.state === "separate" ? "warn" : "";
+      const pill = el("span", `md-link-pill ${cls}`.trim(), `${t.agent}: ${labels[t.state] || t.state}`);
+      pill.title = t.path;
+      return pill;
+    }),
+  );
 }
 function versionLabel(name) {
   const m = name.match(/^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/);
@@ -8755,6 +8829,7 @@ $("#saveMd").onclick = async () => {
   await call("save_claude_md", { content: mdGet("mdEd") });
   toast(T("md.saved"));
   loadHistory();
+  loadAgentsMdLinks();
 };
 $("#restoreMd").onclick = async () => {
   if (!selectedVersion) return;

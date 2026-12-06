@@ -1,11 +1,11 @@
 //! Files the app reads and writes: its own per-conversation settings, odev.cfg, and
-//! the main CLAUDE.md with a history of saved versions.
+//! the global AGENTS.md (`~/.agents/AGENTS.md`) with per-agent symlinks and version history.
 
 use chrono::Local;
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 fn home() -> PathBuf {
     dirs::home_dir().unwrap_or_default()
@@ -181,22 +181,185 @@ pub fn set_odev_cfg(section: String, key: String, value: String) -> Result<(), S
     fs::write(&path, out).map_err(|e| e.to_string())
 }
 
-// ---------------------------------------------------------------- CLAUDE.md
+// ---------------------------------------------------------------- AGENTS.md
+
+const CANONICAL_AGENTS_MD: &str = ".agents/AGENTS.md";
+
+const AGENT_MD_TARGETS: &[(&str, &str)] = &[
+    ("Claude", ".claude/CLAUDE.md"),
+    ("Copilot", ".copilot/copilot-instructions.md"),
+    ("OpenCode", ".config/opencode/AGENTS.md"),
+    ("Gemini", ".gemini/GEMINI.md"),
+];
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AgentMdTarget {
+    pub agent: String,
+    pub path: String,
+    pub state: String,
+}
 
 fn claude_md_paths() -> (PathBuf, PathBuf) {
     (
-        home().join(".claude").join("CLAUDE.md"),
+        home().join(CANONICAL_AGENTS_MD),
         desk_dir().join("claude-md-history"),
     )
 }
 
-#[tauri::command]
-pub fn read_claude_md() -> String {
-    let (md_path, _) = claude_md_paths();
-    fs::read_to_string(md_path).unwrap_or_default()
+#[cfg(unix)]
+fn create_file_symlink(target: &Path, canonical: &Path) -> std::io::Result<()> {
+    std::os::unix::fs::symlink(canonical, target)
 }
 
-fn snapshot(hist_dir: &std::path::Path, content: &str) -> Result<(), String> {
+#[cfg(not(unix))]
+fn create_file_symlink(_target: &Path, _canonical: &Path) -> std::io::Result<()> {
+    Ok(())
+}
+
+fn replace_with_symlink(target: &Path, canonical: &Path) -> std::io::Result<()> {
+    fs::remove_file(target)?;
+    create_file_symlink(target, canonical)
+}
+
+fn symlink_points_to(link: &Path, canonical: &Path) -> bool {
+    if !link.is_symlink() {
+        return false;
+    }
+    match (fs::canonicalize(link), fs::canonicalize(canonical)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    }
+}
+
+fn has_history(hist_dir: &Path) -> bool {
+    fs::read_dir(hist_dir)
+        .map(|mut d| d.next().is_some())
+        .unwrap_or(false)
+}
+
+/// Migrate an unambiguous existing instruction file into `~/.agents/AGENTS.md` and link
+/// installed agents to it. Never overwrites or deletes any real file with differing content.
+fn sync_agents_md_in(base_home: &Path, hist_dir: &Path) {
+    let canonical = base_home.join(CANONICAL_AGENTS_MD);
+
+    if !canonical.exists() {
+        if canonical.is_symlink() {
+            return;
+        }
+        let mut real_files: Vec<(PathBuf, Vec<u8>)> = Vec::new();
+        for &(_, rel) in AGENT_MD_TARGETS {
+            let p = base_home.join(rel);
+            if p.is_symlink() || !p.is_file() {
+                continue;
+            }
+            if let Ok(bytes) = fs::read(&p) {
+                if !bytes.is_empty() {
+                    real_files.push((p, bytes));
+                }
+            }
+        }
+        if real_files.is_empty() {
+            return;
+        }
+        let first = &real_files[0].1;
+        if real_files.iter().any(|(_, b)| b != first) {
+            return;
+        }
+        if !has_history(hist_dir) {
+            if let Ok(text) = std::str::from_utf8(first) {
+                let _ = snapshot(hist_dir, text);
+            }
+        }
+        if let Some(parent) = canonical.parent() {
+            if fs::create_dir_all(parent).is_err() {
+                return;
+            }
+        }
+        if fs::write(&canonical, first).is_err() {
+            return;
+        }
+        for (p, _) in &real_files {
+            let _ = replace_with_symlink(p, &canonical);
+        }
+    }
+
+    let Ok(canonical_bytes) = fs::read(&canonical) else {
+        return;
+    };
+
+    for &(_, rel) in AGENT_MD_TARGETS {
+        let target = base_home.join(rel);
+        let Some(parent) = target.parent() else {
+            continue;
+        };
+        if !parent.is_dir() {
+            continue;
+        }
+        if target.is_symlink() {
+            continue;
+        }
+        if target.exists() {
+            if target.is_file()
+                && fs::read(&target)
+                    .map(|b| b == canonical_bytes)
+                    .unwrap_or(false)
+            {
+                let _ = replace_with_symlink(&target, &canonical);
+            }
+            continue;
+        }
+        let _ = create_file_symlink(&target, &canonical);
+    }
+}
+
+fn agents_md_status_in(base_home: &Path) -> Vec<AgentMdTarget> {
+    let canonical = base_home.join(CANONICAL_AGENTS_MD);
+    AGENT_MD_TARGETS
+        .iter()
+        .map(|&(agent, rel)| {
+            let target = base_home.join(rel);
+            let parent_ok = target.parent().is_some_and(Path::is_dir);
+            let state = if !parent_ok {
+                "not_installed"
+            } else if target.is_symlink() {
+                if symlink_points_to(&target, &canonical) {
+                    "linked"
+                } else {
+                    "other_link"
+                }
+            } else if target.exists() {
+                "separate"
+            } else {
+                "missing"
+            };
+            AgentMdTarget {
+                agent: agent.to_string(),
+                path: format!("~/{rel}"),
+                state: state.to_string(),
+            }
+        })
+        .collect()
+}
+
+#[tauri::command]
+pub fn agents_md_status() -> Vec<AgentMdTarget> {
+    let (_, hist_dir) = claude_md_paths();
+    let base_home = home();
+    sync_agents_md_in(&base_home, &hist_dir);
+    agents_md_status_in(&base_home)
+}
+
+#[tauri::command]
+pub fn read_claude_md() -> String {
+    let (md_path, hist_dir) = claude_md_paths();
+    let base_home = home();
+    sync_agents_md_in(&base_home, &hist_dir);
+    fs::read_to_string(&md_path)
+        .or_else(|_| fs::read_to_string(base_home.join(".claude").join("CLAUDE.md")))
+        .unwrap_or_default()
+}
+
+fn snapshot(hist_dir: &Path, content: &str) -> Result<(), String> {
     fs::create_dir_all(hist_dir).map_err(|e| e.to_string())?;
     let mut name = Local::now().format("%Y%m%d-%H%M%S").to_string();
     // Two saves within the same second must not overwrite each other.
@@ -206,26 +369,34 @@ fn snapshot(hist_dir: &std::path::Path, content: &str) -> Result<(), String> {
     fs::write(hist_dir.join(format!("{name}.md")), content).map_err(|e| e.to_string())
 }
 
-/// Write CLAUDE.md and keep a copy in the history. The first save also keeps the
-/// version found on disk, so it can always be restored.
-#[tauri::command]
-pub fn save_claude_md(content: String) -> Result<(), String> {
-    let (md_path, hist_dir) = claude_md_paths();
-    let has_history = fs::read_dir(&hist_dir)
-        .map(|mut d| d.next().is_some())
-        .unwrap_or(false);
-    let current = fs::read_to_string(&md_path).unwrap_or_default();
-    if !has_history && !current.is_empty() {
-        snapshot(&hist_dir, &current)?;
+fn save_agents_md_in(base_home: &Path, hist_dir: &Path, content: &str) -> Result<(), String> {
+    let md_path = base_home.join(CANONICAL_AGENTS_MD);
+    let had_history = has_history(hist_dir);
+    let current = fs::read_to_string(&md_path)
+        .or_else(|_| fs::read_to_string(base_home.join(".claude").join("CLAUDE.md")))
+        .unwrap_or_default();
+    if !had_history && !current.is_empty() {
+        snapshot(hist_dir, &current)?;
     }
-    if current == content && has_history {
+    if current == content && had_history && md_path.exists() {
+        sync_agents_md_in(base_home, hist_dir);
         return Ok(());
     }
     if let Some(parent) = md_path.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    fs::write(&md_path, &content).map_err(|e| e.to_string())?;
-    snapshot(&hist_dir, &content)
+    fs::write(&md_path, content).map_err(|e| e.to_string())?;
+    snapshot(hist_dir, content)?;
+    sync_agents_md_in(base_home, hist_dir);
+    Ok(())
+}
+
+/// Write `~/.agents/AGENTS.md`, keep a copy in the history, and symlink installed agents
+/// without overwriting any separate real instruction files.
+#[tauri::command]
+pub fn save_claude_md(content: String) -> Result<(), String> {
+    let (_, hist_dir) = claude_md_paths();
+    save_agents_md_in(&home(), &hist_dir, &content)
 }
 
 #[derive(Serialize)]
@@ -369,5 +540,95 @@ mod ghostty_tests {
         assert_eq!(m["palette.3"], "#f9e2af");
         assert_eq!(m["palette.12"], "#aeccfc");
         assert!(super::ghostty_theme("../x".into()).is_err());
+    }
+}
+
+#[cfg(all(test, unix))]
+mod agents_md_tests {
+    use super::*;
+
+    fn temp_home(tag: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("odev-desk-agents-md-{tag}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn migrates_single_claude_md_and_links_installed_agents() {
+        let home = temp_home("migrate");
+        let hist = home.join("history");
+        fs::create_dir_all(home.join(".claude")).unwrap();
+        fs::create_dir_all(home.join(".gemini")).unwrap();
+        fs::write(home.join(".claude/CLAUDE.md"), "# Rules\n").unwrap();
+
+        sync_agents_md_in(&home, &hist);
+
+        let canonical = home.join(CANONICAL_AGENTS_MD);
+        assert_eq!(fs::read_to_string(&canonical).unwrap(), "# Rules\n");
+        assert!(home.join(".claude/CLAUDE.md").is_symlink());
+        assert!(home.join(".gemini/GEMINI.md").is_symlink());
+        assert!(!home.join(".copilot").exists());
+        assert!(has_history(&hist));
+
+        let status = agents_md_status_in(&home);
+        assert_eq!(status[0].state, "linked"); // Claude
+        assert_eq!(status[1].state, "not_installed"); // Copilot
+        assert_eq!(status[3].state, "linked"); // Gemini
+
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn never_overwrites_conflicting_files() {
+        let home = temp_home("conflict");
+        let hist = home.join("history");
+        fs::create_dir_all(home.join(".claude")).unwrap();
+        fs::create_dir_all(home.join(".gemini")).unwrap();
+        fs::write(home.join(".claude/CLAUDE.md"), "Claude\n").unwrap();
+        fs::write(home.join(".gemini/GEMINI.md"), "Gemini\n").unwrap();
+
+        sync_agents_md_in(&home, &hist);
+
+        assert!(!home.join(CANONICAL_AGENTS_MD).exists());
+        assert_eq!(
+            fs::read_to_string(home.join(".claude/CLAUDE.md")).unwrap(),
+            "Claude\n"
+        );
+        assert_eq!(
+            fs::read_to_string(home.join(".gemini/GEMINI.md")).unwrap(),
+            "Gemini\n"
+        );
+
+        let status = agents_md_status_in(&home);
+        assert_eq!(status[0].state, "separate");
+        assert_eq!(status[3].state, "separate");
+
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn save_writes_canonical_and_preserves_separate_target() {
+        let home = temp_home("save");
+        let hist = home.join("history");
+        fs::create_dir_all(home.join(".claude")).unwrap();
+        fs::create_dir_all(home.join(".gemini")).unwrap();
+        fs::write(home.join(".gemini/GEMINI.md"), "Keep Gemini\n").unwrap();
+
+        save_agents_md_in(&home, &hist, "Shared rules\n").unwrap();
+
+        assert_eq!(
+            fs::read_to_string(home.join(CANONICAL_AGENTS_MD)).unwrap(),
+            "Shared rules\n"
+        );
+        assert!(home.join(".claude/CLAUDE.md").is_symlink());
+        assert!(!home.join(".gemini/GEMINI.md").is_symlink());
+        assert_eq!(
+            fs::read_to_string(home.join(".gemini/GEMINI.md")).unwrap(),
+            "Keep Gemini\n"
+        );
+
+        let _ = fs::remove_dir_all(&home);
     }
 }

@@ -153,6 +153,7 @@ pub fn run() {
             config::set_odev_cfg,
             config::read_claude_md,
             config::save_claude_md,
+            config::agents_md_status,
             config::list_claude_md_history,
             config::read_claude_md_version,
             config::ghostty_settings,

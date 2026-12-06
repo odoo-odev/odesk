@@ -875,7 +875,7 @@
               <span class="ico" data-icon="sparkles"></span><span data-i18n="nav.skills">Skills</span>
             </button>
             <button role="tab" data-tab="claude">
-              <span class="ico" data-icon="file"></span><span data-i18n="nav.claude">CLAUDE.md</span>
+              <span class="ico" data-icon="file"></span><span data-i18n="nav.claude">AGENTS.md</span>
             </button>
             <div class="nav-grp" data-i18n="nav.machine">Machine</div>
             <button role="tab" data-tab="system">
@@ -1303,67 +1303,101 @@
               <h3 data-i18n="adv.title">Advanced</h3>
               <p class="sub" data-i18n="adv.sub">How a conversation is started. Brackets drop a part when its value is empty.</p>
             </div>
-            <div class="card adv-card">
-              <label class="f-lbl" for="launcherDefault" data-i18n="adv.default">Default command</label>
-              <div class="row">
-                <input class="input mono" id="launcherDefault" />
-                <button class="btn sm" id="launcherReset" data-i18n="adv.reset">Reset to odev ai</button>
-              </div>
-              <p class="hint" data-i18n="adv.vars">
-                Values: {id} session to resume, {dirs} added folders, {model}, {db}, {version}, {prompt} (new conversations).
-              </p>
-              <div class="f-lbl" data-i18n="adv.per_folder">Per folder</div>
-              <div id="launcherList" class="stack"></div>
-              <p class="hint" id="launcherNone" data-i18n="adv.none">No folder override: every folder uses the default command.</p>
-              <div><button class="btn sm" id="launcherAdd" data-i18n="adv.add">+ Command for a folder…</button></div>
-              <label class="f-lbl" for="editorCmd" data-i18n="adv.editor">Editor command</label>
-              <input class="input mono" id="editorCmd" placeholder="code {dir}" />
-              <p class="hint" data-i18n="adv.editor_hint">
-                Ctrl+Alt+E opens the conversation's folder with it ({dir}). E.g. code {dir}, pycharm {dir}, zed {dir}.
-              </p>
-              <label class="f-lbl" for="folderCmd" data-i18n="adv.folder">Folder command</label>
-              <input class="input mono" id="folderCmd" placeholder="File manager" data-i18n-placeholder="adv.folder_ph" />
-              <p class="hint" data-i18n="adv.folder_hint">
-                “Open folder location” runs it ({dir}). Empty: the file manager. E.g. nautilus {dir}, dolphin {dir}, ghostty
-                --working-directory={dir}.
-              </p>
-              <label class="f-lbl" for="pickDirPref" data-i18n="adv.pick_dir">Default folder</label>
-              <div class="row">
-                <input class="input mono" id="pickDirPref" placeholder="~" />
-                <button class="btn sm" id="pickDirBrowse" data-i18n="adv.pick_dir_browse">Browse…</button>
-              </div>
-              <p class="hint" data-i18n="adv.pick_dir_hint">Where the folder picker opens when you add a folder. ~ is your home folder.</p>
-              <label class="f-lbl" for="updateChannel" data-i18n="adv.channel">odev update channel</label>
-              <select class="input" id="updateChannel">
-                <option value="main">main</option>
-                <option value="beta">beta</option>
-              </select>
-              <p class="hint" data-i18n="adv.channel_hint">
-                Branch odev and its plugins are updated from ([update] release in odev.cfg). Applied by the next odev update.
-              </p>
-              <div class="f-lbl" data-i18n="tok.prices">Token prices (estimate)</div>
-              <p class="hint" data-i18n="tok.prices_hint">
-                Price of one million tokens, by model name part (opus, sonnet…). Only used for the ≈ cost of a conversation.
-              </p>
-              <div id="priceRows" class="stack"></div>
-              <div class="row">
-                <input class="input" id="priceCurrency" maxlength="4" aria-label="Currency" data-i18n-aria="tok.currency" />
-                <button class="btn sm" id="priceAdd" data-i18n="tok.add">+ Model</button>
-                <button class="btn sm primary" id="priceSave" data-i18n="tok.save">Save prices</button>
-              </div>
-              <div class="f-lbl" data-i18n="adv.preview">Preview</div>
-              <div class="cmd" id="launcherPreview"></div>
-              <p class="callout-warn" data-i18n="adv.warn">
-                Only odev ai runs Claude in odev's sandbox. Another command runs as you, with your rights.
-              </p>
-              <div class="field">
-                <div>
-                  <div class="f-lbl" data-i18n="adv.yolo">Offer yolo mode</div>
-                  <div class="f-sub" data-i18n="adv.yolo_sub">
-                    Adds a "yolo" box to New conversation (odev ai -y): Claude then runs every command without asking. Unticked each time.
-                  </div>
+            <div class="stack adv-stack">
+              <div class="card adv-card">
+                <h4 class="adv-card-title" data-i18n="adv.scope_launcher">Conversation launcher</h4>
+                <label class="f-lbl" for="launcherDefault" data-i18n="adv.default">Default command</label>
+                <div class="row">
+                  <input class="input mono" id="launcherDefault" />
+                  <button class="btn sm" id="launcherReset" data-i18n="adv.reset">Reset to odev ai</button>
                 </div>
-                <input type="checkbox" class="switch" id="prefYolo" aria-label="Offer yolo mode" data-i18n-aria="adv.yolo" />
+                <p class="hint" data-i18n="adv.vars">
+                  Values: {id} session to resume, {dirs} added folders, {model}, {db}, {version}, {prompt} (new conversations).
+                </p>
+                <div class="f-lbl" data-i18n="adv.per_folder">Per folder</div>
+                <div id="launcherList" class="stack"></div>
+                <p class="hint" id="launcherNone" data-i18n="adv.none">No folder override: every folder uses the default command.</p>
+                <div><button class="btn sm" id="launcherAdd" data-i18n="adv.add">+ Command for a folder…</button></div>
+                <div class="f-lbl" data-i18n="adv.preview">Preview</div>
+                <div class="cmd" id="launcherPreview"></div>
+                <p class="callout-warn" data-i18n="adv.warn">
+                  Only odev ai runs Claude in odev's sandbox. Another command runs as you, with your rights.
+                </p>
+              </div>
+
+              <div class="card adv-card">
+                <h4 class="adv-card-title" data-i18n="adv.scope_folders">Editor &amp; folders</h4>
+                <label class="f-lbl" for="editorCmd" data-i18n="adv.editor">Editor command</label>
+                <input class="input mono" id="editorCmd" placeholder="code {dir}" />
+                <p class="hint" data-i18n="adv.editor_hint">
+                  Ctrl+Alt+E opens the conversation's folder with it ({dir}). E.g. code {dir}, pycharm {dir}, zed {dir}.
+                </p>
+                <label class="f-lbl" for="folderCmd" data-i18n="adv.folder">Folder command</label>
+                <input class="input mono" id="folderCmd" placeholder="File manager" data-i18n-placeholder="adv.folder_ph" />
+                <p class="hint" data-i18n="adv.folder_hint">
+                  “Open folder location” runs it ({dir}). Empty: the file manager. E.g. nautilus {dir}, dolphin {dir}, ghostty
+                  --working-directory={dir}.
+                </p>
+                <label class="f-lbl" for="pickDirPref" data-i18n="adv.pick_dir">Default folder</label>
+                <div class="row">
+                  <input class="input mono" id="pickDirPref" placeholder="~" />
+                  <button class="btn sm" id="pickDirBrowse" data-i18n="adv.pick_dir_browse">Browse…</button>
+                </div>
+                <p class="hint" data-i18n="adv.pick_dir_hint">
+                  Where the folder picker opens when you add a folder. ~ is your home folder.
+                </p>
+              </div>
+
+              <div class="card adv-card">
+                <h4 class="adv-card-title" data-i18n="adv.scope_secrets">Secret scanning (gitleaks)</h4>
+                <label class="f-lbl" for="scanCmd" data-i18n="adv.scan_cmd">Scan command</label>
+                <div class="row">
+                  <input class="input mono" id="scanCmd" placeholder="odev ai-scan --format json {dirs}" />
+                  <button class="btn sm" id="scanReset" data-i18n="adv.scan_reset">Reset</button>
+                </div>
+                <p class="hint" data-i18n="adv.scan_hint">
+                  Empty: odev ai-scan --format json {dirs}. Supports {dirs} (all folders) or {dir} (first folder), and raw gitleaks JSON
+                  output.
+                </p>
+              </div>
+
+              <div class="card adv-card" id="advYoloCard">
+                <h4 class="adv-card-title" data-i18n="adv.scope_safety">Safety</h4>
+                <div class="field">
+                  <div>
+                    <div class="f-lbl" data-i18n="adv.yolo">Offer yolo mode</div>
+                    <div class="f-sub" data-i18n="adv.yolo_sub">
+                      Adds a "yolo" box to New conversation (odev ai -y): Claude then runs every command without asking. Unticked each time.
+                    </div>
+                  </div>
+                  <input type="checkbox" class="switch" id="prefYolo" aria-label="Offer yolo mode" data-i18n-aria="adv.yolo" />
+                </div>
+              </div>
+
+              <div class="card adv-card">
+                <h4 class="adv-card-title" data-i18n="adv.scope_updates">Updates</h4>
+                <label class="f-lbl" for="updateChannel" data-i18n="adv.channel">odev update channel</label>
+                <select class="input" id="updateChannel">
+                  <option value="main">main</option>
+                  <option value="beta">beta</option>
+                </select>
+                <p class="hint" data-i18n="adv.channel_hint">
+                  Branch odev and its plugins are updated from ([update] release in odev.cfg). Applied by the next odev update.
+                </p>
+              </div>
+
+              <div class="card adv-card">
+                <h4 class="adv-card-title" data-i18n="adv.scope_prices">Token prices</h4>
+                <div class="f-lbl" data-i18n="tok.prices">Token prices (estimate)</div>
+                <p class="hint" data-i18n="tok.prices_hint">
+                  Price of one million tokens, by model name part (opus, sonnet…). Only used for the ≈ cost of a conversation.
+                </p>
+                <div id="priceRows" class="stack"></div>
+                <div class="row">
+                  <input class="input" id="priceCurrency" maxlength="4" aria-label="Currency" data-i18n-aria="tok.currency" />
+                  <button class="btn sm" id="priceAdd" data-i18n="tok.add">+ Model</button>
+                  <button class="btn sm primary" id="priceSave" data-i18n="tok.save">Save prices</button>
+                </div>
               </div>
             </div>
           </section>
@@ -1568,8 +1602,9 @@
           <section class="pane" id="pane-claude" hidden>
             <div class="pane-head row between">
               <div>
-                <h3 data-i18n="md.title">Main CLAUDE.md</h3>
-                <p class="sub mono" id="claudeMdPath">~/.claude/CLAUDE.md</p>
+                <h3 data-i18n="md.title">Global AGENTS.md</h3>
+                <p class="sub mono" id="claudeMdPath">~/.agents/AGENTS.md</p>
+                <div class="md-links" id="agentsMdLinks"></div>
               </div>
               <div class="row">
                 <button class="btn sm" id="toggleHist" aria-pressed="true" data-i18n="md.history_btn">History</button
@@ -1579,7 +1614,7 @@
               </div>
             </div>
             <div class="md" id="mdLayout">
-              <div class="md-ed" id="mdEd" aria-label="CLAUDE.md content" data-i18n-aria="md.aria"></div>
+              <div class="md-ed" id="mdEd" aria-label="AGENTS.md content" data-i18n-aria="md.aria"></div>
               <div class="md-side">
                 <div class="lbl" data-i18n="md.history">History</div>
                 <ul class="hist" id="hist"></ul>
