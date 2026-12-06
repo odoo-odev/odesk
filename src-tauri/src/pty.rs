@@ -66,9 +66,8 @@ fn spawn(
     cols: u16,
     rows: u16,
 ) -> Result<String, String> {
-    if let Some(mut old) = lock(state).remove(&id) {
-        old.replaced.store(true, Ordering::SeqCst);
-        let _ = old.child.kill();
+    if let Some(old) = lock(state).remove(&id) {
+        stop(old);
     }
 
     let pair = native_pty_system()
@@ -240,15 +239,29 @@ pub fn pty_owner(state: State<PtyState>, id: String) -> Option<String> {
     matches!(pty.child.try_wait(), Ok(None)).then(|| pty.owner.clone())
 }
 
+/// Kill a terminal's process, silencing its reader, and reap it once it is gone: a killed
+/// child that is never waited for stays a zombie until the app exits.
+fn stop(mut pty: Pty) {
+    pty.replaced.store(true, Ordering::SeqCst);
+    let _ = pty.child.kill();
+    std::thread::spawn(move || {
+        let _ = pty.child.wait();
+    });
+}
+
 /// Stop the terminals of a window that was closed: nothing would show them any more.
 pub fn kill_owned_by(state: &PtyState, label: &str) {
-    lock(state).retain(|_, pty| {
-        if pty.owner != label {
-            return true;
+    let mut map = lock(state);
+    let owned: Vec<String> = map
+        .iter()
+        .filter(|(_, pty)| pty.owner == label)
+        .map(|(id, _)| id.clone())
+        .collect();
+    for id in owned {
+        if let Some(pty) = map.remove(&id) {
+            stop(pty);
         }
-        let _ = pty.child.kill();
-        false
-    });
+    }
 }
 
 /// Stop terminal `id`, silently: the UI asks for it only to drop the terminal or to start it
@@ -256,9 +269,8 @@ pub fn kill_owned_by(state: &PtyState, label: &str) {
 /// would otherwise reach the new terminal and end it there: keys typed in it went nowhere.
 #[tauri::command]
 pub fn pty_kill(state: State<PtyState>, id: String) {
-    if let Some(mut pty) = lock(&state).remove(&id) {
-        pty.replaced.store(true, Ordering::SeqCst);
-        let _ = pty.child.kill();
+    if let Some(pty) = lock(&state).remove(&id) {
+        stop(pty);
     }
 }
 
