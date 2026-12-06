@@ -2906,6 +2906,27 @@ async function ensureTerm(key, onExit) {
   box.addEventListener("mousedown", (e) => {
     if (e.button === 1) t.midClick = { at: Date.now(), data: null };
   });
+  const paste = () =>
+    readClip().then((clip) => {
+      // An image (a screenshot): Ctrl+V, for Claude Code to read it from the clipboard.
+      if (clip.image && !t.exited)
+        invoke("pty_write", { id: safeKey(t.respawnKey || key), data: "\x16" }).catch(() => {});
+      else if (clip.text) term.paste(clip.text);
+      term.focus();
+    });
+  // xterm sends a typed Ctrl+V as ^V, and Claude Code only looks for an image then ("No image
+  // found in the clipboard"): a text is pasted, as the Paste menu does. Caught before xterm's
+  // textarea, and without the webview's own paste, which would paste the text a second time.
+  box.addEventListener(
+    "keydown",
+    (e) => {
+      if (!e.ctrlKey || e.shiftKey || e.altKey || e.metaKey || e.key.toLowerCase() !== "v") return;
+      e.preventDefault();
+      e.stopPropagation();
+      paste();
+    },
+    true,
+  );
   // The webview's own menu copies the page's selection, and xterm's is not one: nothing was copied.
   box.addEventListener("contextmenu", (e) => {
     e.preventDefault();
@@ -2914,18 +2935,7 @@ async function ensureTerm(key, onExit) {
     showMenu(
       [
         sel && [T("term.copy"), "", () => copyText(sel)],
-        [
-          T("term.paste"),
-          "",
-          () =>
-            readClip().then((clip) => {
-              // An image (a screenshot): Ctrl+V, for Claude Code to read it from the clipboard.
-              if (clip.image && !t.exited)
-                invoke("pty_write", { id: safeKey(t.respawnKey || key), data: "\x16" }).catch(() => {});
-              else if (clip.text) term.paste(clip.text);
-              term.focus();
-            }),
-        ],
+        [T("term.paste"), "", paste],
         [T("term.select_all"), "", () => (term.selectAll(), term.focus())],
       ],
       null,
