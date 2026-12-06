@@ -32,7 +32,7 @@ const state = {
 // ------------------------------------------------------------------ helpers
 let toastTimer;
 /** A short message; `detail` (an error's full text) adds a button copying it. */
-function toast(msg, err = false, detail = "") {
+function toast(msg, err = false, detail = "", action = null) {
   const t = $("#toast");
   t.replaceChildren(el("span", "", msg));
   if (detail && detail !== msg) {
@@ -40,6 +40,7 @@ function toast(msg, err = false, detail = "") {
     copy.onclick = () => copyText(detail, T("toast.copied"));
     t.append(copy);
   }
+  if (action) t.append(action);
   t.classList.toggle("err", err);
   t.hidden = false;
   const hide = () => (toastTimer = setTimeout(() => (t.hidden = true), err ? 8000 : 2600));
@@ -4792,6 +4793,7 @@ async function gitRun(cmd, extra = {}) {
   const verdict = res.ok ? T("git.done") : T("git.failed");
   const tail = cmd === "git_fetch" && !res.ok ? `${lastLines(res.output)}\n` : "";
   out.textContent = `${tail}${verdict} ${T("git.see_output")}`;
+  if (!res.ok && script && cmd !== "git_fetch") offerFix(out, cmd, gitp.path, res.output);
   if (res.ok && cmd === "git_commit") $("#gitMsg").value = "";
   gitCache.delete(gitp.path);
   await gitRefresh();
@@ -4801,6 +4803,50 @@ async function gitRun(cmd, extra = {}) {
 $("#gitWtSel").onchange = (e) => switchWorktree(e.target.value);
 $("#gitOut").onclick = $("#prOut").onclick = () => showBp("out");
 const GIT_CMDS = { git_commit: "git commit -F -", git_push: "git push", git_fetch: "git fetch --prune" };
+/** The open conversation, when it runs and works in the repository at `path`: the one that can
+ * fix what went wrong there. */
+function fixTarget(path) {
+  const cur = state.current;
+  const t = cur && !cur.task ? state.terms.get(cur.key) : null;
+  if (!t?.alive || !path) return null;
+  const within = (a, b) => a === b || a.startsWith(`${b}/`);
+  const folders = [...convFolders(), ...convRepos()];
+  return folders.some((f) => within(path, f) || within(f, path)) ? { cur, t } : null;
+}
+/** The "ask the AI to fix it" button of a failed commit or push, when a conversation can. */
+function fixButton(cmd, path, output, cls = "btn sm git-fix") {
+  if (!fixTarget(path)) return null;
+  const btn = el("button", cls, T("git.fix"));
+  btn.type = "button";
+  btn.onclick = (e) => {
+    e.stopPropagation();
+    btn.disabled = true;
+    askAiToFix(cmd, path, output);
+  };
+  return btn;
+}
+function offerFix(out, cmd, path, output) {
+  const btn = fixButton(cmd, path, output);
+  if (btn) out.append(btn);
+}
+/** Hand a failed commit or push to the conversation: what git said goes to a file in the
+ * repository's git folder (never committed), and the agent is asked to fix it and run it again. */
+async function askAiToFix(cmd, path, output) {
+  const target = fixTarget(path);
+  if (!target) return toast(T("git.fix_unavailable"), true);
+  let file;
+  try {
+    file = await invoke("write_git_log", { repo: path, cmd, output: stripAnsi(output || "") });
+  } catch (e) {
+    return toastError(e);
+  }
+  const id = safeKey(target.t.respawnKey || target.cur.key);
+  const prompt = T(cmd === "git_commit" ? "git.fix_prompt_commit" : "git.fix_prompt_push", { file });
+  await invoke("pty_write", { id, data: prompt }).catch(() => {});
+  setTimeout(() => invoke("pty_write", { id, data: "\r" }).catch(() => {}), 150);
+  target.t.term.focus();
+  toast(T("git.fix_sent"));
+}
 /** Push the open conversation's folder, or pick one repo when multiple repos are attached. */
 function quickPush() {
   const ahead = foldersToPush();
@@ -4822,17 +4868,22 @@ async function pushFolders(paths) {
   btn.textContent = T("git.running");
   // Output opens by itself only on a failure or a question (a passphrase): see runOut.
   const failed = [];
+  let fix = null;
   for (const path of paths) {
     const script = await gitScript("git_push", path).catch(() => null);
     const res = script
       ? await runOut({ title: T("hist.git_push"), label: "git push", script, cwd: path })
       : { ok: false };
     if (!res.ok) failed.push(baseName(path));
+    if (!res.ok && script) fix ??= fixButton("git_push", path, res.output, "toast-copy");
     gitCache.delete(path);
   }
   btn.disabled = false;
   if (!failed.length) toast(T("git.pushed"));
-  else toast(paths.length > 1 ? `${T("git.push_failed")} ${failed.join(", ")}` : T("git.push_failed"), true);
+  else {
+    const msg = paths.length > 1 ? `${T("git.push_failed")} ${failed.join(", ")}` : T("git.push_failed");
+    toast(msg, true, "", fix);
+  }
   paths.forEach((p) => gitCache.delete(p));
   requestGitInfo(true);
   updateGitButton();

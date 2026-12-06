@@ -26,6 +26,9 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
     tokens, réglages d'Odesk). Ils n'écrivent que dans le dépôt et le cache de pre-commit.
   - Fetch et push ont besoin des identifiants de l'utilisateur, donc ils tournent dehors, sans hooks. Le hook
     `pre-push` est lancé avant, dans le sandbox, et un échec annule le push.
+  - Quand un commit ou un push échoue, le bouton **Demander à l'IA de corriger** confie l'erreur à la conversation
+    ouverte (si elle travaille dans ce dépôt) : la sortie est enregistrée dans `.git/odesk/` (jamais commitée) et
+    l'IA reçoit la consigne de la lire, de corriger la cause et de relancer.
   - Un commit signé par GPG ne fonctionne pas depuis Odesk, car `~/.gnupg` reste caché : faire ce commit dans un
     terminal.
 - **Base de données d'une nouvelle conversation** : aucune, démo ou autre base locale. La conversation travaille sur une

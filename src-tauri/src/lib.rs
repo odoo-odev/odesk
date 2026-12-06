@@ -271,6 +271,7 @@ pub fn run() {
             odev::task_commands,
             odev::odev_release_notes,
             files::write_file,
+            files::write_git_log,
             wsl::is_wsl,
             tokens::session_usage,
             tokens::get_prices,

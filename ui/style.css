@@ -2486,6 +2486,11 @@ body.condensed .group {
 .git-out.ko {
   border-color: var(--danger);
 }
+.git-out .git-fix {
+  display: block;
+  margin-top: 6px;
+  font-family: var(--f-ui);
+}
 
 /* one block per diff line (a newline inside an inline box broke the layout) */
 .git-diff .dl {

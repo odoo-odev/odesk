@@ -105,9 +105,111 @@ pub fn write_file(dir: String, name: String, data: Vec<u8>) -> Result<String, St
         .into_owned())
 }
 
+/// The most of a failed commit's or push's output kept for the agent: its end, where the
+/// error is.
+const GIT_LOG_MAX: usize = 256 * 1024;
+
+/// The git folder of the repository `repo`: `.git` itself, or the folder a linked worktree's
+/// `.git` file names. Read by hand: running git here could run the repository's settings.
+fn git_dir(repo: &Path) -> Option<PathBuf> {
+    let dot = repo.join(".git");
+    let meta = fs::symlink_metadata(&dot).ok()?;
+    if meta.is_dir() {
+        return Some(dot);
+    }
+    if !meta.is_file() {
+        return None;
+    }
+    let text = fs::read_to_string(&dot).ok()?;
+    let dir = text.strip_prefix("gitdir:")?.trim();
+    Some(repo.join(dir))
+}
+
+fn is_symlink(p: &Path) -> bool {
+    fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink())
+}
+
+/// The end of `text`, at most `max` bytes, cut on a character boundary.
+fn tail(text: &str, max: usize) -> &str {
+    let mut start = text.len().saturating_sub(max);
+    while !text.is_char_boundary(start) {
+        start += 1;
+    }
+    &text[start..]
+}
+
+fn write_git_log_in(repo: &Path, cmd: &str, output: &str) -> Result<PathBuf, String> {
+    let name = match cmd {
+        "git_commit" => "commit-error.log",
+        "git_push" => "push-error.log",
+        _ => return Err(format!("Commande inconnue : {cmd}")),
+    };
+    let dir = git_dir(repo)
+        .ok_or_else(|| format!("{} n'est pas un dépôt git", repo.display()))?
+        .join("odesk");
+    let dest = dir.join(name);
+    // Written where the user did not look: never through a link to somewhere else.
+    if is_symlink(&dir) || is_symlink(&dest) {
+        return Err(format!("{} est un lien", dest.display()));
+    }
+    fs::create_dir_all(&dir)
+        .map_err(|e| format!("Création de {} impossible : {e}", dir.display()))?;
+    fs::write(&dest, tail(output, GIT_LOG_MAX))
+        .map_err(|e| format!("Écriture impossible : {e}"))?;
+    Ok(dest)
+}
+
+/// Save what a failed commit or push said under the repository's git folder, which git never
+/// tracks (the log cannot end up in the fix's commit), and return the file's path for the
+/// agent to read.
+#[tauri::command]
+pub fn write_git_log(repo: String, cmd: String, output: String) -> Result<String, String> {
+    write_git_log_in(Path::new(&repo), &cmd, &output).map(|p| p.to_string_lossy().into_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn git_log_goes_to_the_git_folder() {
+        let root = std::env::temp_dir().join(format!("odev-desk-gitlog-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let (repo, wt, other) = (root.join("repo"), root.join("wt"), root.join("other"));
+        fs::create_dir_all(repo.join(".git/worktrees/wt")).unwrap();
+        fs::create_dir_all(&wt).unwrap();
+        fs::create_dir_all(&other).unwrap();
+        fs::write(
+            wt.join(".git"),
+            format!("gitdir: {}\n", repo.join(".git/worktrees/wt").display()),
+        )
+        .unwrap();
+
+        let p = write_git_log_in(&repo, "git_push", "\u{1b}boom").unwrap();
+        assert_eq!(p, repo.join(".git/odesk/push-error.log"));
+        assert_eq!(fs::read_to_string(&p).unwrap(), "\u{1b}boom");
+        let p = write_git_log_in(&wt, "git_commit", "hook failed").unwrap();
+        assert_eq!(p, repo.join(".git/worktrees/wt/odesk/commit-error.log"));
+
+        assert!(write_git_log_in(&other, "git_push", "x").is_err());
+        assert!(write_git_log_in(&repo, "git_fetch", "x").is_err());
+        #[cfg(unix)]
+        {
+            let dest = repo.join(".git/odesk/commit-error.log");
+            std::os::unix::fs::symlink(other.join("stolen"), &dest).unwrap();
+            assert!(write_git_log_in(&repo, "git_commit", "x").is_err());
+            assert!(!other.join("stolen").exists());
+        }
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn tail_keeps_the_end_on_a_char_boundary() {
+        assert_eq!(tail("abcdef", 3), "def");
+        assert_eq!(tail("ab", 10), "ab");
+        assert_eq!(tail("aé", 1), "");
+        assert_eq!(tail("aéb", 2), "b");
+    }
 
     #[test]
     fn names_are_mention_safe() {

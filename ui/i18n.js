@@ -928,6 +928,12 @@ const I18N = {
     "git.running": "Running…",
     "git.done": "Done.",
     "git.failed": "Failed.",
+    "git.fix": "Ask the AI to fix it",
+    "git.fix_unavailable": "Open the conversation working in this folder first: it is the one that can fix it.",
+    "git.fix_sent": "Sent to the conversation: the AI reads the error and fixes it.",
+    "git.fix_prompt_commit":
+      "The commit failed. Read what git said in @{file}, fix the cause, then make the commit again.",
+    "git.fix_prompt_push": "The push failed. Read what git said in @{file}, fix the cause, then push again.",
     "git.read_only":
       "No push access to {repo}: GitHub gives you read-only access. Push from a fork, or ask for write access.",
     "sc.git": "Source control",
@@ -2041,6 +2047,14 @@ const I18N = {
     "git.running": "En cours…",
     "git.done": "Terminé.",
     "git.failed": "Échec.",
+    "git.fix": "Demander à l'IA de corriger",
+    "git.fix_unavailable":
+      "Ouvrez d'abord la conversation qui travaille dans ce dossier : c'est elle qui peut corriger.",
+    "git.fix_sent": "Envoyé à la conversation : l'IA lit l'erreur et la corrige.",
+    "git.fix_prompt_commit":
+      "Le commit a échoué. Lis ce que git a répondu dans @{file}, corrige la cause, puis refais le commit.",
+    "git.fix_prompt_push":
+      "Le push a échoué. Lis ce que git a répondu dans @{file}, corrige la cause, puis refais le push.",
     "git.read_only":
       "Pas de droit de push sur {repo} : GitHub vous donne un accès en lecture seule. Poussez depuis un fork, ou demandez l'accès en écriture.",
     "sc.git": "Gestion de version",
