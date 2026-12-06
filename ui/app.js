@@ -2906,27 +2906,31 @@ async function ensureTerm(key, onExit) {
   box.addEventListener("mousedown", (e) => {
     if (e.button === 1) t.midClick = { at: Date.now(), data: null };
   });
+  // An image (a screenshot): Ctrl+V, for Claude Code to read it from the clipboard.
+  const sendImageKey = () => {
+    if (!t.exited) invoke("pty_write", { id: safeKey(t.respawnKey || key), data: "\x16" }).catch(() => {});
+  };
   const paste = () =>
     readClip().then((clip) => {
-      // An image (a screenshot): Ctrl+V, for Claude Code to read it from the clipboard.
-      if (clip.image && !t.exited)
-        invoke("pty_write", { id: safeKey(t.respawnKey || key), data: "\x16" }).catch(() => {});
+      if (clip.image) sendImageKey();
       else if (clip.text) term.paste(clip.text);
       term.focus();
     });
   // xterm sends a typed Ctrl+V as ^V, and Claude Code only looks for an image then ("No image
-  // found in the clipboard"): a text is pasted, as the Paste menu does. Caught before xterm's
-  // textarea, and without the webview's own paste, which would paste the text a second time.
+  // found in the clipboard"). Kept from xterm's textarea but not prevented, the key becomes the
+  // webview's own paste, which xterm reads. Not readClip: on GNOME, wl-paste opens a window to
+  // read the clipboard, which takes the keyboard focus away from Odesk until a click.
   box.addEventListener(
     "keydown",
     (e) => {
       if (!e.ctrlKey || e.shiftKey || e.altKey || e.metaKey || e.key.toLowerCase() !== "v") return;
-      e.preventDefault();
       e.stopPropagation();
-      paste();
     },
     true,
   );
+  box.addEventListener("paste", (e) => {
+    if (!e.clipboardData?.getData("text/plain")) sendImageKey();
+  });
   // The webview's own menu copies the page's selection, and xterm's is not one: nothing was copied.
   box.addEventListener("contextmenu", (e) => {
     e.preventDefault();
