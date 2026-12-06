@@ -7266,7 +7266,7 @@ function renderCheck(c) {
     const sec = el("section", "chk-sec");
     const bad = list.filter((x) => !x.ok).length;
     const h = el("h4");
-    h.append(el("span", "", T(`cat.${cat}`, {}, cat)), el("span", "", bad ? T("sys.to_fix", { n: bad }) : "OK"));
+    h.append(el("span", "", T(`cat.${cat}`, {}, cat)), el("span", "", bad ? T("sys.to_fix", { n: bad }) : T("sys.ok")));
     sec.append(h);
     for (const ch of list) {
       const row = el("div", `chk ${ch.ok ? "ok" : "ko"}`);
