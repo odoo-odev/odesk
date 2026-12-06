@@ -1725,7 +1725,7 @@ function showMenu(entries, anchorEl, x, y) {
       const b = el("button");
       b.role = "menuitem";
       b.append(el("span", "", label));
-      if (hint) b.append(el("kbd", "", hint));
+      if (hint) b.append(el("kbd", "", keyLabel(hint)));
       b.onclick = (e) => {
         e.stopPropagation();
         menu.hidden = true;
@@ -7108,12 +7108,14 @@ const SHORTCUTS = [
   ["sc.g_app", "sc.help", "F1 · Ctrl+/", ["f1", "ctrl+/"], ["f1", "ctrl+/"], () => openTab("keys")],
   ["sc.g_app", "sc.close", "Esc", [], [], null],
 ];
-/** "ctrl+shift+n" for a key event (Cmd counts as Ctrl on macOS). */
+/** "ctrl+shift+n" for a key event. On macOS "ctrl" is Cmd, except for Ctrl+Tab and Ctrl+PageUp/Down
+ * (see IS_MAC): Ctrl+W, Ctrl+N... reach the terminal. */
 function comboOf(e) {
   const raw = e.key === "ISO_Left_Tab" ? "Tab" : e.key;
   const k = raw.length === 1 ? raw.toLowerCase() : raw.toLowerCase().replace("arrow", "");
+  const ctrl = IS_MAC ? e.metaKey || (e.ctrlKey && /^(tab|pageup|pagedown)$/.test(k)) : e.ctrlKey || e.metaKey;
   return [
-    (e.ctrlKey || e.metaKey) && "ctrl",
+    ctrl && "ctrl",
     e.shiftKey && raw.length > 1 && "shift",
     e.shiftKey && /^[a-z]$/.test(k) && "shift",
     e.altKey && "alt",
@@ -7185,6 +7187,8 @@ function renderShortcuts() {
       const kb = el("span", "keys-k");
       keys.split(" · ").forEach((combo, i) => {
         if (i) kb.append(el("span", "keys-or", T("sc.or")));
+        // A Mac writes the modifiers as symbols, glued to the key (⇧⌘N).
+        if (IS_MAC) return kb.append(el("kbd", "", keyLabel(combo)));
         combo.split("+").forEach((part, j) => {
           if (j) kb.append("+");
           kb.append(el("kbd", "", part));
@@ -7758,7 +7762,7 @@ function paletteCommands() {
   return [
     ...SHORTCUTS.filter((sc) => sc[1] && sc[5] && sc[1] !== "sc.palette").map((sc) => ({
       label: T(sc[1]),
-      hint: sc[2],
+      hint: keyLabel(sc[2]),
       run: sc[5],
     })),
     { label: T("head.overview"), run: openOverview },

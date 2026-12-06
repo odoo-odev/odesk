@@ -30,7 +30,15 @@ export default [
     // ui/i18n.js is loaded before app.js and defines these.
     files: ["ui/app.js"],
     languageOptions: {
-      globals: { T: "readonly", tn: "readonly", applyI18n: "readonly", setLang: "readonly", getLang: "readonly" },
+      globals: {
+        T: "readonly",
+        tn: "readonly",
+        applyI18n: "readonly",
+        setLang: "readonly",
+        getLang: "readonly",
+        IS_MAC: "readonly",
+        keyLabel: "readonly",
+      },
     },
   },
   {

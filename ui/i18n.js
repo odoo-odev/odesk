@@ -3,7 +3,7 @@
 // and data-i18n-aria (aria-label) with a key of this table; app.js calls t(key, vars).
 // {name} placeholders are replaced from vars; plural forms are separate keys (…_one / …_other).
 
-/* exported T, tn, applyI18n, setLang, getLang */
+/* exported T, tn, applyI18n, setLang, getLang, IS_MAC, keyLabel */
 
 const I18N = {
   en: {
@@ -2272,11 +2272,24 @@ let lang = "en";
 const setLang = (l) => (lang = I18N[l] ? l : "en");
 const getLang = () => lang;
 
+/** On macOS the app's shortcuts use Cmd, Ctrl staying the terminal's (Ctrl+W deletes a word);
+ * Ctrl+Tab and Ctrl+PageUp/PageDown keep Ctrl, as in Safari or Chrome. */
+const IS_MAC = /Mac/.test(navigator.platform || navigator.userAgent);
+/** Shortcuts written "Ctrl+Shift+N" in the texts, as a Mac shows them (⇧⌘N). */
+function keyLabel(s) {
+  if (!IS_MAC) return s;
+  return s
+    .replace(/Ctrl\+(?!(?:Shift\+)?(?:Tab|PageUp|PageDown)\b)((?:(?:Shift|Alt)\+)*)/g, "$1⌘")
+    .replace(/Ctrl\+/g, "⌃")
+    .replace(/Alt\+/g, "⌥")
+    .replace(/Shift\+/g, "⇧");
+}
+
 /** Translated string for `key`; falls back to English, then to `fallback`, then to the key. */
 function t(key, vars = {}, fallback) {
   let s = I18N[lang][key] ?? I18N.en[key] ?? fallback ?? key;
   for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, v);
-  return s;
+  return keyLabel(s);
 }
 /** Alias used by app.js, whose functions name their terminal `t`. */
 const T = t;
