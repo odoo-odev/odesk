@@ -5105,6 +5105,18 @@ body.resizing-v .bp-body {
   border-bottom: 1px solid var(--line);
   background: var(--bg-2);
 }
+.net-drawer-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.net-drawer-tools .seg button {
+  padding: 3px 10px;
+  font-size: 0.76rem;
+}
 .net-drawer-list {
   overflow: auto;
   padding: 8px 12px;

@@ -3405,6 +3405,8 @@ const net = {
   hidden: new Set(),
   drawerOpen: false,
   drawerTab: "history",
+  historyView: "domain",
+  historySort: "count",
 };
 function netPanel() {
   let panel = $("#netPanel");
@@ -3564,6 +3566,61 @@ function netHistoryRow(sids, ev, count = 1) {
   }
   return row;
 }
+/** Segmented radio control; the picked value is read back from `current`. */
+function netSeg(values, current, labelPrefix, onPick) {
+  const seg = el("div", "seg");
+  seg.setAttribute("role", "radiogroup");
+  for (const v of values) {
+    const b = el("button", "", T(`${labelPrefix}${v}`));
+    b.setAttribute("role", "radio");
+    b.setAttribute("aria-checked", String(current === v));
+    b.onclick = () => onPick(v);
+    seg.append(b);
+  }
+  return seg;
+}
+function netHistoryTools() {
+  const pick = (field) => (v) => {
+    net[field] = v;
+    renderNetDrawer();
+  };
+  const bar = el("div", "net-drawer-tools");
+  bar.append(netSeg(["domain", "time"], net.historyView, "net.view_", pick("historyView")));
+  if (net.historyView === "domain")
+    bar.append(netSeg(["count", "name"], net.historySort, "net.sort_", pick("historySort")));
+  return bar;
+}
+/** Newest first across all active sandboxes, collapsing consecutive identical hits into ×N. */
+function netTimeline(rows) {
+  const grouped = [];
+  for (const { sid, ev } of rows) {
+    const prev = grouped.at(-1);
+    if (prev && prev.ev.kind === ev.kind && prev.ev.host === ev.host && prev.ev.port === ev.port) {
+      prev.count += 1;
+      prev.sids.add(sid);
+    } else {
+      grouped.push({ sids: new Set([sid]), ev, count: 1 });
+    }
+  }
+  return grouped;
+}
+/** One line per host, port and outcome, showing when it was last seen. */
+function netByDomain(rows) {
+  const byKey = new Map();
+  for (const { sid, ev } of rows) {
+    const key = `${ev.kind}|${ev.host}:${ev.port}`;
+    const g = byKey.get(key);
+    if (g) {
+      g.count += 1;
+      g.sids.add(sid);
+    } else {
+      byKey.set(key, { sids: new Set([sid]), ev, count: 1 });
+    }
+  }
+  const byName = (a, b) => a.ev.host.localeCompare(b.ev.host) || String(a.ev.kind).localeCompare(String(b.ev.kind));
+  const cmp = net.historySort === "name" ? byName : (a, b) => b.count - a.count || byName(a, b);
+  return [...byKey.values()].sort(cmp);
+}
 function netHistoryBody() {
   const box = el("div", "net-drawer-list");
   const rows = [];
@@ -3575,18 +3632,8 @@ function netHistoryBody() {
     box.append(el("div", "net-empty", T("net.empty_history")));
     return box;
   }
-  // Newest first across all active sandboxes, collapsing consecutive identical hits into ×N.
   rows.sort((a, b) => (b.ev.ts || "").localeCompare(a.ev.ts || "") || b.seq - a.seq);
-  const grouped = [];
-  for (const { sid, ev } of rows) {
-    const prev = grouped.at(-1);
-    if (prev && prev.ev.kind === ev.kind && prev.ev.host === ev.host && prev.ev.port === ev.port) {
-      prev.count += 1;
-      prev.sids.add(sid);
-    } else {
-      grouped.push({ sids: new Set([sid]), ev, count: 1 });
-    }
-  }
+  const grouped = net.historyView === "domain" ? netByDomain(rows) : netTimeline(rows);
   for (const { sids, ev, count } of grouped.slice(0, 120)) box.append(netHistoryRow(sids, ev, count));
   return box;
 }
@@ -3637,23 +3684,18 @@ function renderNetDrawer() {
   const head = el("div", "net-drawer-head");
   const title = net.sessions.size > 1 ? `${T("net.drawer_title")} (${net.sessions.size})` : T("net.drawer_title");
   head.append(el("strong", "", title));
-  const tabs = el("div", "seg");
-  for (const tab of ["history", "rules"]) {
-    const b = el("button", "", T(`net.tab_${tab}`));
-    b.setAttribute("aria-selected", String(net.drawerTab === tab));
-    b.onclick = () => {
-      net.drawerTab = tab;
-      renderNetDrawer();
-    };
-    tabs.append(b);
-  }
+  const tabs = netSeg(["history", "rules"], net.drawerTab, "net.tab_", (tab) => {
+    net.drawerTab = tab;
+    renderNetDrawer();
+  });
   const close = el("button", "net-close", "×");
   close.onclick = () => {
     net.drawerOpen = false;
     renderNet();
   };
   head.append(tabs, close);
-  drawer.replaceChildren(head, net.drawerTab === "history" ? netHistoryBody() : netRulesBody());
+  const body = net.drawerTab === "history" ? [netHistoryTools(), netHistoryBody()] : [netRulesBody()];
+  drawer.replaceChildren(head, ...body);
   positionDrawerAbove(drawer, $("#sbNet"));
 }
 function renderNet() {
