@@ -62,7 +62,72 @@ fn add_local_bin_to_path() {
     }
 }
 
+/// The PATH of the user's login shell, read once at startup: Homebrew's `/opt/homebrew/bin`
+/// and the like are set in `~/.zprofile`, which a Finder or Dock launch never reads, so
+/// `gh`, `git`, `pre-commit` or `psql` from Homebrew would not be found by the commands the
+/// app starts directly. `None` when the shell does not answer within a few seconds.
+#[cfg(target_os = "macos")]
+fn login_shell_path() -> Option<String> {
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+    const MARK: &str = "__ODESK_PATH__=";
+    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
+    let mut child = Command::new(shell)
+        .args(["-lc", &format!("printf '\\n{MARK}%s\\n' \"$PATH\"")])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while child.try_wait().ok()?.is_none() {
+        if Instant::now() > deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let out = child.wait_with_output().ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    text.lines()
+        .find_map(|l| l.strip_prefix(MARK))
+        .map(str::to_string)
+        .filter(|p| !p.is_empty())
+}
+
+/// `first` then the entries of `rest` it lacks, in order, without duplicates.
+#[cfg(any(target_os = "macos", test))]
+fn merge_paths(first: &str, rest: &str) -> String {
+    let mut seen = Vec::new();
+    for dir in first.split(':').chain(rest.split(':')) {
+        if !dir.is_empty() && !seen.contains(&dir) {
+            seen.push(dir);
+        }
+    }
+    seen.join(":")
+}
+
+/// A Finder or Dock launch on macOS has launchd's bare environment: take the login shell's
+/// PATH (plus Homebrew's folders), and a UTF-8 locale for the terminals when none is set,
+/// as Terminal.app does, or accented characters are mangled in zsh's line editor.
+#[cfg(target_os = "macos")]
+fn complete_macos_env() {
+    let mut path = std::env::var("PATH").unwrap_or_default();
+    if let Some(login) = login_shell_path() {
+        path = merge_paths(&login, &path);
+    }
+    path = merge_paths(&path, "/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin");
+    // Called first thing in `run`, before any other thread exists.
+    std::env::set_var("PATH", path);
+    if std::env::var_os("LANG").is_none() && std::env::var_os("LC_ALL").is_none() {
+        std::env::set_var("LANG", "en_US.UTF-8");
+    }
+}
+
 pub fn run() {
+    #[cfg(target_os = "macos")]
+    complete_macos_env();
     add_local_bin_to_path();
     wsl::set_display_scale();
     tauri::Builder::default()
@@ -209,7 +274,13 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::path_with;
+    use super::{merge_paths, path_with};
+
+    #[test]
+    fn paths_merge_in_order_without_duplicates() {
+        assert_eq!(merge_paths("/a:/b", "/b:/c::/a"), "/a:/b:/c");
+        assert_eq!(merge_paths("", "/c"), "/c");
+    }
 
     #[test]
     fn local_bin_prepended_once() {
