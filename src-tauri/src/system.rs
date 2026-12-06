@@ -732,6 +732,9 @@ fn extra_fix(item: &str, pm: &str) -> Option<String> {
              && sudo systemctl enable --now postgresql"
         }
         ("pg_server", "apt" | "zypper") => "sudo systemctl enable --now postgresql",
+        // Homebrew installs postgresql@16 keg-only: psql and createuser are not on the PATH
+        // until linked, and the probes and the role fix would keep failing.
+        ("psql", "brew") => "brew link --force postgresql@16",
         ("pg_server", "brew") => "brew services start postgresql@16",
         ("pg_role", "brew") => "createuser -s \"$USER\"",
         ("pg_role", "dnf" | "apt" | "pacman" | "zypper") => "sudo -u postgres createuser -s \"$USER\"",
