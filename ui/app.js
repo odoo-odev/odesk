@@ -2830,8 +2830,9 @@ function createTerminal(parent) {
     cancelAnimationFrame(fitRaf);
     fitRaf = requestAnimationFrame(() => {
       if (box.hidden) return;
-      if (atBottom) term.scrollToBottom();
       syncScrollArea(term);
+      if (atBottom) term.scrollToBottom();
+      else if (savedLine != null) term.scrollToLine(Math.min(savedLine, term.buffer.active.baseY));
       term.refresh(0, term.rows - 1);
     });
   };
@@ -4534,8 +4535,21 @@ function showBp(tab = bp.tab) {
   return cur;
 }
 function hideBp() {
+  // Capture scroll position before hiding the panel: focusing the terminal before layout settles
+  // makes WebKitGTK scroll .xterm-viewport to top (0) where the helper textarea sits.
+  const cur = state.terms.get(state.current?.key);
+  const buf = cur?.term.buffer.active;
+  const atBottom = buf ? buf.viewportY >= buf.baseY - 1 : true;
+  const savedLine = !buf || atBottom ? null : buf.viewportY;
   $("#bpanel").hidden = true;
-  state.terms.get(state.current?.key)?.term.focus();
+  if (!cur) return;
+  requestAnimationFrame(() => {
+    cur.fit.fit();
+    if (atBottom) cur.term.scrollToBottom();
+    else if (savedLine != null) cur.term.scrollToLine(Math.min(savedLine, cur.term.buffer.active.baseY));
+    if (cur.term.textarea) cur.term.textarea.focus({ preventScroll: true });
+    else cur.term.focus();
+  });
 }
 const toggleBp = () => (bpOpen() ? hideBp() : showBp());
 /** The status bar's word on the last command: running, failed (until looked at), or done. */
