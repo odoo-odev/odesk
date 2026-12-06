@@ -65,26 +65,99 @@ pub fn asset(id: &str, version: &str, id_like: &str, arch: &str) -> Option<Strin
     })
 }
 
-/// Command installing the patched build in place of the distribution's one.
+/// SHA-256 of each asset [`asset`] can name, computed from the release: the package is
+/// installed as root, so a download that differs is never installed.
+const SHA256: &[(&str, &str)] = &[
+    (
+        "wkhtmltox_0.12.6.1-3.jammy_amd64.deb",
+        "4f723b2691ad8638a9df960e0421d346d7315083e3583a334f33362280ddba15",
+    ),
+    (
+        "wkhtmltox_0.12.6.1-3.jammy_arm64.deb",
+        "2095f20256661ebf0983b9311168596c9d012666e21a94bc24f304db6ac69ec5",
+    ),
+    (
+        "wkhtmltox_0.12.6.1-3.bookworm_amd64.deb",
+        "98ba0d157b50d36f23bd0dedf4c0aa28c7b0c50fcdcdc54aa5b6bbba81a3941d",
+    ),
+    (
+        "wkhtmltox_0.12.6.1-3.bookworm_arm64.deb",
+        "b6606157b27c13e044d0abbe670301f88de4e1782afca4f9c06a5817f3e03a9c",
+    ),
+    (
+        "wkhtmltox_0.12.6.1-3.bullseye_amd64.deb",
+        "9c687f0c58cf50e01f2a6375d2e34372f8feeec56a84690ea113d298fccadd98",
+    ),
+    (
+        "wkhtmltox_0.12.6.1-3.bullseye_arm64.deb",
+        "e73435a82cf21ba0387bfee32a193f221fa43e48dda6ed38b12e4c1b70c69728",
+    ),
+    (
+        "wkhtmltox-0.12.6.1-3.almalinux8.x86_64.rpm",
+        "049e40347bddec37a03ad61766135e1b190484949dbecff84d1435bbb63e8b0d",
+    ),
+    (
+        "wkhtmltox-0.12.6.1-3.almalinux8.aarch64.rpm",
+        "410cb67e4ea4293baf538a5af6bd403107c82bc28c6fdc193a107ecd0169300b",
+    ),
+    (
+        "wkhtmltox-0.12.6.1-3.almalinux9.x86_64.rpm",
+        "357a587c82f1c8a5faf78cebb0a387f780ca51db81d9d8350af27e0bc603524b",
+    ),
+    (
+        "wkhtmltox-0.12.6.1-3.almalinux9.aarch64.rpm",
+        "fa3545bfb64666f0492b7673e0b58feefe56f34af0bf88916d0269f57ae36479",
+    ),
+    (
+        "wkhtmltox-0.12.6.1-3.fedora37.x86_64.rpm",
+        "59782f518e50ed074ef41356452f5229a72e6659c3afc2b352c20c916da63d3f",
+    ),
+];
+
+/// Command installing the patched build in place of the distribution's one: downloaded
+/// to a private temporary folder, checked against [`SHA256`], then installed.
 pub fn fix(id: &str, version: &str, id_like: &str, arch: &str) -> Option<String> {
     let asset = asset(id, version, id_like, arch)?;
+    let sha = SHA256.iter().find(|(name, _)| *name == asset)?.1;
     let url = format!("{DOWNLOAD}/{asset}");
-    Some(if asset.ends_with(".deb") {
-        format!(
-            "curl -fsSL -o /tmp/wkhtmltox.deb {url} \
-             && sudo apt install -y /tmp/wkhtmltox.deb && rm -f /tmp/wkhtmltox.deb"
-        )
+    let install = if asset.ends_with(".deb") {
+        "sudo apt install -y \"$f\"".to_string()
     } else {
-        format!(
-            "sudo sh -c 'rpm -q wkhtmltopdf >/dev/null && dnf remove -y wkhtmltopdf; \
-             dnf install -y {url}'"
-        )
-    })
+        "sudo sh -c 'rpm -q wkhtmltopdf >/dev/null && dnf remove -y wkhtmltopdf; \
+         dnf install -y \"$0\"' \"$f\""
+            .to_string()
+    };
+    Some(format!(
+        "(d=$(mktemp -d) && trap 'rm -rf \"$d\"' EXIT && f=\"$d/{asset}\" \
+         && curl -fsSL -o \"$f\" {url} \
+         && echo \"{sha}  $f\" | sha256sum -c - && {install})"
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_supported_asset_has_a_checksum() {
+        let systems = [
+            ("ubuntu", "24.04", ""),
+            ("debian", "11", ""),
+            ("debian", "12", ""),
+            ("fedora", "45", ""),
+            ("rocky", "8", "rhel centos fedora"),
+            ("almalinux", "9", "rhel centos fedora"),
+        ];
+        for (id, version, like) in systems {
+            for arch in ["x86_64", "aarch64"] {
+                if asset(id, version, like, arch).is_some() {
+                    let fix = fix(id, version, like, arch).expect("a checksum");
+                    assert!(fix.contains("sha256sum -c"), "{fix}");
+                    assert!(!fix.contains("/tmp/"), "{fix}");
+                }
+            }
+        }
+    }
 
     fn a(id: &str, version: &str, like: &str, arch: &str) -> Option<String> {
         asset(id, version, like, arch)
@@ -164,11 +237,14 @@ mod tests {
     #[test]
     fn fix_commands() {
         let deb = fix("debian", "12", "", "x86_64").unwrap();
-        assert!(deb.starts_with("curl -fsSL -o /tmp/wkhtmltox.deb https://github.com/wkhtmltopdf/packaging/releases/download/0.12.6.1-3/wkhtmltox_0.12.6.1-3.bookworm_amd64.deb"));
-        assert!(deb.contains("sudo apt install -y /tmp/wkhtmltox.deb"));
+        assert!(deb.contains("curl -fsSL -o \"$f\" https://github.com/wkhtmltopdf/packaging/releases/download/0.12.6.1-3/wkhtmltox_0.12.6.1-3.bookworm_amd64.deb"));
+        assert!(
+            deb.contains("98ba0d157b50d36f23bd0dedf4c0aa28c7b0c50fcdcdc54aa5b6bbba81a3941d  $f")
+        );
+        assert!(deb.contains("&& sudo apt install -y \"$f\")"));
         let rpm = fix("fedora", "45", "", "x86_64").unwrap();
-        assert!(rpm.contains("dnf remove -y wkhtmltopdf; dnf install -y https://"));
-        assert!(rpm.ends_with("fedora37.x86_64.rpm'"));
+        assert!(rpm.contains("dnf remove -y wkhtmltopdf; dnf install -y \"$0\"' \"$f\""));
+        assert!(rpm.contains("fedora37.x86_64.rpm"));
         assert_eq!(fix("arch", "", "", "x86_64"), None);
     }
 }
