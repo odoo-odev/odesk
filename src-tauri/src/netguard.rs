@@ -61,13 +61,29 @@ pub fn start(app: &AppHandle) {
     });
 }
 
+/// Only the user's own: without XDG_RUNTIME_DIR the folder is in the shared /tmp, where
+/// another account could announce a fake session and its questions.
+fn owned(meta: &std::fs::Metadata, no_others_write: bool) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    // SAFETY: getuid has no preconditions and cannot fail.
+    let uid = unsafe { libc::getuid() };
+    meta.uid() == uid && (!no_others_write || meta.mode() & 0o022 == 0)
+}
+
 fn scan(app: &AppHandle) {
-    let Ok(entries) = std::fs::read_dir(runtime_root()) else {
+    let root = runtime_root();
+    if !std::fs::symlink_metadata(&root).is_ok_and(|m| m.is_dir() && owned(&m, true)) {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(root) else {
         return;
     };
     for entry in entries.flatten() {
         let path = entry.path();
         if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        if !std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_file() && owned(&m, false)) {
             continue;
         }
         let Some(info) = std::fs::read_to_string(&path)
