@@ -672,7 +672,12 @@ darkQuery.addEventListener("change", () => state.prefs.theme === "system" && app
 
 // ------------------------------------------------------------------ sidebar data
 async function loadPage(reset) {
-  if (state.loading) return;
+  // A reload asked while one runs (a search typed during a refresh) is done right after it,
+  // with the latest query, instead of being dropped until the next refresh.
+  if (state.loading) {
+    if (reset) state.reloadWanted = true;
+    return;
+  }
   if (!reset && state.total && state.sessions.length >= state.total) return;
   state.loading = true;
   try {
@@ -692,7 +697,13 @@ async function loadPage(reset) {
     throw e;
   } finally {
     state.loading = false;
+    replayWantedReload();
   }
+}
+function replayWantedReload() {
+  if (!state.reloadWanted) return;
+  state.reloadWanted = false;
+  loadPage(true).catch(() => {});
 }
 
 /** Search: titles and folders (all sessions are cached server-side, so this is cheap) plus the
@@ -756,6 +767,7 @@ async function refresh() {
     noteListFailure();
   } finally {
     state.loading = false;
+    replayWantedReload();
   }
 }
 
