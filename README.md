@@ -117,7 +117,7 @@ WSL (WSLg) : l'échelle d'affichage de Windows est reprise au lancement (`GDK_SC
     npm run quality   # rapport polyscan (complexité, code mort, cycles)
 
 Les badges ci-dessus sont régénérés à chaque commit par lefthook (`scripts/badges.mjs`, résultat dans
-`docs/badges/`). Les conventions du projet sont dans `CLAUDE.md`.
+`docs/badges/`). Les conventions du projet sont dans `AGENTS.md` (importé par `CLAUDE.md`).
 
 En CI (`.forgejo/workflows/build.yml`), chaque push sur `main` publie le .rpm / .deb (x86_64) sur
 packages.soez.be, construit ceux d'arm64 sur un runner `linux-arm64` (artefact `odesk-packages-arm64`, pas encore
