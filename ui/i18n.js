@@ -440,6 +440,7 @@ const I18N = {
     "wiz.title": "New conversation",
     "wiz.step_cwd": "Working folder",
     "wiz.cwd_hint": "Claude works in this folder. It cannot be changed later for this conversation.",
+    "wiz.cwd_required": "Pick the working folder first: odev runs the task in it.",
     "wiz.cwd_hint_task":
       "odev runs in this folder: the client's repository for an analysis, where the module is written for a scaffold.",
     "wiz.pick_other": "Choose another folder…",
@@ -1534,6 +1535,7 @@ const I18N = {
     "wiz.title": "Nouvelle conversation",
     "wiz.step_cwd": "Dossier de travail",
     "wiz.cwd_hint": "Claude travaillera dans ce dossier. Il ne pourra plus être changé pour cette conversation.",
+    "wiz.cwd_required": "Choisissez d'abord le dossier de travail : odev y lance la tâche.",
     "wiz.cwd_hint_task":
       "odev s'exécute dans ce dossier : le dépôt du client pour une analyse, l'endroit où le module est écrit pour un scaffold.",
     "wiz.pick_other": "Choisir un autre dossier…",

@@ -5945,8 +5945,11 @@ async function updateWizRisk() {
   const box = $("#wizRisk");
   box.hidden = !risky;
   if (wizVisible()) scheduleWizScan(d, risky);
-  $("#wizNext").disabled =
-    risky || (isTaskMode() && !d.cwd) || (wiz.mode === "conv" && (wizDbBlocked(d) || wizSecretsBlocked(d)));
+  // A task has no playground to fall back on: Start waits for a folder, and says so.
+  const needCwd = isTaskMode() && !d.cwd;
+  $("#wizCwdHint").classList.toggle("need", needCwd);
+  if (needCwd) $("#wizNext").title = T("wiz.cwd_required");
+  $("#wizNext").disabled = risky || needCwd || (wiz.mode === "conv" && (wizDbBlocked(d) || wizSecretsBlocked(d)));
   if (!risky) return;
   const example = `${shortPath(r.resolved)}/<project>`;
   box.replaceChildren(
@@ -6291,6 +6294,7 @@ $("#wizNext").onclick = async () => {
   if ((wiz.mode === "conv" || isTaskMode()) && (await workdirRisk(draft.cwd))?.risky) return updateWizRisk();
   if (wiz.mode === "conv" && wizSecretsBlocked(draft)) return updateWizRisk();
   if (wiz.mode === "feed" && feedMissing(draft.feed)) return;
+  if (isTaskMode() && !draft.cwd) return updateWizRisk();
   const scanPaths = wizScanFolders(draft);
   const preScan =
     wiz.mode === "conv" && wizScan.report && wizScan.sig === wizScanSig(scanPaths)
@@ -6303,7 +6307,6 @@ $("#wizNext").onclick = async () => {
   wiz.dirty = false;
   wiz.draft = null;
   if (mode === "analyze" || mode === "scaffold") {
-    if (!draft.cwd) return updateWizRisk();
     state.prefs.lastWizMode = mode;
     savePrefs();
     const docs = draft.files.length ? await stageTaskDocs(draft) : undefined;

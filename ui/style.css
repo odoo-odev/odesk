@@ -654,6 +654,10 @@ select option {
   letter-spacing: 0.07em;
   color: var(--muted);
 }
+.hint.need {
+  color: var(--warn);
+  font-weight: 600;
+}
 .hint {
   font-size: 0.78rem;
   color: var(--muted);
