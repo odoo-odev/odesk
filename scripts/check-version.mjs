@@ -1,5 +1,6 @@
 // pre-push hook: a push that changes the app must bump its version (semver), the same in
-// package.json, src-tauri/Cargo.toml and src-tauri/tauri.conf.json.
+// package.json, src-tauri/Cargo.toml and src-tauri/tauri.conf.json, with its entry on top of ui/changelog.json
+// (the app's "What's new").
 //   - any "[ADD]" commit asks for at least a minor bump, any other change for a patch;
 //   - a push of documentation, tooling or tests only needs no bump.
 // The base is the upstream branch (else origin/main, or $VERSION_BASE); with none, there is nothing to compare.
@@ -35,6 +36,9 @@ for (const [f, v] of here) if (!parse(v)) fail(`${f} has "${v}", not a semver (x
 const current = here[0][1];
 const odd = here.filter(([, v]) => v !== current);
 if (odd.length) fail(`the files disagree: ${here.map(([f, v]) => `${f}=${v}`).join(", ")}.`);
+const news = JSON.parse(readFileSync("ui/changelog.json", "utf8"))[0];
+if (news?.version !== current || !news.items?.length)
+  fail(`ui/changelog.json has no entry for ${current} on top: add what changed, in "en" and "fr".`);
 
 const base =
   process.env.VERSION_BASE ||
