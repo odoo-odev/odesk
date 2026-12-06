@@ -30,7 +30,8 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   a des résultats, une fenêtre les liste et le démarrage attend « Lancer quand même » (journalisé `secrets.override`,
   règles et nombre seulement) ou « Annuler ». Odesk n'ajoute jamais `--allow-secrets` : `odev ai` refait sa propre
   analyse et peut redemander dans le terminal.
-- **Skills** (activation + PR distante), édition d'`odev.cfg` et du `CLAUDE.md` principal avec historique.
+- **Skills** (activation + PR distante), édition d'`odev.cfg` et de `~/.agents/` (`AGENTS.md`, arborescence et fichiers
+  référencés, historique git local).
 - **Réseau du sandbox** : questions d'odev, historique et règles ; domaines autorisés par profil
   (`ai.net_allow_<profil>` d'`odev.cfg`) à ajouter ou retirer dans les réglages, chaque changement journalisé.
 - **Tokens GitHub** (si `gh` est installé) : un token fine-grained par organisation, enregistré chiffré par odev
@@ -99,15 +100,15 @@ clic droit → Ouvrir, ou `xattr -dr com.apple.quarantine "/Applications/Odesk.a
 
 ## Fichiers utilisés
 
-| Quoi                       | Où                                                                                                                              |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Conversations              | `~/.claude/projects/*/*.jsonl` (lecture seule)                                                                                  |
-| Réglages par conversation  | `~/.config/odev-desk/conversations.json`                                                                                        |
-| Réglages projets & groupes | `~/.config/odev-desk/projects.json` (dossiers supplémentaires, lanceurs, agent et yolo par projet/groupe ; hors sandbox)        |
-| Prix des tokens            | `~/.config/odev-desk/prices.json` (estimation du coût d'une conversation ; réglages > Avancé)                                   |
-| Profils par dossiers       | `~/.config/odev-desk/profiles.json`                                                                                             |
-| Documents d'une tâche      | `~/.config/odev-desk/task-docs/<horodatage>/` (copies des fichiers joints à l'analyse ou au scaffold d'une tâche)               |
-| Historique de CLAUDE.md    | `~/.config/odev-desk/claude-md-history/`                                                                                        |
-| Journal de sécurité        | `~/.config/odev-desk/audit.jsonl` (réponses réseau, pushs, analyses de secrets ; réglages > Journal ; tourne à 2 Mo)            |
-| Config odev                | `~/.config/odev/odev.cfg` (copie `odev.cfg.odev-desk.bak` au premier enregistrement)                                            |
-| Skills                     | `<paths.repositories>/<dépôt>/skills/*/SKILL.md`, dépôts lus dans `[skills] repositories` (défaut : ps-ai-skills, bs-ai-skills) |
+| Quoi                       | Où                                                                                                                                      |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Conversations              | `~/.claude/projects/*/*.jsonl` (lecture seule)                                                                                          |
+| Réglages par conversation  | `~/.config/odev-desk/conversations.json`                                                                                                |
+| Réglages projets & groupes | `~/.config/odev-desk/projects.json` (dossiers supplémentaires, lanceurs, agent et yolo par projet/groupe ; hors sandbox)                |
+| Prix des tokens            | `~/.config/odev-desk/prices.json` (estimation du coût d'une conversation ; réglages > Avancé)                                           |
+| Profils par dossiers       | `~/.config/odev-desk/profiles.json`                                                                                                     |
+| Documents d'une tâche      | `~/.config/odev-desk/task-docs/<horodatage>/` (copies des fichiers joints à l'analyse ou au scaffold d'une tâche)                       |
+| Instructions globales      | `~/.agents/` (dépôt git local pour `AGENTS.md` et ses fichiers ; sauvegarde de migration dans `~/.config/odev-desk/claude-md-history/`) |
+| Journal de sécurité        | `~/.config/odev-desk/audit.jsonl` (réponses réseau, pushs, analyses de secrets ; réglages > Journal ; tourne à 2 Mo)                    |
+| Config odev                | `~/.config/odev/odev.cfg` (copie `odev.cfg.odev-desk.bak` au premier enregistrement)                                                    |
+| Skills                     | `<paths.repositories>/<dépôt>/skills/*/SKILL.md`, dépôts lus dans `[skills] repositories` (défaut : ps-ai-skills, bs-ai-skills)         |

@@ -1,4 +1,5 @@
 mod agents;
+mod agents_dir;
 mod allow;
 mod audit;
 mod config;
@@ -151,11 +152,14 @@ pub fn run() {
             projects::remove_audited_folder,
             config::read_odev_cfg,
             config::set_odev_cfg,
-            config::read_claude_md,
-            config::save_claude_md,
             config::agents_md_status,
-            config::list_claude_md_history,
-            config::read_claude_md_version,
+            agents_dir::list_agents_files,
+            agents_dir::read_agents_file,
+            agents_dir::save_agents_file,
+            agents_dir::create_agents_file,
+            agents_dir::delete_agents_file,
+            agents_dir::agents_file_history,
+            agents_dir::read_agents_file_version,
             config::ghostty_settings,
             config::ghostty_themes,
             config::ghostty_theme,

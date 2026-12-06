@@ -7,7 +7,7 @@ use serde_json::{Map, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-fn home() -> PathBuf {
+pub(crate) fn home() -> PathBuf {
     dirs::home_dir().unwrap_or_default()
 }
 
@@ -341,22 +341,16 @@ fn agents_md_status_in(base_home: &Path) -> Vec<AgentMdTarget> {
         .collect()
 }
 
-#[tauri::command]
-pub fn agents_md_status() -> Vec<AgentMdTarget> {
+pub(crate) fn sync_agents_md_default() {
     let (_, hist_dir) = claude_md_paths();
     let base_home = home();
     sync_agents_md_in(&base_home, &hist_dir);
-    agents_md_status_in(&base_home)
 }
 
 #[tauri::command]
-pub fn read_claude_md() -> String {
-    let (md_path, hist_dir) = claude_md_paths();
-    let base_home = home();
-    sync_agents_md_in(&base_home, &hist_dir);
-    fs::read_to_string(&md_path)
-        .or_else(|_| fs::read_to_string(base_home.join(".claude").join("CLAUDE.md")))
-        .unwrap_or_default()
+pub fn agents_md_status() -> Vec<AgentMdTarget> {
+    sync_agents_md_default();
+    agents_md_status_in(&home())
 }
 
 fn snapshot(hist_dir: &Path, content: &str) -> Result<(), String> {
@@ -367,78 +361,6 @@ fn snapshot(hist_dir: &Path, content: &str) -> Result<(), String> {
         name.push('b');
     }
     fs::write(hist_dir.join(format!("{name}.md")), content).map_err(|e| e.to_string())
-}
-
-fn save_agents_md_in(base_home: &Path, hist_dir: &Path, content: &str) -> Result<(), String> {
-    let md_path = base_home.join(CANONICAL_AGENTS_MD);
-    let had_history = has_history(hist_dir);
-    let current = fs::read_to_string(&md_path)
-        .or_else(|_| fs::read_to_string(base_home.join(".claude").join("CLAUDE.md")))
-        .unwrap_or_default();
-    if !had_history && !current.is_empty() {
-        snapshot(hist_dir, &current)?;
-    }
-    if current == content && had_history && md_path.exists() {
-        sync_agents_md_in(base_home, hist_dir);
-        return Ok(());
-    }
-    if let Some(parent) = md_path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    fs::write(&md_path, content).map_err(|e| e.to_string())?;
-    snapshot(hist_dir, content)?;
-    sync_agents_md_in(base_home, hist_dir);
-    Ok(())
-}
-
-/// Write `~/.agents/AGENTS.md`, keep a copy in the history, and symlink installed agents
-/// without overwriting any separate real instruction files.
-#[tauri::command]
-pub fn save_claude_md(content: String) -> Result<(), String> {
-    let (_, hist_dir) = claude_md_paths();
-    save_agents_md_in(&home(), &hist_dir, &content)
-}
-
-#[derive(Serialize)]
-pub struct Version {
-    name: String,
-    lines: usize,
-    size: usize,
-}
-
-#[tauri::command]
-pub fn list_claude_md_history() -> Vec<Version> {
-    let (_, hist_dir) = claude_md_paths();
-    let mut out: Vec<Version> = fs::read_dir(hist_dir)
-        .map(|d| {
-            d.flatten()
-                .filter_map(|e| {
-                    let name = e
-                        .file_name()
-                        .to_string_lossy()
-                        .strip_suffix(".md")?
-                        .to_string();
-                    let text = fs::read_to_string(e.path()).ok()?;
-                    Some(Version {
-                        name,
-                        lines: text.lines().count(),
-                        size: text.len(),
-                    })
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    out.sort_by(|a, b| b.name.cmp(&a.name));
-    out
-}
-
-#[tauri::command]
-pub fn read_claude_md_version(name: String) -> Result<String, String> {
-    if name.contains('/') || name.contains("..") {
-        return Err("invalid version name".into());
-    }
-    let (_, hist_dir) = claude_md_paths();
-    fs::read_to_string(hist_dir.join(format!("{name}.md"))).map_err(|e| e.to_string())
 }
 
 /// `key = value` lines of a Ghostty config (comments and blank lines skipped, the last
@@ -609,14 +531,16 @@ mod agents_md_tests {
     }
 
     #[test]
-    fn save_writes_canonical_and_preserves_separate_target() {
+    fn sync_links_missing_and_preserves_separate_target() {
         let home = temp_home("save");
         let hist = home.join("history");
         fs::create_dir_all(home.join(".claude")).unwrap();
         fs::create_dir_all(home.join(".gemini")).unwrap();
+        fs::create_dir_all(home.join(".agents")).unwrap();
         fs::write(home.join(".gemini/GEMINI.md"), "Keep Gemini\n").unwrap();
+        fs::write(home.join(CANONICAL_AGENTS_MD), "Shared rules\n").unwrap();
 
-        save_agents_md_in(&home, &hist, "Shared rules\n").unwrap();
+        sync_agents_md_in(&home, &hist);
 
         assert_eq!(
             fs::read_to_string(home.join(CANONICAL_AGENTS_MD)).unwrap(),

@@ -1607,22 +1607,48 @@
                 <div class="md-links" id="agentsMdLinks"></div>
               </div>
               <div class="row">
-                <button class="btn sm" id="toggleHist" aria-pressed="true" data-i18n="md.history_btn">History</button
+                <button class="btn sm" id="newAgentsFile" data-i18n="md.new_file">+ New file</button
+                ><button class="btn sm" id="toggleHist" aria-pressed="true" data-i18n="md.history_btn">History</button
                 ><button class="btn sm" data-fullscreen title="Full screen" data-i18n-title="md.full" data-i18n="md.full_btn">
                   ⤢ Full screen
                 </button>
               </div>
             </div>
             <div class="md" id="mdLayout">
+              <div class="md-tree">
+                <div class="md-tree-head row between">
+                  <span class="lbl mono">~/.agents/</span>
+                  <span class="md-git-badge" id="agentsGitBadge" hidden>git</span>
+                </div>
+                <div class="md-new-row" id="newAgentsFileRow" hidden>
+                  <input
+                    class="input sm mono"
+                    id="newAgentsFileInput"
+                    autocomplete="off"
+                    spellcheck="false"
+                    data-i18n-placeholder="md.new_file_ph"
+                    placeholder="rules/odoo.md"
+                  />
+                  <button class="btn sm primary" id="newAgentsFileOk" type="button" data-i18n="md.create">Add</button>
+                </div>
+                <ul class="agents-tree" id="agentsTree"></ul>
+                <div class="md-ref-wrap" id="agentsRefWrap" hidden>
+                  <div class="lbl" data-i18n="md.referenced">Referenced</div>
+                  <ul class="agents-tree" id="agentsRefTree"></ul>
+                </div>
+              </div>
               <div class="md-ed" id="mdEd" aria-label="AGENTS.md content" data-i18n-aria="md.aria"></div>
               <div class="md-side">
                 <div class="lbl" data-i18n="md.history">History</div>
                 <ul class="hist" id="hist"></ul>
               </div>
             </div>
-            <div class="row">
-              <button class="btn primary" id="saveMd" data-i18n="md.save">Save</button
-              ><button class="btn" id="restoreMd" disabled data-i18n="md.restore">Load the selected version</button>
+            <div class="row between">
+              <div class="row">
+                <button class="btn primary" id="saveMd" data-i18n="md.save">Save</button
+                ><button class="btn" id="restoreMd" disabled data-i18n="md.restore">Load the selected version</button>
+              </div>
+              <button class="btn sm danger" id="deleteAgentsFile" hidden data-i18n="md.delete_file">Delete file</button>
             </div>
           </section>
         </div>

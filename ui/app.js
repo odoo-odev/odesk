@@ -8789,13 +8789,76 @@ async function loadOdevReleaseNotes() {
 }
 $("#refreshRelNotes").onclick = loadOdevReleaseNotes;
 
-// ------------------------------------------------------------------ CLAUDE.md
+// ------------------------------------------------------------------ AGENTS.md
+let currentAgentsFile = "AGENTS.md";
 let selectedVersion = null;
-async function loadClaudeMd() {
-  mdSet("mdEd", await call("read_claude_md"));
-  mdTheme();
-  await Promise.all([loadHistory(), loadAgentsMdLinks()]);
+let deleteArmedTimer = null;
+
+function displayAgentsPath(path) {
+  return path.startsWith("~/") ? path : `~/.agents/${path}`;
 }
+
+function resetDeleteArm() {
+  clearTimeout(deleteArmedTimer);
+  deleteArmedTimer = null;
+  const btn = $("#deleteAgentsFile");
+  if (!btn) return;
+  delete btn.dataset.armed;
+  btn.textContent = T("md.delete_file");
+  const canDelete = !currentAgentsFile.startsWith("~/") && currentAgentsFile !== "AGENTS.md";
+  btn.hidden = !canDelete;
+}
+
+function renderAgentsTreeList(ul, entries) {
+  ul.innerHTML = "";
+  if (!entries.length) {
+    ul.append(el("li", "meta", T("md.empty_tree")));
+    return;
+  }
+  entries.forEach((entry) => {
+    const isDir = entry.kind === "dir";
+    const li = el("li", isDir ? "is-dir" : "is-file", isDir ? `${entry.name}/` : entry.name);
+    li.style.paddingLeft = `${6 + entry.depth * 14}px`;
+    li.title = displayAgentsPath(entry.path);
+    if (!isDir) {
+      li.tabIndex = 0;
+      li.dataset.path = entry.path;
+      li.setAttribute("aria-selected", entry.path === currentAgentsFile ? "true" : "false");
+      li.onclick = () => selectAgentsFile(entry.path);
+    }
+    ul.append(li);
+  });
+}
+
+async function loadAgentsTree() {
+  const tree = await call("list_agents_files");
+  const badge = $("#agentsGitBadge");
+  if (badge) badge.hidden = !tree.repo_ready;
+  renderAgentsTreeList($("#agentsTree"), tree.entries || []);
+  const refs = tree.referenced || [];
+  const refWrap = $("#agentsRefWrap");
+  if (refWrap) refWrap.hidden = !refs.length;
+  if (refs.length) renderAgentsTreeList($("#agentsRefTree"), refs);
+  return tree;
+}
+
+async function selectAgentsFile(path) {
+  currentAgentsFile = path;
+  $("#claudeMdPath").textContent = displayAgentsPath(path);
+  $$("#agentsTree li.is-file, #agentsRefTree li.is-file").forEach((li) =>
+    li.setAttribute("aria-selected", li.dataset.path === path ? "true" : "false"),
+  );
+  resetDeleteArm();
+  mdSet("mdEd", await call("read_agents_file", { path }));
+  mdTheme();
+  await loadHistory();
+}
+
+async function loadClaudeMd() {
+  await Promise.all([loadAgentsTree(), loadAgentsMdLinks()]);
+  await selectAgentsFile(currentAgentsFile);
+}
+
 async function loadAgentsMdLinks() {
   const box = $("#agentsMdLinks");
   if (!box) return;
@@ -8816,43 +8879,98 @@ async function loadAgentsMdLinks() {
     }),
   );
 }
-function versionLabel(name) {
-  const m = name.match(/^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/);
-  return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}:${m[6]}` : name;
-}
+
 async function loadHistory() {
-  const list = await call("list_claude_md_history");
   const ul = $("#hist");
   ul.innerHTML = "";
-  if (!list.length) ul.append(el("li", "meta", T("md.none")));
   selectedVersion = null;
   $("#restoreMd").disabled = true;
-  list.forEach((v, i) => {
+  if (currentAgentsFile.startsWith("~/")) {
+    ul.append(el("li", "meta", T("md.none_external")));
+    return;
+  }
+  const list = await call("agents_file_history", { path: currentAgentsFile });
+  if (!list.length) ul.append(el("li", "meta", T("md.none")));
+  list.forEach((c, i) => {
     const li = el("li");
     li.tabIndex = 0;
     li.append(
-      el("span", "when", versionLabel(v.name) + (i === 0 ? T("md.latest") : "")),
-      el("span", "meta", `${v.lines} lignes · ${v.size} o`),
+      el("span", "when", c.date + (i === 0 ? T("md.latest") : "")),
+      el("span", "meta", `${c.short} · ${c.message}`),
     );
     li.onclick = () => {
-      selectedVersion = v.name;
+      selectedVersion = c;
       $$("#hist li").forEach((x) => x.setAttribute("aria-selected", x === li));
       $("#restoreMd").disabled = false;
     };
     ul.append(li);
   });
 }
+
 $("#saveMd").onclick = async () => {
-  await call("save_claude_md", { content: mdGet("mdEd") });
-  toast(T("md.saved"));
-  loadHistory();
-  loadAgentsMdLinks();
+  await call("save_agents_file", { path: currentAgentsFile, content: mdGet("mdEd") });
+  const key = currentAgentsFile.startsWith("~/") ? "md.saved_external" : "md.saved";
+  toast(T(key, { file: currentAgentsFile }));
+  await Promise.all([loadAgentsTree(), loadHistory(), loadAgentsMdLinks()]);
 };
+
 $("#restoreMd").onclick = async () => {
   if (!selectedVersion) return;
-  mdSet("mdEd", await call("read_claude_md_version", { name: selectedVersion }));
+  const content = await call("read_agents_file_version", {
+    path: currentAgentsFile,
+    hash: selectedVersion.hash,
+  });
+  mdSet("mdEd", content);
   editors.mdEd.dirty = true;
-  toast(T("md.loaded", { when: versionLabel(selectedVersion) }));
+  toast(T("md.loaded", { when: selectedVersion.date }));
+};
+
+function closeNewAgentsFileRow() {
+  const row = $("#newAgentsFileRow");
+  if (row) row.hidden = true;
+  const input = $("#newAgentsFileInput");
+  if (input) input.value = "";
+}
+
+async function submitNewAgentsFile() {
+  const input = $("#newAgentsFileInput");
+  const raw = (input?.value || "").trim().replace(/^\/+/, "");
+  if (!raw) return;
+  const path = raw.includes(".") ? raw : `${raw}.md`;
+  await call("create_agents_file", { path, content: "" });
+  closeNewAgentsFileRow();
+  toast(T("md.created", { file: path }));
+  await loadAgentsTree();
+  await selectAgentsFile(path);
+}
+
+$("#newAgentsFile").onclick = () => {
+  const row = $("#newAgentsFileRow");
+  if (!row) return;
+  row.hidden = !row.hidden;
+  if (!row.hidden) $("#newAgentsFileInput")?.focus();
+};
+$("#newAgentsFileOk").onclick = submitNewAgentsFile;
+$("#newAgentsFileInput").onkeydown = (e) => {
+  if (e.key === "Enter") submitNewAgentsFile();
+  else if (e.key === "Escape") closeNewAgentsFileRow();
+};
+
+$("#deleteAgentsFile").onclick = async () => {
+  const btn = $("#deleteAgentsFile");
+  if (!btn.dataset.armed) {
+    btn.dataset.armed = "1";
+    btn.textContent = T("md.delete_confirm");
+    clearTimeout(deleteArmedTimer);
+    deleteArmedTimer = setTimeout(resetDeleteArm, 4000);
+    return;
+  }
+  const target = currentAgentsFile;
+  await call("delete_agents_file", { path: target });
+  toast(T("md.deleted", { file: target }));
+  currentAgentsFile = "AGENTS.md";
+  await loadAgentsTree();
+  await selectAgentsFile("AGENTS.md");
 };
 
 // ------------------------------------------------------------------ first-run setup
