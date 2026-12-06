@@ -482,6 +482,10 @@ body.no-side .profile-badge.head-badge:not([hidden]) {
   text-align: center;
   padding: 10px;
 }
+.loader.failed {
+  color: var(--danger);
+  cursor: pointer;
+}
 
 .resizer {
   position: absolute;

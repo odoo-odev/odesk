@@ -670,7 +670,12 @@ async function loadPage(reset) {
         : await call("list_sessions", { offset, limit: pageSize(), query: null });
     state.sessions = reset ? page.items : state.sessions.concat(page.items);
     state.total = page.total;
+    state.loaded = true;
+    state.listFailed = 0;
     renderList();
+  } catch (e) {
+    noteListFailure();
+    throw e;
   } finally {
     state.loading = false;
   }
@@ -699,6 +704,13 @@ async function projectPage() {
   return { items, total: items.length };
 }
 
+/** A failed read of the conversations: the next refresh retries, and from the second one in a
+ * row the list says so instead of looking empty. */
+function noteListFailure() {
+  state.listFailed = (state.listFailed || 0) + 1;
+  if (state.listFailed === 2) renderList();
+}
+
 /** Reload what is already shown, to pick up new or renamed sessions. */
 async function refresh() {
   if (state.loading || document.hidden || state.renaming || state.renamingGroup) return;
@@ -721,10 +733,13 @@ async function refresh() {
     // A conversation adopted (or given up on) changes the tabs and titles: redraw.
     const same = sig === prevSig && pending === state.pendingNew.length && !moved;
     syncCurrentTitle();
-    if (!same) renderList();
+    const recovered = state.listFailed > 0;
+    state.loaded = true;
+    state.listFailed = 0;
+    if (!same || recovered) renderList();
     requestGitInfo(true);
   } catch {
-    /* silent: next refresh will retry */
+    noteListFailure();
   } finally {
     state.loading = false;
   }
@@ -1144,7 +1159,13 @@ function renderList() {
   if (last?.classList.contains("more")) requestAnimationFrame(() => last.isConnected && moreObserver.observe(last));
   const l = el("li", "loader");
   const activeProfile = activeProfileObj();
-  if (state.prefs.activeOnly) {
+  if (state.listFailed >= 2) {
+    l.textContent = T("list.failed");
+    l.classList.add("failed");
+    l.onclick = () => loadPage(true).catch(() => {});
+  } else if (!state.loaded) {
+    l.textContent = T("list.loading");
+  } else if (state.prefs.activeOnly) {
     const count = state.sessions.filter(
       (s) => sessionMatchesProfile(s, activeProfile) && !!state.terms.get(s.id)?.alive,
     ).length;
