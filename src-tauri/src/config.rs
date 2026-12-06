@@ -268,74 +268,71 @@ fn has_history(hist_dir: &Path) -> bool {
 /// installed agents to it. Never overwrites or deletes any real file with differing content.
 fn sync_agents_md_in(base_home: &Path, hist_dir: &Path) {
     let canonical = base_home.join(CANONICAL_AGENTS_MD);
-
-    if !canonical.exists() {
-        if canonical.is_symlink() {
-            return;
-        }
-        let mut real_files: Vec<(PathBuf, Vec<u8>)> = Vec::new();
-        for &(_, rel) in AGENT_MD_TARGETS {
-            let p = base_home.join(rel);
-            if p.is_symlink() || !p.is_file() {
-                continue;
-            }
-            if let Ok(bytes) = fs::read(&p) {
-                if !bytes.is_empty() {
-                    real_files.push((p, bytes));
-                }
-            }
-        }
-        if real_files.is_empty() {
-            return;
-        }
-        let first = &real_files[0].1;
-        if real_files.iter().any(|(_, b)| b != first) {
-            return;
-        }
-        if !has_history(hist_dir) {
-            if let Ok(text) = std::str::from_utf8(first) {
-                let _ = snapshot(hist_dir, text);
-            }
-        }
-        if let Some(parent) = canonical.parent() {
-            if fs::create_dir_all(parent).is_err() {
-                return;
-            }
-        }
-        if fs::write(&canonical, first).is_err() {
-            return;
-        }
-        for (p, _) in &real_files {
-            let _ = replace_with_symlink(p, &canonical);
-        }
+    if !canonical.exists() && !migrate_agents_md(base_home, hist_dir, &canonical) {
+        return;
     }
-
     let Ok(canonical_bytes) = fs::read(&canonical) else {
         return;
     };
-
     for &(_, rel) in AGENT_MD_TARGETS {
-        let target = base_home.join(rel);
-        let Some(parent) = target.parent() else {
-            continue;
-        };
-        if !parent.is_dir() {
-            continue;
+        link_agent_md(&base_home.join(rel), &canonical, &canonical_bytes);
+    }
+}
+
+/// The agents' own instruction files that are real, non-empty files.
+fn real_agent_md_files(base_home: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    AGENT_MD_TARGETS
+        .iter()
+        .map(|&(_, rel)| base_home.join(rel))
+        .filter(|p| !p.is_symlink() && p.is_file())
+        .filter_map(|p| fs::read(&p).ok().map(|bytes| (p, bytes)))
+        .filter(|(_, bytes)| !bytes.is_empty())
+        .collect()
+}
+
+/// Create the missing canonical file from the agents' files when they all agree; false when
+/// there is nothing (or nothing unambiguous) to migrate, or it could not be written.
+fn migrate_agents_md(base_home: &Path, hist_dir: &Path, canonical: &Path) -> bool {
+    if canonical.is_symlink() {
+        return false;
+    }
+    let real_files = real_agent_md_files(base_home);
+    let Some((_, first)) = real_files.first() else {
+        return false;
+    };
+    if real_files.iter().any(|(_, b)| b != first) {
+        return false;
+    }
+    if !has_history(hist_dir) {
+        if let Ok(text) = std::str::from_utf8(first) {
+            let _ = snapshot(hist_dir, text);
         }
-        if target.is_symlink() {
-            continue;
-        }
-        if target.exists() {
-            if target.is_file()
-                && fs::read(&target)
-                    .map(|b| b == canonical_bytes)
-                    .unwrap_or(false)
-            {
-                let _ = replace_with_symlink(&target, &canonical);
-            }
-            continue;
-        }
-        let _ = create_file_symlink(&target, &canonical);
+    }
+    let parent_ok = canonical
+        .parent()
+        .is_none_or(|parent| fs::create_dir_all(parent).is_ok());
+    if !parent_ok || fs::write(canonical, first).is_err() {
+        return false;
+    }
+    for (p, _) in &real_files {
+        let _ = replace_with_symlink(p, canonical);
+    }
+    true
+}
+
+/// Link one installed agent's instruction file to the canonical one, unless it is a real
+/// file whose content differs.
+fn link_agent_md(target: &Path, canonical: &Path, canonical_bytes: &[u8]) {
+    if !target.parent().is_some_and(Path::is_dir) || target.is_symlink() {
+        return;
+    }
+    if !target.exists() {
+        let _ = create_file_symlink(target, canonical);
+        return;
+    }
+    let same = target.is_file() && fs::read(target).is_ok_and(|b| b == canonical_bytes);
+    if same {
+        let _ = replace_with_symlink(target, canonical);
     }
 }
 
