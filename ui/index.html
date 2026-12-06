@@ -9,18 +9,7 @@
     <link rel="stylesheet" href="vendor/toastui-editor-dark.css" />
     <link rel="stylesheet" href="style.css" />
     <link rel="icon" href="icon.svg" type="image/svg+xml" />
-    <script>
-      // Theme and brand colours before the first paint: no flash from the default ones.
-      try {
-        const p = JSON.parse(localStorage.getItem("odev-desk.prefs") || "{}");
-        const r = document.documentElement;
-        if (p.theme === "light" || p.theme === "dark") r.dataset.theme = p.theme;
-        if (p.brand?.accent) r.style.setProperty("--accent", p.brand.accent);
-        if (p.brand?.action) r.style.setProperty("--action", p.brand.action);
-      } catch {
-        /* defaults */
-      }
-    </script>
+    <script src="theme-boot.js"></script>
   </head>
   <!-- Texts are English; data-i18n* attributes name keys of ui/i18n.js, applied at startup. -->
   <body>
