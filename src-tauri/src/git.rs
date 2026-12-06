@@ -2,6 +2,7 @@
 //! stage, unstage, commit, push and fetch. Nothing else ever modifies a repository.
 
 mod exec;
+mod guard;
 pub mod hooks;
 mod info;
 mod nested;

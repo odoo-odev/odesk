@@ -160,6 +160,14 @@ fn parse_copier_answers(text: &str) -> (Option<String>, Option<String>) {
     (commit, src_path)
 }
 
+/// A template URL git may contact: the answers file is in the work tree, which the agent
+/// can write, so nothing else (a local path, an `ext::` command) is ever passed to git.
+fn is_remote_url(src: &str) -> bool {
+    ["https://", "ssh://", "git@"]
+        .iter()
+        .any(|p| src.starts_with(p))
+}
+
 fn parse_version_key(tag: &str) -> Option<Vec<u64>> {
     let cleaned = tag.trim_start_matches('v');
     let parts: Option<Vec<u64>> = cleaned.split('.').map(|p| p.parse::<u64>().ok()).collect();
@@ -203,7 +211,7 @@ fn latest_copier_tag(root: &Path, src_path: &str) -> Option<String> {
     }
     let out = git(
         root,
-        &["ls-remote", "--tags", "--refs", src_path],
+        &["ls-remote", "--tags", "--refs", "--", src_path],
         &Opts::read().timeout(REMOTE_TIMEOUT),
     );
     let latest = if out.ok() {
@@ -242,7 +250,7 @@ fn inspect_repo(
         .unwrap_or((None, None));
 
     let copier_latest = match (check_remote, copier_src.as_deref()) {
-        (true, Some(src)) if !src.is_empty() => latest_copier_tag(root, src),
+        (true, Some(src)) if is_remote_url(src) => latest_copier_tag(root, src),
         _ => None,
     };
     let copier_outdated = match (copier_commit.as_deref(), copier_latest.as_deref()) {

@@ -1,6 +1,7 @@
 //! Running git directly: arguments as argv (never through a shell), stdin closed unless
 //! a commit message is fed, killed with its whole process group after a timeout.
 
+use super::guard;
 use std::io::{self, Read, Write};
 use std::os::unix::process::CommandExt;
 use std::path::Path;
@@ -207,9 +208,19 @@ fn collect(rx: &Drained) -> (Vec<u8>, bool) {
         .unwrap_or_default()
 }
 
-/// Run `git args...` in `dir`.
+/// Run `git args...` in `dir`, unless its repository's settings make git run a command
+/// (see [`guard`]). Hooks run only for commands changing the repository.
 pub(super) fn git(dir: &Path, args: &[&str], opts: &Opts) -> GitOut {
-    program(Path::new("git"), dir, args, opts)
+    let git = Path::new("git");
+    if let Some(key) = guard::unsafe_setting(git, dir) {
+        return GitOut::failed(guard::refusal(&key));
+    }
+    let mut argv: Vec<&str> = guard::ALWAYS.to_vec();
+    if opts.read_only {
+        argv.extend(guard::READ_ONLY);
+    }
+    argv.extend(args);
+    program(git, dir, &argv, opts)
 }
 
 /// Run `program args...` in `dir` (argv, never through a shell).
