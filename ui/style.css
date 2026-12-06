@@ -5073,7 +5073,8 @@ body.resizing-v .bp-body {
   background: color-mix(in srgb, var(--ok) 18%, transparent);
   color: var(--ok);
 }
-.net-badge.deny {
+.net-badge.deny,
+.net-badge.error {
   background: color-mix(in srgb, var(--err, #dc2626) 18%, transparent);
   color: var(--err, #dc2626);
 }

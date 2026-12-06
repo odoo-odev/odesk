@@ -3476,12 +3476,16 @@ function netCounts() {
   let blocked = 0;
   let audit = 0;
   let anyAudit = false;
-  for (const s of net.sessions.values()) {
+  for (const [sid, s] of net.sessions) {
     if (s.audit) anyAudit = true;
     for (const ev of s.history) {
-      if (ev.kind === "deny") blocked += 1;
-      else if (ev.kind === "audit") audit += 1;
-      else ok += 1;
+      if (ev.kind === "deny") {
+        if (!netHostAllowed(sid, ev.host)) blocked += 1;
+      } else if (ev.kind === "audit") {
+        audit += 1;
+      } else if (ev.kind !== "error") {
+        ok += 1;
+      }
     }
   }
   return { ok, blocked, audit, anyAudit };
@@ -3509,13 +3513,31 @@ function renderNetPill() {
     };
   }
 }
+function netPatternMatch(host, pattern) {
+  const p = (pattern || "").trim().toLowerCase();
+  if (!p) return false;
+  if (!p.includes("*")) return host === p;
+  const re = new RegExp(`^${p.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`);
+  return re.test(host);
+}
 function netHostAllowed(sid, host) {
   const s = net.sessions.get(sid);
   if (!s || !host) return false;
   const h = host.toLowerCase();
-  return s.grants.some((g) => (g.host || "").toLowerCase() === h) || s.allow.some((p) => p.toLowerCase() === h);
+  return s.grants.some((g) => (g.host || "").toLowerCase() === h) || s.allow.some((p) => netPatternMatch(h, p));
 }
-function netHistoryRow(sid, ev, count = 1) {
+function grantHostSessions(sids, host) {
+  const targets = [...sids].filter((sid) => !netHostAllowed(sid, host));
+  return Promise.all(
+    targets.map((sid) =>
+      call("net_grant", { session: sid, host, decision: "session" }).then(() => {
+        const s = net.sessions.get(sid);
+        if (s && !netHostAllowed(sid, host)) s.grants.push({ host, scope: "session" });
+      }),
+    ),
+  );
+}
+function netHistoryRow(sids, ev, count = 1) {
   const row = el("div", "net-ev");
   row.append(
     el("span", "net-ev-ts", ev.ts || ""),
@@ -3524,20 +3546,14 @@ function netHistoryRow(sid, ev, count = 1) {
   );
   if (count > 1) row.append(el("span", "net-ev-count", `×${count}`));
   if (ev.kind === "deny") {
-    if (netHostAllowed(sid, ev.host)) {
+    if ([...sids].every((sid) => netHostAllowed(sid, ev.host))) {
       row.append(el("span", "net-badge allow", T("net.allowed_btn")));
     } else {
       const btn = el("button", "btn sm", T("net.allow_btn"));
       btn.onclick = () => {
         btn.disabled = true;
-        call("net_grant", { session: sid, host: ev.host, decision: "session" })
-          .then(() => {
-            const s = net.sessions.get(sid);
-            if (s && !netHostAllowed(sid, ev.host)) {
-              s.grants.push({ host: ev.host, scope: "session" });
-              renderNetDrawer();
-            }
-          })
+        grantHostSessions(sids, ev.host)
+          .then(() => renderNet())
           .catch((e) => {
             btn.disabled = false;
             toast(String(e), true);
@@ -3566,11 +3582,12 @@ function netHistoryBody() {
     const prev = grouped.at(-1);
     if (prev && prev.ev.kind === ev.kind && prev.ev.host === ev.host && prev.ev.port === ev.port) {
       prev.count += 1;
+      prev.sids.add(sid);
     } else {
-      grouped.push({ sid, ev, count: 1 });
+      grouped.push({ sids: new Set([sid]), ev, count: 1 });
     }
   }
-  for (const { sid, ev, count } of grouped.slice(0, 120)) box.append(netHistoryRow(sid, ev, count));
+  for (const { sids, ev, count } of grouped.slice(0, 120)) box.append(netHistoryRow(sids, ev, count));
   return box;
 }
 function netRuleChip(sid, label, kind, revocable) {
