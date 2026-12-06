@@ -307,11 +307,16 @@ fn overview_in(cwd: &Path, dirs: &[PathBuf], home: &Path, added_read: bool) -> I
 }
 
 /// What the agent of a conversation working in `cwd`, with `dirs` added, is told to follow.
+/// Off the main thread: it walks the folders (up to thousands of entries).
 #[tauri::command]
-pub fn instructions_overview(cwd: String, dirs: Vec<String>) -> Instructions {
-    let home = home();
-    let dirs: Vec<PathBuf> = dirs.iter().map(|d| expand(d, &home)).collect();
-    overview_in(&expand(&cwd, &home), &dirs, &home, added_dirs_read(&home))
+pub async fn instructions_overview(cwd: String, dirs: Vec<String>) -> Result<Instructions, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let home = home();
+        let dirs: Vec<PathBuf> = dirs.iter().map(|d| expand(d, &home)).collect();
+        overview_in(&expand(&cwd, &home), &dirs, &home, added_dirs_read(&home))
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 /// Make the folder's `CLAUDE.md` import its `AGENTS.md`, creating it when there is none.
@@ -346,7 +351,20 @@ fn save_in(dir: &Path, content: &str, home: &Path) -> Result<String, String> {
 /// Save the instructions of `dir`, one of the conversation's folders, in its `AGENTS.md`
 /// (or the `CLAUDE.md` it already has instead), so that Claude reads them at its next start.
 #[tauri::command]
-pub fn save_folder_instructions(
+pub async fn save_folder_instructions(
+    cwd: String,
+    dirs: Vec<String>,
+    dir: String,
+    content: String,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        save_folder_instructions_sync(cwd, dirs, dir, content)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn save_folder_instructions_sync(
     cwd: String,
     dirs: Vec<String>,
     dir: String,
@@ -481,8 +499,12 @@ mod tests {
 
     #[test]
     fn refuses_folders_outside_the_conversation() {
-        let err =
-            save_folder_instructions("/nonexistent-a".into(), vec![], "/tmp".into(), "x".into());
+        let err = save_folder_instructions_sync(
+            "/nonexistent-a".into(),
+            vec![],
+            "/tmp".into(),
+            "x".into(),
+        );
         assert!(err.is_err());
     }
 }

@@ -68,49 +68,65 @@ fn set_token(org: &str, token: &str) -> Result<(), String> {
 
 /// Whether `gh` is installed: the tokens are only useful then.
 #[tauri::command]
-pub fn github_cli_available() -> bool {
-    run_with("command -v gh", Duration::from_secs(5)).ok()
+pub async fn github_cli_available() -> bool {
+    tauri::async_runtime::spawn_blocking(move || -> bool {
+        run_with("command -v gh", Duration::from_secs(5)).ok()
+    })
+    .await
+    .unwrap_or_default()
 }
 
 /// Whether the installed odev has `odev ai-token` (odev-plugin-ai-netproxy), read from odev's
 /// own command index: without it nothing can be stored.
 #[tauri::command]
-pub fn github_token_command_available() -> bool {
-    let index = dirs::home_dir()
-        .unwrap_or_default()
-        .join(".config/odev/odev-commands.json");
-    std::fs::read_to_string(index)
-        .ok()
-        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
-        .is_some_and(|v| v["commands"].get("ai-token").is_some())
+pub async fn github_token_command_available() -> bool {
+    tauri::async_runtime::spawn_blocking(move || -> bool {
+        let index = dirs::home_dir()
+            .unwrap_or_default()
+            .join(".config/odev/odev-commands.json");
+        std::fs::read_to_string(index)
+            .ok()
+            .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+            .is_some_and(|v| v["commands"].get("ai-token").is_some())
+    })
+    .await
+    .unwrap_or_default()
 }
 
 /// `true` when a token is stored for `org`.
 #[tauri::command]
-pub fn github_token_status(org: String) -> Result<bool, String> {
-    let org = checked_org(&org)?;
-    let out = run_with(&format!("odev ai-token status {org}"), TIMEOUT);
-    if !out.ok() {
-        return Err(out.text);
-    }
-    Ok(out.text.lines().any(|l| l.trim() == "stored"))
+pub async fn github_token_status(org: String) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<bool, String> {
+        let org = checked_org(&org)?;
+        let out = run_with(&format!("odev ai-token status {org}"), TIMEOUT);
+        if !out.ok() {
+            return Err(out.text);
+        }
+        Ok(out.text.lines().any(|l| l.trim() == "stored"))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Warning codes for a token wider than the agent needs (`odev ai-token check`), empty when fine.
 #[tauri::command]
-pub fn github_token_check(org: String) -> Result<Vec<String>, String> {
-    let org = checked_org(&org)?;
-    let out = run_with(&format!("odev ai-token check {org}"), TIMEOUT);
-    if !out.ok() {
-        return Err(out.text);
-    }
-    Ok(out
-        .text
-        .lines()
-        .map(str::trim)
-        .filter(|l| is_warning_code(l))
-        .map(str::to_string)
-        .collect())
+pub async fn github_token_check(org: String) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<Vec<String>, String> {
+        let org = checked_org(&org)?;
+        let out = run_with(&format!("odev ai-token check {org}"), TIMEOUT);
+        if !out.ok() {
+            return Err(out.text);
+        }
+        Ok(out
+            .text
+            .lines()
+            .map(str::trim)
+            .filter(|l| is_warning_code(l))
+            .map(str::to_string)
+            .collect())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// A warning code (`many_repositories:84`), not odev's log lines nor `ok`. `write_code` is left
@@ -126,20 +142,28 @@ fn is_warning_code(line: &str) -> bool {
 
 /// Store the token of `org` in odev's secret store.
 #[tauri::command]
-pub fn github_token_save(org: String, token: String) -> Result<(), String> {
-    set_token(&checked_org(&org)?, token.trim())
+pub async fn github_token_save(org: String, token: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        set_token(&checked_org(&org)?, token.trim())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Forget the token of `org`.
 #[tauri::command]
-pub fn github_token_remove(org: String) -> Result<(), String> {
-    let org = checked_org(&org)?;
-    let out = run_with(&format!("odev ai-token remove {org}"), TIMEOUT);
-    if out.ok() {
-        Ok(())
-    } else {
-        Err(out.text)
-    }
+pub async fn github_token_remove(org: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        let org = checked_org(&org)?;
+        let out = run_with(&format!("odev ai-token remove {org}"), TIMEOUT);
+        if out.ok() {
+            Ok(())
+        } else {
+            Err(out.text)
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]

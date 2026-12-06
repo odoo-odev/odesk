@@ -231,9 +231,13 @@ fn summarize(totals: &Totals, prices: &Prices) -> Usage {
 
 /// Token totals and estimated cost of the conversation `id`.
 #[tauri::command]
-pub fn session_usage(id: String) -> Result<Usage, String> {
-    let path = session_path(&id)?;
-    Ok(summarize(&totals_of(&path), &load_prices()))
+pub async fn session_usage(id: String) -> Result<Usage, String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<Usage, String> {
+        let path = session_path(&id)?;
+        Ok(summarize(&totals_of(&path), &load_prices()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]

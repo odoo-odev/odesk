@@ -418,6 +418,12 @@ pub fn open_url(url: String, browser: Option<String>) -> Result<(), String> {
 /// answers the clipboard requests for what the app itself copied.
 #[tauri::command]
 pub async fn copy_text(text: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || copy_text_sync(text))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn copy_text_sync(text: String) -> Result<(), String> {
     use std::io::Write;
     let tools: &[(&str, &[&str])] = if cfg!(target_os = "macos") {
         &[("pbcopy", &[])]
@@ -504,6 +510,12 @@ fn clip_kinds(types: &str) -> (bool, bool) {
 /// xclip or xsel. Only text is read, never an image's bytes, which came out as garbage text.
 #[tauri::command]
 pub async fn paste_text() -> Result<Clip, String> {
+    tauri::async_runtime::spawn_blocking(paste_text_sync)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn paste_text_sync() -> Result<Clip, String> {
     let text = |bytes: Vec<u8>| String::from_utf8_lossy(&bytes).into_owned();
     if cfg!(target_os = "macos") {
         let out = clip_output("pbpaste", &[]).ok_or("pbpaste failed")?;

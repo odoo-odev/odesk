@@ -530,45 +530,73 @@ fn read_file_version_in(base_home: &Path, raw_path: &str, hash: &str) -> Result<
 }
 
 #[tauri::command]
-pub fn list_agents_files() -> Result<AgentsTree, String> {
-    sync_agents_md_default();
-    list_agents_files_in(&home())
-}
-
-#[tauri::command]
-pub fn read_agents_file(path: String) -> Result<String, String> {
-    sync_agents_md_default();
-    read_agents_file_in(&home(), &path)
-}
-
-#[tauri::command]
-pub fn save_agents_file(path: String, content: String) -> Result<(), String> {
-    let base_home = home();
-    save_agents_file_in(&base_home, &path, &content)?;
-    if path == "AGENTS.md" {
+pub async fn list_agents_files() -> Result<AgentsTree, String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<AgentsTree, String> {
         sync_agents_md_default();
-    }
-    Ok(())
+        list_agents_files_in(&home())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub fn create_agents_file(path: String, content: Option<String>) -> Result<(), String> {
-    create_agents_file_in(&home(), &path, content.as_deref().unwrap_or(""))
+pub async fn read_agents_file(path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
+        sync_agents_md_default();
+        read_agents_file_in(&home(), &path)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub fn delete_agents_file(path: String) -> Result<(), String> {
-    delete_agents_file_in(&home(), &path)
+pub async fn save_agents_file(path: String, content: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        let base_home = home();
+        save_agents_file_in(&base_home, &path, &content)?;
+        if path == "AGENTS.md" {
+            sync_agents_md_default();
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub fn agents_file_history(path: String) -> Result<Vec<AgentsCommit>, String> {
-    file_history_in(&home(), &path)
+pub async fn create_agents_file(path: String, content: Option<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        create_agents_file_in(&home(), &path, content.as_deref().unwrap_or(""))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub fn read_agents_file_version(path: String, hash: String) -> Result<String, String> {
-    read_file_version_in(&home(), &path, &hash)
+pub async fn delete_agents_file(path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        delete_agents_file_in(&home(), &path)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn agents_file_history(path: String) -> Result<Vec<AgentsCommit>, String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<Vec<AgentsCommit>, String> {
+        file_history_in(&home(), &path)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn read_agents_file_version(path: String, hash: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
+        read_file_version_in(&home(), &path, &hash)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(all(test, unix))]
