@@ -5256,13 +5256,17 @@ function renderInstrFiles() {
   }
 }
 $("#instrBtn").onclick = openInstructions;
-$("#instrFolder").onchange = (e) => {
+$("#instrFolder").onchange = async (e) => {
+  if (!(await mayDiscard($("#instrModal")))) {
+    e.target.value = instr.folder;
+    return;
+  }
   instr.folder = e.target.value;
   $("#instrSaved").hidden = true;
   renderInstrFolder();
 };
-$("#instrGlobalEdit").onclick = () => {
-  $("#instrModal").hidden = true;
+$("#instrGlobalEdit").onclick = async () => {
+  if (!(await closeOverlay($("#instrModal")))) return;
   openTab("claude");
 };
 $("#instrSave").onclick = async () => {
@@ -6327,8 +6331,15 @@ async function openTab(tab) {
 }
 $$("#overlay nav [data-tab]").forEach((b) => (b.onclick = () => openTab(b.dataset.tab)));
 $("#openSettings").onclick = () => openTab("ui");
-$$("[data-close]").forEach((b) => (b.onclick = () => (b.closest(".overlay").hidden = true)));
-$$(".overlay").forEach((o) => o.addEventListener("click", (e) => e.target === o && (o.hidden = true)));
+/** Hide overlay `o`, unless it holds unsaved edits the user chooses to keep. */
+async function closeOverlay(o) {
+  if (o.hidden) return true;
+  if (!(await mayDiscard(o))) return false;
+  o.hidden = true;
+  return true;
+}
+$$("[data-close]").forEach((b) => (b.onclick = () => closeOverlay(b.closest(".overlay"))));
+$$(".overlay").forEach((o) => o.addEventListener("click", (e) => e.target === o && closeOverlay(o)));
 $$("#prefTheme button").forEach((b) => (b.onclick = () => setPref("theme", b.dataset.val)));
 $$("#prefLang button").forEach((b) => (b.onclick = () => setPref("lang", b.dataset.val)));
 $("#prefFeeder").onchange = (e) => setPref("feeder", e.target.checked);
@@ -7051,8 +7062,10 @@ document.addEventListener("contextmenu", (e) => {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     if ($(".modal.settings").classList.contains("full")) return $("[data-fullscreen]").click();
-    const hadOverlay = $$(".overlay").some((o) => !o.hidden);
-    $$(".overlay").forEach((o) => (o.hidden = true));
+    // Only the topmost overlay: one opened from another goes back to it.
+    const open = $$(".overlay").filter((o) => !o.hidden);
+    const hadOverlay = open.length > 0;
+    if (hadOverlay) closeOverlay(open.at(-1));
     closeSetup();
     $("#dirsPop").hidden = true;
     if (!hadOverlay && wiz.active && state.terms.size > 0) closeWizard();
@@ -8586,6 +8599,24 @@ const mdGet = (id) => {
   const box = mdEditor(id);
   return box.dirty ? box.ed.getMarkdown() : box.original;
 };
+/** The editor's text is now what is stored: closing it no longer asks. */
+function mdSaved(id, text) {
+  const box = editors[id];
+  if (!box) return;
+  box.original = text;
+  box.dirty = false;
+}
+/** Whether unsaved edits of the Markdown editors inside `root` may be dropped: asks when there are some. */
+async function mayDiscard(root) {
+  const dirty = Object.entries(editors).some(([id, box]) => box.dirty && root.contains($(`#${id}`)));
+  if (!dirty) return true;
+  return dialog.ask(T("md.discard_text"), {
+    title: T("md.discard_title"),
+    kind: "warning",
+    okLabel: T("md.discard_ok"),
+    cancelLabel: T("md.discard_cancel"),
+  });
+}
 function mdTheme() {
   const dark = isDark();
   $$(".toastui-editor-defaultUI").forEach((e) => e.classList.toggle("toastui-editor-dark", dark));
@@ -8751,6 +8782,7 @@ $("#sendPr").onclick = async () => {
       body: $("#prBody").value.trim() || title,
     });
     toast(T("skills.pr_done", { url }));
+    mdSaved("skillEd", mdGet("skillEd"));
     $("#cancelPr").click();
   } catch {
     /* toast already shown */
@@ -9107,6 +9139,7 @@ async function loadAgentsTree() {
 }
 
 async function selectAgentsFile(path) {
+  if (path !== currentAgentsFile && !(await mayDiscard($("#overlay")))) return;
   currentAgentsFile = path;
   $("#claudeMdPath").textContent = displayAgentsPath(path);
   $$("#agentsTree li.is-file, #agentsRefTree li.is-file").forEach((li) =>
@@ -9172,7 +9205,9 @@ async function loadHistory() {
 }
 
 $("#saveMd").onclick = async () => {
-  await call("save_agents_file", { path: currentAgentsFile, content: mdGet("mdEd") });
+  const content = mdGet("mdEd");
+  await call("save_agents_file", { path: currentAgentsFile, content });
+  mdSaved("mdEd", content);
   const key = currentAgentsFile.startsWith("~/") ? "md.saved_external" : "md.saved";
   toast(T(key, { file: currentAgentsFile }));
   await Promise.all([loadAgentsTree(), loadHistory(), loadAgentsMdLinks()]);
