@@ -1,9 +1,9 @@
 //! Root-directory profiles stored in `~/.config/odev-desk/profiles.json`.
 //!
 //! Each profile binds a set of root folders (e.g. `~/odoo`, `~/perso`) to workspace
-//! defaults: launcher template, accent colour, Odoo UI toggle, commit prompt, skills
-//! directories, and `CLAUDE.md` path. A conversation's profile is resolved from its
-//! working directory by longest matching root.
+//! defaults: launcher template, accent colour, Odoo UI toggle, commit prompt, browser and
+//! yolo mode. A conversation's profile is resolved from its working directory by longest
+//! matching root.
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
