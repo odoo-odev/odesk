@@ -2964,7 +2964,8 @@ function createTerminal(parent) {
   });
   // WebKitGTK can drop focus from xterm's hidden textarea on paste (e.g. context menu):
   // restore focus right away so the first Enter is never swallowed.
-  box.addEventListener("paste", () => requestAnimationFrame(() => term.focus()));
+  // Capture: xterm's textarea stops the paste event from reaching its parent.
+  box.addEventListener("paste", () => requestAnimationFrame(() => term.focus()), true);
   return { term, fit, box };
 }
 
@@ -3015,9 +3016,14 @@ async function ensureTerm(key, onExit) {
     },
     true,
   );
-  box.addEventListener("paste", (e) => {
-    if (!e.clipboardData?.getData("text/plain")) sendImageKey();
-  });
+  // Capture: xterm's textarea stops the paste event from reaching its parent.
+  box.addEventListener(
+    "paste",
+    (e) => {
+      if (!e.clipboardData?.getData("text/plain")) sendImageKey();
+    },
+    true,
+  );
   // The webview's own menu copies the page's selection, and xterm's is not one: nothing was copied.
   box.addEventListener("contextmenu", (e) => {
     e.preventDefault();
