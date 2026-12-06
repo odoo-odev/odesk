@@ -239,51 +239,64 @@ fn scan_from(path: &Path, scan: &mut Scan) {
             Ok(n) => {
                 let in_head = scan.offset < HEAD_BYTES;
                 scan.offset += n as u64;
-                let Ok(line) = std::str::from_utf8(&buf) else {
-                    continue;
-                };
-                if let Some(cwd) = record_cwd(line) {
-                    scan.last_cwd = Some(cwd);
-                }
-                let wanted = in_head
-                    || line.contains("\"custom-title\"")
-                    || line.contains("\"ai-title\"")
-                    || line.contains("\"last-prompt\"");
-                if !wanted {
-                    continue;
-                }
-                let Ok(v) = serde_json::from_str::<Value>(line) else {
-                    continue;
-                };
-                if in_head && scan.cwd.is_none() {
-                    scan.cwd = v.get("cwd").and_then(Value::as_str).map(str::to_string);
-                }
-                // Last record of each kind wins; an empty custom title resets it.
-                match v.get("type").and_then(Value::as_str) {
-                    Some("custom-title") => scan.custom = non_empty(&v, "customTitle"),
-                    Some("ai-title") => {
-                        if let Some(t) = non_empty(&v, "aiTitle") {
-                            scan.ai_title = Some(t);
-                        }
-                    }
-                    Some("last-prompt") => {
-                        if let Some(t) = non_empty(&v, "lastPrompt") {
-                            scan.last_prompt = Some(t);
-                        }
-                    }
-                    Some("user") if in_head => {
-                        if !scan.opened && v.get("isMeta").and_then(Value::as_bool) != Some(true) {
-                            scan.opened = true;
-                            scan.cleared_at = opens_with_clear(&v);
-                        }
-                        if scan.first_prompt.is_none() {
-                            scan.first_prompt = user_text(&v);
-                        }
-                    }
-                    _ => {}
+                if let Ok(line) = std::str::from_utf8(&buf) {
+                    scan_line(scan, line, in_head);
                 }
             }
         }
+    }
+}
+
+/// Lines worth parsing: the head of the file, and the records naming the conversation.
+fn wanted_line(line: &str, in_head: bool) -> bool {
+    in_head
+        || line.contains("\"custom-title\"")
+        || line.contains("\"ai-title\"")
+        || line.contains("\"last-prompt\"")
+}
+
+fn scan_line(scan: &mut Scan, line: &str, in_head: bool) {
+    if let Some(cwd) = record_cwd(line) {
+        scan.last_cwd = Some(cwd);
+    }
+    if !wanted_line(line, in_head) {
+        return;
+    }
+    let Ok(v) = serde_json::from_str::<Value>(line) else {
+        return;
+    };
+    if in_head && scan.cwd.is_none() {
+        scan.cwd = v.get("cwd").and_then(Value::as_str).map(str::to_string);
+    }
+    scan_record(scan, &v, in_head);
+}
+
+fn scan_record(scan: &mut Scan, v: &Value, in_head: bool) {
+    // Last record of each kind wins; an empty custom title resets it.
+    match v.get("type").and_then(Value::as_str) {
+        Some("custom-title") => scan.custom = non_empty(v, "customTitle"),
+        Some("ai-title") => {
+            if let Some(t) = non_empty(v, "aiTitle") {
+                scan.ai_title = Some(t);
+            }
+        }
+        Some("last-prompt") => {
+            if let Some(t) = non_empty(v, "lastPrompt") {
+                scan.last_prompt = Some(t);
+            }
+        }
+        Some("user") if in_head => scan_opening(scan, v),
+        _ => {}
+    }
+}
+
+fn scan_opening(scan: &mut Scan, v: &Value) {
+    if !scan.opened && v.get("isMeta").and_then(Value::as_bool) != Some(true) {
+        scan.opened = true;
+        scan.cleared_at = opens_with_clear(v);
+    }
+    if scan.first_prompt.is_none() {
+        scan.first_prompt = user_text(v);
     }
 }
 
