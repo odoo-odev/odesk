@@ -2,7 +2,8 @@ name: odesk
 
 # Every push on main builds the .rpm and .deb and publishes them on
 # packages.soez.be, so colleagues get the update with a plain `dnf upgrade` / `apt upgrade`.
-# It also builds the macOS .dmg (job build-macos), kept as a build artifact.
+# It also builds the macOS .dmg (job build-macos), kept as a build artifact, notarized when
+# the Apple secrets are set (see the job).
 # Package version = tauri.conf.json "version", release/revision = this workflow's run number
 # (a rebuild without a version bump still ships as an upgrade).
 on:
@@ -177,14 +178,34 @@ jobs:
           cargo clippy --quiet --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
           cargo test --quiet --manifest-path src-tauri/Cargo.toml
 
+      # One .dmg for Apple Silicon and Intel Macs. With an Apple Developer ID in the secrets,
+      # Tauri signs with it (APPLE_CERTIFICATE, a base64 .p12, imported in a temporary keychain)
+      # and notarizes (APPLE_ID, APPLE_PASSWORD: an app-specific password, APPLE_TEAM_ID), so
+      # Gatekeeper opens it without asking. Without them it is signed ad hoc ("-").
       - name: Build DMG
         shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           set -euo pipefail
-          # One .dmg for Apple Silicon and Intel Macs. Signed ad hoc ("-"): without an Apple
-          # Developer ID it is not notarized, so Gatekeeper asks to confirm the first opening.
-          npx tauri build --target universal-apple-darwin --bundles dmg --ci \
-            --config '{"bundle":{"macOS":{"signingIdentity":"-"}}}'
+          # A missing secret is an empty variable, which Tauri would take as set.
+          for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY \
+            APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            [ -n "${!v:-}" ] || unset "$v"
+          done
+          if [ -n "${APPLE_SIGNING_IDENTITY:-}" ] && [ -n "${APPLE_CERTIFICATE:-}" ]; then
+            [ -n "${APPLE_ID:-}" ] || echo "::warning::Signed with a Developer ID, not notarized (no APPLE_ID)."
+            npx tauri build --target universal-apple-darwin --bundles dmg --ci
+          else
+            unset APPLE_SIGNING_IDENTITY APPLE_CERTIFICATE APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
+            npx tauri build --target universal-apple-darwin --bundles dmg --ci \
+              --config '{"bundle":{"macOS":{"signingIdentity":"-"}}}'
+          fi
           mkdir -p "$RUNNER_TEMP/publish"
           cp -v src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg "$RUNNER_TEMP/publish/"
 
