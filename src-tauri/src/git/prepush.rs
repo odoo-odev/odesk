@@ -34,9 +34,16 @@ fn executable_hook(root: &Path) -> Option<PathBuf> {
     (meta.is_file() && meta.permissions().mode() & 0o111 != 0).then_some(hook)
 }
 
-/// Run the repository's `pre-push` hook for a push of HEAD to its upstream when
-/// `upstream`, else to `origin`. `None` when there is no hook.
-pub(super) fn run(root: &Path, upstream: bool) -> Option<GitOut> {
+/// The `pre-push` hook to run before a push: its path, arguments and stdin.
+pub(super) struct Plan {
+    pub(super) hook: PathBuf,
+    pub(super) args: Vec<String>,
+    pub(super) input: String,
+}
+
+/// The repository's `pre-push` hook for a push of HEAD to its upstream when `upstream`,
+/// else to `origin`, with what git would give it. `None` when there is no hook.
+pub(super) fn plan(root: &Path, upstream: bool) -> Option<Plan> {
     let hook = executable_hook(root)?;
     let local_sha = first_line(root, &["rev-parse", "HEAD"]).unwrap_or_default();
     let local_ref =
@@ -53,15 +60,24 @@ pub(super) fn run(root: &Path, upstream: bool) -> Option<GitOut> {
         false => None,
     };
     let remote = upstream_field("remotename").unwrap_or_else(|| "origin".into());
-    let remote_ref = upstream_field("remoteref");
+    let remote_ref = upstream_field("remoteref").unwrap_or_else(|| local_ref.clone());
     let remote_sha = upstream
         .then(|| first_line(root, &["rev-parse", "@{u}"]))
         .flatten();
     let url = first_line(root, &["remote", "get-url", "--", &remote]).unwrap_or_default();
-    let remote_ref = remote_ref.unwrap_or_else(|| local_ref.clone());
-    let input = hook_input(&local_ref, &local_sha, &remote_ref, remote_sha.as_deref());
-    let opts = Opts::write(COMMIT_TIMEOUT).stdin(&input);
-    Some(confined(&hook, root, &[&remote, &url], &opts))
+    Some(Plan {
+        hook,
+        args: vec![remote, url],
+        input: hook_input(&local_ref, &local_sha, &remote_ref, remote_sha.as_deref()),
+    })
+}
+
+/// Run the `pre-push` hook (see [`plan`]) confined. `None` when there is no hook.
+pub(super) fn run(root: &Path, upstream: bool) -> Option<GitOut> {
+    let plan = plan(root, upstream)?;
+    let args: Vec<&str> = plan.args.iter().map(String::as_str).collect();
+    let opts = Opts::write(COMMIT_TIMEOUT).stdin(&plan.input);
+    Some(confined(&plan.hook, root, &args, &opts))
 }
 
 #[cfg(test)]

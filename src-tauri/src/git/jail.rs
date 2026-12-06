@@ -21,6 +21,9 @@ const KEPT_ENV: &[&str] = &[
     "PATH",
     "HOME",
     "USER",
+    // Hooks run in the Output panel's terminal keep their colours.
+    "TERM",
+    "COLORTERM",
     "LOGNAME",
     "LANG",
     // Seatbelt lets git write to the per-user temporary folder; bwrap gives a fresh /tmp.
@@ -90,6 +93,24 @@ impl Line {
             args: args.iter().map(|a| a.to_string()).collect(),
             clear_env: false,
         }
+    }
+
+    /// The same, as a line for a shell (the Output panel's terminal), the environment
+    /// trimmed with `env -i` when confined.
+    pub(super) fn shell(&self) -> String {
+        let q = crate::pty::shell_quote;
+        let mut words: Vec<String> = Vec::new();
+        if self.clear_env {
+            words.extend(["env".into(), "-i".into()]);
+            for name in KEPT_ENV {
+                if let Ok(value) = env::var(name) {
+                    words.push(q(&format!("{name}={value}")));
+                }
+            }
+        }
+        words.push(q(&self.program.to_string_lossy()));
+        words.extend(self.args.iter().map(|a| q(a)));
+        words.join(" ")
     }
 
     /// The process to spawn, environment trimmed to [`KEPT_ENV`] when confined.

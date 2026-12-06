@@ -206,6 +206,7 @@ pub fn run() {
             git::git_commit,
             git::git_push,
             git::git_fetch,
+            git::git_script,
             git::git_remote,
             git::git_worktrees,
             git::pr::git_pr_info,

@@ -4584,19 +4584,10 @@ const lastLines = (s, n = 6) =>
     .filter((l) => l.trim())
     .slice(-n)
     .join("\n");
-/** The shell script of a commit, push or fetch, as the panel's buttons run them. */
-function gitScript(cmd, { message = "" } = {}) {
-  if (cmd === "git_fetch") return "git fetch --prune";
-  if (cmd === "git_push")
-    // No upstream yet: pushed to origin under the same name, and tracked.
-    return [
-      "if git rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1; then git push",
-      "elif git remote get-url origin >/dev/null 2>&1; then git push -u origin HEAD",
-      `else echo 'No upstream branch and no "origin" remote to push to.' >&2; false; fi`,
-    ].join("\n");
-  const end = `ODESK_MSG_${Date.now()}`;
-  return `git commit -F - <<'${end}'\n${message}\n${end}`;
-}
+/** The shell line of a commit, push or fetch for the repository of `path`, as the panel's buttons
+ * run it: written by the backend, which refuses a repository whose settings run a command and
+ * confines the commit and the hooks (git's jail). Rejects, with the reason toasted, when refused. */
+const gitScript = (cmd, path, { message = "" } = {}) => call("git_script", { path, cmd, message });
 /** Commit / push / fetch, in the Output panel: git and its hooks write there as they run, and
  * may ask (a passphrase); the end of it shows under the buttons. */
 async function gitRun(cmd, extra = {}) {
@@ -4608,12 +4599,10 @@ async function gitRun(cmd, extra = {}) {
   out.textContent = T("git.running");
   // What git and its hooks say, seen as it goes; a fetch only shows on a failure.
   if (cmd !== "git_fetch") showBp("out");
-  const res = await runOut({
-    title: T(`hist.${cmd}`),
-    label: GIT_CMDS[cmd],
-    script: gitScript(cmd, extra),
-    cwd: gitp.path,
-  });
+  const script = await gitScript(cmd, gitp.path, extra).catch(() => null);
+  const res = script
+    ? await runOut({ title: T(`hist.${cmd}`), label: GIT_CMDS[cmd], script, cwd: gitp.path })
+    : { ok: false, output: "" };
   gitp.busy = false;
   out.classList.add(res.ok ? "ok" : "ko");
   // The Output panel already holds what git said: one line here, the tail only for a fetch
@@ -4652,12 +4641,10 @@ async function pushFolders(paths) {
   showBp("out");
   const failed = [];
   for (const path of paths) {
-    const res = await runOut({
-      title: T("hist.git_push"),
-      label: "git push",
-      script: gitScript("git_push"),
-      cwd: path,
-    });
+    const script = await gitScript("git_push", path).catch(() => null);
+    const res = script
+      ? await runOut({ title: T("hist.git_push"), label: "git push", script, cwd: path })
+      : { ok: false };
     if (!res.ok) failed.push(baseName(path));
     gitCache.delete(path);
   }
@@ -5183,13 +5170,15 @@ const validBranch = (b) => /^[\w./-]+$/.test(b) && !/^[-/.]/.test(b) && !b.inclu
  * `gh pr create` for the current branch, pushed first when GitHub lacks its last commits (gh
  * cannot push without asking), on GitHub under its upstream's name.
  */
-function prScript({ base, title, body, draft }) {
+async function prScript({ base, title, body, draft }) {
   const end = `ODESK_PR_${Date.now()}`;
+  // Asked first: it refuses a repository whose settings run a command, before gh runs git there.
+  const push = await gitScript("git_push", gitp.path);
   return [
-    "branch=$(git symbolic-ref --quiet --short HEAD) || { echo 'Not on a branch (detached HEAD).' >&2; exit 1; }",
-    `[ "$branch" != ${shq(base)} ] || { echo ${shq(`The branch is the base itself: ${base}.`)} >&2; exit 1; }`,
+    `branch=$(git symbolic-ref --quiet --short HEAD) || { echo ${shq(T("git.not_on_branch"))} >&2; exit 1; }`,
+    `[ "$branch" != ${shq(base)} ] || { echo ${shq(T("pr.base_is_branch", { base }))} >&2; exit 1; }`,
     `if [ "$(git rev-list --count '@{u}..HEAD' 2>/dev/null)" != 0 ]; then`,
-    gitScript("git_push"),
+    push,
     "fi || exit 1",
     "up=$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null)",
     'case "$up" in origin/*) head=${up#origin/} ;; *) head=$branch ;; esac',
@@ -5218,12 +5207,15 @@ $("#prCreate").onclick = async () => {
   out.textContent = T("git.running");
   // gh, and the push before it, in the Output panel: seen as it goes, a passphrase answered there.
   showBp("out");
-  const res = await runOut({
-    title: T("hist.pr_create"),
-    label: `gh pr create --base ${args.base}${args.draft ? " --draft" : ""}`,
-    script: prScript(args),
-    cwd: gitp.path,
-  });
+  const script = await prScript(args).catch(() => null);
+  const res = script
+    ? await runOut({
+        title: T("hist.pr_create"),
+        label: `gh pr create --base ${args.base}${args.draft ? " --draft" : ""}`,
+        script,
+        cwd: gitp.path,
+      })
+    : { ok: false, output: "" };
   btn.disabled = false;
   out.classList.add(res.ok ? "ok" : "ko");
   out.textContent = `${res.ok ? T("git.done") : T("git.failed")} ${T("git.see_output")}`;
