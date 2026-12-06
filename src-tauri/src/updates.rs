@@ -8,6 +8,9 @@
 //! - Claude Code: the version file of its release channel (`autoUpdatesChannel` in
 //!   `~/.claude/settings.json`, `latest` by default) used by the native installer,
 //!   or the npm dist-tag of the same name.
+//! - Odesk itself (Linux): the version the package manager would install, read from its
+//!   cache only (`dnf -C`, `apt-cache`): no request of its own, and nothing for a build that
+//!   was not installed from the packages.
 
 use crate::config::cfg_get;
 use crate::pty::shell_quote;
@@ -27,6 +30,16 @@ const COPILOT_LATEST: &str = "https://registry.npmjs.org/@github/copilot/latest"
 const AGY_MANIFEST_BASE: &str =
     "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests";
 
+/// The newest odesk package the package manager knows of, from its cache.
+const ODESK_LATEST: &str = "if command -v dnf >/dev/null 2>&1; then \
+dnf -C -q repoquery --latest-limit=1 --queryformat '%{version}\\n' odesk 2>/dev/null; \
+else apt-cache policy odesk 2>/dev/null | sed -n 's/^ *Candidate: *//p'; fi";
+
+/// Upgrades the odesk package, with the password typed in the terminal.
+const ODESK_UPGRADE: &str =
+    "if command -v dnf >/dev/null 2>&1; then sudo dnf upgrade --refresh odesk; \
+else sudo apt-get update && sudo apt-get install --only-upgrade odesk; fi";
+
 /// Where the odev checkout is and what it is on, as `key=value` lines.
 const ODEV_REPO_SCRIPT: &str = r#"cd "$(dirname "$(readlink -f "$(command -v odev)")")" &&
 printf 'dir=%s\nbranch=%s\nurl=%s\n' "$(git rev-parse --show-toplevel)" "$(git symbolic-ref --short -q HEAD)" "$(git remote get-url origin)""#;
@@ -44,6 +57,7 @@ pub struct UpdateStatus {
     claude: Upd,
     copilot: Upd,
     agy: Upd,
+    odesk: Upd,
 }
 
 static CACHE: Mutex<Option<(Instant, UpdateStatus)>> = Mutex::new(None);
@@ -250,6 +264,24 @@ fn json_upd(current: &Out, latest: &Out) -> Upd {
     }
 }
 
+/// `0.14.2` from dnf, `0.14.2-53` from apt (its Debian revision dropped); apt's `(none)` is none.
+fn package_version(text: &str) -> Option<String> {
+    let line = text.lines().map(str::trim).rfind(|l| !l.is_empty())?;
+    let ver = line.split_once('-').map_or(line, |(v, _)| v);
+    parse_version(ver).map(|_| ver.to_string())
+}
+
+fn odesk_upd(latest: &Out) -> Upd {
+    let current = Some(env!("CARGO_PKG_VERSION").to_string());
+    let latest = latest.ok().then(|| package_version(&latest.text)).flatten();
+    Upd {
+        update_available: is_newer(latest.as_deref(), current.as_deref()),
+        current,
+        latest,
+    }
+}
+
+/// Odesk is left out: a build not installed from the packages never has a latest version.
 fn all_latest_known(s: &UpdateStatus) -> bool {
     [&s.odev, &s.claude, &s.copilot, &s.agy]
         .iter()
@@ -282,6 +314,11 @@ fn compute_updates() -> UpdateStatus {
         copilot_latest,
         "agy --version".into(),
         agy_latest,
+        if cfg!(target_os = "linux") {
+            ODESK_LATEST.into()
+        } else {
+            "false".into()
+        },
     ]);
     let odev_current = outs[0]
         .ok()
@@ -292,6 +329,7 @@ fn compute_updates() -> UpdateStatus {
         claude: claude_upd(&outs[2], &outs[3]),
         copilot: json_upd(&outs[4], &outs[5]),
         agy: json_upd(&outs[6], &outs[7]),
+        odesk: odesk_upd(&outs[8]),
     };
     *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), status.clone()));
     status
@@ -306,8 +344,8 @@ pub async fn update_status() -> UpdateStatus {
         .unwrap_or_default()
 }
 
-/// The command updating each tool of `keys` (`odev`, `claude`, `copilot`, `agy`, or `all`
-/// for odev and Claude Code), one after the other, for a task terminal.
+/// The command updating each tool of `keys` (`odev`, `claude`, `copilot`, `agy`, `odesk`, or
+/// `all` for odev and Claude Code), one after the other, for a task terminal.
 #[tauri::command]
 pub fn update_command(keys: Vec<String>) -> Result<String, String> {
     let line = update_line(&keys).ok_or("Nothing to update.")?;
@@ -322,6 +360,7 @@ fn update_line(keys: &[String]) -> Option<String> {
             "claude" => &["claude"],
             "copilot" => &["copilot"],
             "agy" => &["agy"],
+            "odesk" => &["odesk"],
             "all" => &["odev", "claude"],
             _ => &[],
         };
@@ -331,7 +370,13 @@ fn update_line(keys: &[String]) -> Option<String> {
             }
         }
     }
-    let parts: Vec<String> = tools.iter().map(|t| format!("{t} update")).collect();
+    let parts: Vec<String> = tools
+        .iter()
+        .map(|t| match *t {
+            "odesk" => ODESK_UPGRADE.to_string(),
+            t => format!("{t} update"),
+        })
+        .collect();
     (!parts.is_empty()).then(|| parts.join(" && "))
 }
 
@@ -351,6 +396,16 @@ mod tests {
             Some("agy update")
         );
         assert_eq!(update_line(&keys(&["x"])), None);
+        let odesk = update_line(&keys(&["odesk"])).unwrap();
+        assert!(odesk.contains("sudo dnf upgrade --refresh odesk"));
+    }
+
+    #[test]
+    fn package_versions_lose_their_revision() {
+        assert_eq!(package_version("0.14.2\n").as_deref(), Some("0.14.2"));
+        assert_eq!(package_version("0.15.0-53").as_deref(), Some("0.15.0"));
+        assert_eq!(package_version("(none)"), None);
+        assert_eq!(package_version(""), None);
     }
 
     #[test]

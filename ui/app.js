@@ -6288,6 +6288,7 @@ const UPDATES = {
   claude: "upd.title_claude",
   copilot: "upd.title_copilot",
   agy: "upd.title_agy",
+  odesk: "upd.title_odesk",
   all: "upd.title_all",
 };
 const UPDATE_TOOLS = [
@@ -6295,6 +6296,7 @@ const UPDATE_TOOLS = [
   ["claude", "Claude Code"],
   ["copilot", "Copilot"],
   ["agy", "Antigravity"],
+  ["odesk", "Odesk"],
 ];
 let lastUpdates = null;
 async function runUpdateKeys(keys) {
@@ -6302,7 +6304,9 @@ async function runUpdateKeys(keys) {
   if (!valid.length) return;
   const title = valid.length > 1 ? T("upd.title_all") : T(UPDATES[valid[0]]);
   const cmd = await call("update_command", { keys: valid }).catch(() => null);
-  if (cmd) runTask(title, cmd, () => statusVersions(true));
+  // The new Odesk is installed, not running: it starts with the next launch.
+  const after = () => (statusVersions(true), valid.includes("odesk") && toast(T("upd.odesk_restart")));
+  if (cmd) runTask(title, cmd, after);
 }
 function toggleMenu(open) {
   if (open) closeMenus();
@@ -7326,8 +7330,8 @@ $("#dbgCopy").onclick = async () => {
 };
 
 // ------------------------------------------------------------------ update banner
-// odev and Claude Code cannot update themselves inside the sandbox: say when either has a new
-// version, at start and every 6 h. "Later" hides the banner until a newer version comes out.
+// odev and Claude Code cannot update themselves inside the sandbox, and Odesk's own package is
+// upgraded by the system: say when one has a new version, at start and every 6 h. "Later" hides the banner until a newer version comes out.
 async function checkUpdates() {
   let st;
   try {
@@ -7341,6 +7345,7 @@ async function checkUpdates() {
     const u = st[k];
     const btn = $(`#updMenu [data-upd="${k}"]`);
     if (btn && (k === "copilot" || k === "agy")) btn.hidden = !u?.current;
+    if (btn && k === "odesk") btn.hidden = !u?.update_available;
     if (u?.update_available && state.prefs.skipUpdate?.[k] !== u.latest) items.push({ k, name, ...u });
   }
   const bar = $("#updBanner");

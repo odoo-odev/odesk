@@ -56,6 +56,9 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   (`odev ai-token`), jamais par Odesk ; un avertissement signale un token trop large. Le `gh` de la machine n'est pas
   concerné, la sandbox ne le voit pas.
 - **Canal de mise à jour d'odev** (`main` / `beta`) dans Avancé, sans éditer `odev.cfg`.
+- **Mise à jour d'Odesk** (Linux) : le bandeau des mises à jour signale un paquet `odesk` plus récent, lu dans le
+  cache de dnf ou d'apt (aucune requête d'Odesk), et le menu lance `dnf upgrade` / `apt-get install --only-upgrade`
+  dans un terminal ; relancer Odesk ensuite.
 - **Tokens d'une conversation** Claude, sommés depuis son transcript (lecture seule) et affichés dans la barre
   d'état avec un coût estimé « ≈ » ; la table de prix se règle dans Avancé.
 - **Vérification de la configuration** et assistant de première installation.

@@ -335,6 +335,10 @@ const I18N = {
     "upd.title_copilot": "Update: Copilot CLI",
     "upd.title_agy": "Update: Antigravity CLI",
     "upd.title_all": "Update: all tools",
+    "upd.odesk": "Odesk",
+    "upd.odesk_sub": "package upgrade · restart Odesk after it",
+    "upd.title_odesk": "Update: Odesk",
+    "upd.odesk_restart": "Odesk is updated: restart it to use the new version.",
 
     // empty state
 
@@ -1427,6 +1431,10 @@ const I18N = {
     "upd.title_copilot": "Mise à jour : Copilot CLI",
     "upd.title_agy": "Mise à jour : Antigravity CLI",
     "upd.title_all": "Mise à jour : tous les outils",
+    "upd.odesk": "Odesk",
+    "upd.odesk_sub": "mise à jour du paquet · relancer Odesk ensuite",
+    "upd.title_odesk": "Mise à jour : Odesk",
+    "upd.odesk_restart": "Odesk est à jour : le relancer pour utiliser la nouvelle version.",
     "sb.live": "● {n} en cours",
     "sb.live_tip": "Terminaux ouverts",
     "sb.session_tip": "Copier l'identifiant de session",
