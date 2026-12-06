@@ -246,10 +246,32 @@ pub async fn export_session(id: String) -> Result<String, String> {
     .map_err(|e| e.to_string())?
 }
 
-/// Write `content` to `path`, a file the user picked in a save dialog.
+/// Ask where to save `content` (a Markdown file named `name` by default) and write it
+/// there: the dialog is opened here, so only a path the user picked is ever written.
+/// `None` when the dialog was cancelled, else the path written.
 #[tauri::command]
-pub fn write_text_file(path: String, content: String) -> Result<(), String> {
-    fs::write(&path, content).map_err(|e| format!("Cannot write {path}: {e}"))
+pub async fn save_markdown(
+    app: tauri::AppHandle,
+    name: String,
+    content: String,
+) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    tauri::async_runtime::spawn_blocking(move || {
+        let picked = app
+            .dialog()
+            .file()
+            .set_file_name(name)
+            .add_filter("Markdown", &["md"])
+            .blocking_save_file();
+        let Some(picked) = picked else {
+            return Ok(None);
+        };
+        let path = picked.into_path().map_err(|e| e.to_string())?;
+        fs::write(&path, content).map_err(|e| format!("Cannot write {}: {e}", path.display()))?;
+        Ok(Some(path.to_string_lossy().into_owned()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]

@@ -1846,9 +1846,8 @@ async function exportSession(s) {
         .trim()
         .slice(0, 60) || s.id
     }.md`;
-    const path = await dialog.save({ defaultPath: name, filters: [{ name: "Markdown", extensions: ["md"] }] });
+    const path = await call("save_markdown", { name, content: md });
     if (!path) return;
-    await call("write_text_file", { path, content: md });
     toast(T("conv.exported", { path: shortPath(path) }));
   } catch {
     /* toast shown */

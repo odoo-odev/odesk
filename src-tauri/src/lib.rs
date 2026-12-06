@@ -96,7 +96,7 @@ pub fn run() {
             sessions::rename_session,
             search::search_sessions,
             search::export_session,
-            search::write_text_file,
+            search::save_markdown,
             pty::pty_spawn,
             pty::pty_spawn_shell,
             pty::pty_write,
