@@ -21,6 +21,7 @@ mod setup;
 mod skills;
 mod system;
 mod targets;
+mod task_copy;
 mod tokens;
 mod transcript;
 mod trust;
@@ -222,6 +223,7 @@ pub fn run() {
             system::open_url,
             system::copy_text,
             system::paste_text,
+            task_copy::task_copy,
             git::conversation_worktrees,
             git::generate_commit_message,
             config::get_conv_settings,

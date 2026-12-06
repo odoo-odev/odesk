@@ -3564,6 +3564,15 @@ body.open-tabs #newConv {
 #taskCmd {
   margin-top: 4px;
 }
+.task-copy {
+  margin: 0 0 4px;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.task-copy.ok {
+  color: var(--ok);
+  font-weight: 600;
+}
 
 /* folder under each tab's title (Settings → Interface → Folder under the tabs) */
 .tab.two-lines {

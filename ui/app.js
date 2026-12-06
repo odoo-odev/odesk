@@ -5726,7 +5726,28 @@ function taskIdOf(value) {
   if (/^\d+$/.test(v)) return v;
   return v.match(/(?:[?#&]id=|\/(?:tasks?|my-tasks|project\.task)\/)(\d+)/)?.[1] || "";
 }
+// What the clipboard holds, asked when the task step shows and when the window comes back: a
+// description copied out of Odoo is read by odev at once (no Enter in the terminal), and the
+// browser may name its task (Chrome does, Firefox does not).
+let taskCopy = null;
+async function checkTaskCopy() {
+  if (!wizVisible() || !isTaskMode()) return;
+  taskCopy = await call("task_copy").catch(() => null);
+  renderTaskCopy();
+}
+function renderTaskCopy() {
+  const el = $("#taskCopy");
+  el.hidden = !taskCopy;
+  if (!taskCopy) return;
+  const { odoo, task } = taskCopy;
+  const delivers = wiz.mode === "analyze" && state.taskCommands?.analyze_task;
+  el.classList.toggle("ok", odoo);
+  if (!odoo) el.textContent = T("task.copy_none");
+  else if (task) el.textContent = T("task.copy_task", { id: task });
+  else el.textContent = T(delivers ? "task.copy_no_id" : "task.copy_odoo");
+}
 function renderWizTask(d) {
+  renderTaskCopy();
   $("#taskIdBox").hidden = !(wiz.mode === "analyze" && state.taskCommands?.analyze_task);
   $("#taskId").value = d.taskId || "";
   $("#taskComment").value = d.taskComment || "";
@@ -5810,6 +5831,7 @@ function focusWizard() {
   renderWizFiles();
   renderTabs();
   syncConvBar();
+  checkTaskCopy();
   renderTip();
   $("#wizNext").focus();
 }
@@ -6340,6 +6362,7 @@ $$("#wizMode button").forEach(
       wiz.mode = b.dataset.mode;
       wiz.step = 0;
       renderWizard();
+      checkTaskCopy();
     }),
 );
 $("#wizPrompt").oninput = (e) => {
@@ -9988,6 +10011,7 @@ window.addEventListener("unhandledrejection", (e) =>
   listen("sessions-changed", refreshSoon);
   listen("net-event", onNetEvent);
   window.addEventListener("focus", () => {
+    checkTaskCopy();
     const t = state.terms.get(state.current?.key);
     if (t && (t.waiting || t.notified)) {
       t.notified = false;

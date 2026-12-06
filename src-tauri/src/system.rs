@@ -500,7 +500,7 @@ pub struct Clip {
 const CLIP_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Standard output of a clipboard tool, None when it is missing, fails or times out.
-fn clip_output(prog: &str, args: &[&str]) -> Option<Vec<u8>> {
+pub(crate) fn clip_output(prog: &str, args: &[&str]) -> Option<Vec<u8>> {
     let mut child = Command::new(prog)
         .args(args)
         .stdin(Stdio::null())
