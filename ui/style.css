@@ -1811,7 +1811,7 @@ body.starting #profileSwitch {
   width: max-content;
   min-width: 230px;
   max-width: calc(100vw - 16px);
-  z-index: 30;
+  z-index: 45; /* above the list slid in over the terminal (41) */
 }
 .menu.ctx button {
   flex-direction: row;
@@ -1858,7 +1858,7 @@ body.starting #profileSwitch {
   margin: 4px 6px;
 }
 #subMenu {
-  z-index: 31;
+  z-index: 46;
 }
 /* readable list tools and group counts */
 .tool-btn .ti {
