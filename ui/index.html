@@ -1507,6 +1507,21 @@
                 <button class="btn sm" id="foldersRefresh" data-i18n="folders.refresh">↻ Refresh</button>
               </div>
             </div>
+            <div class="row folders-tools">
+              <input
+                class="input"
+                id="foldersSearch"
+                type="search"
+                placeholder="Filter by name or folder"
+                aria-label="Filter by name or folder"
+                data-i18n-placeholder="folders.search"
+                data-i18n-aria="folders.search"
+              />
+              <label class="folders-all"
+                ><input type="checkbox" class="switch" id="foldersAllConv" />
+                <span data-i18n="folders.all_conv">Every conversation</span></label
+              >
+            </div>
             <p class="hint" id="foldersSummary"></p>
             <p class="hint" id="foldersEmpty" data-i18n="folders.empty" hidden>No extra folders configured.</p>
             <div id="foldersList" class="stack"></div>

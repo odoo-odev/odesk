@@ -1476,6 +1476,21 @@ body.starting #profileSwitch {
   gap: 10px;
   padding: 14px 16px;
 }
+.folders-tools {
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.folders-tools .input {
+  flex: 1;
+}
+.folders-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
 .dom-card .hint,
 .folder-card .hint {
   margin: 0;

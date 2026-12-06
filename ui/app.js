@@ -6922,20 +6922,43 @@ function updateFoldersBadge(warnings) {
   badge.hidden = !warnings;
   badge.textContent = warnings ? String(warnings) : "";
 }
-async function renderFoldersAudit() {
-  const report = await call("audit_folders").catch(() => null);
+let lastFolderAudit = null;
+const folderAuditWarns = (entry) => entry.tooMany || entry.dirs.some((d) => d.blocked || d.risky || d.missing);
+// A conversation with a folder or two is the usual case: only those with a warning are worth a look.
+const folderAuditShown = (entry) =>
+  entry.scope !== "conversation" || $("#foldersAllConv").checked || folderAuditWarns(entry);
+function folderAuditMatches(entry, q) {
+  if (!q) return true;
+  const hay = [folderAuditLabel(entry), entry.key, ...entry.dirs.flatMap((d) => [d.path, d.resolved])];
+  return hay.some((s) => (s || "").toLowerCase().includes(q));
+}
+function renderFoldersList() {
+  const report = lastFolderAudit;
   if (!report) return;
-  lastFolderAuditPath = report.configPath || "";
-  updateFoldersBadge(report.warningCount);
-  $("#foldersSummary").textContent = T("folders.summary", {
+  const q = $("#foldersSearch").value.trim().toLowerCase();
+  // A search looks through every entry: "where is this folder used?" must not miss a conversation.
+  const kept = q ? report.entries : report.entries.filter(folderAuditShown);
+  const hidden = report.entries.length - kept.length;
+  const summary = T("folders.summary", {
     total: report.totalDirs,
     entries: report.entries.length,
     warnings: report.warningCount,
   });
+  $("#foldersSummary").textContent = hidden ? `${summary} · ${T("folders.hidden", { n: hidden })}` : summary;
   $("#foldersEmpty").hidden = report.entries.length > 0;
-  $("#foldersList").replaceChildren(...report.entries.map(folderAuditCard));
+  $("#foldersList").replaceChildren(...kept.filter((e) => folderAuditMatches(e, q)).map(folderAuditCard));
+}
+async function renderFoldersAudit() {
+  const report = await call("audit_folders").catch(() => null);
+  if (!report) return;
+  lastFolderAuditPath = report.configPath || "";
+  lastFolderAudit = report;
+  updateFoldersBadge(report.warningCount);
+  renderFoldersList();
 }
 $("#foldersRefresh").onclick = () => renderFoldersAudit();
+$("#foldersSearch").oninput = renderFoldersList;
+$("#foldersAllConv").onchange = renderFoldersList;
 $("#foldersReveal").onclick = () => lastFolderAuditPath && invoke("reveal_path", { path: lastFolderAuditPath });
 $("#histClear").onclick = () => {
   try {

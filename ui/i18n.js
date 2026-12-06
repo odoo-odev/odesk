@@ -1066,6 +1066,9 @@ const I18N = {
     "folders.missing": "Missing on disk",
     "folders.remove": "Remove {path}",
     "folders.removed": "Folder removed",
+    "folders.search": "Filter by name or folder",
+    "folders.all_conv": "Every conversation",
+    "folders.hidden": "{n} conversation(s) without warning hidden",
     "nav.domains": "Allowed domains",
     "dom.title": "Allowed domains",
     "dom.sub":
@@ -2174,6 +2177,9 @@ const I18N = {
     "folders.missing": "Introuvable sur le disque",
     "folders.remove": "Retirer {path}",
     "folders.removed": "Dossier retiré",
+    "folders.search": "Filtrer par nom ou dossier",
+    "folders.all_conv": "Toutes les conversations",
+    "folders.hidden": "{n} conversation(s) sans alerte masquée(s)",
     "nav.domains": "Domaines autorisés",
     "dom.title": "Domaines autorisés",
     "dom.sub":
