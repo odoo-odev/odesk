@@ -31,9 +31,11 @@ const KEPT_ENV: &[&str] = &[
 ];
 
 /// Files of the home git reads (user settings).
+#[cfg(target_os = "linux")]
 const HOME_GIT_FILES: &[&str] = &[".gitconfig", ".config/git"];
 
 /// Home folders a hook may need to read: tool installations, never settings or secrets.
+#[cfg(target_os = "linux")]
 const HOME_TOOL_DIRS: &[&str] = &[
     ".local/bin",
     ".local/share/pipx",
@@ -182,6 +184,7 @@ fn repository_roots(git: &Path, dir: &Path) -> Vec<PathBuf> {
 
 /// The PATH folders under the home, with the virtualenv each belongs to (its `python`
 /// links into `lib/`), so a tool installed there still starts.
+#[cfg(target_os = "linux")]
 fn home_path_dirs(home: &Path, path: &std::ffi::OsStr) -> Vec<PathBuf> {
     env::split_paths(path)
         .filter(|p| p.starts_with(home) && p != home)
@@ -193,6 +196,7 @@ fn home_path_dirs(home: &Path, path: &std::ffi::OsStr) -> Vec<PathBuf> {
 }
 
 /// Folders and files of the home the jail shows, read-only.
+#[cfg(target_os = "linux")]
 fn home_reads(home: &Path) -> Vec<PathBuf> {
     let mut reads: Vec<PathBuf> = HOME_GIT_FILES
         .iter()
@@ -342,7 +346,7 @@ fn confine(
     })
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
 
