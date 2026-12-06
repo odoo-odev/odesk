@@ -4615,8 +4615,7 @@ async function gitRun(cmd, extra = {}) {
   out.hidden = false;
   out.className = "git-out";
   out.textContent = T("git.running");
-  // What git and its hooks say, seen as it goes; a fetch only shows on a failure.
-  if (cmd !== "git_fetch") showBp("out");
+  // The Output panel stays closed: it opens on a click, a failure, or a question (runOut).
   const script = await gitScript(cmd, gitp.path, extra).catch(() => null);
   const res = script
     ? await runOut({ title: T(`hist.${cmd}`), label: GIT_CMDS[cmd], script, cwd: gitp.path })
@@ -4655,8 +4654,7 @@ async function pushFolders(paths) {
   const btn = $("#quickPush");
   btn.disabled = true;
   btn.textContent = T("git.running");
-  // A push is watched: the panel shows its output as it goes (a passphrase, a hook, the URL).
-  showBp("out");
+  // Output opens by itself only on a failure or a question (a passphrase): see runOut.
   const failed = [];
   for (const path of paths) {
     const script = await gitScript("git_push", path).catch(() => null);
@@ -4872,6 +4870,9 @@ $("#sbOut").onclick = () => showBp("out").term.focus();
  * { ok, output } once it ends: ok is its exit status, printed by the script itself as it ends
  * (OSC 7770), the terminal of a shell telling nothing of it.
  */
+/** The output ends on a question waiting for an answer (`…passphrase for key 'x': `, `(yes/no)? `),
+ * not on a progress line (`Compressing objects:  50% (14/28)`) or a hook still at work. */
+const asksAnswer = (output) => /[:?]\s*$/.test(output.split(/[\r\n]/).pop());
 function runOut({ title, label, script, cwd }) {
   const job = bp.queue.then(
     () =>
@@ -4907,10 +4908,10 @@ function runOut({ title, label, script, cwd }) {
             await listen(`pty-data-${id}`, (e) => {
               term.write(e.payload);
               output += e.payload;
-              // Nothing more for a while, on a line not ended: it waits for an answer, show it.
+              // Nothing more for a while after a question (a passphrase, a host key): show it.
               clearTimeout(quiet);
               quiet = setTimeout(() => {
-                if (bp.run?.id === id && !/\n\s*$/.test(output)) showBp("out").term.focus();
+                if (bp.run?.id === id && asksAnswer(output)) showBp("out").term.focus();
               }, 1500);
             }),
           );
@@ -5216,8 +5217,7 @@ $("#prCreate").onclick = async () => {
   }
   btn.disabled = true;
   out.textContent = T("git.running");
-  // gh, and the push before it, in the Output panel: seen as it goes, a passphrase answered there.
-  showBp("out");
+  // gh, and the push before it, in the Output panel: opened by itself on a failure or a question.
   const script = await prScript(args).catch(() => null);
   const res = script
     ? await runOut({
