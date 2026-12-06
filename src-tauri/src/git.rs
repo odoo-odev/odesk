@@ -585,7 +585,17 @@ pub async fn git_script(
     message: Option<String>,
 ) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        script::line(&path, &cmd, message.as_deref().unwrap_or_default())
+        script::line(&path, &cmd, message.as_deref().unwrap_or_default()).map(crate::trust::issue)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The shell line the Output panel runs to open a pull request (see [`script`]).
+#[tauri::command]
+pub async fn pr_script(path: String, pr: script::Pr) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        script::pr_line(&path, &pr).map(crate::trust::issue)
     })
     .await
     .map_err(|e| e.to_string())?

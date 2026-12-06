@@ -3171,9 +3171,11 @@ async function spawnPrepared(key, cur, t) {
         rows: t.term.rows,
         scannedDirs,
       })
-    : await call("pty_spawn_shell", {
+    : await call("pty_spawn_template", {
         id: safeKey(key),
-        command: launchLine(run),
+        template: launcherFor(cur.draft.cwd),
+        vals: launchVals(run),
+        lang: getLang(),
         cwd: cur.draft.cwd || null,
         cols: t.term.cols,
         rows: t.term.rows,
@@ -4695,12 +4697,17 @@ async function revealPath(path) {
 async function openFolder(dir) {
   const tpl = (state.prefs.folderCmd || "").trim();
   if (!dir || !tpl) return revealPath(dir);
-  const command = renderLauncher(tpl, { dir });
   try {
-    await call("open_detached", { command, cwd: dir });
+    const command = await call("open_detached", {
+      kind: "folder",
+      template: tpl,
+      vals: { dir },
+      cwd: dir,
+      lang: getLang(),
+    });
     logRun({ title: T("hist.folder"), command, cwd: dir, ok: true, output: "" });
   } catch (e) {
-    logRun({ title: T("hist.folder"), command, cwd: dir, ok: false, output: String(e) });
+    logRun({ title: T("hist.folder"), command: tpl, cwd: dir, ok: false, output: String(e) });
   }
 }
 /** A shell on this machine in `dir`, in the bottom panel: for what the conversation cannot do. */
@@ -4897,11 +4904,11 @@ function runOut({ title, label, script, cwd }) {
               finish(code === "0");
             }),
           );
-          const wrapped = `${script}\nprintf '\\033]7770;%s\\007' "$?"`;
           try {
             await invoke("pty_spawn_shell", {
               id,
-              command: `exec /bin/sh -c ${shq(wrapped)}`,
+              command: script,
+              reportExit: true,
               cwd: cwd || null,
               cols: term.cols,
               rows: term.rows,
@@ -5008,12 +5015,12 @@ $("#bpResizer").onkeydown = (e) => {
 /** Open a folder in the user's editor (Settings → Advanced, default `code {dir}`). */
 async function openInEditor(dir) {
   if (!dir) return;
-  const command = renderLauncher(state.prefs.editorCmd || "code {dir}", { dir });
+  const template = state.prefs.editorCmd || "code {dir}";
   try {
-    await call("open_detached", { command, cwd: dir });
+    const command = await call("open_detached", { kind: "editor", template, vals: { dir }, cwd: dir, lang: getLang() });
     logRun({ title: T("hist.editor"), command, cwd: dir, ok: true, output: "" });
   } catch (e) {
-    logRun({ title: T("hist.editor"), command, cwd: dir, ok: false, output: String(e) });
+    logRun({ title: T("hist.editor"), command: template, cwd: dir, ok: false, output: String(e) });
   }
 }
 $("#gitBtn").onclick = () => (dockOpen() ? setDock(false) : openGitPanel());
@@ -5170,23 +5177,11 @@ const validBranch = (b) => /^[\w./-]+$/.test(b) && !/^[-/.]/.test(b) && !b.inclu
  * `gh pr create` for the current branch, pushed first when GitHub lacks its last commits (gh
  * cannot push without asking), on GitHub under its upstream's name.
  */
-async function prScript({ base, title, body, draft }) {
-  const end = `ODESK_PR_${Date.now()}`;
-  // Asked first: it refuses a repository whose settings run a command, before gh runs git there.
-  const push = await gitScript("git_push", gitp.path);
-  return [
-    `branch=$(git symbolic-ref --quiet --short HEAD) || { echo ${shq(T("git.not_on_branch"))} >&2; exit 1; }`,
-    `[ "$branch" != ${shq(base)} ] || { echo ${shq(T("pr.base_is_branch", { base }))} >&2; exit 1; }`,
-    `if [ "$(git rev-list --count '@{u}..HEAD' 2>/dev/null)" != 0 ]; then`,
-    push,
-    "fi || exit 1",
-    "up=$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null)",
-    'case "$up" in origin/*) head=${up#origin/} ;; *) head=$branch ;; esac',
-    `gh pr create --base ${shq(base)} --head "$head" --title ${shq(title)} --body-file -${draft ? " --draft" : ""} <<'${end}'`,
-    body,
-    end,
-  ].join("\n");
-}
+const prScript = (pr) =>
+  call("pr_script", {
+    path: gitp.path,
+    pr: { ...pr, notOnBranch: T("git.not_on_branch"), baseIsBranch: T("pr.base_is_branch", { base: pr.base }) },
+  });
 $("#prCreate").onclick = async () => {
   const btn = $("#prCreate");
   const args = {
@@ -5454,7 +5449,6 @@ $("#popApply").onclick = async () => {
 // conversation, then on the mode last started. The Odoo database or version, if any, is
 // simply said in the first message.
 const WIZ_STEPS = { conv: ["cwd"], feed: ["feed"], analyze: ["task"], scaffold: ["task"] };
-const FEEDER_URL = "https://raw.githubusercontent.com/odoo-ps/odoo-feeder/main/feed.sh";
 const wiz = { mode: "conv", step: 0, draft: null, targets: null, open: false, active: false, dirty: false };
 const wizStep = () => WIZ_STEPS[wiz.mode][wiz.step];
 const wizVisible = () => wiz.active || !state.current;
@@ -5465,7 +5459,7 @@ const wizVisible = () => wiz.active || !state.current;
 // the client's repository from it, scaffold writes the module in it (its --path default).
 const TASK_DOCS = "~/.config/odev-desk/task-docs";
 const isTaskMode = () => wiz.mode === "analyze" || wiz.mode === "scaffold";
-function taskCommand(d, docs) {
+function taskArgs(d, docs) {
   // The analysis command is `analysis` in today's plugins, `analyze` in older ones.
   const name = wiz.mode === "analyze" ? state.taskCommands?.analyze || "analyze" : wiz.mode;
   const args = [name, "--paste"];
@@ -5478,7 +5472,13 @@ function taskCommand(d, docs) {
   // The note goes as the typed prompt, as for `odev ai`: odev puts the pasted task after it.
   const note = [docs?.names.length && T("task.docs_note", { files: docs.names.join(", ") }), d.taskComment?.trim()];
   if (note.some(Boolean)) args.push(note.filter(Boolean).join(" "));
-  return `odev ${args.map(shq).join(" ")}`;
+  return args;
+}
+const taskCommand = (d, docs) => `odev ${taskArgs(d, docs).map(shq).join(" ")}`;
+/** A task terminal running `odev <args>`, its line written by the backend. */
+async function runOdevTask(title, args, after, cwd = "", opts = {}) {
+  const command = await call("odev_command", { args }).catch(() => null);
+  if (command) return runTask(title, command, after, cwd, opts);
 }
 // The task id, typed or pasted as its link (…/my-tasks/123456, …/project.task/123456, #id=123456).
 function taskIdOf(value) {
@@ -5801,23 +5801,9 @@ async function renderDirRisks(box, dirs) {
   );
 }
 
-const shq = (v) => (/^[\w@%+=:,./-]+$/.test(v) ? v : `'${String(v).replace(/'/g, "'\\''")}'`);
+// Quoted as the backend does (pty::shell_quote), so a preview is the line that will run.
+const shq = (v) => (/^[\w@=:,./~-]+$/.test(v) ? v : `'${String(v ?? "").replace(/'/g, "'\\''")}'`);
 
-/** Shell command running odoo-feeder with the wizard's answers; the secret is asked by the feeder itself. */
-function feederCommand(f, forDisplay = false) {
-  const args = ["--ai-cli", "claude", "--url", f.url.replace(/\/+$/, ""), "--login", f.login, "--size", f.size];
-  for (const [flag, v] of [
-    ["--db", f.db],
-    ["--scope", f.scope],
-    ["--company", f.company],
-    ["--website", f.website],
-  ])
-    if (v) args.push(flag, v);
-  const tpl = f.template.trim();
-  const script = `bash <(curl -fsSL ${FEEDER_URL}) "$@"${tpl ? ' --template <(printf "%s\\n" "$FEEDER_TEMPLATE")' : ""}`;
-  const env = tpl ? `env FEEDER_TEMPLATE=${forDisplay ? "'…'" : shq(tpl)} ` : "";
-  return `${env}bash -c ${shq(script)} odoo-feeder ${args.map(shq).join(" ")}`;
-}
 function feedMissing(f) {
   return !f.url.trim() || !f.login.trim() || (!f.scope.trim() && !f.template.trim());
 }
@@ -6156,7 +6142,7 @@ $("#wizNext").onclick = async () => {
     state.prefs.lastWizMode = mode;
     savePrefs();
     const docs = draft.files.length ? await stageTaskDocs(draft) : undefined;
-    return runTask(T(`task.title_${mode}`), taskCommand(draft, docs), undefined, draft.cwd, { conv: true });
+    return runOdevTask(T(`task.title_${mode}`), taskArgs(draft, docs), undefined, draft.cwd, { conv: true });
   }
   if (draft.cli) state.prefs.lastCli = draft.cli;
   if (mode === "conv" && draft.db) auditDbChoice(draft);
@@ -6275,9 +6261,11 @@ async function copyWizFiles(files, dir) {
   return names;
 }
 /** Feed the demo database, then open a conversation about it in the playground. */
-function runFeeder(f) {
+async function runFeeder(f) {
   const label = f.company || f.scope || f.url;
-  runTask(T("feed.task", { label }), feederCommand(f), () => {
+  const command = await call("feeder_command", { feed: f }).catch(() => null);
+  if (!command) return;
+  runTask(T("feed.task", { label }), command, () => {
     const prompt = T("feed.prompt", { url: f.url, label, scope: f.scope || "—" });
     state.current = {
       key: `new-${Date.now()}`,
@@ -6299,11 +6287,11 @@ $("#wizard").addEventListener("keydown", (e) => {
 
 // ------------------------------------------------------------------ update menu
 const UPDATES = {
-  odev: ["upd.title_odev", "odev update"],
-  claude: ["upd.title_claude", "claude update"],
-  copilot: ["upd.title_copilot", "copilot update"],
-  agy: ["upd.title_agy", "agy update"],
-  all: ["upd.title_all", "odev update && claude update"],
+  odev: "upd.title_odev",
+  claude: "upd.title_claude",
+  copilot: "upd.title_copilot",
+  agy: "upd.title_agy",
+  all: "upd.title_all",
 };
 const UPDATE_TOOLS = [
   ["odev", "odev"],
@@ -6312,12 +6300,12 @@ const UPDATE_TOOLS = [
   ["agy", "Antigravity"],
 ];
 let lastUpdates = null;
-function runUpdateKeys(keys) {
+async function runUpdateKeys(keys) {
   const valid = keys.filter((k) => UPDATES[k]);
   if (!valid.length) return;
-  const title = valid.length > 1 ? T("upd.title_all") : T(UPDATES[valid[0]][0]);
-  const cmd = valid.map((k) => UPDATES[k][1]).join(" && ");
-  runTask(title, cmd, () => statusVersions(true));
+  const title = valid.length > 1 ? T("upd.title_all") : T(UPDATES[valid[0]]);
+  const cmd = await call("update_command", { keys: valid }).catch(() => null);
+  if (cmd) runTask(title, cmd, () => statusVersions(true));
 }
 function toggleMenu(open) {
   if (open) closeMenus();
@@ -6785,7 +6773,7 @@ $("#sbHist").onclick = () => openTab("hist");
 // odev keeps its own command history (no output) in its database: shown as it is, in a task.
 $("#histOdev").onclick = () => {
   $("#overlay").hidden = true;
-  runTask(T("hist.odev"), "odev history");
+  runOdevTask(T("hist.odev"), ["history"]);
 };
 
 // ------------------------------------------------------------------ brand colours
@@ -8056,9 +8044,9 @@ function runOdevPreCommit(repo) {
   renderHooksDrawer();
   renderHooksPill();
   const name = repo.name || baseName(repo.root);
-  runTask(
+  runOdevTask(
     T("hooks.task_title", { repo: name }),
-    "odev pre-commit",
+    ["pre-commit"],
     () => refreshHooks({ force: true, checkRemote: true }),
     repo.root,
   );
@@ -8188,7 +8176,7 @@ function browserForCwd(cwd = currentCwd()) {
   return (prof?.browser || state.prefs.browser || "").trim() || null;
 }
 function openUrl(url, cwd = currentCwd()) {
-  return call("open_url", { url, browser: browserForCwd(cwd) });
+  return call("open_url", { url, browser: browserForCwd(cwd), lang: getLang() });
 }
 
 const servicesState = {

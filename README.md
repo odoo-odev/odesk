@@ -59,6 +59,11 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
 - **Tokens d'une conversation** Claude, sommés depuis son transcript (lecture seule) et affichés dans la barre
   d'état avec un coût estimé « ≈ » ; la table de prix se règle dans Avancé.
 - **Vérification de la configuration** et assistant de première installation.
+- **Commandes lancées** : la page n'envoie jamais une ligne de commande. Une commande écrite par Odesk (correctif,
+  mise à jour, script git) n'est lancée que si Odesk l'a préparée ; une commande réglée par l'utilisateur
+  (lanceur, éditeur, gestionnaire de fichiers, navigateur) est un modèle dont Odesk remplit et protège les valeurs,
+  lancé une fois accepté dans une fenêtre du système (« Nouvelle commande »). Retirer une ligne de
+  `trusted-commands.json` la fait redemander.
 
 > Anciennement « Odev Desk » : les installations existantes passent à Odesk par un simple
 > `dnf upgrade` / `apt upgrade` (paquet `odesk`, la commande `odev-desk` lance toujours l'app),
@@ -128,6 +133,7 @@ ou `xattr -dr com.apple.quarantine "/Applications/Odesk.app"`.
 | Profils par dossiers       | `~/.config/odev-desk/profiles.json`                                                                                                     |
 | Documents d'une tâche      | `~/.config/odev-desk/task-docs/<horodatage>/` (copies des fichiers joints à l'analyse ou au scaffold d'une tâche)                       |
 | Instructions globales      | `~/.agents/` (dépôt git local pour `AGENTS.md` et ses fichiers ; sauvegarde de migration dans `~/.config/odev-desk/claude-md-history/`) |
+| Commandes autorisées       | `~/.config/odev-desk/trusted-commands.json` (modèles de lanceur, d'éditeur, de dossier, de navigateur acceptés)                         |
 | Journal de sécurité        | `~/.config/odev-desk/audit.jsonl` (réponses réseau, pushs, analyses de secrets ; réglages > Journal ; tourne à 2 Mo)                    |
 | Config odev                | `~/.config/odev/odev.cfg` (copie `odev.cfg.odev-desk.bak` au premier enregistrement)                                                    |
 | Skills                     | `<paths.repositories>/<dépôt>/skills/*/SKILL.md`, dépôts lus dans `[skills] repositories` (défaut : ps-ai-skills, bs-ai-skills)         |

@@ -306,9 +306,52 @@ pub async fn update_status() -> UpdateStatus {
         .unwrap_or_default()
 }
 
+/// The command updating each tool of `keys` (`odev`, `claude`, `copilot`, `agy`, or `all`
+/// for odev and Claude Code), one after the other, for a task terminal.
+#[tauri::command]
+pub fn update_command(keys: Vec<String>) -> Result<String, String> {
+    let line = update_line(&keys).ok_or("Nothing to update.")?;
+    Ok(crate::trust::issue(line))
+}
+
+fn update_line(keys: &[String]) -> Option<String> {
+    let mut tools: Vec<&str> = Vec::new();
+    for key in keys {
+        let names: &[&str] = match key.as_str() {
+            "odev" => &["odev"],
+            "claude" => &["claude"],
+            "copilot" => &["copilot"],
+            "agy" => &["agy"],
+            "all" => &["odev", "claude"],
+            _ => &[],
+        };
+        for name in names {
+            if !tools.contains(name) {
+                tools.push(name);
+            }
+        }
+    }
+    let parts: Vec<String> = tools.iter().map(|t| format!("{t} update")).collect();
+    (!parts.is_empty()).then(|| parts.join(" && "))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn update_lines_chain_known_tools_once() {
+        let keys = |k: &[&str]| k.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            update_line(&keys(&["all", "claude"])).as_deref(),
+            Some("odev update && claude update")
+        );
+        assert_eq!(
+            update_line(&keys(&["agy", "rm -rf"])).as_deref(),
+            Some("agy update")
+        );
+        assert_eq!(update_line(&keys(&["x"])), None);
+    }
 
     #[test]
     fn compares_versions() {

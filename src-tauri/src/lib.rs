@@ -3,6 +3,7 @@ mod agents_dir;
 mod allow;
 mod audit;
 mod config;
+mod feeder;
 mod files;
 mod git;
 mod github;
@@ -22,6 +23,7 @@ mod system;
 mod targets;
 mod tokens;
 mod transcript;
+mod trust;
 mod updates;
 mod watch;
 mod windows;
@@ -177,6 +179,8 @@ pub fn run() {
             search::save_markdown,
             pty::pty_spawn,
             pty::pty_spawn_shell,
+            pty::pty_spawn_template,
+            pty::odev_command,
             pty::pty_write,
             pty::pty_resize,
             pty::pty_kill,
@@ -207,6 +211,7 @@ pub fn run() {
             git::git_push,
             git::git_fetch,
             git::git_script,
+            git::pr_script,
             git::git_remote,
             git::git_worktrees,
             git::pr::git_pr_info,
@@ -256,6 +261,8 @@ pub fn run() {
             system::open_detached,
             system::reveal_path,
             updates::update_status,
+            updates::update_command,
+            feeder::feeder_command,
             targets::list_odoo_targets,
             workdir::check_workdir,
             instructions::instructions_overview,

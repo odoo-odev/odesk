@@ -257,11 +257,25 @@ fn spawn_detached(command: &str, cwd: Option<&str>) -> Result<(), String> {
     Ok(())
 }
 
-/// Start a program (e.g. `code '/path'` to open a folder in an editor) and leave it
-/// running on its own.
+/// Start the user's command for a folder (`kind`: `editor`, `folder`), e.g. `code {dir}`, and
+/// leave it running on its own: its template, allowed once by the user, filled with `vals`,
+/// shell-quoted (see [`crate::trust`]). The command line run is returned.
 #[tauri::command]
-pub fn open_detached(command: String, cwd: Option<String>) -> Result<(), String> {
-    spawn_detached(&command, cwd.as_deref())
+pub async fn open_detached(
+    app: tauri::AppHandle,
+    kind: String,
+    template: String,
+    vals: std::collections::HashMap<String, String>,
+    cwd: Option<String>,
+    lang: Option<String>,
+) -> Result<String, String> {
+    let kind = match kind.as_str() {
+        "editor" => "editor",
+        _ => "folder",
+    };
+    let command = crate::trust::approved_async(app, kind, template, vals, lang).await?;
+    spawn_detached(&command, cwd.as_deref())?;
+    Ok(command)
 }
 
 /// `file://` URI of an absolute path, bytes outside the unreserved set percent-encoded.
@@ -359,9 +373,24 @@ fn split_browser_cmd(raw: &str) -> Vec<String> {
     parts
 }
 
-/// Open an http(s) link in the configured browser, or the system default when `browser` is empty.
+/// Open an http(s) link in the configured browser, or the system default when `browser` is
+/// empty. The configured browser runs once the user allowed its command (see [`crate::trust`]).
 #[tauri::command]
-pub fn open_url(url: String, browser: Option<String>) -> Result<(), String> {
+pub async fn open_url(
+    app: tauri::AppHandle,
+    url: String,
+    browser: Option<String>,
+    lang: Option<String>,
+) -> Result<(), String> {
+    let custom = browser.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    if let Some(template) = custom {
+        let vals = std::collections::HashMap::new();
+        crate::trust::approved_async(app, "browser", template.to_string(), vals, lang).await?;
+    }
+    open_url_with(url, browser)
+}
+
+fn open_url_with(url: String, browser: Option<String>) -> Result<(), String> {
     let lower = url.to_ascii_lowercase();
     if !(lower.starts_with("https://") || lower.starts_with("http://"))
         || url.chars().any(char::is_whitespace)
@@ -1194,7 +1223,8 @@ fn compute_check() -> SystemCheck {
         &p.pm,
         required.iter().flat_map(|it| it.pkgs.iter().copied()),
         required.iter().flat_map(|it| it.extra.iter()),
-    );
+    )
+    .map(crate::trust::issue);
     let checks = p
         .items
         .iter()
@@ -1204,7 +1234,7 @@ fn compute_check() -> SystemCheck {
             category: it.category.into(),
             ok: it.ok,
             detail: it.detail.clone(),
-            fix: it.fix(&p.pm),
+            fix: it.fix(&p.pm).map(crate::trust::issue),
         })
         .collect();
     SystemCheck {

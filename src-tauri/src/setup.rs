@@ -322,7 +322,7 @@ fn plan(input: &Input) -> SetupPlan {
                 label,
                 done,
                 detail,
-                command: command.filter(|_| !done),
+                command: command.filter(|_| !done).map(crate::trust::issue),
                 interactive,
             }
         })

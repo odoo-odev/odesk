@@ -70,6 +70,74 @@ fn push(root: &Path) -> Result<String, String> {
     ))
 }
 
+/// A pull request to open, with the two messages the script prints when it cannot.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Pr {
+    base: String,
+    title: String,
+    body: String,
+    draft: bool,
+    not_on_branch: String,
+    base_is_branch: String,
+}
+
+/// A branch name git and the shell take as it is.
+fn valid_branch(b: &str) -> bool {
+    !b.is_empty()
+        && b.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "_./-".contains(c))
+        && !b.starts_with(['-', '/', '.'])
+        && !b.contains("..")
+}
+
+/// `gh pr create` for the current branch, pushed first when GitHub lacks its last commits (gh
+/// cannot push without asking), on GitHub under its upstream's name.
+fn pr_create(root: &Path, pr: &Pr) -> Result<String, String> {
+    if pr.title.trim().is_empty() {
+        return Err("Write a title.".into());
+    }
+    if !valid_branch(&pr.base) {
+        return Err(format!("Not a branch name: {}", pr.base));
+    }
+    let q = crate::pty::shell_quote;
+    let base = q(&pr.base);
+    let current = host_git(&["symbolic-ref", "--quiet", "--short", "HEAD"]);
+    let ahead = host_git(&["rev-list", "--count", "@{u}..HEAD"]);
+    let upstream = host_git(&["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]);
+    let draft = if pr.draft { " --draft" } else { "" };
+    let gh = format!(
+        "gh pr create --base {base} --head \"$head\" --title {} --body-file -{draft}",
+        q(&pr.title)
+    );
+    Ok([
+        format!(
+            "branch=$({current}) || {{ echo {} >&2; exit 1; }}",
+            q(&pr.not_on_branch)
+        ),
+        format!(
+            "[ \"$branch\" != {base} ] || {{ echo {} >&2; exit 1; }}",
+            q(&pr.base_is_branch)
+        ),
+        format!("if [ \"$({ahead} 2>/dev/null)\" != 0 ]; then"),
+        push(root)?,
+        "fi || exit 1".into(),
+        format!("up=$({upstream} 2>/dev/null)"),
+        r#"case "$up" in origin/*) head=${up#origin/} ;; *) head=$branch ;; esac"#.into(),
+        with_stdin(&gh, "", &pr.body),
+    ]
+    .join("\n"))
+}
+
+/// The shell line opening the pull request `pr` from the repository of `path`.
+pub(super) fn pr_line(path: &str, pr: &Pr) -> Result<String, String> {
+    let root = root_of(path)?;
+    if let Some(key) = guard::unsafe_setting(Path::new("git"), &root) {
+        return Err(guard::refusal(&key));
+    }
+    pr_create(&root, pr)
+}
+
 /// The shell line of `cmd` (`git_commit`, `git_push`, `git_fetch`) for the repository of
 /// `path`; `message` is the commit's.
 pub(super) fn line(path: &str, cmd: &str, message: &str) -> Result<String, String> {
@@ -100,6 +168,14 @@ mod tests {
     }
 
     #[test]
+    fn branch_names_are_checked() {
+        assert!(valid_branch("17.0-fix_x/y"));
+        for bad in ["", "-x", "/x", ".x", "a..b", "a b", "a;b", "a$(b)"] {
+            assert!(!valid_branch(bad), "{bad}");
+        }
+    }
+
+    #[test]
     fn the_marker_is_no_line_of_the_text() {
         let end = marker("ODESK", "");
         assert_ne!(marker("ODESK", &format!("{end}\n")), end);
@@ -112,6 +188,43 @@ mod run_tests {
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
     use std::process::Command;
+
+    /// The pull request script is one the shell reads, whatever the title and body hold.
+    #[test]
+    fn the_pr_script_is_valid_shell() {
+        let repo = std::env::temp_dir().join(format!("odesk-pr-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&repo);
+        fs::create_dir_all(&repo).unwrap();
+        let ok = Command::new("sh")
+            .args([
+                "-c",
+                "git init -q && git remote add origin https://example.invalid/r.git",
+            ])
+            .current_dir(&repo)
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok);
+        let pr = Pr {
+            base: "17.0".into(),
+            title: "Fix 'it' $(id)".into(),
+            body: "line `x`\nEOF\n".into(),
+            draft: true,
+            not_on_branch: "Not on a branch".into(),
+            base_is_branch: "Same branch".into(),
+        };
+        let script = pr_create(&repo, &pr).unwrap();
+        let checked = Command::new("bash")
+            .args(["-n", "-c", &script])
+            .status()
+            .unwrap();
+        fs::remove_dir_all(&repo).unwrap();
+        assert!(checked.success(), "{script}");
+        assert!(
+            script.contains("--title 'Fix '\\''it'\\'' $(id)'"),
+            "{script}"
+        );
+    }
 
     /// The commit line the Output panel runs commits, its hook confined.
     #[test]

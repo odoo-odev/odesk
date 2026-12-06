@@ -213,13 +213,7 @@ pub fn pty_spawn(
     rows: u16,
     scanned_dirs: Option<Vec<String>>,
 ) -> Result<String, String> {
-    if asks_yolo(&args) && !crate::yolo::yolo_authorized() {
-        return Err("Yolo mode is not authorized on this computer (odesk --yolo on).".into());
-    }
-    let line = std::iter::once("odev".to_string())
-        .chain(args.iter().map(|a| shell_quote(a)))
-        .collect::<Vec<_>>()
-        .join(" ");
+    let line = odev_line(&args)?;
     let prefix = match scanned_dirs.filter(|d| !d.is_empty()) {
         Some(dirs) => format!("ODEV_SCANNED_DIRS={} ", shell_quote(&dirs.join(":"))),
         None => String::new(),
@@ -238,9 +232,33 @@ pub fn pty_spawn(
     Ok(format!("{dir} $ {line}"))
 }
 
-/// Run any shell command line in a new terminal named `id`, with the same events as
-/// [`pty_spawn`]: used for fixes (`sudo dnf install …`, the password is typed in the
-/// terminal) and updates (`odev update`, `claude update`).
+/// The quoted `odev <args>` line, refusing yolo where it is not authorized.
+fn odev_line(args: &[String]) -> Result<String, String> {
+    if asks_yolo(args) && !crate::yolo::yolo_authorized() {
+        return Err("Yolo mode is not authorized on this computer (odesk --yolo on).".into());
+    }
+    Ok(std::iter::once("odev".to_string())
+        .chain(args.iter().map(|a| shell_quote(a)))
+        .collect::<Vec<_>>()
+        .join(" "))
+}
+
+/// `odev <args>`, quoted, for a task terminal ([`pty_spawn_shell`]): an analysis, a scaffold,
+/// `odev history`, `odev pre-commit`.
+#[tauri::command]
+pub fn odev_command(args: Vec<String>) -> Result<String, String> {
+    odev_line(&args).map(crate::trust::issue)
+}
+
+/// `line`, then the escape sequence carrying its exit status, which the Output panel reads.
+fn reporting_exit(line: &str) -> String {
+    let wrapped = format!("{line}\nprintf '\\033]7770;%s\\007' \"$?\"");
+    format!("exec /bin/sh -c {}", shell_quote(&wrapped))
+}
+
+/// Run a command line Odesk wrote (a fix, an update, a git script: see [`crate::trust`]) in a
+/// new terminal named `id`, with the same events as [`pty_spawn`]; with `report_exit`, its
+/// exit status is written at the end for the Output panel.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub fn pty_spawn_shell(
@@ -252,9 +270,41 @@ pub fn pty_spawn_shell(
     cwd: Option<String>,
     cols: u16,
     rows: u16,
+    report_exit: Option<bool>,
 ) -> Result<String, String> {
-    let dir = spawn(app, &state, &window, id, &command, cwd, cols, rows)?;
+    crate::trust::prepared(&command)?;
+    let line = if report_exit.unwrap_or_default() {
+        reporting_exit(&command)
+    } else {
+        command.clone()
+    };
+    let dir = spawn(app, &state, &window, id, &line, cwd, cols, rows)?;
     Ok(format!("{dir} $ {command}"))
+}
+
+/// Start the user's own launcher of a folder (Settings → Advanced): its template, allowed once
+/// by the user, filled with the conversation's values, shell-quoted.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn pty_spawn_template(
+    app: AppHandle,
+    window: Window,
+    state: State<'_, PtyState>,
+    id: String,
+    template: String,
+    vals: HashMap<String, String>,
+    lang: Option<String>,
+    cwd: Option<String>,
+    cols: u16,
+    rows: u16,
+) -> Result<String, String> {
+    let yolo = vals.get("yolo").is_some_and(|v| !v.is_empty());
+    if yolo && !crate::yolo::yolo_authorized() {
+        return Err("Yolo mode is not authorized on this computer (odesk --yolo on).".into());
+    }
+    let line = crate::trust::approved_async(app.clone(), "launcher", template, vals, lang).await?;
+    let dir = spawn(app, &state, &window, id, &line, cwd, cols, rows)?;
+    Ok(format!("{dir} $ {line}"))
 }
 
 #[tauri::command]
