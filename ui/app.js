@@ -3318,6 +3318,7 @@ async function spawnPrepared(key, cur, t) {
     if (gate === "override") run.draft.allowSecrets = true;
   }
   const report = secrets.reports.get(key);
+  writeScanOutcome(t, report, !!run.draft.allowSecrets);
   const scannedDirs = report?.status === "clean" || report?.status === "findings" ? report.scanned || [] : [];
   // The built-in odev ai launch, or the user's own command for this folder (Settings → Advanced).
   const line = isDefaultLauncher(cur)
@@ -8514,16 +8515,43 @@ function positionDrawerAbove(drawer, anchor) {
 
 // ------------------------------------------------------------------ secret scan (odev ai-scan)
 const SECRETS_CACHE_MS = 120000;
-const secrets = { reports: new Map(), running: new Set(), pending: new Map(), cache: new Map(), open: false };
+const secrets = {
+  reports: new Map(),
+  running: new Set(),
+  inflight: new Map(),
+  pending: new Map(),
+  cache: new Map(),
+  open: false,
+};
 function cachedSecretReport(folders) {
   const entry = secrets.cache.get(wizScanSig(folders));
   if (!entry || Date.now() - entry.at > SECRETS_CACHE_MS) return null;
   return entry.report;
 }
-/** Scans `folders` for the conversation `key`; caches recent reports by folder set. */
-async function scanSecrets(key, folders, { useCache = false } = {}) {
+/**
+ * Scans `folders` for the conversation `key`; caches recent reports by folder set. A scan already
+ * running for `key` is awaited, never skipped: a click on a tab while the startup pre-scan runs
+ * used to start the agent with no report at all.
+ */
+async function scanSecrets(key, folders, opts = {}) {
   const paths = [...new Set(folders.filter(Boolean))];
-  if (!paths.length || secrets.running.has(key)) return;
+  if (!paths.length) return;
+  const sig = wizScanSig(paths);
+  const running = secrets.inflight.get(key);
+  if (running) {
+    const report = await running.promise;
+    if (running.sig === sig) return report;
+    return scanSecrets(key, folders, opts);
+  }
+  const promise = runSecretScan(key, paths, opts);
+  secrets.inflight.set(key, { sig, promise });
+  try {
+    return await promise;
+  } finally {
+    secrets.inflight.delete(key);
+  }
+}
+async function runSecretScan(key, paths, { useCache = false } = {}) {
   if (useCache) {
     const cached = cachedSecretReport(paths);
     if (cached) {
@@ -8613,6 +8641,15 @@ async function secretsGate(key, t, folders) {
   if (!ok) return false;
   auditSecretsOverride(report, folders);
   return "override";
+}
+/** The scan's outcome, in the terminal before the agent's first line, so a start is never silent about it. */
+function writeScanOutcome(t, report, overridden) {
+  const n = report?.findings?.length || 0;
+  if (report?.status === "clean")
+    t.term.write(`\x1b[90m${T("sec.term_clean", { n: report.scanned.length })}\x1b[0m\r\n`);
+  else if (report?.status === "findings" && overridden)
+    t.term.write(`\x1b[33m${T("sec.term_override", { n })}\x1b[0m\r\n`);
+  else t.term.write(`\x1b[33m${T("sec.term_handoff")}\x1b[0m\r\n`);
 }
 function secretsDrawerEl() {
   let d = $("#secretsDrawer");
