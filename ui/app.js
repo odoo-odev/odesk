@@ -711,12 +711,11 @@ function replayWantedReload() {
 async function searchPage() {
   const q = state.query.toLowerCase();
   const [all, hits] = await Promise.all([
-    invoke("list_sessions", { offset: 0, limit: 100000, query: null }),
+    invoke("list_sessions", { offset: 0, limit: 100000, query: null, under: PROJECT || null }),
     q.length >= 2 ? invoke("search_sessions", { query: state.query, limit: 200 }).catch(() => []) : [],
   ]);
   const byId = new Map(hits.map((h) => [h.id, h]));
   const items = all.items
-    .filter((x) => inProject(x.cwd))
     .filter((x) => x.title.toLowerCase().includes(q) || (x.cwd || "").toLowerCase().includes(q) || byId.has(x.id))
     .map((x) => ({ ...x, snippet: byId.get(x.id)?.snippet }));
   return { items, total: items.length };
@@ -724,9 +723,7 @@ async function searchPage() {
 
 /** A project window's conversations: all of them, as the folder they work in is not paged. */
 async function projectPage() {
-  const all = await invoke("list_sessions", { offset: 0, limit: 100000, query: null });
-  const items = all.items.filter((x) => inProject(x.cwd));
-  return { items, total: items.length };
+  return invoke("list_sessions", { offset: 0, limit: 100000, query: null, under: PROJECT });
 }
 
 /** A failed read of the conversations: the next refresh retries, and from the second one in a
@@ -7850,9 +7847,9 @@ function openPalette(text = "") {
   pal.sel = 0;
   renderPalette();
   $("#palQ").focus();
-  invoke("list_sessions", { offset: 0, limit: 100000, query: null })
+  invoke("list_sessions", { offset: 0, limit: 100000, query: null, under: PROJECT || null })
     .then((page) => {
-      pal.all = page.items.filter((x) => inProject(x.cwd));
+      pal.all = page.items;
       if (!$("#palette").hidden) renderPalette();
     })
     .catch(() => {});

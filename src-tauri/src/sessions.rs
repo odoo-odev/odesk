@@ -377,10 +377,16 @@ fn attach_profile(mut s: Session, profiles: &[crate::profiles::Profile]) -> Sess
 
 /// One page of the sessions of every agent CLI (Claude Code, Copilot CLI, Antigravity
 /// CLI), most recently used first. With a query, titles and working directories are
-/// matched case-insensitively.
+/// matched case-insensitively; with `under`, only the sessions working in that folder or
+/// below it are listed (a project window).
 #[tauri::command]
-pub async fn list_sessions(offset: usize, limit: usize, query: Option<String>) -> Page {
-    tauri::async_runtime::spawn_blocking(move || list_sessions_sync(offset, limit, query))
+pub async fn list_sessions(
+    offset: usize,
+    limit: usize,
+    query: Option<String>,
+    under: Option<String>,
+) -> Page {
+    tauri::async_runtime::spawn_blocking(move || list_sessions_sync(offset, limit, query, under))
         .await
         .unwrap_or(Page {
             items: vec![],
@@ -388,7 +394,17 @@ pub async fn list_sessions(offset: usize, limit: usize, query: Option<String>) -
         })
 }
 
-fn list_sessions_sync(offset: usize, limit: usize, query: Option<String>) -> Page {
+/// Whether `cwd` is the folder `dir` or inside it.
+fn is_under(cwd: Option<&str>, dir: &str) -> bool {
+    cwd.is_some_and(|c| c == dir || c.strip_prefix(dir).is_some_and(|r| r.starts_with('/')))
+}
+
+fn list_sessions_sync(
+    offset: usize,
+    limit: usize,
+    query: Option<String>,
+    under: Option<String>,
+) -> Page {
     let files = scan();
     let others = agents::sessions();
     let profiles = crate::profiles::load_profiles();
@@ -401,6 +417,9 @@ fn list_sessions_sync(offset: usize, limit: usize, query: Option<String>) -> Pag
     let query = query
         .map(|q| q.trim().to_lowercase())
         .filter(|q| !q.is_empty());
+    let under = under
+        .map(|u| u.trim_end_matches('/').to_string())
+        .filter(|u| !u.is_empty());
     let mut entries: Vec<Entry> = files.iter().map(Entry::Claude).collect();
     entries.extend(
         others
@@ -410,12 +429,23 @@ fn list_sessions_sync(offset: usize, limit: usize, query: Option<String>) -> Pag
     );
     // Stable: Claude's files keep their order among equal mtimes.
     entries.sort_by_key(|e| std::cmp::Reverse(e.mtime()));
-    match query {
-        Some(q) => {
+    match (query, under) {
+        (None, None) => Page {
+            total: entries.len(),
+            items: entries
+                .into_iter()
+                .skip(offset)
+                .take(limit)
+                .map(|e| attach_profile(e.session(cache), &profiles))
+                .collect(),
+        },
+        (q, dir) => {
+            // Claude's sessions are summarized to be matched: their title and folder are inside.
             let hits: Vec<Session> = entries
                 .into_iter()
                 .map(|e| e.session(cache))
-                .filter(|s| s.agent != "claude" || matches(s, &q))
+                .filter(|s| s.agent != "claude" || q.as_deref().is_none_or(|q| matches(s, q)))
+                .filter(|s| dir.as_deref().is_none_or(|d| is_under(s.cwd.as_deref(), d)))
                 .collect();
             let total = hits.len();
             Page {
@@ -428,15 +458,6 @@ fn list_sessions_sync(offset: usize, limit: usize, query: Option<String>) -> Pag
                 total,
             }
         }
-        None => Page {
-            total: entries.len(),
-            items: entries
-                .into_iter()
-                .skip(offset)
-                .take(limit)
-                .map(|e| attach_profile(e.session(cache), &profiles))
-                .collect(),
-        },
     }
 }
 
@@ -498,6 +519,14 @@ pub async fn rename_session(id: String, title: String) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn under_a_folder_means_it_or_below() {
+        assert!(is_under(Some("/w/p"), "/w/p"));
+        assert!(is_under(Some("/w/p/sub"), "/w/p"));
+        assert!(!is_under(Some("/w/p2"), "/w/p"));
+        assert!(!is_under(None, "/w/p"));
+    }
 
     #[test]
     fn reads_the_top_level_cwd() {
