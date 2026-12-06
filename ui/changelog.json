@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.16.2",
+    "date": "2026-12-06",
+    "items": [
+      {
+        "en": "Analyze a task / Write the module say when a description copied out of Odoo is ready, with its task number when the browser gives it, and an up-to-date odev reads it without asking to press Enter",
+        "fr": "Analyser une tâche / Écrire le module signalent quand une description copiée depuis Odoo est prête, avec le n° de la tâche quand le navigateur le donne, et un odev à jour la lit sans demander d'appuyer sur Entrée"
+      }
+    ]
+  },
+  {
     "version": "0.16.1",
     "date": "2026-12-06",
     "items": [
