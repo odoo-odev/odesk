@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.16.0",
+    "date": "2026-12-06",
+    "items": [
+      {
+        "en": "A failed commit or push offers \"Ask the AI to fix it\": the open conversation reads the error, fixes it and tries again",
+        "fr": "Un commit ou un push en échec propose « Demander à l'IA de corriger » : la conversation ouverte lit l'erreur, la corrige et réessaie"
+      },
+      {
+        "en": "Pasting a screenshot in the terminal with Ctrl+V adds it once, not twice",
+        "fr": "Coller une capture d'écran dans le terminal avec Ctrl+V l'ajoute une seule fois, et non deux"
+      }
+    ]
+  },
+  {
     "version": "0.15.6",
     "date": "2026-12-06",
     "items": [
