@@ -1659,6 +1659,9 @@ function togglePin(id) {
 // Branch and pending changes of each working folder, fetched for what the list shows (the
 // backend caches each folder 15 s), then patched into the badges without re-rendering.
 const gitCache = new Map(); // cwd -> GitBrief | null
+const gitReadAt = new Map(); // cwd -> Date.now() of its last git_info
+/** A badge of another folder than the open one is read again after this long, not at each refresh. */
+const GIT_BADGE_TTL = 60000;
 let gitPending = false;
 /** Folder whose git state a conversation shows: where Claude works now, not where it started. */
 const gitCwd = (s) => s?.last_cwd || s?.cwd || "";
@@ -1695,17 +1698,24 @@ function fillGitBadge(b, g) {
     .filter(Boolean)
     .join("\n");
 }
+/** Git badges: the folders not read yet; with `force` (a refresh, an action) also the open folder,
+ * and the others once their badge is older than GIT_BADGE_TTL, as each read runs git per folder. */
 async function requestGitInfo(force) {
   if (gitPending || document.hidden) return;
+  const open = curCwd();
+  const stale = (c) => c === open || Date.now() - (gitReadAt.get(c) || 0) > GIT_BADGE_TTL;
   // The open folder too, shown in no badge when it is a task's: its quick push follows its commits.
-  const cwds = [...new Set([...$$(".git[data-cwd]").map((b) => b.dataset.cwd), curCwd()])].filter(
-    (c) => c && (force || !gitCache.has(c)),
+  const cwds = [...new Set([...$$(".git[data-cwd]").map((b) => b.dataset.cwd), open])].filter(
+    (c) => c && (!gitCache.has(c) || (force && stale(c))),
   );
   if (!cwds.length) return;
   gitPending = true;
   try {
     const res = await invoke("git_info", { paths: cwds });
-    for (const c of cwds) gitCache.set(c, res[c] ?? null);
+    for (const c of cwds) {
+      gitCache.set(c, res[c] ?? null);
+      gitReadAt.set(c, Date.now());
+    }
     $$(".git[data-cwd]").forEach((b) => fillGitBadge(b, gitCache.get(b.dataset.cwd)));
     updateGitButton();
   } catch {
@@ -4625,6 +4635,7 @@ async function pushFolders(paths) {
   btn.disabled = false;
   if (!failed.length) toast(T("git.pushed"));
   else toast(paths.length > 1 ? `${T("git.push_failed")} ${failed.join(", ")}` : T("git.push_failed"), true);
+  paths.forEach((p) => gitCache.delete(p));
   requestGitInfo(true);
   updateGitButton();
 }
@@ -8524,9 +8535,11 @@ window.addEventListener("resize", () => {
 
 setInterval(() => {
   const key = state.current?.key;
+  if (document.hidden) return;
   if ((key && state.terms.get(key)?.alive) || net.ports.size > 0) refreshServices();
 }, 3000);
 
+let statusKey = null;
 function updateStatusbar() {
   const live = [...state.terms.values()].filter((t) => t.alive).length;
   $("#sbLive").textContent = T("sb.live", { n: live });
@@ -8536,8 +8549,14 @@ function updateStatusbar() {
   if (s) $("#sbSession").textContent = s.id;
   renderVersions();
   refreshHooks();
-  refreshServices();
-  refreshTokens();
+  // The list redraws often: the backend is asked again only when another tab is shown; the
+  // timers below keep the figures fresh.
+  const key = state.current?.key || "";
+  if (key !== statusKey) {
+    statusKey = key;
+    refreshServices();
+    refreshTokens();
+  }
   renderSecrets();
 }
 $("#sbSession").onclick = async () => {
@@ -8577,7 +8596,7 @@ async function refreshTokens() {
   btn.title = tokensText;
 }
 $("#sbTokens").onclick = () => copyText(tokensText, T("tok.copied"));
-setInterval(refreshTokens, 20000);
+setInterval(() => document.hidden || refreshTokens(), 20000);
 
 const PRICE_COLS = ["match", "input", "output", "cache_read", "cache_write"];
 function priceRow(p) {
