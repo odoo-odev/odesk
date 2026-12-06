@@ -114,7 +114,8 @@ Les badges ci-dessus sont régénérés à chaque commit par lefthook (`scripts/
 En CI (`.forgejo/workflows/build.yml`), chaque push sur `main` publie le .rpm / .deb sur
 packages.soez.be et construit un .dmg universel (artefact `odesk-macos`) sur un runner
 macOS (label `macos`). Le .dmg n'est signé qu'ad hoc, sans notarisation : au premier lancement,
-clic droit → Ouvrir, ou `xattr -dr com.apple.quarantine "/Applications/Odesk.app"`.
+Réglages Système → Confidentialité et sécurité → « Ouvrir quand même » (macOS 15 n'offre plus le clic droit → Ouvrir),
+ou `xattr -dr com.apple.quarantine "/Applications/Odesk.app"`.
 
 ## Fichiers utilisés
 

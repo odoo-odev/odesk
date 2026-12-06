@@ -33,6 +33,12 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "category": "DeveloperTool",
+    "shortDescription": "Desktop for odev ai conversations",
+    "longDescription": "Odesk drives odev ai (Claude Code in odev's sandbox) for business analysts and sales: conversations, terminals, source control and setup checks.",
+    "macOS": {
+      "minimumSystemVersion": "12.3"
+    },
     "linux": {
       "deb": {
         "replaces": ["odev-desk (<< 0.2.0)"],
