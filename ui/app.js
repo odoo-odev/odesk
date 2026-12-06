@@ -1687,7 +1687,16 @@ const gitReadAt = new Map(); // cwd -> Date.now() of its last git_info
 const GIT_BADGE_TTL = 60000;
 let gitPending = false;
 /** Folder whose git state a conversation shows: where Claude works now, not where it started. */
-const gitCwd = (s) => s?.last_cwd || s?.cwd || "";
+/**
+ * Where the conversation's git work is: its folder, or where it moved inside it (one of Claude
+ * Code's worktrees, under `.claude/worktrees`). A `cd` into one of its added folders, another
+ * repository, does not make that one the conversation's: commit and push would act there.
+ */
+function gitCwd(s) {
+  const cwd = s?.cwd || "";
+  const last = s?.last_cwd || "";
+  return last && (!cwd || last === cwd || last.startsWith(`${cwd}/`)) ? last : cwd;
+}
 
 function gitBadge(cwd, sessionId) {
   const b = el("span", "git");
@@ -4274,6 +4283,10 @@ async function loadWorktrees(path, sessionId) {
   } catch {
     return;
   }
+  // The conversation's worktrees are those of its own repository: for another one (an added
+  // folder), its own list.
+  const root = gitCache.get(path)?.root || path;
+  if (sessionId && !list.some((w) => w.path === root || w.path === path)) return loadWorktrees(path, null);
   if (gitp.path !== path) return;
   gitp.worktrees = list;
   const current = list.find((w) => w.current);
