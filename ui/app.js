@@ -5415,23 +5415,32 @@ function wizSecretsBlocked(d) {
   if (wizScan.status === "running") return true;
   return wizScan.status === "findings" && !wizScan.allow;
 }
+/** The Start button carries the secret scan: a spinner while it runs, the result in its tooltip. */
+function renderWizNextLabel() {
+  const btn = $("#wizNext");
+  const scanning = wiz.mode === "conv" && !!wizScan.sig && wizScan.status === "running";
+  btn.classList.toggle("busy", scanning);
+  btn.setAttribute("aria-busy", String(scanning));
+  if (scanning) {
+    btn.replaceChildren(el("span", "btn-spin"), el("span", "", T("sec.checking")));
+    btn.title = T("sec.scanning");
+    return;
+  }
+  btn.textContent = T("wiz.launch");
+  btn.title = wiz.mode === "conv" && wizScan.status === "clean" ? `✓ ${T("sec.wiz_clean")}` : "";
+}
 function renderWizSecrets() {
   const box = $("#wizSecrets");
   if (!box) return;
   if (wiz.mode !== "conv" || !wizScan.sig || wizScan.status === "idle") {
+    renderWizNextLabel();
     box.hidden = true;
     box.replaceChildren();
     return;
   }
+  renderWizNextLabel();
+  // Only findings need room here: the scan in progress and a clean result show on the Start button.
   box.hidden = false;
-  if (wizScan.status === "running") {
-    box.replaceChildren(el("p", "wiz-sec-status", T("sec.scanning")));
-    return;
-  }
-  if (wizScan.status === "clean") {
-    box.replaceChildren(el("p", "wiz-sec-status ok", `✓ ${T("sec.wiz_clean")}`));
-    return;
-  }
   if (wizScan.status !== "findings") {
     box.hidden = true;
     box.replaceChildren();
@@ -5542,7 +5551,7 @@ function renderWizard() {
   $(".wiz-mode").hidden = !state.prefs.feeder && !tc.analyze && !tc.scaffold;
   $$("#wizMode button").forEach((b) => b.setAttribute("aria-checked", b.dataset.mode === wiz.mode));
   $$(".wiz-step").forEach((sec) => (sec.hidden = sec.dataset.step !== step));
-  $("#wizNext").textContent = T("wiz.launch");
+  renderWizNextLabel();
   $("#wizNext").disabled = wiz.mode === "conv" && (wizDbBlocked(d) || wizSecretsBlocked(d));
   $("#wizCancel").hidden = state.terms.size === 0;
   $("#wizFolder").hidden = step === "feed";
