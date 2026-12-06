@@ -6673,6 +6673,7 @@ function folderAuditDirRow(entry, d) {
   const del = el("button", "icon-btn sm", "✕");
   del.setAttribute("aria-label", T("folders.remove", { path: shortPath(d.path) }));
   del.onclick = async () => {
+    if (!(await confirmAction(T("folders.remove_confirm", { path: shortPath(d.path) }), T("confirm.remove")))) return;
     await call("remove_audited_folder", { scope: entry.scope, key: entry.key, dir: d.path });
     await loadProjectConfig();
     state.settings = await call("get_conv_settings").catch(() => state.settings);
@@ -8658,6 +8659,9 @@ function mdSaved(id, text) {
   box.original = text;
   box.dirty = false;
 }
+/** Ask before an action that cannot simply be undone; true when confirmed. */
+const confirmAction = (text, okLabel) =>
+  dialog.ask(text, { title: T("confirm.title"), kind: "warning", okLabel, cancelLabel: T("confirm.cancel") });
 /** Whether unsaved edits of the Markdown editors inside `root` may be dropped: asks when there are some. */
 async function mayDiscard(root) {
   const dirty = Object.entries(editors).some(([id, box]) => box.dirty && root.contains($(`#${id}`)));
@@ -8936,6 +8940,7 @@ function domainChip(host, onRemove, isDefault = false) {
   rm.title = T("dom.remove", { host });
   rm.setAttribute("aria-label", T("dom.remove", { host }));
   rm.onclick = async () => {
+    if (!(await confirmAction(T("dom.remove_confirm", { host }), T("confirm.remove")))) return;
     await onRemove();
     renderDomains();
   };
@@ -9074,6 +9079,7 @@ $("#ghSave").onclick = async () => {
   loadGithubStatus();
 };
 $("#ghRemove").onclick = async () => {
+  if (!(await confirmAction(T("gh.remove_confirm", { org: ghOrg() }), T("confirm.remove")))) return;
   await call("github_token_remove", { org: ghOrg() });
   rememberGithubOrg(ghOrg(), false);
   toast(T("gh.removed", { org: ghOrg() }));
