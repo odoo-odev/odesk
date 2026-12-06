@@ -3190,11 +3190,15 @@ async function ensureTerm(key, onExit) {
     },
     true,
   );
-  // Capture: xterm's textarea stops the paste event from reaching its parent.
+  // Capture: xterm's textarea stops the paste event from reaching its parent. With no text,
+  // xterm would still send an empty bracketed paste, which Claude Code also takes as "read
+  // the clipboard's image": kept from xterm, or the image is pasted twice.
   box.addEventListener(
     "paste",
     (e) => {
-      if (!e.clipboardData?.getData("text/plain")) sendImageKey();
+      if (e.clipboardData?.getData("text/plain")) return;
+      e.stopPropagation();
+      sendImageKey();
     },
     true,
   );
