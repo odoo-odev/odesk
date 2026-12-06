@@ -9,7 +9,7 @@ use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize}
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use tauri::{AppHandle, Emitter, State, Window};
 
 struct Pty {
@@ -26,6 +26,12 @@ struct Pty {
 
 #[derive(Default)]
 pub struct PtyState(Mutex<HashMap<String, Pty>>);
+
+/// The terminals, even after a panic while they were locked: one failed command must not
+/// leave every terminal unusable until the app restarts.
+fn lock(state: &PtyState) -> MutexGuard<'_, HashMap<String, Pty>> {
+    state.0.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 pub(crate) fn shell_quote(arg: &str) -> String {
     if !arg.is_empty()
@@ -60,7 +66,7 @@ fn spawn(
     cols: u16,
     rows: u16,
 ) -> Result<String, String> {
-    if let Some(mut old) = state.0.lock().unwrap().remove(&id) {
+    if let Some(mut old) = lock(state).remove(&id) {
         old.replaced.store(true, Ordering::SeqCst);
         let _ = old.child.kill();
     }
@@ -124,7 +130,7 @@ fn spawn(
         }
     });
 
-    state.0.lock().unwrap().insert(
+    lock(state).insert(
         id,
         Pty {
             master: pair.master,
@@ -203,7 +209,7 @@ pub fn pty_spawn_shell(
 
 #[tauri::command]
 pub fn pty_write(state: State<PtyState>, id: String, data: String) -> Result<(), String> {
-    let mut map = state.0.lock().unwrap();
+    let mut map = lock(&state);
     let pty = map.get_mut(&id).ok_or("terminal closed")?;
     pty.writer
         .write_all(data.as_bytes())
@@ -212,7 +218,7 @@ pub fn pty_write(state: State<PtyState>, id: String, data: String) -> Result<(),
 
 #[tauri::command]
 pub fn pty_resize(state: State<PtyState>, id: String, cols: u16, rows: u16) -> Result<(), String> {
-    let map = state.0.lock().unwrap();
+    let map = lock(&state);
     if let Some(pty) = map.get(&id) {
         pty.master
             .resize(PtySize {
@@ -229,14 +235,14 @@ pub fn pty_resize(state: State<PtyState>, id: String, cols: u16, rows: u16) -> R
 /// Label of the window where the terminal `id` still runs, if any.
 #[tauri::command]
 pub fn pty_owner(state: State<PtyState>, id: String) -> Option<String> {
-    let mut map = state.0.lock().unwrap();
+    let mut map = lock(&state);
     let pty = map.get_mut(&id)?;
     matches!(pty.child.try_wait(), Ok(None)).then(|| pty.owner.clone())
 }
 
 /// Stop the terminals of a window that was closed: nothing would show them any more.
 pub fn kill_owned_by(state: &PtyState, label: &str) {
-    state.0.lock().unwrap().retain(|_, pty| {
+    lock(state).retain(|_, pty| {
         if pty.owner != label {
             return true;
         }
@@ -250,7 +256,7 @@ pub fn kill_owned_by(state: &PtyState, label: &str) {
 /// would otherwise reach the new terminal and end it there: keys typed in it went nowhere.
 #[tauri::command]
 pub fn pty_kill(state: State<PtyState>, id: String) {
-    if let Some(mut pty) = state.0.lock().unwrap().remove(&id) {
+    if let Some(mut pty) = lock(&state).remove(&id) {
         pty.replaced.store(true, Ordering::SeqCst);
         let _ = pty.child.kill();
     }
@@ -294,14 +300,8 @@ fn process_cwd(pid: u32) -> Option<String> {
     }
 }
 
-/// Working folder of the agent running in terminal `id`: the folder odev ai actually gave
-/// it, which may differ from the one the conversation was first recorded in (odev falls
-/// back to its playground for a home or personal folder). `None` when no agent runs.
-#[tauri::command]
-pub fn pty_cwd(state: State<PtyState>, id: String) -> Option<String> {
-    let root = state.0.lock().unwrap().get(&id)?.child.process_id()?;
-    let table = process_table();
-    // Breadth-first over the descendants, deepest last.
+/// `root` and its descendants in `table`, breadth-first: the deepest last.
+fn descendants(root: u32, table: &[(u32, u32, String)]) -> Vec<u32> {
     let mut order = vec![root];
     let mut i = 0;
     while i < order.len() {
@@ -309,11 +309,26 @@ pub fn pty_cwd(state: State<PtyState>, id: String) -> Option<String> {
         order.extend(
             table
                 .iter()
-                .filter(|(_, pp, _)| *pp == parent)
-                .map(|(p, _, _)| *p),
+                .filter(|(p, pp, _)| *pp == parent && !order.contains(p))
+                .map(|(p, _, _)| *p)
+                .collect::<Vec<_>>(),
         );
         i += 1;
     }
+    order
+}
+
+/// Process id of terminal `id`'s shell, while it runs.
+fn root_pid(state: &PtyState, id: &str) -> Option<u32> {
+    lock(state).get(id)?.child.process_id()
+}
+
+/// Working folder of the agent running under `root`: the folder odev ai actually gave
+/// it, which may differ from the one the conversation was first recorded in (odev falls
+/// back to its playground for a home or personal folder).
+fn agent_cwd(root: u32) -> Option<String> {
+    let table = process_table();
+    let order = descendants(root, &table);
     let name = |pid: u32| {
         table
             .iter()
@@ -330,6 +345,18 @@ pub fn pty_cwd(state: State<PtyState>, id: String) -> Option<String> {
         .or(order.last().filter(|p| **p != root))
         .and_then(|p| process_cwd(*p))
         .filter(|d| std::path::Path::new(d).is_dir())
+}
+
+/// Working folder of the agent running in terminal `id` (see [`agent_cwd`]), `None` when
+/// no agent runs. Off the main thread: it starts `ps` (and `lsof` on macOS).
+#[tauri::command]
+pub async fn pty_cwd(state: State<'_, PtyState>, id: String) -> Result<Option<String>, String> {
+    let Some(root) = root_pid(&state, &id) else {
+        return Ok(None);
+    };
+    tauri::async_runtime::spawn_blocking(move || agent_cwd(root))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
@@ -499,38 +526,37 @@ fn listening_for_pids(pids: &[u32], comm_by_pid: &HashMap<u32, String>) -> Vec<L
     services
 }
 
-/// TCP services currently listening inside terminal `id`'s process tree.
+/// TCP services currently listening inside terminal `id`'s process tree. Off the main
+/// thread: polled every few seconds, it starts `ps` and reads `/proc` (`lsof` on macOS).
 #[tauri::command]
-pub fn pty_listening_ports(state: State<PtyState>, id: String) -> Vec<ListeningService> {
-    let Some(root) = state
-        .0
-        .lock()
-        .unwrap()
-        .get(&id)
-        .and_then(|p| p.child.process_id())
-    else {
-        return Vec::new();
+pub async fn pty_listening_ports(
+    state: State<'_, PtyState>,
+    id: String,
+) -> Result<Vec<ListeningService>, String> {
+    let Some(root) = root_pid(&state, &id) else {
+        return Ok(Vec::new());
     };
-    let table = process_table();
-    let mut order = vec![root];
-    let mut i = 0;
-    while i < order.len() {
-        let parent = order[i];
-        order.extend(
-            table
-                .iter()
-                .filter(|(_, pp, _)| *pp == parent)
-                .map(|(p, _, _)| *p),
-        );
-        i += 1;
-    }
-    let comm_by_pid: HashMap<u32, String> = table.into_iter().map(|(p, _, c)| (p, c)).collect();
-    listening_for_pids(&order, &comm_by_pid)
+    tauri::async_runtime::spawn_blocking(move || {
+        let table = process_table();
+        let order = descendants(root, &table);
+        let comm_by_pid: HashMap<u32, String> = table.into_iter().map(|(p, _, c)| (p, c)).collect();
+        listening_for_pids(&order, &comm_by_pid)
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn descendants_come_breadth_first() {
+        let p = |pid, ppid| (pid, ppid, String::new());
+        let table = [p(1, 0), p(10, 1), p(11, 1), p(20, 10), p(30, 99)];
+        assert_eq!(descendants(1, &table), vec![1, 10, 11, 20]);
+        assert_eq!(descendants(30, &table), vec![30]);
+    }
 
     #[test]
     fn yolo_is_spotted_in_odev_ai_only() {
