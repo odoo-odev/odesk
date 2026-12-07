@@ -43,7 +43,10 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   Dans la liste, l'en-tête d'un dossier montre où en est le projet maintenant ; une conversation montre la branche
   sur laquelle elle a travaillé (lue dans la conversation, Claude et Copilot), grisée quand le dossier l'a quittée,
   et sa **pull request** (`#123`, couleur selon ouverte / brouillon / fusionnée / fermée, clic pour l'ouvrir) :
-  vos PR GitHub, lues avec `gh` toutes les 5 minutes par dépôt (Réglages → Interface pour couper).
+  vos PR GitHub, lues avec `gh`, ou celles d'un dépôt Forgejo / Gitea avec `tea` (seulement le compte `tea` du
+  serveur du dépôt, jamais un autre), avec l'état de ses vérifications (runners : ✓ réussies, ✗ échouées, ● en cours,
+  le détail au survol). Lues toutes les 5 minutes par dépôt, toutes les 30 secondes tant que des vérifications
+  tournent (Réglages → Interface pour couper).
   Git tourne hors du sandbox d'odev, dans des dossiers que l'agent peut modifier, donc Odesk l'enferme à son tour :
   - Odesk refuse un dépôt dont la configuration locale lance une commande (`filter.*`, `core.sshCommand`…, sauf le
     filtre de git-lfs) ; le panneau dit alors quel réglage et quoi faire.

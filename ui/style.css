@@ -2320,6 +2320,26 @@ body.no-side .side {
 .git .prp.closed {
   color: var(--danger);
 }
+.git .prp .ci {
+  margin-left: 4px;
+}
+.git .prp .ci.success,
+.git .prp .ci.warning {
+  color: var(--ok);
+}
+.git .prp .ci.failure,
+.git .prp .ci.error {
+  color: var(--danger);
+}
+.git .prp .ci.pending {
+  color: var(--warn);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .git .prp .ci.pending {
+    animation: none;
+  }
+}
 .conv .m .p {
   flex: 0 1 auto;
 }

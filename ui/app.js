@@ -1813,11 +1813,13 @@ function fillConvBadge(b, g, branch) {
     .join("\n");
 }
 
-// Pull requests of the list's badges: one `gh pr list` per folder (the user's own, newest first),
-// read again after PR_TTL. The folder's map is by branch; null when GitHub did not answer.
+// Pull requests of the list's badges: one read per folder (gh on GitHub, tea on Forgejo), again
+// after PR_TTL, or PR_LIVE_TTL while a runner is at work. The folder's map is by branch; null
+// when the server did not answer.
 const prCache = new Map(); // cwd -> { [branch]: BranchPr } | null
 const prReadAt = new Map();
 const PR_TTL = 5 * 60000;
+const PR_LIVE_TTL = 30000;
 let prPending = false;
 const PR_STATE = { OPEN: "open", MERGED: "merged", CLOSED: "closed" };
 function prOf(cwd, branch) {
@@ -1826,14 +1828,24 @@ function prOf(cwd, branch) {
 function prStateKey(pr) {
   return pr.state === "OPEN" && pr.isDraft ? "draft" : PR_STATE[pr.state] || "closed";
 }
+const CI_MARK = { success: "✓", warning: "✓", failure: "✗", error: "✗", pending: "●" };
+const ciKey = (state) => (state in CI_MARK ? state : "pending");
 function prTip(pr) {
-  return T("pr.list_tip", { n: pr.number, state: T(`pr.state_${prStateKey(pr)}`), title: pr.title });
+  const head = T("pr.list_tip", { n: pr.number, state: T(`pr.state_${prStateKey(pr)}`), title: pr.title });
+  if (!pr.ci) return head;
+  const checks = (pr.checks || []).map((c) => `  ${CI_MARK[ciKey(c.state)]} ${c.name}`);
+  return [head, T(`pr.ci_${ciKey(pr.ci)}`), ...checks].join("\n");
+}
+/** A folder whose pull requests have runners at work: read again sooner. */
+function prRunning(cwd) {
+  return Object.values(prCache.get(cwd) || {}).some((pr) => pr.ci === "pending");
 }
 /** The pull request of `branch` as a pill after the branch name: its number, coloured by state. */
 function appendPrPill(b, branch) {
   const pr = prOf(b.dataset.cwd, branch);
   if (!pr) return;
   const pill = el("span", `prp ${prStateKey(pr)}`, `#${pr.number}`);
+  if (pr.ci) pill.append(el("span", `ci ${ciKey(pr.ci)}`, CI_MARK[ciKey(pr.ci)]));
   pill.title = `${prTip(pr)}\n${T("pr.list_open")}`;
   pill.onclick = (e) => {
     e.stopPropagation();
@@ -1843,7 +1855,8 @@ function appendPrPill(b, branch) {
 }
 async function requestBranchPrs(force) {
   if (prPending || document.hidden || !state.prefs.listPrs) return;
-  const stale = (c) => !prCache.has(c) || (force && Date.now() - (prReadAt.get(c) || 0) > PR_TTL);
+  const ttl = (c) => (prRunning(c) ? PR_LIVE_TTL : PR_TTL);
+  const stale = (c) => !prCache.has(c) || (force && Date.now() - (prReadAt.get(c) || 0) > ttl(c));
   const cwds = [...new Set($$(".git[data-cwd]").map((b) => b.dataset.cwd))].filter(stale);
   if (!cwds.length) return;
   prPending = true;
@@ -1860,6 +1873,9 @@ async function requestBranchPrs(force) {
     prPending = false;
   }
 }
+
+// Running checks turn green or red without anybody clicking: the badges follow them.
+setInterval(() => requestBranchPrs(true), PR_LIVE_TTL);
 
 /** Git badges: the folders not read yet; with `force` (a refresh, an action) also the open folder,
  * and the others once their badge is older than GIT_BADGE_TTL, as each read runs git per folder. */

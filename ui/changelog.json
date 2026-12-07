@@ -4,6 +4,10 @@
     "date": "2026-12-07",
     "items": [
       {
+        "en": "List: pull requests of Forgejo and Gitea repositories too (with tea), with their checks: ✓ passed, ✗ failed, ● running (each runner on hover), followed every 30 seconds while they run",
+        "fr": "Liste : les pull requests des dépôts Forgejo et Gitea aussi (avec tea), avec leurs vérifications : ✓ réussies, ✗ échouées, ● en cours (chaque runner au survol), suivies toutes les 30 secondes pendant qu'elles tournent"
+      },
+      {
         "en": "Right-click on a link in the conversation: open the link (in the usual or the test browser, when a browser for test links is set) or copy it",
         "fr": "Clic droit sur un lien de la conversation : ouvrir le lien (dans le navigateur habituel ou celui de test, quand un navigateur des liens de test est réglé) ou le copier"
       },

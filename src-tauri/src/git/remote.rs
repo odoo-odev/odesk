@@ -57,6 +57,24 @@ fn valid_segment(s: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
 }
 
+/// (host, `owner/repo`) of any remote URL, ssh or https: a Forgejo or Gitea one, say.
+pub(super) fn host_slug(url: &str) -> Option<(String, String)> {
+    let (host, path) = host_and_path(url.trim())?;
+    let path = path.trim_matches('/');
+    let path = path.strip_suffix(".git").unwrap_or(path);
+    let (owner, repo) = path.split_once('/')?;
+    (!host.is_empty() && valid_segment(owner) && valid_segment(repo))
+        .then(|| (host.to_ascii_lowercase(), format!("{owner}/{repo}")))
+}
+
+/// The host of a URL or `host[:port]`, lowercased: `https://git.x.be:3000/` → `git.x.be`.
+pub(super) fn host_of(url: &str) -> Option<String> {
+    let rest = url.split_once("://").map_or(url, |(_, r)| r);
+    let authority = rest.split('/').next()?;
+    let host = authority.rsplit('@').next()?.split(':').next()?;
+    (!host.is_empty()).then(|| host.to_ascii_lowercase())
+}
+
 /// `owner/repo` of a github.com remote URL, ssh or https.
 pub(super) fn github_slug(url: &str) -> Option<String> {
     let (host, path) = host_and_path(url.trim())?;

@@ -4,6 +4,7 @@
 
 pub mod branches;
 mod exec;
+mod forgejo;
 mod guard;
 pub mod hooks;
 mod info;

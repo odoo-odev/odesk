@@ -274,6 +274,49 @@ pub struct BranchPr {
     state: String,
     is_draft: bool,
     head_ref_name: String,
+    /// The runners' overall result on its last commit (Forgejo): success, failure, error,
+    /// pending or warning; `None` when unknown or without runners.
+    #[serde(default)]
+    ci: Option<String>,
+    #[serde(default)]
+    checks: Vec<super::forgejo::Check>,
+}
+
+impl BranchPr {
+    pub(super) fn new(
+        number: u64,
+        url: String,
+        title: String,
+        state: String,
+        is_draft: bool,
+        head: String,
+    ) -> Self {
+        BranchPr {
+            number,
+            url,
+            title,
+            state,
+            is_draft,
+            head_ref_name: head,
+            ci: None,
+            checks: Vec::new(),
+        }
+    }
+    pub(super) fn is_open(&self) -> bool {
+        self.state == "OPEN"
+    }
+    #[cfg(test)]
+    pub(super) fn state(&self) -> &str {
+        &self.state
+    }
+    #[cfg(test)]
+    pub(super) fn is_draft(&self) -> bool {
+        self.is_draft
+    }
+    pub(super) fn set_ci(&mut self, ci: String, checks: Vec<super::forgejo::Check>) {
+        self.ci = Some(ci);
+        self.checks = checks;
+    }
 }
 
 /// The newest pull request of each branch among `prs` (newest first, as `gh pr list` gives them).
@@ -285,15 +328,19 @@ fn newest_by_branch(prs: Vec<BranchPr>) -> HashMap<String, BranchPr> {
     out
 }
 
-/// The user's pull requests of the repository of `path`, in one `gh pr list` (read only):
-/// empty without gh, without a github.com origin, or when GitHub does not answer.
+/// The pull requests of the repository of `path`, by branch (read only): the user's own on
+/// GitHub (`gh`), the repository's on a Forgejo or Gitea server `tea` knows. Empty without
+/// them, or when the server does not answer.
 fn branch_prs(path: &str) -> HashMap<String, BranchPr> {
     let Ok(root) = root_of(path) else {
         return HashMap::new();
     };
-    let url = read_lines(&root, &["remote", "get-url", "origin"]).pop();
-    if url.as_deref().and_then(github_slug).is_none() {
+    let Some(url) = read_lines(&root, &["remote", "get-url", "origin"]).pop() else {
         return HashMap::new();
+    };
+    if github_slug(&url).is_none() {
+        let prs = super::forgejo::pull_requests(&root, &url);
+        return newest_by_branch(prs.unwrap_or_default());
     }
     let args = [
         "pr",
@@ -385,13 +432,15 @@ mod tests {
 
     #[test]
     fn keeps_the_newest_pr_of_each_branch() {
-        let pr = |number, head: &str| BranchPr {
-            number,
-            url: String::new(),
-            title: String::new(),
-            state: "OPEN".into(),
-            is_draft: false,
-            head_ref_name: head.into(),
+        let pr = |number, head: &str| {
+            BranchPr::new(
+                number,
+                String::new(),
+                String::new(),
+                "OPEN".into(),
+                false,
+                head.into(),
+            )
         };
         let map = newest_by_branch(vec![pr(9, "a"), pr(7, "b"), pr(3, "a")]);
         assert_eq!(map["a"].number, 9);
