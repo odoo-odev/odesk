@@ -1944,6 +1944,7 @@ function openConvMenu(s, anchorEl, x, y) {
       isClaude(s) && [T("conv.export"), "", () => exportSession(s), "download"],
       [T("conv.copy_id"), "", () => copyText(s.id, T("copy.session")), "hash"],
       "-",
+      state.terms.has(s.id) && [T("menu.restart"), "Ctrl+Shift+R", () => restartConv(s), "refresh"],
       state.terms.get(s.id)?.alive && [T("conv.stop"), "", () => closeTabKey(s.id), "stop", true],
     ],
     anchorEl,
@@ -3652,6 +3653,14 @@ async function relaunch() {
   await launch();
 }
 $("#relaunch").onclick = relaunch;
+/** Restart conversation `s` from its tab or its row in the list, bringing it to the front first. */
+function restartConv(s) {
+  if (state.current?.key === s.id) return relaunch();
+  // Showing an ended conversation already starts it again.
+  const alive = state.terms.get(s.id)?.alive;
+  openSession(s);
+  if (alive && state.current?.key === s.id) relaunch();
+}
 $("#stopBtn").onclick = () => state.current && !state.current.task && closeTabKey(state.current.key);
 
 // ------------------------------------------------------------------ notifications
@@ -7239,7 +7248,8 @@ $("#hideSide").onclick = toggleSidebar;
 // ------------------------------------------------------------------ header (Settings → Interface → Icons in the header)
 // As in GNOME Console: + (and ▾ for more) on the left, the title in the middle, the overview of
 // the open conversations and the ☰ menu on the right; tabs get their own row underneath.
-// File, Restart and Quit move into ☰, Folders and Git keep their button as an icon.
+// File and Quit move into ☰ (Restart is in the conversation's own menu, on its tab), Folders and
+// Git keep their button as an icon.
 // On Linux the header is the title bar too (client-side decorations, as GNOME apps): the system
 // one is turned off, the header drags the window (double-click maximises) and has its own ✕.
 // macOS keeps its own title bar and traffic lights, and so does WSL (state.wsl), whose window
@@ -7322,7 +7332,6 @@ $("#mainMenuBtn").onclick = (e) => {
   const folders = convFolders();
   showMenu(
     [
-      usable("#relaunch") && [T("menu.restart"), "Ctrl+Shift+R", () => $("#relaunch").click(), "refresh"],
       !$("#renameBtn").hidden && [T("conv.rename"), "F2", startHeaderRename, "pencil"],
       usable("#addFileBtn") && [T("menu.addfile"), "", () => $("#addFileBtn").click(), "paperclip"],
       "-",

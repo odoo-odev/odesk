@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.17.1",
+    "date": "2026-12-07",
+    "items": [
+      {
+        "en": "Restart is now in the right-click menu of a conversation, on its tab or in the list, instead of the ☰ menu",
+        "fr": "Relancer est maintenant dans le menu du clic droit d'une conversation, sur son onglet ou dans la liste, au lieu du menu ☰"
+      }
+    ]
+  },
+  {
     "version": "0.17.0",
     "date": "2026-12-07",
     "items": [
