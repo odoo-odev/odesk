@@ -8255,6 +8255,7 @@ $("#palette").onclick = (e) => e.target.id === "palette" && closePalette();
 const SB_ITEMS = [
   ["sbLive", "sb.item_live"],
   ["sbSession", "sb.item_session"],
+  ["sbActivity", "sb.item_activity"],
   ["sbOut", "sb.item_out"],
   ["sbServices", "sb.item_services"],
   ["sbHooks", "sb.item_hooks"],
@@ -8961,6 +8962,7 @@ function updateStatusbar() {
   const s = state.current?.session;
   $("#sbSession").hidden = !s;
   if (s) $("#sbSession").textContent = s.id;
+  renderLastActivity();
   renderVersions();
   refreshHooks();
   // The list redraws often: the backend is asked again only when another tab is shown; the
@@ -8973,6 +8975,18 @@ function updateStatusbar() {
   }
   renderSecrets();
 }
+/** When the conversation shown last changed, from the list's copy when it is there: it is the fresh one. */
+function renderLastActivity() {
+  const s = state.current?.session;
+  const mtime = s && (state.sessions.find((x) => x.id === s.id)?.mtime ?? s.mtime);
+  const box = $("#sbActivity");
+  box.hidden = !mtime;
+  if (!mtime) return;
+  const recent = Date.now() / 1000 - mtime < 60;
+  box.textContent = recent ? T("sb.activity_now") : T("sb.activity", { when: rel(mtime) });
+  box.title = T("sb.activity_tip", { date: new Date(mtime * 1000).toLocaleString(getLang()) });
+}
+setInterval(() => document.hidden || renderLastActivity(), 30000);
 $("#sbSession").onclick = async () => {
   const id = state.current?.session?.id;
   if (!id) return;

@@ -922,6 +922,14 @@ body.starting #profileSwitch {
   background: var(--surface-2);
   color: var(--fg);
 }
+/* information only, nothing to click */
+.statusbar span.sb {
+  cursor: default;
+}
+.statusbar span.sb:hover {
+  background: none;
+  color: inherit;
+}
 .statusbar .sb-gap {
   flex: 1;
 }

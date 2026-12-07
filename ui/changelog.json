@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.18.0",
+    "date": "2026-12-07",
+    "items": [
+      {
+        "en": "The status bar shows when the open conversation was last active (\"5 min ago\"), with the exact date on hover",
+        "fr": "La barre d'état indique la dernière activité de la conversation ouverte (« il y a 5 min »), avec la date exacte au survol"
+      }
+    ]
+  },
+  {
     "version": "0.17.1",
     "date": "2026-12-07",
     "items": [
