@@ -98,7 +98,9 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   dans un terminal ; relancer Odesk ensuite.
 - **Tokens d'une conversation** Claude, sommés depuis son transcript (lecture seule) et affichés dans la barre
   d'état avec un coût estimé « ≈ » ; la table de prix se règle dans Avancé.
-- **Vérification de la configuration** et assistant de première installation.
+- **Vérification de la configuration** et assistant de première installation, jusqu'à l'extension PostgreSQL
+  pgvector sans laquelle odev ne peut créer aucune base (installée par dnf, apt, pacman ou zypper ; sous macOS,
+  voir <https://github.com/pgvector/pgvector#installation>).
 - **Commandes lancées** : la page n'envoie jamais une ligne de commande. Une commande écrite par Odesk (correctif,
   mise à jour, script git) n'est lancée que si Odesk l'a préparée ; une commande réglée par l'utilisateur
   (lanceur, éditeur, gestionnaire de fichiers, navigateur) est un modèle dont Odesk remplit et protège les valeurs,

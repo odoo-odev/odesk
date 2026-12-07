@@ -791,6 +791,8 @@ const PACKAGES: &[(&str, [&str; 5])] = &[
     // node and rtlcss: npm is a supply-chain risk, so they are reported but never installed.
     ("psql",           ["postgresql",          "postgresql-client", "postgresql",        "postgresql",                "postgresql@16"]),
     ("pg_server",      ["postgresql-server",   "postgresql",        "postgresql",        "postgresql-server",         "postgresql@16"]),
+    // apt and zypper name it after the server's major version: see `Ctx::pgvector_fix`.
+    ("pgvector",       ["pgvector",            "",                  "pgvector",          "",                          ""]),
     ("cc",             ["gcc",                 "build-essential",   "base-devel",        "gcc",                       ""]),
     ("python_headers", ["python3-devel",       "python3-dev",       "python",            "python3-devel",             "python"]),
     ("libpq",          ["libpq-devel",         "libpq-dev",         "postgresql-libs",   "postgresql-devel",          "libpq"]),
@@ -944,6 +946,34 @@ impl Ctx {
         self.rel.get(k).map(String::as_str).unwrap_or_default()
     }
 
+    /// Major version of PostgreSQL: the server's, else the client's (same packages).
+    fn pg_major(&self) -> Option<u32> {
+        let server = self.get("pg_version_num");
+        if server.ok() {
+            return server
+                .first_line()
+                .trim()
+                .parse::<u32>()
+                .ok()
+                .map(|n| n / 10000);
+        }
+        version_of(&self.get("psql").text)?
+            .split('.')
+            .next()?
+            .parse()
+            .ok()
+    }
+
+    /// pgvector's package where its name carries PostgreSQL's major version.
+    fn pgvector_fix(&self) -> Option<String> {
+        let major = self.pg_major()?;
+        match self.pm.as_str() {
+            "apt" => install_cmd("apt", &[&format!("postgresql-{major}-pgvector")]),
+            "zypper" => install_cmd("zypper", &[&format!("postgresql{major}-pgvector")]),
+            _ => None,
+        }
+    }
+
     fn wkhtmltopdf_fix(&self) -> Option<String> {
         wkhtmltopdf::fix(
             self.rel("ID"),
@@ -1088,6 +1118,28 @@ fn pg_role_probe(c: &Ctx, id: &str) -> (bool, String) {
     (role.ok(), detail)
 }
 
+/// pgvector is enabled by `odev create` on every database: without it none can be created.
+fn pgvector_probe(c: &Ctx, id: &str) -> (bool, String) {
+    let out = c.get(id);
+    let version = out.first_line();
+    let ok = out.ok() && !version.trim().is_empty();
+    let detail = match (ok, c.get("pg_role").ok()) {
+        (true, _) => format!("vector {}", version.trim()),
+        (false, false) => "checked once PostgreSQL is reachable".into(),
+        (false, true) => "not installed: odev cannot create databases".into(),
+    };
+    let by_hand = !packages(id, &c.pm).iter().any(|p| !p.is_empty()) && c.pgvector_fix().is_none();
+    if ok || !by_hand {
+        return (ok, detail);
+    }
+    (
+        false,
+        format!("{detail} — install it by hand from {PGVECTOR_PAGE}"),
+    )
+}
+
+const PGVECTOR_PAGE: &str = "https://github.com/pgvector/pgvector#installation";
+
 fn python_headers_probe(c: &Ctx, _: &str) -> (bool, String) {
     let include = c.get("python_include");
     if !include.ok() {
@@ -1164,6 +1216,7 @@ const ITEMS: &[(&str, &str, &str, Probe)] = &[
     ("psql",           "PostgreSQL client (psql)",                  POSTGRES, version_probe),
     ("pg_server",      "PostgreSQL server running",                 POSTGRES, pg_server_probe),
     ("pg_role",        "PostgreSQL role for the user",              POSTGRES, pg_role_probe),
+    ("pgvector",       "pgvector (needed to create databases)",     POSTGRES, pgvector_probe),
     ("cc",             "C compiler",                                LIBS,     version_probe),
     ("python_headers", "Python headers (Python.h)",                 LIBS,     python_headers_probe),
     ("libpq",          "libpq (psycopg2)",                          LIBS,     version_probe),
@@ -1202,6 +1255,11 @@ const PROBES: &[(&str, &str)] = &[
     ("pg_isready", "pg_isready"),
     ("pg_bin", PG_BIN),
     ("pg_role", "psql -Xw -d postgres -tAc 'select 1'"),
+    (
+        "pgvector",
+        "psql -Xw -d postgres -tAc \"select default_version from pg_available_extensions where name = 'vector'\"",
+    ),
+    ("pg_version_num", "psql -Xw -d postgres -tAc 'show server_version_num'"),
     ("cc", "cc --version"),
     (
         "python_include",
@@ -1239,6 +1297,7 @@ fn build_item(
     let extra = match (ok, id) {
         (true, _) => None,
         (false, "wkhtmltopdf") => c.wkhtmltopdf_fix(),
+        (false, "pgvector") => c.pgvector_fix(),
         (false, "rtk") if c.get("rtk").ok() => extra_fix("rtk_hook", &c.pm),
         (false, _) => extra_fix(id, &c.pm),
     };
@@ -1630,6 +1689,61 @@ mod tests {
             (true, true)
         );
         assert_eq!(super::clip_kinds(""), (false, false));
+    }
+
+    fn pg_ctx(pm: &str, probes: &[(&'static str, i32, &str)]) -> super::Ctx {
+        let out = |code: i32, text: &str| super::Out {
+            code: Some(code),
+            text: text.into(),
+        };
+        super::Ctx {
+            r: probes.iter().map(|&(k, c, t)| (k, out(c, t))).collect(),
+            rel: HashMap::new(),
+            pm: pm.into(),
+            empty: super::Out {
+                code: None,
+                text: String::new(),
+            },
+        }
+    }
+
+    #[test]
+    fn pgvector_is_ok_only_when_available() {
+        use super::pgvector_probe;
+        let there = pg_ctx("dnf", &[("pg_role", 0, "1"), ("pgvector", 0, "0.8.1\n")]);
+        assert_eq!(
+            pgvector_probe(&there, "pgvector"),
+            (true, "vector 0.8.1".into())
+        );
+        let missing = pg_ctx("dnf", &[("pg_role", 0, "1"), ("pgvector", 0, "\n")]);
+        assert!(!pgvector_probe(&missing, "pgvector").0);
+        let down = pg_ctx("dnf", &[("pg_role", 2, "")]);
+        assert_eq!(
+            pgvector_probe(&down, "pgvector"),
+            (false, "checked once PostgreSQL is reachable".into())
+        );
+    }
+
+    #[test]
+    fn pgvector_package_follows_the_server_version() {
+        let apt = pg_ctx("apt", &[("pg_version_num", 0, "160004\n")]);
+        assert_eq!(
+            apt.pgvector_fix().as_deref(),
+            Some("sudo apt install -y postgresql-16-pgvector")
+        );
+        let zypper = pg_ctx("zypper", &[("psql", 0, "psql (PostgreSQL) 17.2")]);
+        assert_eq!(
+            zypper.pgvector_fix().as_deref(),
+            Some("sudo zypper install -y postgresql17-pgvector")
+        );
+        assert_eq!(
+            pg_ctx("dnf", &[("pg_version_num", 0, "180003")]).pgvector_fix(),
+            None
+        );
+        let brew = pg_ctx("brew", &[("pg_role", 0, "1"), ("pgvector", 0, "")]);
+        assert!(super::pgvector_probe(&brew, "pgvector")
+            .1
+            .contains("by hand"));
     }
 
     #[test]

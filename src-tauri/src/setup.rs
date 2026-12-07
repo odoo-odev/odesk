@@ -120,13 +120,22 @@ fn claude_step(i: &Input) -> (bool, String, Option<String>) {
 }
 
 fn postgres_step(i: &Input) -> (bool, String, Option<String>) {
-    let items = i.items(&["pg_server", "pg_role"]);
+    let items = i.items(&["pg_server", "pg_role", "pgvector"]);
     let todo: Vec<&Item> = items.iter().copied().filter(|it| !it.ok).collect();
     if todo.is_empty() {
-        let detail = items.last().map(|it| it.detail.clone()).unwrap_or_default();
+        let detail = i
+            .probed
+            .item("pg_role")
+            .map(|it| it.detail.clone())
+            .unwrap_or_default();
         return (true, detail, None);
     }
-    let command = combined_fix(&i.probed.pm, [], todo.iter().flat_map(|it| it.extra.iter()));
+    // The server and role steps only start and connect; pgvector is the one package here.
+    let command = combined_fix(
+        &i.probed.pm,
+        todo.iter().flat_map(|it| it.pkgs.iter().copied()),
+        todo.iter().flat_map(|it| it.extra.iter()),
+    );
     (false, missing(&todo, true), command)
 }
 
@@ -303,7 +312,7 @@ fn sources_step(i: &Input) -> (bool, String, Option<String>) {
 const STEPS: &[(&str, &str, bool, Step)] = &[
     ("packages",    "System packages",                true,  packages_step),
     ("wkhtmltopdf", "wkhtmltopdf (patched qt)",       true,  wkhtmltopdf_step),
-    ("postgres",    "PostgreSQL server and role",     true,  postgres_step),
+    ("postgres",    "PostgreSQL server, role and pgvector", true, postgres_step),
     ("odev",        "Install odev",                   true,  odev_step),
     ("odev_setup",  "Configure odev (odev setup)",    true,  odev_setup_step),
     ("ssh",         "GitHub SSH access (odoo/odoo, odoo/enterprise)", true, ssh_step),
