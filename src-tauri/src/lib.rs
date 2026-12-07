@@ -192,6 +192,7 @@ pub fn run() {
             windows::open_project_window,
             windows::open_profile_window,
             windows::focus_window,
+            windows::set_ui_zoom,
             pty::pty_cwd,
             pty::pty_listening_ports,
             git::git_info,

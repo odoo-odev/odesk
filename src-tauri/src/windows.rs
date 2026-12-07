@@ -91,3 +91,12 @@ pub fn focus_window(app: AppHandle, label: String) -> Result<(), String> {
     let _ = window.show();
     window.set_focus().map_err(|e| e.to_string())
 }
+
+/// Scale the whole calling window, text, buttons and terminal alike (Settings → Interface
+/// → Interface size). Bounded so a stray value cannot make the window unusable.
+#[tauri::command]
+pub fn set_ui_zoom(window: tauri::WebviewWindow, scale: f64) -> Result<(), String> {
+    window
+        .set_zoom(scale.clamp(0.8, 1.6))
+        .map_err(|e| e.to_string())
+}

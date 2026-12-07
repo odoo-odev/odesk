@@ -4,6 +4,10 @@
     "date": "2026-12-07",
     "items": [
       {
+        "en": "Settings → Interface → Interface size: makes everything in the window bigger or smaller (90 to 160 %), the conversation included",
+        "fr": "Réglages → Interface → Taille de l'interface : agrandit ou réduit tout ce qui est dans la fenêtre (de 90 à 160 %), conversation comprise"
+      },
+      {
         "en": "New conversation: the Start button keeps its size while it checks for secrets, so Cancel no longer moves under the mouse",
         "fr": "Nouvelle conversation : le bouton Démarrer garde sa taille pendant la recherche de secrets, Annuler ne bouge donc plus sous la souris"
       },

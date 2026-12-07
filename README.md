@@ -19,6 +19,8 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   **Palette** (Ctrl+P, Ctrl+Shift+P dans le terminal) : onglets, conversations et commandes en une recherche
   approximative comme dans VS Code (`lvpl` trouve « Leave Plan », mots dans n'importe quel ordre, sans accents) ;
   `>` au début pour les commandes seules ; ce qui est choisi souvent et récemment remonte.
+  **Taille de l'interface** (Réglages → Interface, de 90 à 160 %) : agrandit toute la fenêtre, conversation comprise ;
+  la taille du texte de la conversation seule se règle à part (Réglages → Terminal, ou Ctrl+= / Ctrl+-).
 - **Terminal intégré** qui lance `odev ai`, donc le sandbox bwrap / seatbelt d'odev ; dossiers ajoutés par conversation ; une nouvelle conversation, l'analyse et le scaffold d'une tâche acceptent des documents (PDF,
   captures…), copiés hors du dossier de travail (pas de risque de les commiter) et ouverts à l'agent (`-d`), gardés avec
   la conversation (une relance les rouvre) et supprimés après 30 jours sans usage. Une description copiée depuis Odoo est signalée dans l'assistant, avec le n° de la tâche quand le

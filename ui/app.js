@@ -255,6 +255,7 @@ const PREF_DEFAULTS = {
   notify: "claude", // "claude" (its own signals), "guess" (also a pause after output), "off"
   netDefault: "session", // the network question's suggested answer: "session" (this conversation) or "once"
   fontSize: "13",
+  uiZoom: "100", // Settings → Interface → Interface size, in percent: the whole window, terminal included
   pinned: [],
   collapsed: {},
   foldedTabGroups: [], // tab groups folded behind their chip: a profile's id, or folder:<path>
@@ -2217,6 +2218,7 @@ function setPref(key, value) {
   if (key === "lang") return applyLang();
   if (key === "headIcons" || key === "tabStyle" || key === "tabOverflow") applyHeadLayout();
   if (key === "sbHidden") applySbItems();
+  if (key === "uiZoom") applyUiZoom();
   syncPrefControls();
   if (needsAll() !== was) loadPage(true);
   else renderList();
@@ -7323,6 +7325,10 @@ function applyBrand() {
     ),
   );
 }
+/** The window's zoom (Settings → Interface → Interface size); the terminals refit on the resize it causes. */
+function applyUiZoom() {
+  call("set_ui_zoom", { scale: (Number(state.prefs.uiZoom) || 100) / 100 }).catch(() => {});
+}
 function setBrand(b) {
   state.prefs.brand = b;
   savePrefs();
@@ -10293,6 +10299,7 @@ window.addEventListener("unhandledrejection", (e) =>
   applyIcons();
   renderTip();
   syncPrefControls();
+  applyUiZoom();
   document.body.classList.toggle("no-side", !!state.prefs.sideHidden);
   applySideWidth();
   // The source control left open at the last quit: open again, filled once a conversation shows.
@@ -10325,6 +10332,7 @@ window.addEventListener("unhandledrejection", (e) =>
     if (localStorage.getItem(PREFS_KEY) !== JSON.stringify(uiPrefsSnapshot())) {
       state.prefs = { ...loadPrefs(), ...prevProject };
       syncPrefControls();
+      applyUiZoom();
       renderProfileSwitch();
       renderProfileBadge();
       applyHeadLayout();
