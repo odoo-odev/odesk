@@ -2300,33 +2300,43 @@ body.no-side .side {
   opacity: 0.55;
 }
 /* pull request pill, coloured by state as on GitHub: open, draft, merged, closed */
+/* pull request: a neutral badge like the counts, its state in a dot before the number (fixed
+   colours, never the accent, which follows the open conversation's profile) */
 .git .prp {
-  padding: 0 5px;
-  border-radius: 8px;
-  border: 1px solid currentColor;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-weight: 600;
   line-height: 1.35;
   cursor: pointer;
   flex: none;
 }
-/* fixed colours, not the accent: it follows the open conversation's profile and can be any hue */
+.git .prp:hover {
+  color: var(--fg);
+}
+.git .prp::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pr-st, var(--muted));
+}
 .git .prp.open {
-  color: var(--ok);
+  --pr-st: var(--ok);
 }
 .git .prp.draft {
-  color: var(--muted);
+  --pr-st: var(--faint);
 }
 .git .prp.merged {
-  color: #a371f7;
-}
-.git .prp.open .ci.success,
-.git .prp.open .ci.warning {
-  color: inherit;
+  --pr-st: #a371f7;
 }
 .git .prp.closed {
-  color: var(--danger);
-}
-.git .prp .ci {
-  margin-left: 4px;
+  --pr-st: var(--danger);
 }
 .git .prp .ci.success,
 .git .prp .ci.warning {

@@ -8,8 +8,8 @@
         "fr": "Contrôle de source → Pull request : les vérifications de la pull request de la branche, sur GitHub (odoo-ps, odoo-odev…) et sur Forgejo : les échouées d'abord, puis en cours et réussies, avec leur durée ; un clic ouvre le journal du job. Suivies toutes les 15 secondes tant qu'une tourne. Sur Forgejo l'onglet montre aussi la pull request"
       },
       {
-        "en": "List: the pull request pill is green, violet or red by its state, no longer in the open conversation's colour (unreadable on blue)",
-        "fr": "Liste : la pastille de pull request est verte, violette ou rouge selon son état, et non plus de la couleur de la conversation ouverte (illisible en bleu)"
+        "en": "List: the pull request is a plain grey badge like the counts, its state in a small dot (green open, violet merged, red closed), no longer in the open conversation's colour (unreadable on blue)",
+        "fr": "Liste : la pull request est un simple badge gris comme les compteurs, son état dans un petit point (vert ouverte, violet fusionnée, rouge fermée), et non plus de la couleur de la conversation ouverte (illisible en bleu)"
       },
       {
         "en": "List: a pull request the server did not give at once (slow, offline) is asked again after 30 seconds, instead of missing for 5 minutes",
