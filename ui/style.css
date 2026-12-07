@@ -817,6 +817,10 @@ h3 {
 .menu button:focus-visible {
   background: var(--surface-2);
 }
+/* Focused itself when opened with the mouse (see showMenu): no ring around the whole menu. */
+.menu:focus {
+  outline: none;
+}
 .menu small {
   color: var(--muted);
   font-size: 0.74rem;

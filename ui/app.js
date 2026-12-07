@@ -1796,7 +1796,10 @@ function showMenu(entries, anchorEl, x, y) {
   const h = menu.offsetHeight;
   menu.style.left = `${Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8))}px`;
   menu.style.top = `${r.bottom + h + 8 > window.innerHeight ? r.top - h - 4 : r.bottom + 4}px`;
-  $("button", menu)?.focus();
+  // Opened with the mouse (a right click), no entry is picked beforehand: the menu itself has
+  // the focus, for the arrows. WebKit would show the first entry as selected after any typing.
+  if (anchorEl) $("button", menu)?.focus();
+  else menu.focus();
 }
 /** Entries without the falsy ones, nor a separator at either end or after another. */
 function tidyEntries(entries) {
@@ -1871,7 +1874,9 @@ function menuKeys(e) {
   const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
   if (step) {
     e.preventDefault();
-    items[(i + step + items.length) % items.length]?.focus();
+    // None yet (opened with the mouse): down picks the first, up the last.
+    const next = i < 0 ? (step > 0 ? 0 : items.length - 1) : (i + step + items.length) % items.length;
+    items[next]?.focus();
   } else if (e.key === "ArrowRight" && items[i]?.hasAttribute("aria-haspopup")) {
     e.preventDefault();
     items[i].click();
