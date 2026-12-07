@@ -289,6 +289,7 @@ pub fn run() {
             allow::net_allow_defaults,
             allow::net_allow_sync,
             allow::net_allow_shared_remove,
+            allow::net_allow_shared_add,
             allow::net_allow_add,
             allow::net_allow_remove,
             netguard::net_answer,

@@ -157,6 +157,23 @@ pub fn net_allow_sync() -> Result<usize, String> {
     Ok(added.len())
 }
 
+/// Allow `host` for good in the sandboxes of every profile: the network question's "Everywhere".
+#[tauri::command]
+pub fn net_allow_shared_add(host: String) -> Result<(), String> {
+    let host = host.trim().to_lowercase();
+    if !valid_host(&host) {
+        return Err(format!("Invalid host: {host}"));
+    }
+    let mut hosts = shared();
+    if hosts.iter().any(|h| h.eq_ignore_ascii_case(&host)) {
+        return Ok(());
+    }
+    hosts.push(host.clone());
+    write_shared(&hosts)?;
+    audit::record("net.allow_add", json!({"host": host, "profile": null}));
+    Ok(())
+}
+
 /// Stop allowing `host` in every profile (a default comes back with Sync).
 #[tauri::command]
 pub fn net_allow_shared_remove(host: String) -> Result<(), String> {

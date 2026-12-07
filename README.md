@@ -57,7 +57,8 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   (`@AGENTS.md`), Claude Code ne lisant pas `AGENTS.md` de lui-même.
 - **Skills** (activation + PR distante), édition d'`odev.cfg` et de `~/.agents/` (`AGENTS.md`, arborescence et fichiers
   référencés, historique git local).
-- **Réseau du sandbox** : questions d'odev, historique (par domaine ou chronologique) et règles ; domaines autorisés
+- **Réseau du sandbox** : questions d'odev (réponse proposée : « Cette conversation », ou « Une fois » dans les
+  réglages ; « Partout » ajoute le domaine à la liste commune), historique (par domaine ou chronologique) et règles ; domaines autorisés
   par profil (`ai.net_allow_<profil>` d'`odev.cfg`) à ajouter ou retirer dans les réglages, chaque changement
   journalisé. La liste commune (`ai.net_allow`) marque les domaines par défaut d'odev-plugin-ai
   (`net_allow_defaults.txt`) : chacun se retire, et **Sync** remet ceux qui manquent, les défauts ajoutés depuis

@@ -1612,6 +1612,26 @@
                 conversation; every change is written to the journal.
               </p>
             </div>
+            <div class="card">
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="dom.default">Suggested answer</div>
+                  <div class="f-sub" data-i18n="dom.default_sub">
+                    The answer put forward when a conversation wants to reach a site that is not allowed yet.
+                  </div>
+                </div>
+                <select
+                  class="input auto"
+                  id="prefNetDefault"
+                  data-pref="netDefault"
+                  aria-label="Suggested answer"
+                  data-i18n-aria="dom.default"
+                >
+                  <option value="session" data-i18n="dom.default_session">This conversation</option>
+                  <option value="once" data-i18n="dom.default_once">Once</option>
+                </select>
+              </div>
+            </div>
             <div id="domLists" class="stack"></div>
           </section>
 

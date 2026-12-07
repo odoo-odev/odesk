@@ -6,6 +6,10 @@
       {
         "en": "Source control: a commit's diff no longer closes on its own while the AI works",
         "fr": "Contrôle de source : le diff d'un commit ne se ferme plus tout seul pendant que l'IA travaille"
+      },
+      {
+        "en": "Network: a site the AI wants to reach is suggested for this conversation only; \"Everywhere\" allows it for every conversation, and Settings → Allowed domains can suggest \"Once\" instead",
+        "fr": "Réseau : un site que l'IA veut joindre est proposé pour cette conversation seulement ; « Partout » l'autorise pour toutes les conversations, et Réglages → Domaines autorisés peut proposer « Une fois » à la place"
       }
     ]
   },

@@ -250,6 +250,7 @@ const PREF_DEFAULTS = {
   agents: { claude: true, copilot: true, agy: true },
   launchers: [],
   notify: "claude", // "claude" (its own signals), "guess" (also a pause after output), "off"
+  netDefault: "session", // the network question's suggested answer: "session" (this conversation) or "once"
   fontSize: "13",
   pinned: [],
   collapsed: {},
@@ -3733,16 +3734,25 @@ function netDrawerEl() {
   }
   return drawer;
 }
+/** Answer a network question. "everywhere" is Odesk's own: odev's shared list, and a grant on
+ * the sessions already running (they read the list only when they start). */
+async function netDecide(ask, decision) {
+  if (decision !== "everywhere") return call("net_answer", { session: ask.session.id, id: ask.id, decision });
+  await call("net_answer", { session: ask.session.id, id: ask.id, decision: "session" });
+  await call("net_allow_shared_add", { host: ask.host });
+  await grantHostSessions(net.sessions.keys(), ask.host);
+}
 function netAskCard(key, ask) {
   const card = el("div", "net-card ask");
   const where = T("net.where", { folder: baseName(ask.session.cwd), profile: ask.session.profile || "—" });
   card.append(el("div", "net-title", T("net.ask", { host: ask.host })), el("div", "net-sub", where));
   const row = el("div", "net-actions");
-  for (const decision of ["once", "session", "always", "deny"]) {
-    const btn = el("button", decision === "once" ? "btn sm primary" : "btn sm", T(`net.${decision}`));
+  const primary = state.prefs.netDefault === "once" ? "once" : "session";
+  for (const decision of ["once", "session", "everywhere", "deny"]) {
+    const btn = el("button", decision === primary ? "btn sm primary" : "btn sm", T(`net.${decision}`));
     btn.title = T(`net.${decision}_tip`);
     btn.onclick = () =>
-      call("net_answer", { session: ask.session.id, id: ask.id, decision })
+      netDecide(ask, decision)
         .catch(() => {})
         .finally(() => {
           net.asks.delete(key);
