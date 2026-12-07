@@ -1448,19 +1448,29 @@ function tabProfile(key) {
  * each group in opening order. The folder decides, so a tab never moves to another group by hand.
  * A group is { id, name, accent, keys }; `id` is "" for the tabs outside any group.
  */
-function tabGroups() {
+/** The "New conversation" tab's key in tabGroups: it goes in the group of its folder. */
+const NEW_TAB = "\u0000new-tab";
+/** The folder of the conversation being set up, and its profile (else the window's). */
+const newTabCwd = () => wiz.draft?.cwd || "";
+const newTabProfile = () => (newTabCwd() && profileForCwd(newTabCwd())) || activeProfileObj();
+/** The group of tab `key` in `mode` ({ id: "" } outside any group). */
+function tabGroupOf(key, mode) {
+  const isNew = key === NEW_TAB;
+  if (mode === "folder") {
+    const cwd = isNew ? newTabCwd() : tabCwd(key);
+    return cwd
+      ? { id: `folder:${cwd}`, name: baseName(cwd), accent: profileForCwd(cwd)?.accent || "", tip: shortPath(cwd) }
+      : { id: "", name: "", accent: "" };
+  }
+  const p = mode === "none" ? null : isNew ? newTabProfile() : tabProfile(key);
+  return p ? { id: p.id, name: p.name, accent: p.accent || "" } : { id: "", name: "", accent: "" };
+}
+/** With `withNew`, the "New conversation" tab (NEW_TAB) is placed in its group too. */
+function tabGroups(withNew) {
   const mode = state.prefs.tabGroup;
   const byId = new Map();
-  for (const key of state.terms.keys()) {
-    let g = { id: "", name: "", accent: "" };
-    if (mode === "folder") {
-      const cwd = tabCwd(key);
-      if (cwd)
-        g = { id: `folder:${cwd}`, name: baseName(cwd), accent: profileForCwd(cwd)?.accent || "", tip: shortPath(cwd) };
-    } else if (mode !== "none") {
-      const p = tabProfile(key);
-      if (p) g = { id: p.id, name: p.name, accent: p.accent || "" };
-    }
+  for (const key of [...state.terms.keys(), ...(withNew ? [NEW_TAB] : [])]) {
+    const g = tabGroupOf(key, mode);
     if (!byId.has(g.id)) byId.set(g.id, { ...g, keys: [] });
     byId.get(g.id).keys.push(key);
   }
@@ -1485,9 +1495,10 @@ function tabChip(group, folded) {
   chip.title = T(folded ? "tabs.unfold" : "tabs.fold", { name: group.name });
   if (group.tip) chip.title += `\n${group.tip}`;
   // Folded: how many tabs it holds, and a dot when one of them waits for you.
-  const hidden = folded ? group.keys.filter((k) => k !== state.current?.key) : [];
+  const tabs = group.keys.filter((k) => k !== NEW_TAB);
+  const hidden = folded ? tabs.filter((k) => k !== state.current?.key) : [];
   if (folded) {
-    const n = group.keys.length;
+    const n = tabs.length;
     const count = el("span", "tab-chip-c", String(n));
     count.setAttribute("aria-label", T("tabs.count", { n }));
     chip.append(count);
@@ -1505,7 +1516,9 @@ function tabChip(group, folded) {
 const AUTO_FOLD_FROM = 5;
 function groupFolded(group, many) {
   if ((state.prefs.foldedTabGroups || []).includes(group.id)) return true;
-  return many && !state.openTabGroups.has(group.id) && !group.keys.includes(state.current?.key);
+  // The group in use: the open conversation's, or the one of the conversation being set up.
+  const inUse = wiz.active ? group.keys.includes(NEW_TAB) : group.keys.includes(state.current?.key);
+  return many && !state.openTabGroups.has(group.id) && !inUse;
 }
 function toggleTabGroup(id, wasFolded) {
   const folded = (state.prefs.foldedTabGroups || []).filter((x) => x !== id);
@@ -1551,7 +1564,9 @@ function renderTabs() {
   document.body.classList.toggle("tabs-mode", on);
   syncConvBar();
   if (!on) return renderProfileBadge();
-  const groups = tabGroups();
+  // The new conversation's tab sits in the group of its folder, not after the last group.
+  const groups = tabGroups(showNewTab);
+  const tabOf = (key, g) => (key === NEW_TAB ? newTabEl() : tabEl(key, g));
   // One group open: a chip would only repeat what the switcher or the tab says.
   const chips = groups.filter((g) => g.id).length > 1;
   const many = groups.filter((g) => g.id).length >= AUTO_FOLD_FROM;
@@ -1559,18 +1574,18 @@ function renderTabs() {
   for (const g of groups) {
     // By folder, a folder with one tab needs no chip: the tab already names it.
     if (!chips || !g.id || (state.prefs.tabGroup === "folder" && g.keys.length < 2)) {
-      nodes.push(...g.keys.map((key) => tabEl(key)));
+      nodes.push(...g.keys.map((key) => tabOf(key)));
       continue;
     }
     const isFolded = groupFolded(g, many);
     // Folded, its tab on screen stays: what is shown always has its tab.
-    const shown = isFolded ? g.keys.filter((k) => !wiz.active && k === state.current?.key) : g.keys;
+    const onScreen = (k) => (k === NEW_TAB ? wiz.active || !state.current : !wiz.active && k === state.current?.key);
+    const shown = isFolded ? g.keys.filter(onScreen) : g.keys;
     const wrap = el("div", `tab-group${shown.length ? " has-tabs" : ""}`);
     if (g.accent) wrap.style.setProperty("--grp", g.accent);
-    wrap.append(tabChip(g, isFolded), ...shown.map((key) => tabEl(key, g)));
+    wrap.append(tabChip(g, isFolded), ...shown.map((key) => tabOf(key, g)));
     nodes.push(wrap);
   }
-  if (showNewTab) nodes.push(newTabEl());
   bar.replaceChildren(...nodes);
   requestAnimationFrame(updateTabFades);
   $(".tab[aria-selected='true']", bar)?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -1586,8 +1601,8 @@ function newTabEl() {
   tab.append(icon("plus", "tab-ic"));
   const title = el("span", "tab-t", T("head.new"));
   tab.title = T("head.new");
-  const cwd = wiz.draft?.cwd || "";
-  const newAccent = (cwd ? profileForCwd(cwd)?.accent : "") || activeProfileObj()?.accent || "";
+  const cwd = newTabCwd();
+  const newAccent = newTabProfile()?.accent || "";
   if (newAccent) tab.style.setProperty("--grp", newAccent);
   if (state.prefs.tabPath && cwd) {
     const label = el("span", "tab-lbl");

@@ -4,6 +4,10 @@
     "date": "2026-12-07",
     "items": [
       {
+        "en": "Tabs: the \"New conversation\" tab sits in the group of its folder's profile, no longer after the last group (where it seemed part of another profile)",
+        "fr": "Onglets : l'onglet « Nouvelle conversation » se place dans le groupe du profil de son dossier, et non plus après le dernier groupe (où il semblait appartenir à un autre profil)"
+      },
+      {
         "en": "Source control → Pull request: the checks of the branch's pull request, on GitHub (odoo-ps, odoo-odev…) and on Forgejo: failed first, then running and passed, with their duration; a click opens the job's log. Followed every 15 seconds while one runs. On Forgejo the tab also shows the pull request",
         "fr": "Contrôle de source → Pull request : les vérifications de la pull request de la branche, sur GitHub (odoo-ps, odoo-odev…) et sur Forgejo : les échouées d'abord, puis en cours et réussies, avec leur durée ; un clic ouvre le journal du job. Suivies toutes les 15 secondes tant qu'une tourne. Sur Forgejo l'onglet montre aussi la pull request"
       },
