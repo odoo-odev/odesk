@@ -5801,7 +5801,7 @@ const wizVisible = () => wiz.active || !state.current;
 // Odesk only starts the command: odev reads the copied task from the clipboard itself. It
 // runs in the working folder picked above it, as typed in a terminal there: analyze looks for
 // the client's repository from it, scaffold writes the module in it (its --path default).
-const TASK_DOCS = "~/.local/share/odesk/task-docs";
+const ATTACHMENTS = "~/.local/share/odesk/attachments";
 const isTaskMode = () => wiz.mode === "analyze" || wiz.mode === "scaffold";
 function taskArgs(d, docs) {
   // The analysis command is `analysis` in today's plugins, `analyze` in older ones.
@@ -5857,7 +5857,7 @@ function renderWizTask(d) {
   $("#taskIdBox").hidden = !(wiz.mode === "analyze" && state.taskCommands?.analyze_task);
   $("#taskId").value = d.taskId || "";
   $("#taskComment").value = d.taskComment || "";
-  const docs = { dir: `${TASK_DOCS}/…`, names: d.files.map((f) => f.name) };
+  const docs = { dir: `${ATTACHMENTS}/…`, names: d.files.map((f) => f.name) };
   const cmd = taskCommand(d, docs);
   $("#taskCmd").textContent = d.cwd ? `${shortPath(d.cwd)} $ ${cmd}` : cmd;
 }
@@ -6535,7 +6535,7 @@ function wizPreScan(draft) {
 
 async function launchWizTask(mode, draft) {
   savePrefs();
-  const docs = draft.files.length ? await stageTaskDocs(draft) : undefined;
+  const docs = draft.files.length ? await stageAttachments(draft) : undefined;
   // The documents' folder stays one of the conversation's: a restart or a resume opens it again.
   const opts = { conv: true, cli: draft.cli, dirs: docs?.names.length ? [docs.dir] : [] };
   return runOdevTask(T(`task.title_${mode}`), taskArgs(draft, docs), undefined, draft.cwd, opts);
@@ -6613,21 +6613,25 @@ $("#wizPrompt").addEventListener("paste", async (e) => {
   renderWizFiles();
   toast(T("wiz.pasted_as_file", { name }));
 });
-/** Copy the documents into the folder the conversation will run in; mention them first. */
+/** Open the documents to a new conversation: their folder joins its folders (so a restart opens
+ * it again), and the first message names them. */
 async function stageWizFiles(d) {
-  const chk = await invoke("check_workdir", { path: d.cwd || "~" }).catch(() => null);
-  const dir = chk ? (chk.risky ? chk.playground : chk.resolved) : d.cwd;
-  const names = await copyWizFiles(d.files, dir);
-  if (!names.length) return;
-  const mentions = names.map((n) => `@${n}`).join(" ");
-  d.prompt = `${mentions} ${d.prompt?.trim() || T("wiz.files_prompt")}`;
-  d.files = [];
+  const docs = await stageAttachments(d);
+  if (!docs.names.length) return;
+  d.dirs = [...d.dirs, docs.dir];
+  d.prompt = `${T("wiz.files_note", { files: docs.names.join(", ") })} ${d.prompt?.trim() || ""}`.trim();
 }
-/** Copy the documents of a task to a folder of their own, new for each run: { dir, names }. */
-async function stageTaskDocs(d) {
-  const dir = await call("task_docs_dir");
-  const names = await copyWizFiles(d.files, dir);
+/** Copy the documents to a folder of their own, new for each run, out of the working folder (a
+ * repository, where they could end up committed): { dir, names }, names as full paths. */
+async function stageAttachments(d) {
+  const files = d.files;
   d.files = [];
+  const dir = await call("attachments_dir").catch(() => null);
+  if (!dir) {
+    toast(T("wiz.files_failed", { n: files.length }), true);
+    return { dir, names: [] };
+  }
+  const names = await copyWizFiles(files, dir);
   return { dir, names: names.map((n) => `${dir}/${n}`) };
 }
 async function copyWizFiles(files, dir) {

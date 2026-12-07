@@ -14,9 +14,9 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
 - **Conversations** Claude, Copilot et Antigravity listées depuis `~/.claude/projects`, avec des onglets
   groupés par profil ou par dossier, style cerné ou raccordé comme Chrome (Réglages → Interface) (l'icône de l'IA respire quand le terminal travaille).
   La barre d'état indique la dernière activité de la conversation ouverte (« il y a 5 min », date exacte au survol).
-- **Terminal intégré** qui lance `odev ai`, donc le sandbox bwrap / seatbelt d'odev ; dossiers ajoutés par conversation ; l'analyse et le scaffold d'une tâche acceptent ses documents (PDF…), copiés hors du dépôt
-  et ouverts à l'agent (`-d`), gardés avec la conversation (une relance les rouvre) et supprimés après 30 jours
-  sans usage. Une description copiée depuis Odoo est signalée dans l'assistant, avec le n° de la tâche quand le
+- **Terminal intégré** qui lance `odev ai`, donc le sandbox bwrap / seatbelt d'odev ; dossiers ajoutés par conversation ; une nouvelle conversation, l'analyse et le scaffold d'une tâche acceptent des documents (PDF,
+  captures…), copiés hors du dossier de travail (pas de risque de les commiter) et ouverts à l'agent (`-d`), gardés avec
+  la conversation (une relance les rouvre) et supprimés après 30 jours sans usage. Une description copiée depuis Odoo est signalée dans l'assistant, avec le n° de la tâche quand le
   navigateur le donne (Chrome), et odev la lit sans appui sur Entrée.
   Clic droit sur un texte sélectionné → **Exécuter dans un terminal** : après confirmation (la commande est montrée en
   entier), elle tourne dans un nouveau terminal du panneau du bas, sur l'ordinateur et avec les droits de
@@ -149,7 +149,7 @@ ou `xattr -dr com.apple.quarantine "/Applications/Odesk.app"`.
 | Réglages projets & groupes | `~/.config/odev-desk/projects.json` (dossiers supplémentaires, lanceurs, agent et yolo par projet/groupe ; hors sandbox)                |
 | Prix des tokens            | `~/.config/odev-desk/prices.json` (estimation du coût d'une conversation ; réglages > Avancé)                                           |
 | Profils par dossiers       | `~/.config/odev-desk/profiles.json`                                                                                                     |
-| Documents d'une tâche      | `~/.local/share/odesk/task-docs/<horodatage>/` (fichiers joints à l'analyse ou au scaffold ; supprimés après 30 jours)                  |
+| Documents joints           | `~/.local/share/odesk/attachments/<horodatage>/` (joints à une conversation ou une tâche ; supprimés après 30 jours)                    |
 | Instructions globales      | `~/.agents/` (dépôt git local pour `AGENTS.md` et ses fichiers ; sauvegarde de migration dans `~/.config/odev-desk/claude-md-history/`) |
 | Commandes autorisées       | `~/.config/odev-desk/trusted-commands.json` (modèles de lanceur, d'éditeur, de dossier, de navigateur acceptés)                         |
 | Journal de sécurité        | `~/.config/odev-desk/audit.jsonl` (réponses réseau, pushs, analyses de secrets ; réglages > Journal ; tourne à 2 Mo)                    |

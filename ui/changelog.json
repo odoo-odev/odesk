@@ -12,8 +12,8 @@
         "fr": "Réseau : un site que l'IA veut joindre est proposé pour cette conversation seulement ; « Partout » l'autorise pour toutes les conversations, et Réglages → Domaines autorisés peut proposer « Une fois » à la place"
       },
       {
-        "en": "Task documents (PDF…) are opened again when their conversation restarts, and deleted after 30 days without use",
-        "fr": "Les documents d'une tâche (PDF…) sont rouverts quand sa conversation redémarre, et supprimés après 30 jours sans usage"
+        "en": "Documents attached to a new conversation are no longer copied into its folder, where they could be committed by mistake; like a task's, they are opened again when the conversation restarts, and deleted after 30 days without use",
+        "fr": "Les documents joints à une nouvelle conversation ne sont plus copiés dans son dossier, où ils pouvaient être commités par erreur ; comme ceux d'une tâche, ils sont rouverts quand la conversation redémarre, et supprimés après 30 jours sans usage"
       }
     ]
   },

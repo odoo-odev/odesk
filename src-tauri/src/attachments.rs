@@ -1,11 +1,12 @@
-//! The documents of a task (a spec as a PDF…) handed to its analysis or scaffold: copied to a
-//! folder of their own, new for each run, opened to the agent with `odev ai -d`.
+//! Documents handed to a conversation (a spec as a PDF, a screenshot…), picked in the new
+//! conversation dialog or for a task analysis or scaffold: copied to a folder of their own, new
+//! for each run, opened to the agent with `odev ai -d`.
 //!
-//! - Not in the repository, where they could end up committed, and not under Odesk's own
-//!   config, which no agent may see: `$XDG_DATA_HOME/odesk/task-docs/<run>`.
+//! - Not in the working folder, often a repository where they could end up committed, and not
+//!   under Odesk's own config, which no agent may see: `$XDG_DATA_HOME/odesk/attachments/<run>`.
 //! - The folder is kept with the conversation's folders, so a restart or a resume opens it again.
-//! - They are customer documents: a folder untouched for a month is deleted at startup, and the
-//!   conversations stop naming it (`odev ai -d` refuses a folder that is gone).
+//! - They are often customer documents: a folder untouched for a month is deleted at startup, and
+//!   the conversations stop naming it (`odev ai -d` refuses a folder that is gone).
 
 use crate::audit;
 use crate::config::{desk_dir, home, load_convs, save_convs};
@@ -22,12 +23,12 @@ fn root() -> PathBuf {
         .map(PathBuf::from)
         .unwrap_or_else(|| home().join(".local/share"))
         .join("odesk")
-        .join("task-docs")
+        .join("attachments")
 }
 
 /// A new, empty folder for the documents of one run.
 #[tauri::command]
-pub fn task_docs_dir() -> Result<String, String> {
+pub fn attachments_dir() -> Result<String, String> {
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis())
@@ -37,7 +38,7 @@ pub fn task_docs_dir() -> Result<String, String> {
     Ok(dir.to_string_lossy().into_owned())
 }
 
-/// Delete the folders untouched for a month, in today's place and in the one used before
+/// Delete the folders untouched for a month, in today's place and in the one tasks used before
 /// (`~/.config/odev-desk/task-docs`), then the conversations' references to them.
 pub fn prune() {
     let max_age = Duration::from_secs(KEEP_DAYS * 86_400);
@@ -66,7 +67,7 @@ pub fn prune() {
     if forget(&mut convs, &removed) {
         let _ = save_convs(&convs);
     }
-    audit::record("task_docs.prune", json!({"count": removed.len()}));
+    audit::record("attachments.prune", json!({"count": removed.len()}));
 }
 
 /// Drop `removed` from every conversation's folders; whether one changed.

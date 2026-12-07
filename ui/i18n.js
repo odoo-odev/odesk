@@ -320,7 +320,7 @@ const I18N = {
     "wiz.pasted_name": "pasted-text.md",
     "wiz.pasted_image": "pasted-image",
     "wiz.pasted_as_file": "Long text attached as {name}",
-    "wiz.files_prompt": "Read these documents.",
+    "wiz.files_note": "Attached documents, read them: {files}.",
     "wiz.files_failed": "{n} document(s) could not be copied: the conversation starts without them.",
     "head.addfile": "File",
     "head.addfile_tip":
@@ -1453,7 +1453,7 @@ const I18N = {
     "wiz.pasted_name": "texte-colle.md",
     "wiz.pasted_image": "image-collee",
     "wiz.pasted_as_file": "Texte long joint comme {name}",
-    "wiz.files_prompt": "Lis ces documents.",
+    "wiz.files_note": "Documents joints, lis-les : {files}.",
     "wiz.files_failed": "{n} document(s) n'ont pas pu être copiés : la conversation démarre sans eux.",
     "head.addfile": "Fichier",
     "head.addfile_tip":
