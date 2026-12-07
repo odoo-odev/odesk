@@ -2308,14 +2308,19 @@ body.no-side .side {
   cursor: pointer;
   flex: none;
 }
+/* fixed colours, not the accent: it follows the open conversation's profile and can be any hue */
 .git .prp.open {
-  color: var(--action);
+  color: var(--ok);
 }
 .git .prp.draft {
   color: var(--muted);
 }
 .git .prp.merged {
   color: #a371f7;
+}
+.git .prp.open .ci.success,
+.git .prp.open .ci.warning {
+  color: inherit;
 }
 .git .prp.closed {
   color: var(--danger);
