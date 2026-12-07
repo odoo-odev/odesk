@@ -5587,11 +5587,13 @@ $("#gitMsg").onkeydown = (e) => {
 };
 
 // Pull request tab: the branch's pull request (gh pr view), or a form for gh pr create.
-const prs = { path: null, info: null, commits: [], edited: false, seq: 0 };
+const prs = { path: null, info: null, commits: [], edited: false, seq: 0, checksTimer: 0 };
 function setGitTab(tab) {
   $("#gitPanel").dataset.tab = tab;
   $$("#gitTabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
   if (tab === "pr" && prs.path !== gitp.path) loadPr();
+  // Back on the tab: the checks may have moved on meanwhile.
+  else if (tab === "pr" && !$("#prChecks").hidden) loadPrChecks(prs.seq);
 }
 $$("#gitTabs button").forEach((b) => (b.onclick = () => setGitTab(b.dataset.tab)));
 const prTab = () => $("#gitPanel").dataset.tab === "pr";
@@ -5602,7 +5604,9 @@ async function loadPr() {
   $("#prLoading").hidden = false;
   $("#prWarn").hidden = true;
   $("#prCur").hidden = true;
+  $("#prChecks").hidden = true;
   $("#prForm").hidden = true;
+  clearTimeout(prs.checksTimer);
   let info;
   try {
     info = await invoke("git_pr_info", { path: gitp.path });
@@ -5621,10 +5625,13 @@ async function loadPr() {
         : !info.branch
           ? T("pr.detached")
           : "";
+  // Not on GitHub: a Forgejo server tea knows shows its pull request and checks instead.
+  if (!info.error && !info.slug && (await loadPrChecks(seq))) return;
   $("#prWarn").hidden = !warn;
   $("#prWarn").textContent = warn;
   if (warn) return;
   renderPrCard(info.pr);
+  if (info.pr) loadPrChecks(seq);
   // An open pull request gets the new commits on push: no second one.
   $("#prForm").hidden = info.pr?.state === "OPEN";
   if (!$("#prForm").hidden) initPrForm(info);
@@ -5637,12 +5644,79 @@ function renderPrCard(pr) {
   state.textContent = pr.isDraft && pr.state === "OPEN" ? T("pr.st_draft") : T(`pr.st_${pr.state.toLowerCase()}`);
   const title = el("span", "pr-t", `#${pr.number}  ${pr.title}`);
   title.title = pr.url;
-  const into = el("span", "hint mono", `→ ${pr.baseRefName}`);
+  const into = el("span", "hint mono", pr.baseRefName ? `→ ${pr.baseRefName}` : "");
   const open = el("button", "btn sm", T("pr.open"));
   open.onclick = () => call("open_url", { url: pr.url }).catch(() => {});
   const copy = el("button", "btn sm", T("pr.copy"));
   copy.onclick = () => copyText(pr.url, T("pr.copied"));
   card.replaceChildren(state, title, into, open, copy);
+}
+// Checks of the branch's pull request (gh pr checks, or Forgejo's runners through tea): read
+// again every CHECKS_LIVE while one runs and the tab shows.
+const CHECKS_LIVE = 15000;
+const CHECK_ORDER = { fail: 0, pending: 1, pass: 2, skipping: 3, cancel: 4 };
+const CHECK_MARK = { fail: "✗", pending: "●", pass: "✓", skipping: "–", cancel: "–" };
+/** Load the checks; true when the repository is on Forgejo, whose pull request it also shows. */
+async function loadPrChecks(seq) {
+  clearTimeout(prs.checksTimer);
+  let res;
+  try {
+    res = await invoke("git_pr_checks", { path: prs.path });
+  } catch (e) {
+    res = { error: String(e) };
+  }
+  if (seq !== prs.seq) return false;
+  const forgejo = res.forge === "forgejo";
+  if (forgejo) renderPrCard(res.pr);
+  if (forgejo) {
+    $("#prWarn").hidden = !!res.pr;
+    $("#prWarn").textContent = T("pr.none_forgejo");
+  }
+  renderPrChecks(res);
+  const running = (res.checks || []).some((c) => c.bucket === "pending");
+  if (running) prs.checksTimer = setTimeout(() => prTab() && loadPrChecks(seq), CHECKS_LIVE);
+  return forgejo;
+}
+const realTime = (iso) => (iso && !iso.startsWith("0001") ? Date.parse(iso) : NaN);
+/** How long a check took, or has been running: "45 s", "3 min 20 s". */
+function checkDuration(c) {
+  const start = realTime(c.startedAt);
+  if (Number.isNaN(start)) return "";
+  const end = c.bucket === "pending" ? Date.now() : realTime(c.completedAt);
+  const s = Math.max(0, Math.round(((Number.isNaN(end) ? Date.now() : end) - start) / 1000));
+  return s < 60 ? T("dur.s", { s }) : T("dur.m_s", { m: Math.floor(s / 60), s: s % 60 });
+}
+function checkRow(c) {
+  const row = el("button", `pr-check ${c.bucket}`);
+  row.type = "button";
+  row.append(
+    el("span", "mk", CHECK_MARK[c.bucket] || "●"),
+    el("span", "nm", c.name),
+    el("span", "wf", c.workflow || ""),
+    el("span", "du", checkDuration(c)),
+  );
+  row.title = [c.workflow, c.name, c.description, c.link && T("pr.check_open")].filter(Boolean).join("\n");
+  row.disabled = !c.link;
+  row.onclick = () => openUrl(c.link).catch((err) => toastError(err));
+  return row;
+}
+function renderPrChecks(res) {
+  const box = $("#prChecks");
+  const checks = [...(res.checks || [])].sort((a, b) => (CHECK_ORDER[a.bucket] ?? 9) - (CHECK_ORDER[b.bucket] ?? 9));
+  box.hidden = !res.error && !checks.length;
+  if (box.hidden) return box.replaceChildren();
+  const n = (b) => checks.filter((c) => c.bucket === b).length;
+  const sum = [
+    n("fail") && T("pr.checks_failed", { n: n("fail") }),
+    n("pending") && T("pr.checks_running", { n: n("pending") }),
+    n("pass") && T("pr.checks_passed", { n: n("pass") }),
+  ].filter(Boolean);
+  const head = el("div", "pr-checks-h");
+  const refresh = el("button", "btn sm", T("pr.checks_refresh"));
+  refresh.onclick = () => loadPrChecks(prs.seq);
+  head.append(el("span", "f-lbl", T("pr.checks")), el("span", "hint", sum.join(" · ")), refresh);
+  const body = res.error ? [el("p", "hint warn-text", res.error)] : checks.map(checkRow);
+  box.replaceChildren(head, ...body);
 }
 function initPrForm(info) {
   $("#prHead").textContent = info.branch;

@@ -44,6 +44,11 @@ pub struct Check {
     /// success, failure, error, pending or warning.
     pub state: String,
     pub url: String,
+    /// When the runner started, and last changed (its end once done), ISO 8601.
+    #[serde(default)]
+    pub started_at: String,
+    #[serde(default)]
+    pub updated_at: String,
 }
 
 #[derive(Deserialize)]
@@ -104,6 +109,11 @@ fn tea_for(root: &Path, origin: &str) -> Option<Tea> {
     Some(Tea { path, login, slug })
 }
 
+/// `tea` has a login for the server of `origin`.
+pub(super) fn has_login(root: &Path, origin: &str) -> bool {
+    tea_for(root, origin).is_some()
+}
+
 /// A Forgejo pull request as the list shows it. Forgejo says `closed` for a merged one and
 /// marks drafts with a `WIP:` title (or `draft` on newer servers).
 fn branch_pr(v: &Value) -> Option<(BranchPr, String)> {
@@ -144,6 +154,8 @@ fn checks_of(v: &Value) -> Option<(String, Vec<Check>)> {
             name: c["context"].as_str().unwrap_or_default().to_string(),
             state: c["status"].as_str().unwrap_or_default().to_string(),
             url: c["target_url"].as_str().unwrap_or_default().to_string(),
+            started_at: c["created_at"].as_str().unwrap_or_default().to_string(),
+            updated_at: c["updated_at"].as_str().unwrap_or_default().to_string(),
         })
         .collect();
     Some((v["state"].as_str().unwrap_or("pending").to_string(), checks))

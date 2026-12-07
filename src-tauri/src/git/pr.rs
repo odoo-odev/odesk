@@ -382,6 +382,123 @@ pub async fn git_branch_prs(
     .unwrap_or_default()
 }
 
+/// One check of a pull request, GitHub's and Forgejo's alike.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CheckRun {
+    name: String,
+    workflow: String,
+    /// pass, fail, pending, skipping or cancel (`gh pr checks`' buckets).
+    bucket: String,
+    link: String,
+    description: String,
+    started_at: String,
+    completed_at: String,
+}
+
+#[derive(Serialize, Debug, Default)]
+pub struct PrChecks {
+    /// `github`, `forgejo`, or empty when the repository is on neither.
+    forge: String,
+    /// The branch's pull request on Forgejo (GitHub's comes with [`git_pr_info`]).
+    pr: Option<BranchPr>,
+    checks: Vec<CheckRun>,
+}
+
+/// Forgejo's status of a runner as `gh pr checks` would bucket it.
+fn forgejo_bucket(state: &str) -> &'static str {
+    match state {
+        "success" | "warning" => "pass",
+        "failure" | "error" => "fail",
+        _ => "pending",
+    }
+}
+
+/// `Build & Test / Run Tests (pull_request)` → (`Build & Test`, `Run Tests (pull_request)`).
+fn split_context(context: &str) -> (String, String) {
+    match context.split_once(" / ") {
+        Some((workflow, name)) => (workflow.to_string(), name.to_string()),
+        None => (String::new(), context.to_string()),
+    }
+}
+
+fn forgejo_check(c: &super::forgejo::Check) -> CheckRun {
+    let bucket = forgejo_bucket(&c.state);
+    let (workflow, name) = split_context(&c.name);
+    CheckRun {
+        name,
+        workflow,
+        bucket: bucket.to_string(),
+        link: c.url.clone(),
+        description: String::new(),
+        started_at: c.started_at.clone(),
+        completed_at: if bucket == "pending" {
+            String::new()
+        } else {
+            c.updated_at.clone()
+        },
+    }
+}
+
+/// `gh pr checks` with nothing to list: no pull request for the branch, or no check on it.
+fn quiet_gh_failure(text: &str) -> bool {
+    text.contains("no pull requests found") || text.contains("no checks reported")
+}
+
+/// The checks of the current branch's pull request: `gh pr checks` on GitHub, the commit
+/// status of its last commit through `tea` on Forgejo. Read only.
+fn pr_checks(path: &str) -> Result<PrChecks, String> {
+    let root = root_of(path)?;
+    let Some(url) = read_lines(&root, &["remote", "get-url", "origin"]).pop() else {
+        return Ok(PrChecks::default());
+    };
+    let Some(branch) = current_branch(&root) else {
+        return Ok(PrChecks::default());
+    };
+    if github_slug(&url).is_some() {
+        let args = [
+            "pr",
+            "checks",
+            "--json",
+            "name,workflow,bucket,link,description,startedAt,completedAt",
+        ];
+        let out = gh(&root, &args, Opts::read().timeout(GH_TIMEOUT))?;
+        // gh exits 8 while checks run and 1 when one failed, the list still on stdout. Without
+        // a pull request or checks there is nothing to show; any other failure is told.
+        let checks = match serde_json::from_slice(&out.stdout) {
+            Ok(checks) => checks,
+            Err(_) if quiet_gh_failure(&out.error()) => Vec::new(),
+            Err(_) => return Err(out.error()),
+        };
+        return Ok(PrChecks {
+            forge: "github".into(),
+            pr: None,
+            checks,
+        });
+    }
+    let prs = super::forgejo::pull_requests(&root, &url).ok_or("The server did not answer.")?;
+    let pr = prs.into_iter().find(|p| p.head_ref_name == branch);
+    let checks = pr
+        .as_ref()
+        .map_or_else(Vec::new, |p| p.checks.iter().map(forgejo_check).collect());
+    Ok(PrChecks {
+        forge: if super::forgejo::has_login(&root, &url) {
+            "forgejo".into()
+        } else {
+            String::new()
+        },
+        pr,
+        checks,
+    })
+}
+
+#[tauri::command]
+pub async fn git_pr_checks(path: String) -> Result<PrChecks, String> {
+    tauri::async_runtime::spawn_blocking(move || pr_checks(&path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 pub async fn git_pr_info(path: String) -> Result<PrInfo, String> {
     tauri::async_runtime::spawn_blocking(move || info(&path))
@@ -448,6 +565,34 @@ mod tests {
         assert_eq!(map["a"].number, 9);
         assert_eq!(map["b"].number, 7);
         assert_eq!(map.len(), 2);
+    }
+
+    #[test]
+    fn reads_forgejo_checks_as_gh_does() {
+        let c = super::super::forgejo::Check {
+            name: "Build & Test / Run Tests (pull_request)".into(),
+            state: "failure".into(),
+            url: "u".into(),
+            started_at: "a".into(),
+            updated_at: "b".into(),
+        };
+        let run = forgejo_check(&c);
+        assert_eq!(
+            (run.workflow.as_str(), run.name.as_str()),
+            ("Build & Test", "Run Tests (pull_request)")
+        );
+        assert_eq!(
+            (run.bucket.as_str(), run.completed_at.as_str()),
+            ("fail", "b")
+        );
+        assert_eq!(forgejo_bucket("pending"), "pending");
+        assert_eq!(forgejo_bucket("warning"), "pass");
+        assert_eq!(split_context("lint").1, "lint");
+        let gh: Vec<CheckRun> = serde_json::from_str(
+            r#"[{"name":"t","workflow":"w","bucket":"pending","link":"l","startedAt":"s","completedAt":"0001-01-01T00:00:00Z"}]"#,
+        )
+        .unwrap();
+        assert_eq!(gh[0].bucket, "pending");
     }
 
     #[test]

@@ -2683,6 +2683,74 @@ body.condensed .group {
   min-width: 0;
   font-weight: 500;
 }
+.pr-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 10px 0;
+}
+.pr-checks-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.pr-checks-h .hint {
+  flex: 1;
+}
+.pr-check {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) minmax(0, auto) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--fg);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.pr-check:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+.pr-check:disabled {
+  cursor: default;
+}
+.pr-check .nm,
+.pr-check .wf {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pr-check .wf,
+.pr-check .du {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.pr-check .du {
+  font-variant-numeric: tabular-nums;
+}
+.pr-check.pass .mk {
+  color: var(--ok);
+}
+.pr-check.fail .mk {
+  color: var(--danger);
+}
+.pr-check.pending .mk {
+  color: var(--warn);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+.pr-check.skipping,
+.pr-check.cancel {
+  opacity: 0.6;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pr-check.pending .mk {
+    animation: none;
+  }
+}
 .pr-st {
   font: 600 11px var(--f-mono);
   text-transform: uppercase;

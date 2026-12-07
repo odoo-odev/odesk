@@ -47,6 +47,9 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   serveur du dépôt, jamais un autre), avec l'état de ses vérifications (runners : ✓ réussies, ✗ échouées, ● en cours,
   le détail au survol). Lues toutes les 5 minutes par dépôt, toutes les 30 secondes tant que des vérifications
   tournent (Réglages → Interface pour couper).
+  L'onglet **Pull request** du contrôle de source liste les **vérifications** de la PR de la branche (GitHub avec
+  `gh pr checks`, Forgejo avec `tea`) : échouées d'abord, puis en cours et réussies, avec leur durée ; un clic ouvre le
+  journal du job. Suivies toutes les 15 secondes tant qu'une tourne. Sur Forgejo, l'onglet montre aussi la PR.
   Git tourne hors du sandbox d'odev, dans des dossiers que l'agent peut modifier, donc Odesk l'enferme à son tour :
   - Odesk refuse un dépôt dont la configuration locale lance une commande (`filter.*`, `core.sshCommand`…, sauf le
     filtre de git-lfs) ; le panneau dit alors quel réglage et quoi faire.
