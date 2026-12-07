@@ -2778,7 +2778,8 @@ body.condensed .group {
   padding: 5px 10px;
   color: var(--warn);
 }
-.btn.gen.busy {
+.btn.gen.busy,
+#quickPush.busy {
   animation: pulse 1s ease-in-out infinite;
 }
 @keyframes pulse {
@@ -2787,7 +2788,8 @@ body.condensed .group {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .btn.gen.busy {
+  .btn.gen.busy,
+  #quickPush.busy {
     animation: none;
   }
 }

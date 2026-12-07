@@ -4314,8 +4314,13 @@ function updateGitButton() {
   // repositories: its folder's, its linked folders', and those inside them.
   const ahead = foldersToPush();
   const push = $("#quickPush");
+  // A push under way keeps saying so: the header redraws often, and would show "Push" again.
+  const busy = ahead.some((f) => pushing.has(f.path));
   push.hidden = !ahead.length;
-  if (ahead.length) {
+  push.disabled = busy;
+  push.classList.toggle("busy", busy);
+  if (busy) push.textContent = T("git.pushing");
+  else if (ahead.length) {
     const n = ahead.reduce((sum, f) => sum + (f.n || 1), 0);
     push.textContent =
       ahead.length > 1
@@ -4957,10 +4962,12 @@ function quickPush() {
     $("#quickPush"),
   );
 }
+/** Repositories being pushed from the header button (see updateGitButton). */
+const pushing = new Set();
 async function pushFolders(paths) {
-  const btn = $("#quickPush");
-  btn.disabled = true;
-  btn.textContent = T("git.running");
+  if (paths.some((p) => pushing.has(p))) return;
+  paths.forEach((p) => pushing.add(p));
+  updateGitButton();
   // Output opens by itself only on a failure or a question (a passphrase): see runOut.
   const failed = [];
   let fix = null;
@@ -4973,7 +4980,7 @@ async function pushFolders(paths) {
     if (!res.ok && script) fix ??= fixButton("git_push", path, res.output, "toast-copy");
     gitCache.delete(path);
   }
-  btn.disabled = false;
+  paths.forEach((p) => pushing.delete(p));
   if (!failed.length) toast(T("git.pushed"));
   else {
     const msg = paths.length > 1 ? `${T("git.push_failed")} ${failed.join(", ")}` : T("git.push_failed");

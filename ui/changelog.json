@@ -10,6 +10,10 @@
       {
         "en": "Hooks: \"Setup (odev pre-commit)\" and \"Update (odev pre-commit)\" work again; they failed at once asking for a database or a repository",
         "fr": "Hooks : « Configurer (odev pre-commit) » et « Mettre à jour (odev pre-commit) » fonctionnent à nouveau ; ils échouaient aussitôt en demandant une base ou un dépôt"
+      },
+      {
+        "en": "The Push button above the conversation says \"Pushing…\" until the push is over, instead of looking as if nothing happened",
+        "fr": "Le bouton Push au-dessus de la conversation affiche « Push en cours… » jusqu'à la fin, au lieu de sembler n'avoir rien fait"
       }
     ]
   },
