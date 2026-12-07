@@ -2703,6 +2703,7 @@ version = "0.18.0"
 dependencies = [
  "chrono",
  "dirs 5.0.1",
+ "gtk",
  "libc",
  "notify",
  "portable-pty",

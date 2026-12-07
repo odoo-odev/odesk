@@ -3144,9 +3144,9 @@ function createTerminal(parent) {
   return { term, fit, box };
 }
 
-/** Text of the clipboard: the system clipboard tool first, as WebKit's readText may ask for a
- * confirmation click; the webview's own when no tool is there. */
-/** The clipboard for the terminal's Paste menu: { text, image } (see paste_text). */
+/** The clipboard for the terminal's Paste menu: { text, image } (see paste_text, which reads it
+ * outside the webview: WebKit's readText may ask for a confirmation click). The webview's own
+ * when that fails. */
 function readClip() {
   return invoke("paste_text")
     .catch(() => navigator.clipboard.readText().then((text) => ({ text, image: false })))

@@ -535,13 +535,48 @@ fn clip_kinds(types: &str) -> (bool, bool) {
     (text, image)
 }
 
-/// The clipboard for the terminal's Paste menu (see [`Clip`]): pbpaste, else wl-paste,
-/// xclip or xsel. Only text is read, never an image's bytes, which came out as garbage text.
+/// The clipboard for the terminal's Paste menu (see [`Clip`]): on Linux GTK's, read from
+/// inside Odesk; else pbpaste, wl-paste, xclip or xsel. Only text is read, never an image's
+/// bytes, which came out as garbage text.
 #[tauri::command]
-pub async fn paste_text() -> Result<Clip, String> {
-    tauri::async_runtime::spawn_blocking(paste_text_sync)
-        .await
-        .map_err(|e| e.to_string())?
+pub async fn paste_text(app: tauri::AppHandle) -> Result<Clip, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "linux")]
+        if let Some(clip) = gtk_clip(&app) {
+            return Ok(clip);
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = app;
+        paste_text_sync()
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The clipboard as GTK sees it. On GNOME, wl-paste opens a window of its own to read it,
+/// which takes the keyboard focus from Odesk until a click: GTK reads it as Odesk's own
+/// window, which keeps the focus. Asked on the main thread, where GTK lives, with callbacks
+/// rather than its `wait_for_*`, which would spin a nested main loop under Tauri's.
+#[cfg(target_os = "linux")]
+fn gtk_clip(app: &tauri::AppHandle) -> Option<Clip> {
+    let (tx, rx) = std::sync::mpsc::channel::<Clip>();
+    app.run_on_main_thread(move || {
+        let board = gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD);
+        let targets = gtk::gdk::Atom::intern("TARGETS");
+        board.request_contents(&targets, move |board, data| {
+            // A screenshot is an image only, which Claude Code reads itself (see Clip).
+            let image = data.targets_include_image(false);
+            board.request_text(move |_, text| {
+                let text = text.unwrap_or_default().to_string();
+                let _ = tx.send(Clip {
+                    image: image && text.is_empty(),
+                    text,
+                });
+            });
+        });
+    })
+    .ok()?;
+    rx.recv_timeout(CLIP_TIMEOUT).ok()
 }
 
 fn paste_text_sync() -> Result<Clip, String> {
