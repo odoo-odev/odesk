@@ -1259,6 +1259,38 @@ function moreRow(key, limit, rest) {
   return li;
 }
 
+/** A row's title: the AI's icon (breathing while it works), then the title or the folder. */
+function convTitle(s, live) {
+  const t = el("span", "t");
+  const agent = s.agent || "claude";
+  const ag = icon(agent in ICONS ? agent : "claude", `ag a-${agent}`);
+  ag.title = AGENT_LABEL[agent] || agent;
+  ag.setAttribute("aria-label", ag.title);
+  if (live) {
+    const waiting = state.terms.get(s.id)?.waiting;
+    const dot = el("span", waiting ? "live-dot waiting" : "live-dot");
+    dot.title = waiting ? T("conv.waiting") : T("conv.working");
+    ag.append(dot);
+  }
+  const byFolder = state.prefs.label === "folder" && s.cwd;
+  t.append(ag, byFolder ? baseName(s.cwd) : s.title);
+  if (s.custom_title) t.append(el("span", "custom", "✎"));
+  return t;
+}
+/** A row's second line: its folder, or its title when the row is named by its folder. */
+function convPath(s, showPath) {
+  const p = el("span", "p");
+  if (!showPath) return p;
+  // Named by its folder: the title goes underneath instead.
+  if (state.prefs.label === "folder" && s.cwd) {
+    p.textContent = s.title;
+    return p;
+  }
+  // The LRM keeps "~/a/b" in order inside the right-to-left box that cuts paths from the start.
+  p.textContent = state.prefs.path === "full" ? `‎${shortPath(s.cwd)}‎` : baseName(s.cwd);
+  p.classList.toggle("full", state.prefs.path === "full");
+  return p;
+}
 function renderConv(s, showPath) {
   const li = el("li", "conv");
   li.role = "option";
@@ -1289,36 +1321,10 @@ function renderConv(s, showPath) {
       input.focus();
       input.select();
     });
-  } else {
-    const t = el("span", "t");
-    const agent = s.agent || "claude";
-    const ag = icon(agent in ICONS ? agent : "claude", `ag a-${agent}`);
-    ag.title = AGENT_LABEL[agent] || agent;
-    ag.setAttribute("aria-label", ag.title);
-    if (live) {
-      const waiting = state.terms.get(s.id)?.waiting;
-      const dot = el("span", waiting ? "live-dot waiting" : "live-dot");
-      dot.title = waiting ? T("conv.waiting") : T("conv.working");
-      ag.append(dot);
-    }
-    const byFolder = state.prefs.label === "folder" && s.cwd;
-    t.append(ag, byFolder ? baseName(s.cwd) : s.title);
-    if (s.custom_title) t.append(el("span", "custom", "✎"));
-    li.append(t);
-  }
+  } else li.append(convTitle(s, live));
   const m = el("span", "m");
   const when = el("span", "", rel(s.mtime));
-  const p = el("span", "p");
-  if (showPath) {
-    // The LRM keeps "~/a/b" in order inside the right-to-left box that cuts paths from the start.
-    p.textContent = state.prefs.path === "full" ? `‎${shortPath(s.cwd)}‎` : baseName(s.cwd);
-    p.classList.toggle("full", state.prefs.path === "full");
-    // Named by its folder: the title goes underneath instead.
-    if (state.prefs.label === "folder" && s.cwd) {
-      p.textContent = s.title;
-      p.classList.remove("full");
-    }
-  }
+  const p = convPath(s, showPath);
   if (s.snippet && state.query) li.append(el("span", "snip", s.snippet));
   m.append(when, p);
   // Grouped by folder, the folder's state is on the group header; a row then shows only the

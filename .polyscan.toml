@@ -11,6 +11,6 @@ exclude = [
 ]
 
 [check]
-# Ratchet: the most complex function today (app.js `renderConv`) is at 23.
+# Ratchet: the most complex functions today (app.js `repoSection`, `openTab`) are at 22.
 # Lower it whenever a refactor brings the worst function down; never raise it.
-max_complexity = 23
+max_complexity = 22
