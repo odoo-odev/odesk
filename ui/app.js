@@ -2527,7 +2527,10 @@ function profileForCwd(cwd) {
 
 const activeProfileObj = () => profileById(PROFILE_WIN || state.prefs.activeProfile);
 const wizardProfile = () => (wiz.active && wiz.draft?.cwd ? profileForCwd(wiz.draft.cwd) : null);
-const effectiveProfile = () => wizardProfile() || activeProfileObj() || state.currentProfile;
+/** The profile the window's colour and badge show: the new conversation's being set up, else the
+ * open conversation's, else the one the list is filtered on. Not the filter first: a conversation
+ * of another profile would wear that profile's colour. */
+const effectiveProfile = () => wizardProfile() || state.currentProfile || activeProfileObj();
 /** The profile id of conversation `s` ("" for none): the backend's, else its folder's. */
 const sessionProfileId = (s) => profileById(s.profile)?.id || profileForCwd(s.cwd || s.last_cwd)?.id || "";
 function sessionMatchesProfile(s, profile) {

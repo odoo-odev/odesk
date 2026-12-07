@@ -22,6 +22,10 @@
       {
         "en": "A new conversation started while the list is searched (or in a window on one folder) gets its title, folder and profile, instead of staying \"New conversation\" in the wrong profile",
         "fr": "Une nouvelle conversation lancée pendant une recherche dans la liste (ou dans une fenêtre sur un seul dossier) reçoit son titre, son dossier et son profil, au lieu de rester « New conversation » dans le mauvais profil"
+      },
+      {
+        "en": "The window's colour follows the open conversation's profile, no longer the profile the list is filtered on",
+        "fr": "La couleur de la fenêtre suit le profil de la conversation ouverte, et non plus celui sur lequel la liste est filtrée"
       }
     ]
   },
