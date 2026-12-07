@@ -4744,6 +4744,30 @@ function repoSection(repo) {
   sec.append(body);
   return sec;
 }
+/** Folders checked by git_refused: { setting, at }, asked again after GIT_REFUSED_TTL. */
+const gitRefused = new Map();
+const GIT_REFUSED_TTL = 15000;
+/** A repository whose own settings run a command is one Odesk runs no git in (see git_refused):
+ * it says so, and what to do, rather than "no repository". */
+function showRefused(box, folders) {
+  const fresh = (f) => Date.now() - (gitRefused.get(f)?.at || 0) < GIT_REFUSED_TTL;
+  const show = () => {
+    const dir = folders.find((f) => gitRefused.get(f)?.setting);
+    if (!dir || gitp.repos.length || !box.isConnected) return;
+    const { setting } = gitRefused.get(dir);
+    box.replaceChildren(el("p", "hint", T("git.refused", { dir: baseName(dir), setting })));
+  };
+  const stale = folders.filter((f) => !fresh(f));
+  if (!stale.length) return show();
+  stale.forEach((f) => gitRefused.set(f, { setting: gitRefused.get(f)?.setting || null, at: Date.now() }));
+  Promise.all(
+    stale.map((path) =>
+      invoke("git_refused", { path })
+        .catch(() => null)
+        .then((setting) => gitRefused.set(path, { setting, at: Date.now() })),
+    ),
+  ).then(show);
+}
 /** The repositories: the conversation's own first, then those with changes or commits to push;
  * the clean ones behind a "+ N clean". */
 function renderRepos() {
@@ -4753,6 +4777,7 @@ function renderRepos() {
     const folders = dockFolders();
     const key = !folders.length ? "git.no_conv" : folders.every((f) => gitCache.has(f)) ? "git.no_repo" : "git.running";
     box.replaceChildren(el("p", "hint", T(key)));
+    if (key === "git.no_repo") showRefused(box, folders);
     return;
   }
   const [first, ...rest] = repos;

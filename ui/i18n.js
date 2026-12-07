@@ -943,6 +943,8 @@ const I18N = {
     "git.more_clean": "+ {n} clean repositories",
     "git.less_clean": "Hide the clean repositories",
     "git.no_repo": "No git repository in this conversation's folders.",
+    "git.refused":
+      "Odesk does not open the repository {dir}: its own settings (.git/config) make git run a command ({setting}), which the AI could have put there. Remove that setting from .git/config (or move it to your personal git settings), then come back to this panel.",
     "git.no_conv": "Open a conversation to see the changes of its repositories.",
     "git.fetch": "⤓ Fetch",
     "git.running": "Running…",
@@ -2089,6 +2091,8 @@ const I18N = {
     "git.more_clean": "+ {n} dépôts propres",
     "git.less_clean": "Masquer les dépôts propres",
     "git.no_repo": "Aucun dépôt git dans les dossiers de cette conversation.",
+    "git.refused":
+      "Odesk n'ouvre pas le dépôt {dir} : ses propres réglages (.git/config) font lancer une commande à git ({setting}), que l'IA aurait pu y mettre. Retirez ce réglage de .git/config (ou déplacez-le dans vos réglages git personnels), puis revenez sur ce panneau.",
     "git.no_conv": "Ouvrez une conversation pour voir les changements de ses dépôts.",
     "git.fetch": "⤓ Fetch",
     "git.running": "En cours…",

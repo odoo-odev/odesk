@@ -33,7 +33,7 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   version d'Odoo (lue dans les `__manifest__.py`) dans la barre d'état.
   Git tourne hors du sandbox d'odev, dans des dossiers que l'agent peut modifier, donc Odesk l'enferme à son tour :
   - Odesk refuse un dépôt dont la configuration locale lance une commande (`filter.*`, `core.sshCommand`…, sauf le
-    filtre de git-lfs).
+    filtre de git-lfs) ; le panneau dit alors quel réglage et quoi faire.
   - Les lectures (état, diff, historique) et le commit, hooks compris, tournent dans bwrap (Linux) ou sandbox-exec
     (macOS) : ils voient le dépôt, le système et les outils du PATH, mais pas le reste du dossier personnel (clés,
     tokens, réglages d'Odesk). Ils n'écrivent que dans le dépôt et le cache de pre-commit.

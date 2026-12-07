@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.20.2",
+    "date": "2026-12-07",
+    "items": [
+      {
+        "en": "Source control: a repository Odesk will not open, because its own settings run a command, is no longer shown as \"no repository\": the panel says which setting and what to do",
+        "fr": "Contrôle de source : un dépôt qu'Odesk n'ouvre pas, parce que ses propres réglages lancent une commande, n'apparaît plus comme « aucun dépôt » : le panneau dit quel réglage et quoi faire"
+      }
+    ]
+  },
+  {
     "version": "0.20.1",
     "date": "2026-12-07",
     "items": [

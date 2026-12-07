@@ -517,6 +517,18 @@ pub async fn git_repos_in(path: String) -> Vec<String> {
     .unwrap_or_default()
 }
 
+/// The setting of `path`'s repository that keeps Odesk from running git in it (see [`guard`]),
+/// if any: the panel says so rather than "no repository".
+#[tauri::command]
+pub async fn git_refused(path: String) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        guard::unsafe_setting(Path::new("git"), checked_dir(&path).ok()?)
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
 #[tauri::command]
 pub async fn git_status(path: String) -> Result<GitStatus, String> {
     tauri::async_runtime::spawn_blocking(move || status(&path))

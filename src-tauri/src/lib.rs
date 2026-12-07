@@ -196,6 +196,7 @@ pub fn run() {
             pty::pty_listening_ports,
             git::git_info,
             git::git_repos_in,
+            git::git_refused,
             git::git_status,
             agents::installed_agents,
             yolo::yolo_authorized,
