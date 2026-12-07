@@ -6026,11 +6026,19 @@ function closeWizard() {
     renderTabs();
   }
 }
+/** The AI last started in `cwd`'s profile, else anywhere: each profile (work, personal…) has
+ * its usual one. */
+const lastCliFor = (cwd) => state.prefs.lastCliByProfile?.[profileForCwd(cwd)?.id] || state.prefs.lastCli || "";
+function rememberCli(cwd, cli) {
+  state.prefs.lastCli = cli;
+  const id = profileForCwd(cwd)?.id;
+  if (id) state.prefs.lastCliByProfile = { ...state.prefs.lastCliByProfile, [id]: cli };
+}
 function pickQuickAgent(cwd, preferred) {
   const on = usableAgents();
   const project = agentFor(cwd);
   if (on.length < 2) return project && on.includes(project) ? project : "";
-  const cli = preferred || project || state.prefs.lastCli || "";
+  const cli = preferred || project || lastCliFor(cwd);
   return on.includes(cli) ? cli : on[0];
 }
 /** Start a new conversation right away with the same folder, AI, extra folders and yolo as the current one. */
@@ -6404,7 +6412,7 @@ function renderWizAgent(d) {
     return;
   }
   if (!on.includes(d.cli))
-    d.cli = on.includes(project) ? project : on.includes(state.prefs.lastCli) ? state.prefs.lastCli : on[0];
+    d.cli = on.includes(project) ? project : on.includes(lastCliFor(d.cwd)) ? lastCliFor(d.cwd) : on[0];
   $("#wizAgent").replaceChildren(
     ...on.map((a) => {
       const b = el("button");
@@ -6565,7 +6573,7 @@ $("#wizNext").onclick = async () => {
   wiz.active = false;
   wiz.dirty = false;
   wiz.draft = null;
-  if (draft.cli) state.prefs.lastCli = draft.cli;
+  if (draft.cli) rememberCli(draft.cwd, draft.cli);
   state.prefs.lastWizMode = mode;
   if (mode === "analyze" || mode === "scaffold") return launchWizTask(mode, draft);
   if (mode === "conv" && draft.db) auditDbChoice(draft);

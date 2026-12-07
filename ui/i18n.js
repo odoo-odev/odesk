@@ -61,7 +61,7 @@ const I18N = {
     "proj.saved_restart": "Project settings saved: restart the conversation (↻) to use them.",
     "pagent.title": "AI",
     "pagent.hint":
-      "The AI its new conversations (and those of its sub-folders) start with; a saved conversation keeps its own. Only the installed ones ticked in Settings → Interface are offered.",
+      "The AI its new conversations (and those of its sub-folders) start with; a saved conversation keeps its own. Last used: the AI last started in this folder's profile (or anywhere, outside a profile). Only the installed ones ticked in Settings → Interface are offered.",
     "pagent.inherit": "Last used",
     "pagent.inherit_from": "Inherited ({name})",
     "ui.agent_missing": "Not installed on this computer",
@@ -1200,7 +1200,7 @@ const I18N = {
     "proj.saved_restart": "Réglages du projet enregistrés : relancez la conversation (↻) pour les utiliser.",
     "pagent.title": "IA",
     "pagent.hint":
-      "L'IA avec laquelle démarrent ses nouvelles conversations (et celles de ses sous-dossiers) ; une conversation existante garde la sienne. Seules les IA installées et cochées dans Réglages → Interface sont proposées.",
+      "L'IA avec laquelle démarrent ses nouvelles conversations (et celles de ses sous-dossiers) ; une conversation existante garde la sienne. La dernière utilisée : la dernière IA lancée dans le profil de ce dossier (ou n'importe où, hors profil). Seules les IA installées et cochées dans Réglages → Interface sont proposées.",
     "pagent.inherit": "La dernière utilisée",
     "pagent.inherit_from": "Héritée ({name})",
     "ui.agent_missing": "Pas installé sur cet ordinateur",

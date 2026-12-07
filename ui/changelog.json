@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.20.3",
+    "date": "2026-12-07",
+    "items": [
+      {
+        "en": "A new conversation starts with the AI last used in its profile (say Antigravity for Perso, Claude for Odoo), no longer the last one used anywhere",
+        "fr": "Une nouvelle conversation démarre avec l'IA utilisée en dernier dans son profil (par exemple Antigravity pour Perso, Claude pour Odoo), et non plus la dernière utilisée n'importe où"
+      },
+      {
+        "en": "Hooks: \"Setup (odev pre-commit)\" and \"Update (odev pre-commit)\" work again; they failed at once asking for a database or a repository",
+        "fr": "Hooks : « Configurer (odev pre-commit) » et « Mettre à jour (odev pre-commit) » fonctionnent à nouveau ; ils échouaient aussitôt en demandant une base ou un dépôt"
+      }
+    ]
+  },
+  {
     "version": "0.20.2",
     "date": "2026-12-07",
     "items": [
