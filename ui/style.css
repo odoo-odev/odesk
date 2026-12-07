@@ -5295,10 +5295,21 @@ body.resizing-v .bp-body {
   margin-top: 8px;
   font-size: 0.82rem;
 }
-#wizNext.busy {
+#wizNext {
+  display: inline-grid;
+}
+#wizNext > span {
+  grid-area: 1 / 1;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
+}
+#wizNext:not(.busy) > .wait,
+#wizNext.busy > .go {
+  visibility: hidden;
+}
+#wizNext.busy {
   cursor: progress;
 }
 #wizNext.busy:disabled {

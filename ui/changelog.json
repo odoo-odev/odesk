@@ -4,6 +4,10 @@
     "date": "2026-12-07",
     "items": [
       {
+        "en": "New conversation: the Start button keeps its size while it checks for secrets, so Cancel no longer moves under the mouse",
+        "fr": "Nouvelle conversation : le bouton Démarrer garde sa taille pendant la recherche de secrets, Annuler ne bouge donc plus sous la souris"
+      },
+      {
         "en": "Palette (Ctrl+P): a search like VS Code's: letters in order but not together (\"lvpl\" finds Leave Plan), words in any order, accents ignored; the best matches first, letters found highlighted, and what you pick often and lately comes up",
         "fr": "Palette (Ctrl+P) : une recherche comme celle de VS Code : lettres dans l'ordre mais pas forcément collées (« lvpl » trouve Leave Plan), mots dans n'importe quel ordre, sans accents ; les meilleures correspondances d'abord, lettres trouvées surlignées, et ce que vous choisissez souvent et récemment remonte"
       },

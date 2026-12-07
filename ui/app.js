@@ -6167,18 +6167,17 @@ function wizSecretsBlocked(d) {
   if (wizScan.status === "running") return true;
   return wizScan.status === "findings" && !wizScan.allow;
 }
-/** The Start button carries the secret scan: a spinner while it runs, the result in its tooltip. */
+/** The Start button carries the secret scan: a spinner while it runs, the result in its tooltip.
+ * Both labels stay in the button, one hidden, so it keeps its width and Cancel does not move under the pointer. */
 function renderWizNextLabel() {
   const btn = $("#wizNext");
   const scanning = wiz.mode === "conv" && !!wizScan.sig && wizScan.status === "running";
   btn.classList.toggle("busy", scanning);
   btn.setAttribute("aria-busy", String(scanning));
   if (scanning) {
-    btn.replaceChildren(el("span", "btn-spin"), el("span", "", T("sec.checking")));
     btn.title = T("sec.scanning");
     return;
   }
-  btn.textContent = T("wiz.launch");
   btn.title = wiz.mode === "conv" && wizScan.status === "clean" ? `✓ ${T("sec.wiz_clean")}` : "";
 }
 function renderWizSecrets() {
