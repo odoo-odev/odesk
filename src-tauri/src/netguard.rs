@@ -201,7 +201,8 @@ pub fn net_grant(session: String, host: String, decision: String) -> Result<(), 
     )
 }
 
-/// Revoke a host from a running session (and from `ai.net_allow` when configured).
+/// Revoke a host from a running session, and from the allowed list of its profile when it is there
+/// (odev leaves the list shared by every profile alone).
 #[tauri::command]
 pub fn net_revoke(session: String, host: String) -> Result<(), String> {
     audit::record(
