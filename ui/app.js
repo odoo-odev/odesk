@@ -3216,6 +3216,7 @@ async function ensureTerm(key, onExit) {
     showMenu(
       [
         sel && [T("term.copy"), "", () => copyText(sel), "copy"],
+        sel && [T("term.run"), "", () => runSelection(sel), "play"],
         [T("term.paste"), "", paste, "paste"],
         [T("term.select_all"), "", () => (term.selectAll(), term.focus()), "select"],
       ],
@@ -5003,6 +5004,7 @@ function bpTerminal(key) {
     showMenu(
       [
         sel && [T("term.copy"), "", () => copyText(sel), "copy"],
+        sel && [T("term.run"), "", () => runSelection(sel), "play"],
         key !== "out" && [T("term.paste"), "", () => readClip().then((c) => c.text && term.paste(c.text)), "paste"],
         [T("term.select_all"), "", () => term.selectAll(), "select"],
         key === "out" && "-",
@@ -5188,8 +5190,27 @@ function outBlock({ command, cwd, ok, output }) {
   }
 }
 
-/** A shell on this machine in `dir`, in a tab of the panel. */
-async function openBpTerm(dir) {
+/** A command picked in a terminal's text: its lines without the margin nor a `$ ` prompt
+ * that the program printed around it. */
+const commandOf = (sel) =>
+  sel
+    .split(/\r?\n/)
+    .map((l) => l.trim().replace(/^\$\s+/, ""))
+    .filter(Boolean)
+    .join("\n");
+/** The selected text run as a command in a new shell of the panel, on this computer with the
+ * user's own rights, not in the conversation's sandbox: asked first, the command shown in full. */
+async function runSelection(sel) {
+  const cmd = commandOf(sel);
+  const dir = curCwd();
+  if (!cmd) return;
+  const where = shortPath(dir) || "~";
+  if (!(await confirmAction(T("term.run_confirm", { cmd, where }), T("term.run_ok")))) return;
+  openBpTerm(dir, cmd);
+}
+
+/** A shell on this machine in `dir`, in a tab of the panel; `input`, if any, typed in it. */
+async function openBpTerm(dir, input = "") {
   const key = `bt-${Date.now()}-${++bp.seq}`;
   const t = { ...bpTerminal(key), name: baseName(dir) || "~", cwd: dir, alive: true, un: [] };
   bp.terms.push(t);
@@ -5214,6 +5235,8 @@ async function openBpTerm(dir) {
       cols: term.cols,
       rows: term.rows,
     });
+    // Waits in the terminal until the shell is ready to read it.
+    if (input) invoke("pty_write", { id: key, data: `${input}\r` }).catch(() => {});
   } catch {
     term.write(`\x1b[31m${T("term.cmd_failed")}\x1b[0m\r\n`);
   }

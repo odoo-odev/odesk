@@ -17,6 +17,9 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
 - **Terminal intégré** qui lance `odev ai`, donc le sandbox bwrap / seatbelt d'odev ; dossiers ajoutés par conversation ; l'analyse et le scaffold d'une tâche acceptent ses documents (PDF…), copiés hors du dépôt
   et ouverts à l'agent (`-d`). Une description copiée depuis Odoo est signalée dans l'assistant, avec le n° de la tâche quand le
   navigateur le donne (Chrome), et odev la lit sans appui sur Entrée.
+  Clic droit sur un texte sélectionné → **Exécuter dans un terminal** : après confirmation (la commande est montrée en
+  entier), elle tourne dans un nouveau terminal du panneau du bas, sur l'ordinateur et avec les droits de
+  l'utilisateur, hors du sandbox de la conversation (un `git push` que l'agent ne peut pas faire, par exemple).
 - **Contrôle de source** : changements, diff, commit, push, pull request (titre et description écrits par l'IA depuis
   les commits de la branche, via `odev ai --headless`), changement de branche (un clic sur son nom : branches locales
   ou seulement sur GitHub ; les modifications non commitées suivent, après confirmation), worktrees, hooks git,

@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.19.0",
+    "date": "2026-12-07",
+    "items": [
+      {
+        "en": "Right click on a selected command → \"Run in a terminal\": after your confirmation, it runs on your computer in a new terminal at the bottom, outside the conversation's protected space",
+        "fr": "Clic droit sur une commande sélectionnée → « Exécuter dans un terminal » : après confirmation, elle s'exécute sur votre ordinateur dans un nouveau terminal en bas, hors de l'espace protégé de la conversation"
+      },
+      {
+        "en": "Paste from the terminal's right-click menu no longer makes you click in the terminal before pressing Enter",
+        "fr": "Coller depuis le clic droit du terminal n'oblige plus à cliquer dans le terminal avant d'appuyer sur Entrée"
+      },
+      {
+        "en": "A right-click menu no longer opens with its first entry outlined as if already chosen",
+        "fr": "Un menu du clic droit ne s'ouvre plus avec sa première entrée encadrée comme si elle était déjà choisie"
+      }
+    ]
+  },
+  {
     "version": "0.18.0",
     "date": "2026-12-07",
     "items": [
