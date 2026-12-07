@@ -4226,6 +4226,12 @@ body.csd .win-resize {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.pal-l mark,
+.pal-s mark {
+  background: none;
+  color: var(--accent-text);
+  font-weight: 600;
+}
 .pal-s {
   margin-left: auto;
   flex: none;

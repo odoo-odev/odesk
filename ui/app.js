@@ -8319,46 +8319,156 @@ $("#mcpSave").onclick = async () => {
 // Ctrl+P (⌘P): one search over the open tabs, every conversation and the commands. A leading
 // ">" keeps the commands only, as in VS Code. Every conversation: the list may hold only a
 // page of them, so the palette fetches all of them (cached by the backend) when it opens.
+// Matching is fuzzy, as in fzf or VS Code: each word's letters in order, scored (see
+// fuzzyMatch); the words in any order; what was picked often and lately comes first.
 const pal = { all: null, items: [], sel: 0 };
+const PAL_MAX = 60;
+const PAL_USE_MAX = 200;
 function paletteCommands() {
   const cwd = currentCwd();
   return [
     ...SHORTCUTS.filter((sc) => sc[1] && sc[5] && sc[1] !== "sc.palette").map((sc) => ({
+      id: sc[1],
       label: T(sc[1]),
       hint: keyLabel(sc[2]),
       run: sc[5],
     })),
-    { label: T("head.overview"), run: openOverview },
-    (cwd || PROJECT) && { label: T("proj.menu"), run: () => openProjectSettings(cwd || PROJECT) },
-    cwd && PROJECT !== cwd && { label: T("win.open_here", { name: baseName(cwd) }), run: () => openProjectWindow(cwd) },
-    { label: T("win.open_pick"), run: pickProjectWindow },
+    { id: "head.overview", label: T("head.overview"), run: openOverview },
+    (cwd || PROJECT) && { id: "proj.menu", label: T("proj.menu"), run: () => openProjectSettings(cwd || PROJECT) },
+    cwd &&
+      PROJECT !== cwd && {
+        id: "win.open_here",
+        label: T("win.open_here", { name: baseName(cwd) }),
+        run: () => openProjectWindow(cwd),
+      },
+    { id: "win.open_pick", label: T("win.open_pick"), run: pickProjectWindow },
   ].filter(Boolean);
+}
+
+/** One folded letter (no accent, lower case) per character of `s`. */
+const foldChars = (s) => [...(s || "")].map((c) => c.normalize("NFD")[0].toLowerCase());
+const WORD_SEP = /[\s\-_/.·:,()[\]#@+]/;
+/** What a letter matched at `j` of `raw` is worth beyond itself: a word's start the most. */
+function boundaryBonus(raw, j) {
+  if (j === 0) return 10;
+  const prev = raw[j - 1];
+  if (WORD_SEP.test(prev)) return 9;
+  if (/\p{Ll}/u.test(prev) && /\p{Lu}/u.test(raw[j])) return 7;
+  return /\d/.test(prev) === /\d/.test(raw[j]) ? 0 : 4;
+}
+/** Row `i` of fuzzyMatch's table: the best score of `term`'s first i+1 letters with letter i at
+ * each place of `hay`, and where letter i-1 was then. Right after it (a run) or after a gap,
+ * which costs 3 plus 1 a letter. */
+function fuzzyRow(i, letter, hay, raw, prevRow) {
+  const row = new Array(hay.length).fill(-Infinity);
+  const from = new Array(hay.length).fill(-1);
+  let gap = -Infinity;
+  let gapAt = -1;
+  for (let j = i; j < hay.length; j++) {
+    gap -= 1;
+    if (i > 0 && j >= 2 && prevRow[j - 2] - 3 > gap) [gap, gapAt] = [prevRow[j - 2] - 3, j - 2];
+    if (hay[j] !== letter) continue;
+    const bonus = boundaryBonus(raw, j);
+    // The first letter: its bonus counts double, and it costs a little to start far in.
+    if (i === 0) row[j] = 16 + 2 * bonus - Math.min(j, 15) * 0.3;
+    else if (prevRow[j - 1] + 16 + Math.max(bonus, 6) >= gap + 16 + bonus)
+      [row[j], from[j]] = [prevRow[j - 1] + 16 + Math.max(bonus, 6), j - 1];
+    else [row[j], from[j]] = [gap + 16 + bonus, gapAt];
+  }
+  return { row, from };
+}
+/**
+ * fzf's kind of match: the best alignment of `term`'s letters (folded), in order but not
+ * necessarily together, in `text`. Letters at the start of a word and in runs score more, gaps
+ * cost. `{ score, pos }` (the characters of `text` matched), or null when they are not all there.
+ */
+function fuzzyMatch(term, text) {
+  const raw = [...(text || "")];
+  const hay = foldChars(text);
+  const letters = [...term];
+  if (letters.length > hay.length) return null;
+  const back = [];
+  let row = null;
+  letters.forEach((letter, i) => {
+    const r = fuzzyRow(i, letter, hay, raw, row);
+    back.push(r.from);
+    row = r.row;
+  });
+  const end = row.reduce((best, v, j) => (v > (row[best] ?? -Infinity) ? j : best), -1);
+  if (end < 0 || row[end] === -Infinity) return null;
+  const pos = new Set();
+  for (let i = letters.length - 1, j = end; i >= 0; j = back[i][j], i--) pos.add(j);
+  return { score: row[end], pos };
+}
+/** `item`'s score for `words`, each found in its label or (worth less) below it, and the
+ * characters to highlight; null when a word is in neither. */
+function paletteScore(words, item) {
+  const out = { score: 0, pos: new Set(), subPos: new Set() };
+  for (const w of words) {
+    const inLabel = fuzzyMatch(w, item.label);
+    const inSub = fuzzyMatch(w, item.sub);
+    if (!inLabel && !inSub) return null;
+    const label = inLabel?.score ?? -Infinity;
+    const sub = (inSub?.score ?? -Infinity) * 0.6;
+    out.score += Math.max(label, sub);
+    const into = label >= sub ? out.pos : out.subPos;
+    (label >= sub ? inLabel : inSub).pos.forEach((p) => into.add(p));
+  }
+  return out;
+}
+/** How much picking `id` often and lately lifts it (VS Code's "frecency"). */
+function palFrecency(id) {
+  const use = state.prefs.palUse?.[id];
+  if (!use) return 0;
+  const days = (Date.now() - use.at) / 86400000;
+  const recency = days < 1 ? 4 : days < 7 ? 2 : days < 30 ? 1 : 0.5;
+  return Math.log2(1 + use.n) * recency * 3;
+}
+function notePalUse(id) {
+  const use = { ...state.prefs.palUse, [id]: { n: (state.prefs.palUse?.[id]?.n || 0) + 1, at: Date.now() } };
+  const old = Object.keys(use).sort((a, b) => use[a].at - use[b].at);
+  old.slice(0, Math.max(0, old.length - PAL_USE_MAX)).forEach((k) => delete use[k]);
+  state.prefs.palUse = use;
+  savePrefs();
+}
+/** Everything the palette can offer, in its order when nothing scores above the rest. */
+function paletteCandidates(commandsOnly) {
+  const out = [];
+  if (!commandsOnly) {
+    for (const key of state.terms.keys()) {
+      const t = state.terms.get(key);
+      const mark = !t.alive ? "done" : t.waiting ? "bell" : "";
+      const sub = shortPath(tabCwd(key));
+      out.push({ id: `s:${key}`, kind: "tab", label: tabTitle(key), mark, sub, run: () => openTabKey(key) });
+    }
+    for (const s of pal.all || state.sessions)
+      if (!state.terms.has(s.id))
+        out.push({ id: `s:${s.id}`, kind: "conv", label: s.title, sub: shortPath(s.cwd), run: () => openSession(s) });
+  }
+  for (const c of paletteCommands())
+    out.push({ id: `c:${c.id}`, kind: "cmd", label: c.label, sub: c.hint || "", run: c.run });
+  return out;
 }
 function paletteItems(text) {
   const commandsOnly = text.startsWith(">");
-  const q = (commandsOnly ? text.slice(1) : text).trim().toLowerCase();
-  const hit = (...texts) => !q || texts.some((t) => (t || "").toLowerCase().includes(q));
-  const out = [];
-  if (!commandsOnly) {
-    for (const key of state.terms.keys())
-      if (hit(tabTitle(key), tabCwd(key)))
-        out.push({
-          kind: "tab",
-          label: tabTitle(key),
-          mark: !state.terms.get(key).alive ? "done" : state.terms.get(key).waiting ? "bell" : "",
-          sub: shortPath(tabCwd(key)),
-          run: () => openTabKey(key),
-        });
-    let n = 0;
-    for (const s of pal.all || state.sessions) {
-      if (state.terms.has(s.id) || !hit(s.title, s.cwd)) continue;
-      out.push({ kind: "conv", label: s.title, sub: shortPath(s.cwd), run: () => openSession(s) });
-      if (++n >= 50) break;
-    }
-  }
-  for (const c of paletteCommands())
-    if (hit(c.label)) out.push({ kind: "cmd", label: c.label, sub: c.hint || "", run: c.run });
-  return out;
+  const words = foldChars(commandsOnly ? text.slice(1) : text)
+    .join("")
+    .split(/\s+/)
+    .filter(Boolean);
+  const scored = [];
+  paletteCandidates(commandsOnly).forEach((it, order) => {
+    const m = words.length ? paletteScore(words, it) : { score: 0, pos: null, subPos: null };
+    if (m) scored.push({ ...it, ...m, order, score: m.score + palFrecency(it.id) });
+  });
+  scored.sort((a, b) => b.score - a.score || a.order - b.order);
+  return scored.slice(0, PAL_MAX);
+}
+/** `text` in a span of class `cls`, the characters at `pos` highlighted. */
+function marked(cls, text, pos) {
+  const span = el("span", cls);
+  if (!pos?.size) span.textContent = text;
+  else [...text].forEach((c, i) => span.append(pos.has(i) ? el("mark", "", c) : c));
+  return span;
 }
 function renderPalette() {
   pal.items = paletteItems($("#palQ").value);
@@ -8370,10 +8480,10 @@ function renderPalette() {
       const li = el("li", "pal-item");
       li.role = "option";
       li.setAttribute("aria-selected", i === pal.sel);
-      li.append(el("span", `pal-k ${it.kind}`, T(`pal.${it.kind}`)), el("span", "pal-l", it.label));
+      li.append(el("span", `pal-k ${it.kind}`, T(`pal.${it.kind}`)), marked("pal-l", it.label, it.pos));
       if (it.mark === "bell") li.append(icon("bell", "tab-bell"));
       if (it.mark === "done") li.append(el("span", "tab-done", "✓"));
-      if (it.sub) li.append(el("span", "pal-s", it.sub));
+      if (it.sub) li.append(marked("pal-s", it.sub, it.subPos));
       li.onmousemove = () => {
         if (pal.sel === i) return;
         pal.sel = i;
@@ -8406,6 +8516,7 @@ function closePalette() {
 function runPalette(i) {
   const it = pal.items[i];
   if (!it) return;
+  notePalUse(it.id);
   closePalette();
   it.run();
 }
