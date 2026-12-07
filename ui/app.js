@@ -22,6 +22,8 @@ const state = {
   terms: new Map(), // key -> { term, fit, el, alive }
   current: null, // { key, session|null, task|null, draft settings }
   pendingNew: [], // new conversations waiting for their session file to appear
+  tabSessions: new Map(), // id -> session of each open tab, kept when the list no longer shows it
+  recent: [], // the latest conversations, unfiltered: where a new one is looked for
   closedTabs: [], // recently closed session tabs, reopened in LIFO order (Ctrl+Shift+T)
   tasks: [], // shell commands run from the app (fixes, updates): { key, title, command }
   prefs: {}, // UI preferences, kept in localStorage
@@ -775,6 +777,7 @@ async function refresh() {
     state.listSig = sig;
     state.sessions = page.items;
     state.total = page.total;
+    for (const s of page.items) if (state.terms.has(s.id)) state.tabSessions.set(s.id, s);
     adoptNewSessions();
     const moved = adoptClearedSessions();
     // A conversation adopted (or given up on) changes the tabs and titles: redraw.
@@ -1360,22 +1363,27 @@ function renderConv(s, showPath) {
 // ------------------------------------------------------------------ tabs (Settings → Interface → Open conversations)
 // One tab per terminal, in opening order, as in Ghostty: title, waiting dot, × to quit;
 // middle-click quits too. Ctrl+Tab / Ctrl+Shift+Tab already cycle through them.
+/** The conversation of tab `key`: from the list, else as last seen (a search or a project
+ * window may filter it out of the list, and the tab must keep its title and folder). */
+const sessionOf = (id) => state.sessions.find((x) => x.id === id) || state.tabSessions.get(id);
 /** The folder a tab's conversation or task works in, shown under its title. */
 function tabCwd(key) {
   return (
-    state.sessions.find((x) => x.id === key)?.cwd ||
+    sessionOf(key)?.cwd ||
     state.pendingNew.find((x) => x.key === key)?.cwd ||
+    state.pendingNew.find((x) => x.key === key)?.agentCwd ||
     state.tasks.find((x) => x.key === key)?.cwd ||
     ""
   );
 }
 function tabTitle(key) {
-  const s = state.sessions.find((x) => x.id === key);
+  const s = sessionOf(key);
   if (s) return state.prefs.label === "folder" && s.cwd ? baseName(s.cwd) : s.title;
   const task = state.tasks.find((x) => x.key === key);
   if (task) return task.title;
   const p = state.pendingNew.find((x) => x.key === key);
-  return p?.cwd ? `${T("head.new")} · ${baseName(p.cwd)}` : T("head.new");
+  const cwd = p?.cwd || p?.agentCwd;
+  return cwd ? `${T("head.new")} · ${baseName(cwd)}` : T("head.new");
 }
 /**
  * The icon of terminal `key`: its conversation's agent; for a new one, still without a session
@@ -1384,13 +1392,13 @@ function tabTitle(key) {
  */
 function termIcon(key) {
   if (state.tasks.some((x) => x.key === key)) return { name: "terminal", cls: "tab-ic" };
-  const s = state.sessions.find((x) => x.id === key);
+  const s = sessionOf(key);
   const draft = state.pendingNew.find((x) => x.key === key)?.draft;
   const agent = s ? s.agent || "claude" : draft?.cli || "claude";
   return { name: agent in ICONS ? agent : "terminal", cls: `tab-ic a-${agent}` };
 }
 function openTabKey(key) {
-  const s = state.sessions.find((x) => x.id === key);
+  const s = sessionOf(key);
   if (s) return openSession(s);
   const task = state.tasks.find((x) => x.key === key);
   const p = state.pendingNew.find((x) => x.key === key);
@@ -1419,7 +1427,7 @@ async function closeTabKey(key) {
 }
 /** The profile of tab `key`: its conversation's, else the one of the folder it works in. */
 function tabProfile(key) {
-  const s = state.sessions.find((x) => x.id === key);
+  const s = sessionOf(key);
   return profileById(s?.profile) || profileForCwd(s ? s.cwd || s.last_cwd : tabCwd(key));
 }
 /**
@@ -1610,7 +1618,7 @@ function tabEl(key, group) {
   if (t.waiting) tab.classList.add("waiting");
   tab.dataset.key = key;
   tab.classList.toggle("working", !!t.working);
-  const s = state.sessions.find((x) => x.id === key);
+  const s = sessionOf(key);
   const ic = termIcon(key);
   tab.append(icon(ic.name, ic.cls));
   const title = el("span", "tab-t", tabTitle(key));
@@ -2463,6 +2471,7 @@ function openSession(s) {
     .then((owner) => (owner && owner !== WIN ? invoke("focus_window", { label: owner }) : showSession(s)));
 }
 function showSession(s) {
+  state.tabSessions.set(s.id, s);
   state.current = { key: s.id, session: s, task: null, draft: { ...settingsFor(s.id), cwd: s.cwd || "" } };
   showCurrent();
   if (!state.terms.get(s.id)?.alive) launch();
@@ -3561,11 +3570,19 @@ function watchNew() {
     // A task's agent works where odev puts it (the client's repository it found), not
     // necessarily in the folder the task was started from: ask the terminal, each time, as
     // odev itself answers until the agent is started.
-    for (const p of state.pendingNew.filter((x) => x.task))
+    // One started with no folder runs where odev put it (its playground): asked the same way.
+    for (const p of state.pendingNew.filter((x) => x.task || !x.cwd))
       p.agentCwd = (await invoke("pty_cwd", { id: safeKey(p.key) }).catch(() => null)) || p.agentCwd;
+    // The list may be filtered (a search, a project window) and never show the new one.
+    if (state.query || PROJECT)
+      state.recent =
+        (await invoke("list_sessions", { offset: 0, limit: 50, query: null }).catch(() => null))?.items || [];
     await refresh();
     if (state.pendingNew.length) setTimeout(tick, 2000);
-    else state.watchingNew = false;
+    else {
+      state.watchingNew = false;
+      state.recent = [];
+    }
   };
   setTimeout(tick, 2000);
 }
@@ -3578,7 +3595,7 @@ function adoptNewSessions() {
     if (!t) return false;
     const pCwd = normalizeProfilePath(p.cwd);
     const aCwd = normalizeProfilePath(p.agentCwd);
-    const match = state.sessions.find((s) => {
+    const match = [...state.sessions, ...state.recent].find((s) => {
       const sCwd = normalizeProfilePath(s.cwd);
       return (
         s.mtime >= p.started &&
@@ -3589,6 +3606,7 @@ function adoptNewSessions() {
       );
     });
     if (!match) return true;
+    state.tabSessions.set(match.id, match);
     state.terms.delete(p.key);
     state.terms.set(match.id, t);
     // An analysis or scaffold is now a conversation: out of "Tasks", into its folder's group.

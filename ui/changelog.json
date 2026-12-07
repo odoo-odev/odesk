@@ -18,6 +18,10 @@
       {
         "en": "Keyboard: a terminal's shortcuts (Ctrl+Shift+P…) also work when the terminal does not have the focus, and closing the palette, a menu or a dialog gives the focus back to the terminal",
         "fr": "Clavier : les raccourcis du terminal (Ctrl+Shift+P…) marchent aussi quand il n'a pas le focus, et fermer la palette, un menu ou une fenêtre rend le focus au terminal"
+      },
+      {
+        "en": "A new conversation started while the list is searched (or in a window on one folder) gets its title, folder and profile, instead of staying \"New conversation\" in the wrong profile",
+        "fr": "Une nouvelle conversation lancée pendant une recherche dans la liste (ou dans une fenêtre sur un seul dossier) reçoit son titre, son dossier et son profil, au lieu de rester « New conversation » dans le mauvais profil"
       }
     ]
   },
