@@ -3712,6 +3712,9 @@ const net = {
   ports: new Map(),
   sessions: new Map(),
   hidden: new Set(),
+  portTimers: new Map(), // ports card key → its auto-close timer, started once
+  portsHover: "",
+  portsDue: new Set(), // cards whose time ran out while the mouse was on them
   drawerOpen: false,
   drawerTab: "history",
   historyView: "domain",
@@ -3771,14 +3774,31 @@ function netAskCard(key, ask) {
   card.append(bar);
   return card;
 }
+/** The ports card closes on its own: the ports stay listed under Running services in the status bar. */
+const PORTS_CARD_MS = 15000;
+function hidePortsCard(hk) {
+  net.hidden.add(hk);
+  net.portsDue.delete(hk);
+  renderNet();
+}
+function autoHidePortsCard(hk, card) {
+  if (!net.portTimers.has(hk)) {
+    const due = () => (net.portsHover === hk ? net.portsDue.add(hk) : hidePortsCard(hk));
+    net.portTimers.set(hk, setTimeout(due, PORTS_CARD_MS));
+  }
+  card.onmouseenter = () => (net.portsHover = hk);
+  card.onmouseleave = () => {
+    net.portsHover = "";
+    if (net.portsDue.has(hk)) hidePortsCard(hk);
+  };
+}
 function netPortsCard(id, { session, ports }) {
   const card = el("div", "net-card ports");
+  const hk = `${id}:${JSON.stringify(ports)}`;
+  autoHidePortsCard(hk, card);
   const close = el("button", "net-close", "×");
   close.title = T("net.hide");
-  close.onclick = () => {
-    net.hidden.add(`${id}:${JSON.stringify(ports)}`);
-    renderNet();
-  };
+  close.onclick = () => hidePortsCard(hk);
   card.append(close, el("div", "net-sub", T("net.ports", { folder: baseName(session.cwd) })));
   for (const [inner, outer] of Object.entries(ports)) {
     const label = Number(inner) === outer ? `localhost:${outer}` : `${inner} → localhost:${outer}`;

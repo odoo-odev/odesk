@@ -6,6 +6,10 @@
       {
         "en": "Tabs: a folded group's number of tabs is shown in a badge, no longer as if it were part of its name",
         "fr": "Onglets : le nombre d'onglets d'un groupe replié est affiché dans une pastille, et ne se lit plus comme une partie de son nom"
+      },
+      {
+        "en": "The card showing a conversation's ports closes on its own after 15 seconds (not while the mouse is on it); they stay listed under Running services in the status bar",
+        "fr": "La carte des ports d'une conversation se ferme seule après 15 secondes (pas tant que la souris est dessus) ; ils restent listés dans Services actifs, dans la barre d'état"
       }
     ]
   },
