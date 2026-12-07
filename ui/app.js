@@ -246,6 +246,7 @@ const PREF_DEFAULTS = {
   folderCmd: "", // empty: the system's file manager
   scanCmd: "", // empty: odev ai-scan --format json {dirs}
   browser: "", // empty: the system's default browser
+  browserDev: "", // for links to services on this computer (localhost); empty: same as browser
   pickDir: "~", // where the folder picker opens
   agents: { claude: true, copilot: true, agy: true },
   launchers: [],
@@ -8630,8 +8631,28 @@ function browserForCwd(cwd = currentCwd()) {
   const prof = cwd ? profileForCwd(cwd) : null;
   return (prof?.browser || state.prefs.browser || "").trim() || null;
 }
+/** A link to a service running on this computer, such as one the AI started (localhost:8069). */
+function isDevUrl(url) {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return (
+      host === "localhost" ||
+      host.endsWith(".localhost") ||
+      host === "[::1]" ||
+      host === "0.0.0.0" ||
+      /^127\.\d+\.\d+\.\d+$/.test(host)
+    );
+  } catch {
+    return false;
+  }
+}
+/** The browser for `url`: the dev one for local services when set, else the profile's or the global one. */
+function browserForUrl(url, cwd = currentCwd()) {
+  const dev = isDevUrl(url) ? (state.prefs.browserDev || "").trim() : "";
+  return dev || browserForCwd(cwd);
+}
 function openUrl(url, cwd = currentCwd()) {
-  return call("open_url", { url, browser: browserForCwd(cwd), lang: getLang() });
+  return call("open_url", { url, browser: browserForUrl(url, cwd), lang: getLang() });
 }
 
 const servicesState = {
@@ -8712,7 +8733,7 @@ function renderServicesDrawer() {
   for (const svc of servicesState.list) list.append(serviceRow(svc));
 
   const foot = el("div", "svc-foot");
-  const curBrowser = browserForCwd();
+  const curBrowser = browserForUrl("http://localhost");
   foot.append(el("span", "mono", T("svc.browser_label", { browser: curBrowser || T("svc.browser_default") })));
   const cfgBtn = el("button", "btn sm", T("svc.browser_cfg"));
   cfgBtn.onclick = () => {

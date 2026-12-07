@@ -1156,7 +1156,8 @@
                 <div>
                   <div class="f-lbl" data-i18n="ui.browser">Browser</div>
                   <div class="f-sub" data-i18n="ui.browser_sub">
-                    Command used to open service and terminal links. Leave empty for the system default (can be overridden per profile).
+                    Command used to open links from the terminal and the services. Leave empty for the system default (can be overridden per
+                    profile).
                   </div>
                 </div>
                 <input
@@ -1166,6 +1167,23 @@
                   data-i18n-placeholder="ui.browser_ph"
                   aria-label="Browser"
                   data-i18n-aria="ui.browser"
+                />
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.browser_dev">Browser for test links</div>
+                  <div class="f-sub" data-i18n="ui.browser_dev_sub">
+                    Opens the links to what runs on this computer (localhost), such as an Odoo the AI started, apart from your everyday
+                    browser. Leave empty to use the browser above.
+                  </div>
+                </div>
+                <input
+                  class="input mono"
+                  data-pref="browserDev"
+                  placeholder="chromium, google-chrome --profile-directory=Tests…"
+                  data-i18n-placeholder="ui.browser_dev_ph"
+                  aria-label="Browser for test links"
+                  data-i18n-aria="ui.browser_dev"
                 />
               </div>
             </div>

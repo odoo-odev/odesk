@@ -4,6 +4,10 @@
     "date": "2026-12-07",
     "items": [
       {
+        "en": "Settings → Interface → Browser for test links: links to what runs on this computer (localhost), such as an Odoo the AI started, can open in another browser than your everyday one",
+        "fr": "Réglages → Interface → Navigateur des liens de test : les liens vers ce qui tourne sur cet ordinateur (localhost), comme un Odoo lancé par l'IA, peuvent s'ouvrir dans un autre navigateur que celui de tous les jours"
+      },
+      {
         "en": "Tabs: a folded group's number of tabs is shown in a badge, no longer as if it were part of its name",
         "fr": "Onglets : le nombre d'onglets d'un groupe replié est affiché dans une pastille, et ne se lit plus comme une partie de son nom"
       },

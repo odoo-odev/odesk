@@ -97,8 +97,12 @@ const I18N = {
     "sb.item_check": "Configuration check",
     "ui.browser": "Browser",
     "ui.browser_sub":
-      "Command used to open service and terminal links. Leave empty for the system default (can be overridden per profile).",
+      "Command used to open links from the terminal and the services. Leave empty for the system default (can be overridden per profile).",
     "ui.browser_ph": "firefox, google-chrome --profile-directory=…",
+    "ui.browser_dev": "Browser for test links",
+    "ui.browser_dev_sub":
+      "Opens the links to what runs on this computer (localhost), such as an Odoo the AI started, apart from your everyday browser. Leave empty to use the browser above.",
+    "ui.browser_dev_ph": "chromium, google-chrome --profile-directory=Tests…",
     "profiles.browser": "Browser",
     "profiles.browser_ph": "System / global default (e.g. google-chrome --profile-directory=…)",
     "svc.pill_tip": "Services listening in the current session",
@@ -1230,8 +1234,12 @@ const I18N = {
     "sb.item_check": "Vérification de la configuration",
     "ui.browser": "Navigateur",
     "ui.browser_sub":
-      "Commande utilisée pour ouvrir les liens des services et du terminal. Vide = navigateur par défaut (surchargeable par profil).",
+      "Commande utilisée pour ouvrir les liens du terminal et des services. Vide = navigateur par défaut (surchargeable par profil).",
     "ui.browser_ph": "firefox, google-chrome --profile-directory=…",
+    "ui.browser_dev": "Navigateur des liens de test",
+    "ui.browser_dev_sub":
+      "Ouvre les liens vers ce qui tourne sur cet ordinateur (localhost), comme un Odoo lancé par l'IA, à part de votre navigateur de tous les jours. Vide = le navigateur ci-dessus.",
+    "ui.browser_dev_ph": "chromium, google-chrome --profile-directory=Tests…",
     "profiles.browser": "Navigateur",
     "profiles.browser_ph": "Défaut système / global (ex. google-chrome --profile-directory=…)",
     "svc.pill_tip": "Services en écoute dans la session en cours",
