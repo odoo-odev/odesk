@@ -211,6 +211,8 @@ pub fn run() {
             git::git_commit,
             git::git_push,
             git::git_fetch,
+            git::branches::git_branches,
+            git::branches::git_switch,
             git::git_script,
             git::pr_script,
             git::git_remote,

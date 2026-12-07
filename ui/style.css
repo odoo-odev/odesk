@@ -4437,7 +4437,22 @@ body.no-side .git-panel.diff-max .git-diff-wrap {
   margin-top: 0;
 }
 .git-br {
+  font: inherit;
   font-weight: 600;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  padding: 0 4px;
+  margin-left: -4px;
+  cursor: pointer;
+}
+.git-br::after {
+  content: " ▾";
+  color: var(--muted);
+}
+.git-br:hover {
+  background: var(--accent-soft);
 }
 .git-up {
   color: var(--muted);

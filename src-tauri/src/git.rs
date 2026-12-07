@@ -1,6 +1,8 @@
 //! Git state of a conversation's folder, and the few actions the Changes panel offers:
-//! stage, unstage, commit, push and fetch. Nothing else ever modifies a repository.
+//! stage, unstage, commit, push, fetch and switching the branch. Nothing else ever modifies
+//! a repository.
 
+pub mod branches;
 mod exec;
 mod guard;
 pub mod hooks;

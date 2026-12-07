@@ -80,7 +80,7 @@ pub struct Commit {
 }
 
 /// A branch name safe to pass to git and gh: no option, no range, no odd character.
-fn valid_branch(name: &str) -> bool {
+pub(super) fn valid_branch(name: &str) -> bool {
     !name.is_empty()
         && !name.starts_with(['-', '/', '.'])
         && !name.contains("..")
@@ -102,11 +102,11 @@ fn read_lines(root: &Path, args: &[&str]) -> Vec<String> {
     }
 }
 
-fn current_branch(root: &Path) -> Option<String> {
+pub(super) fn current_branch(root: &Path) -> Option<String> {
     read_lines(root, &["symbolic-ref", "--quiet", "--short", "HEAD"]).pop()
 }
 
-fn origin_branches(root: &Path) -> Vec<String> {
+pub(super) fn origin_branches(root: &Path) -> Vec<String> {
     let args = [
         "for-each-ref",
         "--sort=-committerdate",

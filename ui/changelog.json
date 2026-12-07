@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.17.0",
+    "date": "2026-12-07",
+    "items": [
+      {
+        "en": "Source control: click the branch name to switch to another branch, yours or one only on GitHub; changes not committed yet come along, after you agree",
+        "fr": "Contrôle de source : un clic sur le nom de la branche pour passer sur une autre, locale ou seulement sur GitHub ; les modifications pas encore commitées suivent, après votre accord"
+      }
+    ]
+  },
+  {
     "version": "0.16.2",
     "date": "2026-12-06",
     "items": [

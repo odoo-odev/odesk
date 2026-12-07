@@ -17,8 +17,9 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   et ouverts à l'agent (`-d`). Une description copiée depuis Odoo est signalée dans l'assistant, avec le n° de la tâche quand le
   navigateur le donne (Chrome), et odev la lit sans appui sur Entrée.
 - **Contrôle de source** : changements, diff, commit, push, pull request (titre et description écrits par l'IA depuis
-  les commits de la branche, via `odev ai --headless`), worktrees, hooks git, version d'Odoo
-  (lue dans les `__manifest__.py`) dans la barre d'état.
+  les commits de la branche, via `odev ai --headless`), changement de branche (un clic sur son nom : branches locales
+  ou seulement sur GitHub ; les modifications non commitées suivent, après confirmation), worktrees, hooks git,
+  version d'Odoo (lue dans les `__manifest__.py`) dans la barre d'état.
   Git tourne hors du sandbox d'odev, dans des dossiers que l'agent peut modifier, donc Odesk l'enferme à son tour :
   - Odesk refuse un dépôt dont la configuration locale lance une commande (`filter.*`, `core.sshCommand`…, sauf le
     filtre de git-lfs).

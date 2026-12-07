@@ -5279,6 +5279,45 @@ $("#gitDiffMax").onclick = () => {
   applyGitWidth();
 };
 $("#gitFetch").onclick = () => gitRun("git_fetch");
+$("#gitBranch").onclick = () => branchMenu();
+/** The branches the active repository can switch to: local ones, then those only on GitHub. */
+async function branchMenu() {
+  const path = gitp.path;
+  if (!path || gitp.busy) return;
+  let b;
+  try {
+    b = await call("git_branches", { path });
+  } catch {
+    return;
+  }
+  const entry = (name, remote) => [name, "", () => switchBranch(path, name), remote ? "download" : "branch"];
+  const remote = b.remote.map((n) => entry(n, true));
+  if (!b.local.length && !remote.length) return toast(T("git.switch_none"));
+  showMenu(
+    [...b.local.map((n) => entry(n, false)), "-", remote.length && [T("git.switch_remote"), "", remote, "download"]],
+    $("#gitBranch"),
+  );
+}
+/** `git switch`: uncommitted changes come along, after the user agreed; git refuses when they
+ * would be overwritten, and the panel says so. */
+async function switchBranch(path, branch) {
+  const n = gitp.status?.files.length || 0;
+  if (n && !(await confirmAction(T("git.switch_confirm", { n, branch }), T("git.switch_ok")))) return;
+  gitp.busy = true;
+  renderGitHead();
+  const out = $("#gitOut");
+  out.hidden = false;
+  out.className = "git-out";
+  out.textContent = T("git.running");
+  const res = await call("git_switch", { path, branch }).catch(() => ({ ok: false, output: "" }));
+  gitp.busy = false;
+  out.classList.add(res.ok ? "ok" : "ko");
+  out.textContent = res.ok ? T("git.switched", { branch }) : `${T("git.switch_failed")}\n${lastLines(res.output)}`;
+  gitCache.delete(path);
+  await gitRefresh();
+  requestGitInfo(true);
+  updateGitButton();
+}
 $("#gitPush").onclick = () => gitRun("git_push");
 $("#gitCommit").onclick = () => gitRun("git_commit", { message: $("#gitMsg").value });
 $("#gitMsg").onkeydown = (e) => {
