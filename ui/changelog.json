@@ -4,6 +4,10 @@
     "date": "2026-12-07",
     "items": [
       {
+        "en": "List: a conversation shows the branch it worked on, no longer the folder's current one (greyed when the folder has moved on), with its pull request: #123, coloured open, draft, merged or closed, a click opens it. Settings → Interface → Pull requests in the list",
+        "fr": "Liste : une conversation montre la branche sur laquelle elle a travaillé, et non plus celle du dossier aujourd'hui (grisée quand le dossier l'a quittée), avec sa pull request : #123, en couleur selon ouverte, brouillon, fusionnée ou fermée, un clic l'ouvre. Réglages → Interface → Pull requests dans la liste"
+      },
+      {
         "en": "Settings → Interface → Interface size: makes everything in the window bigger or smaller (90 to 160 %), the conversation included",
         "fr": "Réglages → Interface → Taille de l'interface : agrandit ou réduit tout ce qui est dans la fenêtre (de 90 à 160 %), conversation comprise"
       },

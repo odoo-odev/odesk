@@ -8,6 +8,7 @@ use super::root_of;
 use crate::odev::PrSuggestion;
 use crate::system::run_with;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -16,6 +17,8 @@ const GH_TIMEOUT: Duration = Duration::from_secs(15);
 /// Branches offered as base, most recently updated first.
 const MAX_BASES: usize = 400;
 const MAX_COMMITS: usize = 50;
+/// Pull requests of the user read per repository for the list's badges, newest first.
+const MAX_LISTED: &str = "200";
 
 static GH_PATH: Mutex<Option<PathBuf>> = Mutex::new(None);
 
@@ -260,6 +263,76 @@ fn commits(path: &str, base: &str) -> Result<Vec<Commit>, String> {
         .collect())
 }
 
+/// A pull request as the list's badges show it, by the branch it comes from.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchPr {
+    number: u64,
+    url: String,
+    title: String,
+    /// OPEN, CLOSED or MERGED.
+    state: String,
+    is_draft: bool,
+    head_ref_name: String,
+}
+
+/// The newest pull request of each branch among `prs` (newest first, as `gh pr list` gives them).
+fn newest_by_branch(prs: Vec<BranchPr>) -> HashMap<String, BranchPr> {
+    let mut out = HashMap::new();
+    for pr in prs {
+        out.entry(pr.head_ref_name.clone()).or_insert(pr);
+    }
+    out
+}
+
+/// The user's pull requests of the repository of `path`, in one `gh pr list` (read only):
+/// empty without gh, without a github.com origin, or when GitHub does not answer.
+fn branch_prs(path: &str) -> HashMap<String, BranchPr> {
+    let Ok(root) = root_of(path) else {
+        return HashMap::new();
+    };
+    let url = read_lines(&root, &["remote", "get-url", "origin"]).pop();
+    if url.as_deref().and_then(github_slug).is_none() {
+        return HashMap::new();
+    }
+    let args = [
+        "pr",
+        "list",
+        "--state",
+        "all",
+        "--author",
+        "@me",
+        "--limit",
+        MAX_LISTED,
+        "--json",
+        "number,url,title,state,isDraft,headRefName",
+    ];
+    let Ok(out) = gh(&root, &args, Opts::read().timeout(GH_TIMEOUT)) else {
+        return HashMap::new();
+    };
+    let prs = out
+        .ok()
+        .then(|| serde_json::from_slice(&out.stdout).ok())
+        .flatten();
+    newest_by_branch(prs.unwrap_or_default())
+}
+
+/// The newest pull request of each branch, per folder of `paths` (the list's badges).
+#[tauri::command]
+pub async fn git_branch_prs(paths: Vec<String>) -> HashMap<String, HashMap<String, BranchPr>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        paths
+            .into_iter()
+            .map(|p| {
+                let prs = branch_prs(&p);
+                (p, prs)
+            })
+            .collect()
+    })
+    .await
+    .unwrap_or_default()
+}
+
 #[tauri::command]
 pub async fn git_pr_info(path: String) -> Result<PrInfo, String> {
     tauri::async_runtime::spawn_blocking(move || info(&path))
@@ -308,6 +381,22 @@ mod tests {
         assert_eq!(version_prefix("feature-x"), None);
         assert_eq!(version_prefix("main"), None);
         assert_eq!(version_prefix("saas-x"), None);
+    }
+
+    #[test]
+    fn keeps_the_newest_pr_of_each_branch() {
+        let pr = |number, head: &str| BranchPr {
+            number,
+            url: String::new(),
+            title: String::new(),
+            state: "OPEN".into(),
+            is_draft: false,
+            head_ref_name: head.into(),
+        };
+        let map = newest_by_branch(vec![pr(9, "a"), pr(7, "b"), pr(3, "a")]);
+        assert_eq!(map["a"].number, 9);
+        assert_eq!(map["b"].number, 7);
+        assert_eq!(map.len(), 2);
     }
 
     #[test]

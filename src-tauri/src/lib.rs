@@ -223,6 +223,7 @@ pub fn run() {
             git::git_remote,
             git::git_worktrees,
             git::pr::git_pr_info,
+            git::pr::git_branch_prs,
             git::pr::git_pr_commits,
             git::pr::git_pr_suggest,
             git::hooks::git_hooks_status,

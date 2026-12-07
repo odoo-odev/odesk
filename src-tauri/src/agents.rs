@@ -59,6 +59,7 @@ fn session(agent: &str, id: String, title: Option<String>, cwd: Option<String>) 
         custom_title: None,
         project: project_of(cwd.as_deref()),
         last_cwd: cwd.clone(),
+        git_branch: None,
         cwd,
         mtime: 0,
         size: 0,
@@ -116,6 +117,7 @@ fn copilot_session(text: &str, dir_name: &str) -> Session {
     let id = get("id").unwrap_or_else(|| dir_name.to_string());
     let mut s = session("copilot", id, get("name"), get("cwd"));
     s.mtime = get("updated_at").and_then(|v| iso_secs(&v)).unwrap_or(0);
+    s.git_branch = get("branch").filter(|b| b != "HEAD");
     s
 }
 
@@ -297,6 +299,7 @@ mod tests {
         assert_eq!(s.title, "Fix: \"quoted\" title");
         assert_eq!(s.ai_title.as_deref(), Some("Fix: \"quoted\" title"));
         assert_eq!(s.cwd.as_deref(), Some("/home/u/my proj"));
+        assert_eq!(s.git_branch.as_deref(), Some("main"));
         assert_eq!(s.last_cwd, s.cwd);
         assert_eq!(s.agent, "copilot");
         assert_eq!(s.mtime, 1_795_961_222);

@@ -4,7 +4,8 @@
 //! grows, only the appended lines are read. Every line is scanned for the title records
 //! (`custom-title`, `ai-title`, `last-prompt`) but only the head is fully parsed, where
 //! the working directory and the first prompt are. The working directory of the last
-//! record (`last_cwd`) is taken from every line without parsing it, see [`record_cwd`].
+//! record (`last_cwd`) is taken from every line without parsing it, see [`record_cwd`], and so
+//! is the git branch Claude Code worked on (`git_branch`).
 
 use crate::agents;
 use serde::Serialize;
@@ -29,6 +30,9 @@ pub struct Session {
     /// `cwd` of the last record having one: where the conversation is now (after a
     /// `cd`, or in one of Claude Code's worktrees).
     pub(crate) last_cwd: Option<String>,
+    /// Git branch of the last record naming one: the branch the conversation worked on, which
+    /// its folder may have left since. `None` outside a repository or on a detached HEAD.
+    pub(crate) git_branch: Option<String>,
     pub(crate) project: String,
     pub(crate) mtime: u64,
     pub(crate) size: u64,
@@ -136,8 +140,18 @@ pub(crate) fn session_dirs(path: &Path) -> (Option<String>, Option<String>) {
 /// flat fields follow it, so its last occurrence is the top-level one. Inside a JSON
 /// string a quote is always escaped, so text that merely mentions `"cwd":"` never matches.
 pub(crate) fn record_cwd(line: &str) -> Option<String> {
-    const KEY: &str = "\"cwd\":";
-    let start = line.rfind(KEY)? + KEY.len();
+    record_str(line, "\"cwd\":")
+}
+
+/// Top-level `gitBranch` of a jsonl record, read as [`record_cwd`] (it is one of the flat
+/// fields after `cwd`). Claude Code writes `HEAD` on a detached HEAD: no branch then.
+fn record_branch(line: &str) -> Option<String> {
+    record_str(line, "\"gitBranch\":").filter(|b| b != "HEAD")
+}
+
+/// The string value of the last `key` (`"name":`) of `line`, unescaped; `None` when empty.
+fn record_str(line: &str, key: &str) -> Option<String> {
+    let start = line.rfind(key)? + key.len();
     let rest = &line[start..];
     if !rest.starts_with('"') {
         return None;
@@ -201,6 +215,7 @@ struct Scan {
     offset: u64,
     cwd: Option<String>,
     last_cwd: Option<String>,
+    git_branch: Option<String>,
     first_prompt: Option<String>,
     custom: Option<String>,
     ai_title: Option<String>,
@@ -258,6 +273,9 @@ fn wanted_line(line: &str, in_head: bool) -> bool {
 fn scan_line(scan: &mut Scan, line: &str, in_head: bool) {
     if let Some(cwd) = record_cwd(line) {
         scan.last_cwd = Some(cwd);
+    }
+    if line.contains("\"gitBranch\":") {
+        scan.git_branch = record_branch(line);
     }
     if !wanted_line(line, in_head) {
         return;
@@ -343,6 +361,7 @@ fn summarize(file: &SessionFile, cache: &mut Cache) -> Session {
         custom_title: scan.custom,
         cwd: scan.cwd,
         last_cwd: scan.last_cwd,
+        git_branch: scan.git_branch,
         project,
         mtime: file.mtime,
         size: file.size,
@@ -550,6 +569,15 @@ mod tests {
         assert_eq!(record_cwd(r#"{"cwd":null}"#), None);
         assert_eq!(record_cwd(r#"{"cwd":""}"#), None);
         assert_eq!(record_cwd(r#"{"cwd":"/unterminated"#), None);
+        assert_eq!(
+            record_branch(
+                r#"{"message":{"content":"\"gitBranch\":\"x\""},"cwd":"/r","gitBranch":"19.0-fix"}"#
+            )
+            .as_deref(),
+            Some("19.0-fix")
+        );
+        assert_eq!(record_branch(r#"{"gitBranch":"HEAD"}"#), None);
+        assert_eq!(record_branch(r#"{"gitBranch":""}"#), None);
     }
 
     #[test]

@@ -2295,6 +2295,31 @@ body.no-side .side {
 .git .bh {
   color: var(--danger);
 }
+/* a conversation's branch the folder has left: its changes are not this conversation's */
+.conv .git.away .br {
+  opacity: 0.55;
+}
+/* pull request pill, coloured by state as on GitHub: open, draft, merged, closed */
+.git .prp {
+  padding: 0 5px;
+  border-radius: 8px;
+  border: 1px solid currentColor;
+  line-height: 1.35;
+  cursor: pointer;
+  flex: none;
+}
+.git .prp.open {
+  color: var(--action);
+}
+.git .prp.draft {
+  color: var(--muted);
+}
+.git .prp.merged {
+  color: #a371f7;
+}
+.git .prp.closed {
+  color: var(--danger);
+}
 .conv .m .p {
   flex: 0 1 auto;
 }

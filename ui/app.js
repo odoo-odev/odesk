@@ -255,6 +255,7 @@ const PREF_DEFAULTS = {
   notify: "claude", // "claude" (its own signals), "guess" (also a pause after output), "off"
   netDefault: "session", // the network question's suggested answer: "session" (this conversation) or "once"
   fontSize: "13",
+  listPrs: true, // the list's git badges ask GitHub (gh) for the user's pull requests
   uiZoom: "100", // Settings → Interface → Interface size, in percent: the whole window, terminal included
   pinned: [],
   collapsed: {},
@@ -1320,8 +1321,9 @@ function renderConv(s, showPath) {
   }
   if (s.snippet && state.query) li.append(el("span", "snip", s.snippet));
   m.append(when, p);
-  // Grouped by folder, the branch is on the group header instead.
-  if (gitCwd(s) && groupBy() !== "folder") m.append(gitBadge(gitCwd(s), s.id));
+  // Grouped by folder, the folder's state is on the group header; a row then shows only the
+  // branch the conversation worked on (and its pull request), not where the folder is now.
+  if (gitCwd(s) && (groupBy() !== "folder" || s.git_branch)) m.append(gitBadge(gitCwd(s), s.id, s.git_branch));
   li.append(m);
 
   if (live) {
@@ -1736,9 +1738,11 @@ function gitCwd(s) {
   return last && (!cwd || last === cwd || last.startsWith(`${cwd}/`)) ? last : cwd;
 }
 
-function gitBadge(cwd, sessionId) {
+/** A git badge: the folder's state, or with `branch` the conversation's (see fillConvBadge). */
+function gitBadge(cwd, sessionId, branch) {
   const b = el("span", "git");
   b.dataset.cwd = cwd;
+  if (branch) b.dataset.branch = branch;
   b.setAttribute("role", "button");
   b.onclick = (e) => {
     e.stopPropagation();
@@ -1748,11 +1752,13 @@ function gitBadge(cwd, sessionId) {
   return b;
 }
 function fillGitBadge(b, g) {
+  if (b.dataset.branch) return fillConvBadge(b, g, b.dataset.branch);
   b.replaceChildren();
   b.hidden = !g;
   if (!g) return;
   const name = g.branch || g.head || "?";
   b.append(el("span", "br", `⎇ ${name}`));
+  appendPrPill(b, g.branch);
   if (g.changes) b.append(el("span", "ch", `●${g.changes}`));
   if (g.ahead) b.append(el("span", "ah", `↑${g.ahead}`));
   if (g.behind) b.append(el("span", "bh", `↓${g.behind}`));
@@ -1768,9 +1774,91 @@ function fillGitBadge(b, g) {
     .filter(Boolean)
     .join("\n");
 }
+/**
+ * A conversation's badge: the branch it worked on, with its pull request. The changed files and
+ * commits to push are the folder's: shown only while the folder is still on that branch, else
+ * the badge is greyed and says where the folder is now.
+ */
+function fillConvBadge(b, g, branch) {
+  b.replaceChildren();
+  const here = !!g && g.branch === branch;
+  const away = !!g && !here;
+  const pr = prOf(b.dataset.cwd, branch);
+  // Grouped by folder, the header already says all that a row on the folder's branch would.
+  const inFolder = groupBy() === "folder";
+  b.hidden = inFolder && here && !pr;
+  if (b.hidden) return;
+  b.classList.toggle("away", away);
+  b.append(el("span", "br", `⎇ ${branch}`));
+  appendPrPill(b, branch);
+  const counts = here && !inFolder;
+  if (counts && g.changes) b.append(el("span", "ch", `●${g.changes}`));
+  if (counts && g.ahead) b.append(el("span", "ah", `↑${g.ahead}`));
+  if (counts && g.behind) b.append(el("span", "bh", `↓${g.behind}`));
+  b.title = [
+    T("git.conv_branch", { branch }),
+    away ? T("git.now_on", { branch: g.branch || g.head || "?" }) : "",
+    here && g.changes ? T("git.changes_n", { n: g.changes }) : "",
+    here && g.ahead ? T("git.ahead_n", { n: g.ahead }) : "",
+    pr ? prTip(pr) : "",
+    T("git.click"),
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+// Pull requests of the list's badges: one `gh pr list` per folder (the user's own, newest first),
+// read again after PR_TTL. The folder's map is by branch; null when GitHub did not answer.
+const prCache = new Map(); // cwd -> { [branch]: BranchPr } | null
+const prReadAt = new Map();
+const PR_TTL = 5 * 60000;
+let prPending = false;
+const PR_STATE = { OPEN: "open", MERGED: "merged", CLOSED: "closed" };
+function prOf(cwd, branch) {
+  return (branch && prCache.get(cwd)?.[branch]) || null;
+}
+function prStateKey(pr) {
+  return pr.state === "OPEN" && pr.isDraft ? "draft" : PR_STATE[pr.state] || "closed";
+}
+function prTip(pr) {
+  return T("pr.list_tip", { n: pr.number, state: T(`pr.state_${prStateKey(pr)}`), title: pr.title });
+}
+/** The pull request of `branch` as a pill after the branch name: its number, coloured by state. */
+function appendPrPill(b, branch) {
+  const pr = prOf(b.dataset.cwd, branch);
+  if (!pr) return;
+  const pill = el("span", `prp ${prStateKey(pr)}`, `#${pr.number}`);
+  pill.title = `${prTip(pr)}\n${T("pr.list_open")}`;
+  pill.onclick = (e) => {
+    e.stopPropagation();
+    openUrl(pr.url);
+  };
+  b.append(pill);
+}
+async function requestBranchPrs(force) {
+  if (prPending || document.hidden || !state.prefs.listPrs) return;
+  const stale = (c) => !prCache.has(c) || (force && Date.now() - (prReadAt.get(c) || 0) > PR_TTL);
+  const cwds = [...new Set($$(".git[data-cwd]").map((b) => b.dataset.cwd))].filter(stale);
+  if (!cwds.length) return;
+  prPending = true;
+  try {
+    const res = await invoke("git_branch_prs", { paths: cwds });
+    for (const c of cwds) {
+      prCache.set(c, res[c] ?? null);
+      prReadAt.set(c, Date.now());
+    }
+    $$(".git[data-cwd]").forEach((b) => fillGitBadge(b, gitCache.get(b.dataset.cwd)));
+  } catch {
+    /* gh unavailable: no pull requests */
+  } finally {
+    prPending = false;
+  }
+}
+
 /** Git badges: the folders not read yet; with `force` (a refresh, an action) also the open folder,
  * and the others once their badge is older than GIT_BADGE_TTL, as each read runs git per folder. */
 async function requestGitInfo(force) {
+  requestBranchPrs(force);
   if (gitPending || document.hidden) return;
   const open = curCwd();
   const stale = (c) => c === open || Date.now() - (gitReadAt.get(c) || 0) > GIT_BADGE_TTL;
@@ -2219,6 +2307,7 @@ function setPref(key, value) {
   if (key === "headIcons" || key === "tabStyle" || key === "tabOverflow") applyHeadLayout();
   if (key === "sbHidden") applySbItems();
   if (key === "uiZoom") applyUiZoom();
+  if (key === "listPrs") prCache.clear();
   syncPrefControls();
   if (needsAll() !== was) loadPage(true);
   else renderList();
