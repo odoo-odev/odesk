@@ -10,6 +10,10 @@
       {
         "en": "Network: a site the AI wants to reach is suggested for this conversation only; \"Everywhere\" allows it for every conversation, and Settings → Allowed domains can suggest \"Once\" instead",
         "fr": "Réseau : un site que l'IA veut joindre est proposé pour cette conversation seulement ; « Partout » l'autorise pour toutes les conversations, et Réglages → Domaines autorisés peut proposer « Une fois » à la place"
+      },
+      {
+        "en": "Task documents (PDF…) are opened again when their conversation restarts, and deleted after 30 days without use",
+        "fr": "Les documents d'une tâche (PDF…) sont rouverts quand sa conversation redémarre, et supprimés après 30 jours sans usage"
       }
     ]
   },

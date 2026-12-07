@@ -3429,7 +3429,7 @@ async function launchOnce(cur, background) {
  * (an analysis or a scaffold: `odev ai` under another name), the agent's session file turns
  * it into a conversation like any other, in its folder's group, once it appears.
  */
-async function runTask(title, command, after, cwd = "", { conv = false, cli = "" } = {}) {
+async function runTask(title, command, after, cwd = "", { conv = false, cli = "", dirs = [] } = {}) {
   const key = `task-${Date.now()}`;
   const task = { key, title, command, cwd };
   state.tasks.unshift(task);
@@ -3453,7 +3453,7 @@ async function runTask(title, command, after, cwd = "", { conv = false, cli = ""
     t.term.write(`\x1b[90m${line}\x1b[0m\r\n`);
     t.alive = !t.exited;
     if (conv) {
-      const draft = { dirs: [], model: "", cwd, cli: cli || "claude" };
+      const draft = { dirs, model: "", cwd, cli: cli || "claude" };
       state.pendingNew.push({ key, cwd, started: Date.now() / 1000 - 5, draft, task: true });
       watchNew();
     }
@@ -5801,7 +5801,7 @@ const wizVisible = () => wiz.active || !state.current;
 // Odesk only starts the command: odev reads the copied task from the clipboard itself. It
 // runs in the working folder picked above it, as typed in a terminal there: analyze looks for
 // the client's repository from it, scaffold writes the module in it (its --path default).
-const TASK_DOCS = "~/.config/odev-desk/task-docs";
+const TASK_DOCS = "~/.local/share/odesk/task-docs";
 const isTaskMode = () => wiz.mode === "analyze" || wiz.mode === "scaffold";
 function taskArgs(d, docs) {
   // The analysis command is `analysis` in today's plugins, `analyze` in older ones.
@@ -6536,7 +6536,8 @@ function wizPreScan(draft) {
 async function launchWizTask(mode, draft) {
   savePrefs();
   const docs = draft.files.length ? await stageTaskDocs(draft) : undefined;
-  const opts = { conv: true, cli: draft.cli };
+  // The documents' folder stays one of the conversation's: a restart or a resume opens it again.
+  const opts = { conv: true, cli: draft.cli, dirs: docs?.names.length ? [docs.dir] : [] };
   return runOdevTask(T(`task.title_${mode}`), taskArgs(draft, docs), undefined, draft.cwd, opts);
 }
 
@@ -6624,8 +6625,7 @@ async function stageWizFiles(d) {
 }
 /** Copy the documents of a task to a folder of their own, new for each run: { dir, names }. */
 async function stageTaskDocs(d) {
-  const home = (await window.__TAURI__.path.homeDir()).replace(/\/+$/, "");
-  const dir = `${home}${TASK_DOCS.slice(1)}/${Date.now()}`;
+  const dir = await call("task_docs_dir");
   const names = await copyWizFiles(d.files, dir);
   d.files = [];
   return { dir, names: names.map((n) => `${dir}/${n}`) };

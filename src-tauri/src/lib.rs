@@ -22,6 +22,7 @@ mod skills;
 mod system;
 mod targets;
 mod task_copy;
+mod task_docs;
 mod tokens;
 mod transcript;
 mod trust;
@@ -168,6 +169,8 @@ pub fn run() {
         })
         .manage(pty::PtyState::default())
         .setup(|app| {
+            // Before the page reads the conversations' folders: they stop naming what is deleted.
+            task_docs::prune();
             watch::start(app.handle());
             netguard::start(app.handle());
             Ok(())
@@ -277,6 +280,7 @@ pub fn run() {
             odev::odev_release_notes,
             files::write_file,
             files::write_git_log,
+            task_docs::task_docs_dir,
             wsl::is_wsl,
             tokens::session_usage,
             tokens::get_prices,
