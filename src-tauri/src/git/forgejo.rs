@@ -150,9 +150,12 @@ fn checks_of(v: &Value) -> Option<(String, Vec<Check>)> {
 }
 
 /// The pull requests of the repository at `root` (its `origin` is `origin`), newest updated
-/// first, with the runners of the open ones; `None` when `tea` has no login for its server.
+/// first, with the runners of the open ones. None at all without `tea` or a login for its
+/// server; `None` when the server did not answer.
 pub(super) fn pull_requests(root: &Path, origin: &str) -> Option<Vec<BranchPr>> {
-    let tea = tea_for(root, origin)?;
+    let Some(tea) = tea_for(root, origin) else {
+        return Some(Vec::new());
+    };
     let endpoint =
         format!("/repos/{{owner}}/{{repo}}/pulls?state=all&sort=recentupdate&limit={LISTED}");
     let list = tea.get(root, &endpoint)?;

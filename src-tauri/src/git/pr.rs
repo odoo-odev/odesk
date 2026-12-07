@@ -330,17 +330,16 @@ fn newest_by_branch(prs: Vec<BranchPr>) -> HashMap<String, BranchPr> {
 
 /// The pull requests of the repository of `path`, by branch (read only): the user's own on
 /// GitHub (`gh`), the repository's on a Forgejo or Gitea server `tea` knows. Empty without
-/// them, or when the server does not answer.
-fn branch_prs(path: &str) -> HashMap<String, BranchPr> {
+/// them; `None` when the server did not answer, to be asked again sooner.
+fn branch_prs(path: &str) -> Option<HashMap<String, BranchPr>> {
     let Ok(root) = root_of(path) else {
-        return HashMap::new();
+        return Some(HashMap::new());
     };
     let Some(url) = read_lines(&root, &["remote", "get-url", "origin"]).pop() else {
-        return HashMap::new();
+        return Some(HashMap::new());
     };
     if github_slug(&url).is_none() {
-        let prs = super::forgejo::pull_requests(&root, &url);
-        return newest_by_branch(prs.unwrap_or_default());
+        return super::forgejo::pull_requests(&root, &url).map(newest_by_branch);
     }
     let args = [
         "pr",
@@ -354,19 +353,22 @@ fn branch_prs(path: &str) -> HashMap<String, BranchPr> {
         "--json",
         "number,url,title,state,isDraft,headRefName",
     ];
+    // No gh: nothing to read, not a failure.
     let Ok(out) = gh(&root, &args, Opts::read().timeout(GH_TIMEOUT)) else {
-        return HashMap::new();
+        return Some(HashMap::new());
     };
-    let prs = out
+    let prs: Vec<BranchPr> = out
         .ok()
-        .then(|| serde_json::from_slice(&out.stdout).ok())
-        .flatten();
-    newest_by_branch(prs.unwrap_or_default())
+        .then(|| serde_json::from_slice(&out.stdout).ok())??;
+    Some(newest_by_branch(prs))
 }
 
-/// The newest pull request of each branch, per folder of `paths` (the list's badges).
+/// The newest pull request of each branch, per folder of `paths` (the list's badges); `null`
+/// for a folder whose server did not answer.
 #[tauri::command]
-pub async fn git_branch_prs(paths: Vec<String>) -> HashMap<String, HashMap<String, BranchPr>> {
+pub async fn git_branch_prs(
+    paths: Vec<String>,
+) -> HashMap<String, Option<HashMap<String, BranchPr>>> {
     tauri::async_runtime::spawn_blocking(move || {
         paths
             .into_iter()

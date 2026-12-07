@@ -1855,7 +1855,8 @@ function appendPrPill(b, branch) {
 }
 async function requestBranchPrs(force) {
   if (prPending || document.hidden || !state.prefs.listPrs) return;
-  const ttl = (c) => (prRunning(c) ? PR_LIVE_TTL : PR_TTL);
+  // A read that failed (null: offline, the server slow to answer) is tried again as soon as a running check.
+  const ttl = (c) => (prCache.get(c) === null || prRunning(c) ? PR_LIVE_TTL : PR_TTL);
   const stale = (c) => !prCache.has(c) || (force && Date.now() - (prReadAt.get(c) || 0) > ttl(c));
   const cwds = [...new Set($$(".git[data-cwd]").map((b) => b.dataset.cwd))].filter(stale);
   if (!cwds.length) return;
