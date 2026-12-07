@@ -14,6 +14,10 @@
       {
         "en": "The Push button above the conversation says \"Pushing…\" until the push is over, instead of looking as if nothing happened",
         "fr": "Le bouton Push au-dessus de la conversation affiche « Push en cours… » jusqu'à la fin, au lieu de sembler n'avoir rien fait"
+      },
+      {
+        "en": "Keyboard: a terminal's shortcuts (Ctrl+Shift+P…) also work when the terminal does not have the focus, and closing the palette, a menu or a dialog gives the focus back to the terminal",
+        "fr": "Clavier : les raccourcis du terminal (Ctrl+Shift+P…) marchent aussi quand il n'a pas le focus, et fermer la palette, un menu ou une fenêtre rend le focus au terminal"
       }
     ]
   },

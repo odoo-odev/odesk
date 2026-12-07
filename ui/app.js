@@ -6902,6 +6902,7 @@ new MutationObserver((changes) => {
       const back = overlayFocus.get(o);
       overlayFocus.delete(o);
       if (back?.isConnected) back.focus();
+      refocusTerm();
     }
   }
   $(".app").inert = $$(".overlay").some((o) => !o.hidden);
@@ -7651,9 +7652,21 @@ function comboOf(e) {
     .filter(Boolean)
     .join("+");
 }
+/** Outside a terminal, its own keys work too (Ctrl+Shift+P as well as Ctrl+P): whichever has
+ * the focus, the keys learned in the terminal keep working. */
 function shortcutFor(e, inTerminal) {
   const combo = comboOf(e);
-  return SHORTCUTS.find((sc) => sc[5] && (inTerminal ? sc[4] : sc[3]).includes(combo));
+  const find = (i) => SHORTCUTS.find((sc) => sc[5] && sc[i].includes(combo));
+  return inTerminal ? find(4) : find(3) || find(4);
+}
+/** Back to the open conversation's terminal when the focus is nowhere (a palette, a menu or a
+ * dialog just closed): typing and the terminal's shortcuts reach it again without a click. */
+function refocusTerm() {
+  requestAnimationFrame(() => {
+    const a = document.activeElement;
+    if ((a && a !== document.body) || !$("#palette").hidden || $$(".overlay").some((o) => !o.hidden)) return;
+    state.terms.get(state.current?.key)?.term.focus();
+  });
 }
 /** For xterm's attachCustomKeyEventHandler: false keeps an app shortcut from reaching the shell. */
 const terminalKeyFilter = (e) => !(e.type === "keydown" && shortcutFor(e, true));
@@ -7687,6 +7700,7 @@ document.addEventListener("keydown", (e) => {
       applyGitWidth();
     }
     closeMenus();
+    refocusTerm();
     return;
   }
   const inTerminal = !!e.target.closest?.(".xterm");
@@ -8366,6 +8380,7 @@ function openPalette(text = "") {
 }
 function closePalette() {
   $("#palette").hidden = true;
+  refocusTerm();
 }
 function runPalette(i) {
   const it = pal.items[i];
