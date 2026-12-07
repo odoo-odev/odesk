@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.20.1",
+    "date": "2026-12-07",
+    "items": [
+      {
+        "en": "Terminal: an image copied in Files or in the image viewer is pasted as the image, no longer as its location on the computer, which the AI cannot open",
+        "fr": "Terminal : une image copiée dans Fichiers ou dans la visionneuse d'images se colle comme image, et non plus comme son emplacement sur l'ordinateur, que l'IA ne peut pas ouvrir"
+      }
+    ]
+  },
+  {
     "version": "0.20.0",
     "date": "2026-12-07",
     "items": [

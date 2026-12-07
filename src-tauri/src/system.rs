@@ -579,6 +579,61 @@ fn gtk_clip(app: &tauri::AppHandle) -> Option<Clip> {
     rx.recv_timeout(CLIP_TIMEOUT).ok()
 }
 
+/// The biggest image file put on the clipboard (see [`clip_image_file`]).
+const IMAGE_FILE_MAX: u64 = 30 * 1024 * 1024;
+
+/// The image file a pasted text names, when it is one: a single absolute path or `file://` URI
+/// to an existing picture, as the file manager or an image viewer copies it.
+fn image_file(text: &str) -> Option<std::path::PathBuf> {
+    let text = text.trim();
+    if text.contains('\n') {
+        return None;
+    }
+    let path = match text.strip_prefix("file://") {
+        Some(rest) => crate::agents::percent_decode(rest),
+        None => text.to_owned(),
+    };
+    let path = std::path::PathBuf::from(path);
+    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+    let meta = std::fs::metadata(&path).ok()?;
+    (path.is_absolute()
+        && matches!(
+            ext.as_str(),
+            "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp"
+        )
+        && meta.is_file()
+        && meta.len() <= IMAGE_FILE_MAX)
+        .then_some(path)
+}
+
+/// A copied image file pastes as its path, which the agent cannot open: it runs where the
+/// user's own folders are not. When `text` names one, the image itself goes on the clipboard,
+/// as a screenshot would, and the terminal hands it over as Ctrl+V. True when it did.
+#[tauri::command]
+pub async fn clip_image_file(app: tauri::AppHandle, text: String) -> Result<bool, String> {
+    let Some(path) = image_file(&text) else {
+        return Ok(false);
+    };
+    #[cfg(target_os = "linux")]
+    {
+        let (tx, rx) = mpsc::channel::<bool>();
+        app.run_on_main_thread(move || {
+            let done = gtk::gdk_pixbuf::Pixbuf::from_file(&path).is_ok_and(|image| {
+                gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD).set_image(&image);
+                true
+            });
+            let _ = tx.send(done);
+        })
+        .map_err(|e| e.to_string())?;
+        Ok(rx.recv_timeout(CLIP_TIMEOUT).unwrap_or(false))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (app, path);
+        Ok(false)
+    }
+}
+
 fn paste_text_sync() -> Result<Clip, String> {
     let text = |bytes: Vec<u8>| String::from_utf8_lossy(&bytes).into_owned();
     if cfg!(target_os = "macos") {
@@ -1535,6 +1590,30 @@ pub async fn status_info() -> StatusInfo {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn image_file_takes_one_copied_picture() {
+        let dir = std::env::temp_dir().join(format!("odesk-clip-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let png = dir.join("Screenshot From 2026.PNG");
+        std::fs::write(&png, b"x").unwrap();
+        std::fs::write(dir.join("notes.txt"), b"x").unwrap();
+        let p = png.to_string_lossy().into_owned();
+        assert_eq!(super::image_file(&format!("{p}\n")), Some(png.clone()));
+        let uri = format!("file://{}", p.replace(' ', "%20"));
+        assert_eq!(super::image_file(&uri), Some(png.clone()));
+        assert_eq!(super::image_file(&format!("{p}\n{p}")), None);
+        assert_eq!(
+            super::image_file(&dir.join("notes.txt").to_string_lossy()),
+            None
+        );
+        assert_eq!(
+            super::image_file(&dir.join("gone.png").to_string_lossy()),
+            None
+        );
+        assert_eq!(super::image_file("look at shot.png"), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn clip_kinds_tells_text_from_image() {

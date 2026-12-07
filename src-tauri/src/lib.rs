@@ -228,6 +228,7 @@ pub fn run() {
             system::open_url,
             system::copy_text,
             system::paste_text,
+            system::clip_image_file,
             task_copy::task_copy,
             git::conversation_worktrees,
             git::generate_commit_message,

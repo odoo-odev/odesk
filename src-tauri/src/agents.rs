@@ -182,7 +182,7 @@ fn agy_secs(s: &str) -> Option<u64> {
     u64::try_from(t).ok()
 }
 
-fn percent_decode(s: &str) -> String {
+pub(crate) fn percent_decode(s: &str) -> String {
     let bytes = s.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;

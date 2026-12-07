@@ -3155,6 +3155,9 @@ function createTerminal(parent) {
   return { term, fit, box };
 }
 
+/** One copied picture's path or file:// URI (see clip_image_file). */
+const IMAGE_PATH = /^(file:\/\/)?\/[^\n]*\.(png|jpe?g|gif|webp|bmp)$/i;
+
 /** The clipboard for the terminal's Paste menu: { text, image } (see paste_text, which reads it
  * outside the webview: WebKit's readText may ask for a confirmation click). The webview's own
  * when that fails. */
@@ -3184,10 +3187,18 @@ async function ensureTerm(key, onExit) {
   const sendImageKey = () => {
     if (!t.exited) invoke("pty_write", { id: safeKey(t.respawnKey || key), data: "\x16" }).catch(() => {});
   };
+  // A copied image file comes as its path, which the agent cannot open: Odesk puts the image
+  // itself on the clipboard (clip_image_file) and hands it over as Ctrl+V.
+  const pasteText = (text) =>
+    IMAGE_PATH.test(text.trim())
+      ? invoke("clip_image_file", { text })
+          .catch(() => false)
+          .then((done) => (done ? sendImageKey() : term.paste(text)))
+      : term.paste(text);
   const paste = () =>
     readClip().then((clip) => {
       if (clip.image) sendImageKey();
-      else if (clip.text) term.paste(clip.text);
+      else if (clip.text) pasteText(clip.text);
       term.focus();
     });
   // xterm sends a typed Ctrl+V as ^V, and Claude Code only looks for an image then ("No image
@@ -3208,9 +3219,11 @@ async function ensureTerm(key, onExit) {
   box.addEventListener(
     "paste",
     (e) => {
-      if (e.clipboardData?.getData("text/plain")) return;
+      const text = e.clipboardData?.getData("text/plain");
+      if (text && !IMAGE_PATH.test(text.trim())) return;
       e.stopPropagation();
-      sendImageKey();
+      if (text) pasteText(text);
+      else sendImageKey();
     },
     true,
   );

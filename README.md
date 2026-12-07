@@ -18,6 +18,9 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   captures…), copiés hors du dossier de travail (pas de risque de les commiter) et ouverts à l'agent (`-d`), gardés avec
   la conversation (une relance les rouvre) et supprimés après 30 jours sans usage. Une description copiée depuis Odoo est signalée dans l'assistant, avec le n° de la tâche quand le
   navigateur le donne (Chrome), et odev la lit sans appui sur Entrée.
+  Une image copiée se colle dans le terminal (Ctrl+V ou clic droit → Coller) : une capture, et aussi une image
+  copiée dans Fichiers ou la visionneuse d'images, que l'agent reçoit comme image et non comme un chemin qu'il ne
+  peut pas ouvrir (Linux).
   Les liens (Ctrl+clic dans le terminal, services en écoute) s'ouvrent dans le navigateur choisi (Réglages →
   Interface, ou par profil) ; ceux vers cet ordinateur (`localhost`, un Odoo lancé par l'IA…) peuvent aller dans un
   autre, **Navigateur des liens de test** (un Chromium pour les tests, Chrome pour le reste).
