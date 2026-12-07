@@ -1167,6 +1167,26 @@
               </div>
               <div class="field">
                 <div>
+                  <div class="f-lbl" data-i18n="ui.side_peek_delay">Delay before it slides in</div>
+                  <div class="f-sub" data-i18n="ui.side_peek_delay_sub">
+                    How long the pointer stays on the edge before the list slides in: longer leaves time to select text near the edge.
+                  </div>
+                </div>
+                <div class="row tight">
+                  <input
+                    type="range"
+                    id="sidePeekDelay"
+                    min="0"
+                    max="1500"
+                    step="50"
+                    aria-label="Delay before it slides in"
+                    data-i18n-aria="ui.side_peek_delay"
+                  />
+                  <span class="hint mono" id="sidePeekDelayVal"></span>
+                </div>
+              </div>
+              <div class="field">
+                <div>
                   <div class="f-lbl" data-i18n="ui.label">Conversation name in the list</div>
                   <div class="f-sub" data-i18n="ui.label_sub">Its title, or the folder it works in.</div>
                 </div>
@@ -1815,6 +1835,19 @@
     <div class="menu ctx" id="convMenu" role="menu" tabindex="-1" hidden></div>
     <div class="menu ctx" id="subMenu" role="menu" hidden></div>
     <div class="toast" id="toast" hidden></div>
+
+    <!-- Confirmation before an action that cannot simply be undone (askUser in app.js) -->
+    <div class="overlay ask" id="askModal" hidden>
+      <div class="modal ask-box" role="alertdialog" aria-modal="true" aria-labelledby="askTitle" aria-describedby="askText">
+        <header class="modal-head"><h2 id="askTitle"></h2></header>
+        <p class="ask-text" id="askText"></p>
+        <footer class="modal-foot">
+          <button class="btn" id="askCancel"></button>
+          <span class="grow"></span>
+          <button class="btn danger" id="askOk"></button>
+        </footer>
+      </div>
+    </div>
 
     <script src="vendor/xterm.js"></script>
     <script src="vendor/addon-fit.js"></script>

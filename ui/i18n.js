@@ -159,6 +159,9 @@ const I18N = {
     "ui.side_peek_sub": "List hidden (Ctrl+B): point at the window's left edge to show it over the terminal.",
     "ui.side_peek_edge": "Width of the edge",
     "ui.side_peek_edge_sub": "How far from the window's left edge the pointer slides the list in.",
+    "ui.side_peek_delay": "Delay before it slides in",
+    "ui.side_peek_delay_sub":
+      "How long the pointer stays on the edge before the list slides in: longer leaves time to select text near the edge.",
     "tabs.aria": "Open conversations",
     "ui.feeder": "Demo databases (odoo-feeder)",
     "ui.feeder_sub": "Adds “Demo database” to New conversation: fill an Odoo database with a prospect's data.",
@@ -1332,6 +1335,9 @@ const I18N = {
       "Liste masquée (Ctrl+B) : pointer le bord gauche de la fenêtre l'affiche par-dessus le terminal.",
     "ui.side_peek_edge": "Largeur du bord",
     "ui.side_peek_edge_sub": "Jusqu'où, depuis le bord gauche de la fenêtre, le pointeur fait glisser la liste.",
+    "ui.side_peek_delay": "Délai avant qu'elle glisse",
+    "ui.side_peek_delay_sub":
+      "Combien de temps le pointeur reste sur le bord avant que la liste glisse : plus long laisse le temps de sélectionner du texte près du bord.",
     "tabs.aria": "Conversations ouvertes",
     "ui.feeder": "Bases de démo (odoo-feeder)",
     "ui.feeder_sub":

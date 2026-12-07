@@ -4,6 +4,14 @@
     "date": "2026-12-07",
     "items": [
       {
+        "en": "List hidden: the list now waits 0.4 s on the window's left edge before sliding in (0.12 s before), so selecting text near the edge no longer brings it up. Settings → Interface → Delay before it slides in to change it",
+        "fr": "Liste masquée : la liste attend maintenant 0,4 s sur le bord gauche de la fenêtre avant de glisser (0,12 s avant), pour que sélectionner du texte près du bord ne la fasse plus apparaître. Réglages → Interface → Délai avant qu'elle glisse pour le changer"
+      },
+      {
+        "en": "Confirmations (closing a tab that is still working, dropping unsaved changes, removing a folder…) now open in Odesk's own colours and light or dark theme, instead of a grey system window. Cancel is preselected: Enter alone never confirms",
+        "fr": "Les confirmations (fermer un onglet qui travaille encore, abandonner des modifications non enregistrées, retirer un dossier…) s'ouvrent maintenant aux couleurs d'Odesk et dans son thème clair ou sombre, au lieu d'une fenêtre système grise. Annuler est présélectionné : Entrée seule ne confirme jamais"
+      },
+      {
         "en": "Tabs: the outline of the selected tab is no longer cut on its right when it is the last one (joined tab style)",
         "fr": "Onglets : le contour de l'onglet sélectionné n'est plus coupé à droite quand il est le dernier (style d'onglet raccordé)"
       }

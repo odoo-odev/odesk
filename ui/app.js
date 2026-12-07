@@ -276,6 +276,7 @@ const PREF_DEFAULTS = {
   tabPath: true, // the folder name under each tab's title
   sidePeek: true, // list hidden: pointing at the left edge slides it over the terminal
   sidePeekEdge: "6", // the width in px of that edge strip
+  sidePeekDelay: "400", // ms the pointer stays on that edge before the list slides in
   headIcons: true, // GNOME-style header: + and ▾ on the left, overview and ☰ menu on the right
   sbHidden: [], // status bar items turned off from its right-click menu
   projectDirs: {}, // project folder -> other folders every conversation in it can open
@@ -683,6 +684,10 @@ function applyTheme() {
   $("#sidePeekEdge").value = edge;
   $("#sidePeekEdge").disabled = !state.prefs.sidePeek;
   $("#sidePeekEdgeVal").textContent = `${edge} px`;
+  const delay = state.prefs.sidePeekDelay ?? PREF_DEFAULTS.sidePeekDelay;
+  $("#sidePeekDelay").value = delay;
+  $("#sidePeekDelay").disabled = !state.prefs.sidePeek;
+  $("#sidePeekDelayVal").textContent = `${(delay / 1000).toFixed(2)} s`;
   $("#termOpacityVal").textContent = `${state.prefs.termOpacity || 100} %`;
   $("#termBlink").checked = state.prefs.termBlink !== false;
   $$("#prefAgents [data-agent]").forEach((c) => {
@@ -1421,11 +1426,10 @@ async function mayStop(key) {
   const t = state.terms.get(key);
   const task = state.tasks.some((x) => x.key === key);
   if (!t?.alive || !(t.working || task)) return true;
-  return dialog.ask(T(task ? "conv.busy_task" : "conv.busy_text"), {
+  return askUser(T(task ? "conv.busy_task" : "conv.busy_text"), {
     title: T("conv.busy_title"),
-    kind: "warning",
-    okLabel: T("conv.busy_ok"),
-    cancelLabel: T("conv.busy_cancel"),
+    ok: T("conv.busy_ok"),
+    cancel: T("conv.busy_cancel"),
   });
 }
 async function closeTabKey(key) {
@@ -7144,6 +7148,7 @@ $("#termColorsReset").onclick = () => {
 };
 $("#termOpacity").oninput = (e) => setPref("termOpacity", e.target.value);
 $("#sidePeekEdge").oninput = (e) => setPref("sidePeekEdge", e.target.value);
+$("#sidePeekDelay").oninput = (e) => setPref("sidePeekDelay", e.target.value);
 /** The Colours list: built-in schemes, then every Ghostty theme installed on this machine. */
 let ghosttyThemeNames = null;
 async function loadGhosttyThemes() {
@@ -7770,7 +7775,8 @@ $("#sideEdge").onmouseenter = (e) => {
   // Selecting text in the terminal drags the pointer toward the left edge: do not slide the list in.
   if (e.buttons) return;
   clearTimeout(peekTimer);
-  peekTimer = setTimeout(() => setPeek(true), 120);
+  // Not at once: a pointer only passing by, or going to select text near the edge, is left alone.
+  peekTimer = setTimeout(() => setPeek(true), Number(state.prefs.sidePeekDelay ?? PREF_DEFAULTS.sidePeekDelay));
 };
 document.addEventListener(
   "mousedown",
@@ -7896,6 +7902,7 @@ document.addEventListener("contextmenu", (e) => {
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
+    if (askDone) return askDone(false);
     if ($(".modal.settings").classList.contains("full")) return $("[data-fullscreen]").click();
     // Only the topmost overlay: one opened from another goes back to it.
     const open = $$(".overlay").filter((o) => !o.hidden);
@@ -9658,18 +9665,41 @@ function mdSaved(id, text) {
   box.original = text;
   box.dirty = false;
 }
+// The app's own confirmation box, in its theme (the system one is a grey window of its own).
+// Cancel gets the focus, so Enter alone never confirms; Escape, a click beside it or a
+// newer question answer no.
+let askDone = null;
+function askUser(text, { title, ok, cancel }) {
+  askDone?.(false);
+  $("#askTitle").textContent = title;
+  $("#askText").textContent = text;
+  $("#askOk").textContent = ok;
+  $("#askCancel").textContent = cancel;
+  $("#askModal").hidden = false;
+  return new Promise((resolve) => {
+    askDone = (yes) => {
+      askDone = null;
+      $("#askModal").hidden = true;
+      resolve(yes);
+    };
+  });
+}
+$("#askOk").onclick = () => askDone?.(true);
+$("#askCancel").onclick = () => askDone?.(false);
+new MutationObserver(() => $("#askModal").hidden && askDone?.(false)).observe($("#askModal"), {
+  attributes: true,
+  attributeFilter: ["hidden"],
+});
 /** Ask before an action that cannot simply be undone; true when confirmed. */
-const confirmAction = (text, okLabel) =>
-  dialog.ask(text, { title: T("confirm.title"), kind: "warning", okLabel, cancelLabel: T("confirm.cancel") });
+const confirmAction = (text, ok) => askUser(text, { title: T("confirm.title"), ok, cancel: T("confirm.cancel") });
 /** Whether unsaved edits of the Markdown editors inside `root` may be dropped: asks when there are some. */
 async function mayDiscard(root) {
   const dirty = Object.entries(editors).some(([id, box]) => box.dirty && root.contains($(`#${id}`)));
   if (!dirty) return true;
-  return dialog.ask(T("md.discard_text"), {
+  return askUser(T("md.discard_text"), {
     title: T("md.discard_title"),
-    kind: "warning",
-    okLabel: T("md.discard_ok"),
-    cancelLabel: T("md.discard_cancel"),
+    ok: T("md.discard_ok"),
+    cancel: T("md.discard_cancel"),
   });
 }
 function mdTheme() {

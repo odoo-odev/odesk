@@ -1044,6 +1044,23 @@ body.starting #profileSwitch {
   border-bottom: 1px solid var(--line);
   background: linear-gradient(120deg, var(--accent-soft), transparent 60%);
 }
+/* Above every other layer: a confirmation can come from any of them. */
+.overlay.ask {
+  z-index: 100;
+}
+.ask-box {
+  width: min(440px, 100%);
+}
+.ask-box h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+.ask-text {
+  margin: 0;
+  padding: 16px 20px;
+  line-height: 1.5;
+  white-space: pre-line;
+}
 .modal-foot {
   display: flex;
   align-items: center;
