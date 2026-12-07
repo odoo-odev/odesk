@@ -1,12 +1,18 @@
 [
   {
-    "version": "0.22.0",
+    "version": "0.22.1",
     "date": "2026-12-07",
     "items": [
       {
         "en": "Tabs: the outline of the selected tab is no longer cut on its right when it is the last one (joined tab style)",
         "fr": "Onglets : le contour de l'onglet sélectionné n'est plus coupé à droite quand il est le dernier (style d'onglet raccordé)"
-      },
+      }
+    ]
+  },
+  {
+    "version": "0.22.0",
+    "date": "2026-12-07",
+    "items": [
       {
         "en": "Source control → Pull request: the checks of the branch's pull request, on GitHub (odoo-ps, odoo-odev…) and on Forgejo: failed first, then running and passed, with their duration; a click opens the job's log. Followed every 15 seconds while one runs. On Forgejo the tab also shows the pull request",
         "fr": "Contrôle de source → Pull request : les vérifications de la pull request de la branche, sur GitHub (odoo-ps, odoo-odev…) et sur Forgejo : les échouées d'abord, puis en cours et réussies, avec leur durée ; un clic ouvre le journal du job. Suivies toutes les 15 secondes tant qu'une tourne. Sur Forgejo l'onglet montre aussi la pull request"
