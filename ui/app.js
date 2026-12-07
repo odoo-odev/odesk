@@ -8540,7 +8540,8 @@ function runOdevPreCommit(repo) {
   const name = repo.name || baseName(repo.root);
   runOdevTask(
     T("hooks.task_title", { repo: name }),
-    ["pre-commit"],
+    // The repository named: odev checks its arguments before it could guess it from the folder.
+    ["pre-commit", repo.root],
     () => refreshHooks({ force: true, checkRemote: true }),
     repo.root,
   );
