@@ -4414,8 +4414,11 @@ async function gitRefresh() {
   else gitp.status = active?.status || null;
   if (!active) gitp.path = null;
   const sel = gitp.sel;
-  const still = sel && gitp.repos.find((r) => r.path === sel.repo)?.status.files.some((f) => f.path === sel.file);
-  if (still) showDiff();
+  const st = sel && gitp.repos.find((r) => r.path === sel.repo)?.status;
+  // A commit's diff does not change: kept as shown while the commit is still to push.
+  if (sel?.commit) {
+    if (!st?.outgoing?.some((c) => c.hash === sel.commit.hash)) closeDiff();
+  } else if (st?.files.some((f) => f.path === sel.file)) showDiff();
   else if (sel) closeDiff();
   renderRepos();
   renderGitHead();

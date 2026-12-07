@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.20.0",
+    "date": "2026-12-07",
+    "items": [
+      {
+        "en": "Source control: a commit's diff no longer closes on its own while the AI works",
+        "fr": "Contrôle de source : le diff d'un commit ne se ferme plus tout seul pendant que l'IA travaille"
+      }
+    ]
+  },
+  {
     "version": "0.19.1",
     "date": "2026-12-07",
     "items": [
