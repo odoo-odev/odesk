@@ -3228,9 +3228,18 @@ body.tabs-mode .chat-head .ttl-wrap:has(.ttl-edit:not([hidden])) {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* A counter badge, so the number does not read as part of the group's name. */
 .tab-chip-c {
-  font-weight: 500;
-  opacity: 0.75;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--grp, var(--muted)) 55%, transparent);
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
   font-variant-numeric: tabular-nums;
 }
 .tab-chip-w {

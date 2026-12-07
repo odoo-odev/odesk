@@ -12,7 +12,7 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
 ## Fonctionnalités
 
 - **Conversations** Claude, Copilot et Antigravity listées depuis `~/.claude/projects`, avec des onglets
-  groupés par profil ou par dossier, style cerné ou raccordé comme Chrome (Réglages → Interface) (l'icône de l'IA respire quand le terminal travaille).
+  groupés par profil ou par dossier, style cerné ou raccordé comme Chrome (Réglages → Interface) (l'icône de l'IA respire quand le terminal travaille) ; un groupe replié montre son nombre d'onglets dans une pastille.
   La barre d'état indique la dernière activité de la conversation ouverte (« il y a 5 min », date exacte au survol).
 - **Terminal intégré** qui lance `odev ai`, donc le sandbox bwrap / seatbelt d'odev ; dossiers ajoutés par conversation ; une nouvelle conversation, l'analyse et le scaffold d'une tâche acceptent des documents (PDF,
   captures…), copiés hors du dossier de travail (pas de risque de les commiter) et ouverts à l'agent (`-d`), gardés avec

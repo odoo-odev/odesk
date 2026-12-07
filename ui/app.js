@@ -1469,7 +1469,11 @@ function tabChip(group, folded) {
   // Folded: how many tabs it holds, and a dot when one of them waits for you.
   const hidden = folded ? group.keys.filter((k) => k !== state.current?.key) : [];
   if (folded) {
-    chip.append(el("span", "tab-chip-c", String(group.keys.length)));
+    const n = group.keys.length;
+    const count = el("span", "tab-chip-c", String(n));
+    count.setAttribute("aria-label", T("tabs.count", { n }));
+    chip.append(count);
+    chip.title += `\n${T("tabs.count", { n })}`;
     if (hidden.some(isWaiting)) {
       chip.classList.add("waiting");
       chip.title += `\n${T("conv.waiting")}`;

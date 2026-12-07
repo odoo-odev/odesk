@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.20.0",
+    "date": "2026-12-07",
+    "items": [
+      {
+        "en": "Tabs: a folded group's number of tabs is shown in a badge, no longer as if it were part of its name",
+        "fr": "Onglets : le nombre d'onglets d'un groupe replié est affiché dans une pastille, et ne se lit plus comme une partie de son nom"
+      }
+    ]
+  },
+  {
     "version": "0.19.2",
     "date": "2026-12-07",
     "items": [
