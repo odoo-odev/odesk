@@ -4,6 +4,10 @@
     "date": "2026-12-07",
     "items": [
       {
+        "en": "Right-click on a link in the conversation: open the link (in the usual or the test browser, when a browser for test links is set) or copy it",
+        "fr": "Clic droit sur un lien de la conversation : ouvrir le lien (dans le navigateur habituel ou celui de test, quand un navigateur des liens de test est réglé) ou le copier"
+      },
+      {
         "en": "List: a conversation shows the branch it worked on, no longer the folder's current one (greyed when the folder has moved on), with its pull request: #123, coloured open, draft, merged or closed, a click opens it. Settings → Interface → Pull requests in the list",
         "fr": "Liste : une conversation montre la branche sur laquelle elle a travaillé, et non plus celle du dossier aujourd'hui (grisée quand le dossier l'a quittée), avec sa pull request : #123, en couleur selon ouverte, brouillon, fusionnée ou fermée, un clic l'ouvre. Réglages → Interface → Pull requests dans la liste"
       },

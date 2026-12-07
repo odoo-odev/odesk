@@ -3225,7 +3225,10 @@ function createTerminal(parent) {
   const openLink = (e, uri) => {
     if (e.button === 0 && (e.ctrlKey || e.metaKey)) openUrl(uri).catch((err) => toastError(err));
   };
-  term.options.linkHandler = { activate: openLink, allowNonHttpProtocols: false };
+  // The link under the pointer, for the right-click menu (see linkEntries).
+  const hover = (e, uri) => (box.hoverLink = uri);
+  const leave = () => (box.hoverLink = null);
+  term.options.linkHandler = { activate: openLink, hover, leave, allowNonHttpProtocols: false };
   term.registerLinkProvider({
     provideLinks(y, done) {
       const line = term.buffer.active.getLine(y - 1)?.translateToString(true) || "";
@@ -3235,6 +3238,8 @@ function createTerminal(parent) {
           text: m[0],
           range: { start: { x: m.index + 1, y }, end: { x: m.index + m[0].length, y } },
           activate: openLink,
+          hover,
+          leave,
         });
       done(links.length ? links : undefined);
     },
@@ -3337,6 +3342,7 @@ async function ensureTerm(key, onExit) {
     const sel = term.getSelection() || box.rightSel;
     showMenu(
       [
+        ...linkEntries(box.hoverLink),
         sel && [T("term.copy"), "", () => copyText(sel), "copy"],
         sel && [T("term.run"), "", () => runSelection(sel), "play"],
         [T("term.paste"), "", paste, "paste"],
@@ -5198,6 +5204,7 @@ function bpTerminal(key) {
     const sel = term.getSelection() || box.rightSel;
     showMenu(
       [
+        ...linkEntries(box.hoverLink),
         sel && [T("term.copy"), "", () => copyText(sel), "copy"],
         sel && [T("term.run"), "", () => runSelection(sel), "play"],
         key !== "out" && [T("term.paste"), "", () => readClip().then((c) => c.text && term.paste(c.text)), "paste"],
@@ -8946,8 +8953,29 @@ function browserForUrl(url, cwd = currentCwd()) {
   const dev = isDevUrl(url) ? (state.prefs.browserDev || "").trim() : "";
   return dev || browserForCwd(cwd);
 }
-function openUrl(url, cwd = currentCwd()) {
-  return call("open_url", { url, browser: browserForUrl(url, cwd), lang: getLang() });
+function openUrl(url, cwd = currentCwd(), browser = browserForUrl(url, cwd)) {
+  return call("open_url", { url, browser, lang: getLang() });
+}
+/**
+ * Right-click on a link in a terminal: open it, copy it. With a browser for test links set, both
+ * browsers are offered by their role, the one a Ctrl+click uses (test for localhost) first.
+ */
+function linkEntries(uri) {
+  if (!uri || !/^https?:\/\//i.test(uri)) return [];
+  const cwd = currentCwd();
+  const usual = browserForCwd(cwd);
+  // A test browser left empty, or set to the usual one, is no second choice.
+  const dev = (state.prefs.browserDev || "").trim();
+  const two = !!dev && dev !== usual;
+  const open = (browser) => () => openUrl(uri, cwd, browser).catch((err) => toastError(err));
+  const everyday = [T("link.open_everyday"), "", open(usual), "window"];
+  const test = [T("link.open_test"), "", open(dev), "window"];
+  const opens = !two
+    ? [[T("link.open"), "", open(browserForUrl(uri, cwd)), "window"]]
+    : isDevUrl(uri)
+      ? [test, everyday]
+      : [everyday, test];
+  return [...opens, [T("link.copy"), "", () => copyText(uri), "copy"], "-"];
 }
 
 const servicesState = {
