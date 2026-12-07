@@ -271,6 +271,7 @@ pub fn run() {
             workdir::check_workdir,
             instructions::instructions_overview,
             instructions::save_folder_instructions,
+            instructions::save_instruction_file,
             files::add_file,
             odev::task_commands,
             odev::odev_release_notes,

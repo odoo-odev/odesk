@@ -393,7 +393,11 @@ fn read_agents_file_in(base_home: &Path, raw_path: &str) -> Result<String, Strin
     fs::read_to_string(&target).map_err(|e| e.to_string())
 }
 
-fn save_agents_file_in(base_home: &Path, raw_path: &str, content: &str) -> Result<(), String> {
+pub(crate) fn save_agents_file_in(
+    base_home: &Path,
+    raw_path: &str,
+    content: &str,
+) -> Result<(), String> {
     let agents_dir = base_home.join(AGENTS_DIR_NAME);
     let (target, in_repo) = resolve_path_in(base_home, raw_path)?;
     if in_repo {

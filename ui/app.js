@@ -5583,91 +5583,108 @@ function renderDirList(ul, dirs, rerender) {
   });
 }
 // ------------------------------------------------------------------ instructions (open conversation)
-// What the agent is told to follow: the global AGENTS.md, then the AGENTS.md of each folder of the
-// conversation, edited here in plain words; the files Claude actually reads are in the details.
-const instr = { cwd: "", dirs: [], data: null, folder: "" };
+// What the agent is told to follow: every file it reads, in order, in one list; the one picked
+// opens in the editor below. A folder of the conversation whose AGENTS.md the agent does not read
+// yet gets a row too, so that its instructions can be written from here.
+const instr = { cwd: "", dirs: [], data: null, rows: [], path: "" };
 async function openInstructions() {
   const cur = state.current;
   if (!cur || cur.task) return;
   instr.cwd = (await conversationDir()) || cur.draft.cwd || "~";
   instr.dirs = [...cur.draft.dirs];
-  instr.folder = instr.cwd;
+  instr.path = "";
   $("#instrSaved").hidden = $("#instrRestart").hidden = true;
   $("#instrModal").hidden = false;
   await loadInstructions();
 }
+/** Rows for the conversation's folders whose instructions the agent does not read yet. */
+function instrFolderRows() {
+  return instr.data.folders
+    .filter((f) => !f.file || !f.read_by_claude)
+    .map((f) => ({
+      path: f.file || `${f.dir.replace(/\/+$/, "")}/AGENTS.md`,
+      kind: f.added ? "added" : "project",
+      depth: 0,
+      content: f.content,
+      folder: f.dir,
+      added: f.added,
+      fresh: !f.file,
+    }));
+}
 async function loadInstructions() {
   instr.data = await call("instructions_overview", { cwd: instr.cwd, dirs: instr.dirs });
-  const g = $("#instrGlobal");
-  g.textContent = instr.data.global_content.trim() || T("instr.global_none");
-  g.classList.toggle("empty", !instr.data.global_content.trim());
-  g.title = instr.data.global_path;
-  renderInstrFolders();
+  const extra = instrFolderRows();
+  const extraPaths = new Set(extra.map((r) => r.path));
+  instr.rows = [...instr.data.files.filter((f) => !extraPaths.has(f.path)), ...extra];
+  if (!instr.rows.some((r) => r.path === instr.path)) instr.path = instrDefaultPath();
   renderInstrFiles();
+  renderInstrFile();
 }
-function renderInstrFolders() {
-  const sel = $("#instrFolder");
-  sel.innerHTML = "";
-  for (const f of instr.data.folders) {
-    const label = f.added ? T("instr.added_folder", { dir: shortPath(f.dir) }) : shortPath(f.dir);
-    sel.add(new Option(label, f.dir));
-  }
-  sel.hidden = instr.data.folders.length < 2;
-  if (!instr.data.folders.some((f) => f.dir === instr.folder)) instr.folder = instr.data.folders[0]?.dir || "";
-  sel.value = instr.folder;
-  renderInstrFolder();
+/** The working folder's own instructions, else the first file read. */
+function instrDefaultPath() {
+  const own = instr.data.folders.find((f) => !f.added);
+  const path = own?.file || instrFolderRows().find((r) => r.folder === own?.dir)?.path;
+  return path || instr.rows[0]?.path || "";
 }
-const instrCurrent = () => instr.data.folders.find((f) => f.dir === instr.folder);
-function instrStateText(f) {
-  if (f.added && !instr.data.added_read) return ["warn", T("instr.state_added_off")];
-  if (!f.file) return ["", T("instr.state_none")];
-  if (!f.read_by_claude) return ["warn", T("instr.state_unread")];
+const instrCurrent = () => instr.rows.find((r) => r.path === instr.path);
+function instrStateText(r) {
+  if (r.added && !instr.data.added_read) return ["warn", T("instr.state_added_off")];
+  if (r.fresh) return ["", T("instr.state_none")];
+  if (r.folder) return ["warn", T("instr.state_unread")];
+  if (r.skipped) return ["warn", T(`instr.skip_${r.skipped}`)];
   return ["ok", T("instr.state_read")];
 }
-function renderInstrFolder() {
-  const f = instrCurrent();
-  if (!f) return;
-  const [cls, text] = instrStateText(f);
-  const st = $("#instrState");
-  st.className = `instr-state ${cls}`.trim();
-  st.textContent = text;
-  st.title = f.file || "";
-  mdSet("instrEd", f.content);
-  mdTheme();
-}
 const INSTR_KINDS = ["global", "project", "parent", "local", "added", "nested", "import"];
+function instrRowHint(r) {
+  const kind = INSTR_KINDS.includes(r.kind) ? T(`instr.kind_${r.kind}`) : r.kind;
+  if (r.fresh) return `${kind} · ${T("instr.row_new")}`;
+  if (r.folder) return `${kind} · ${T("instr.row_unread")}`;
+  return r.skipped ? `${kind} · ${T(`instr.skip_${r.skipped}`)}` : kind;
+}
 function renderInstrFiles() {
   const ul = $("#instrFiles");
   ul.innerHTML = "";
-  if (!instr.data.files.length) ul.append(el("li", "skip", T("instr.files_none")));
-  for (const f of instr.data.files) {
-    const li = el("li", f.skipped ? "skip" : "");
-    li.style.paddingLeft = `${f.depth * 14}px`;
-    li.append(el("span", "", f.skipped ? "○" : "●"));
-    li.append(el("span", "path mono", shortPath(f.path)));
-    const kind = INSTR_KINDS.includes(f.kind) ? T(`instr.kind_${f.kind}`) : f.kind;
-    li.append(el("span", "hint", f.skipped ? `${kind} · ${T(`instr.skip_${f.skipped}`)}` : kind));
-    li.title = f.path;
+  for (const r of instr.rows) {
+    const off = r.skipped || r.folder;
+    const li = el("li", off ? "skip" : "");
+    li.style.paddingLeft = `${8 + r.depth * 14}px`;
+    li.tabIndex = 0;
+    li.setAttribute("role", "option");
+    li.setAttribute("aria-selected", r.path === instr.path ? "true" : "false");
+    li.append(el("span", "", off ? "○" : "●"), el("span", "path mono", shortPath(r.path)));
+    li.append(el("span", "hint", instrRowHint(r)));
+    li.title = r.path;
+    li.onclick = () => selectInstrFile(r.path);
+    li.onkeydown = (e) => e.key === "Enter" && selectInstrFile(r.path);
     ul.append(li);
   }
 }
-$("#instrBtn").onclick = openInstructions;
-$("#instrFolder").onchange = async (e) => {
-  if (!(await mayDiscard($("#instrModal")))) {
-    e.target.value = instr.folder;
-    return;
-  }
-  instr.folder = e.target.value;
+async function selectInstrFile(path) {
+  if (path === instr.path || !(await mayDiscard($("#instrModal")))) return;
+  instr.path = path;
   $("#instrSaved").hidden = true;
-  renderInstrFolder();
-};
-$("#instrGlobalEdit").onclick = async () => {
-  if (!(await closeOverlay($("#instrModal")))) return;
-  openTab("claude");
-};
+  $$("#instrFiles li").forEach((li) => li.setAttribute("aria-selected", li.title === path ? "true" : "false"));
+  renderInstrFile();
+}
+function renderInstrFile() {
+  const r = instrCurrent();
+  if (!r) return;
+  const [cls, text] = instrStateText(r);
+  const st = $("#instrState");
+  st.className = `instr-state ${cls}`.trim();
+  st.textContent = text;
+  st.title = r.path;
+  mdSet("instrEd", r.content);
+  mdTheme();
+}
+$("#instrBtn").onclick = openInstructions;
 $("#instrSave").onclick = async () => {
+  const r = instrCurrent();
+  if (!r) return;
   const content = mdGet("instrEd");
-  await call("save_folder_instructions", { cwd: instr.cwd, dirs: instr.dirs, dir: instr.folder, content });
+  const args = { cwd: instr.cwd, dirs: instr.dirs, content };
+  if (r.folder) await call("save_folder_instructions", { ...args, dir: r.folder });
+  else await call("save_instruction_file", { ...args, path: r.path });
   await loadInstructions();
   $("#instrSaved").hidden = false;
   $("#instrRestart").hidden = !state.terms.get(state.current?.key)?.alive;

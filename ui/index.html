@@ -764,17 +764,8 @@
         </header>
         <div class="mcp-body">
           <section class="proj-sec">
-            <h3 data-i18n="instr.global">For all your conversations</h3>
-            <p class="hint" data-i18n="instr.global_hint">Your general rules: language, tone, habits. The same for every AI.</p>
-            <div class="instr-preview" id="instrGlobal"></div>
-            <button class="btn sm" id="instrGlobalEdit" data-i18n="instr.global_edit">Edit in Settings</button>
-          </section>
-          <section class="proj-sec">
-            <h3 data-i18n="instr.folder">For this folder</h3>
-            <p class="hint" data-i18n="instr.folder_hint">
-              Rules for the work done in this folder: the project, the customer, what to avoid. Kept in its AGENTS.md file.
-            </p>
-            <select class="input auto" id="instrFolder" aria-label="Folder" data-i18n-aria="instr.folder_aria"></select>
+            <p class="hint" data-i18n="instr.files_hint">Every file the AI reads, in order. Click one to read or change it.</p>
+            <ul class="instr-files" id="instrFiles" role="listbox" aria-label="Files" data-i18n-aria="instr.files_aria"></ul>
             <p class="instr-state" id="instrState" aria-live="polite"></p>
             <div class="instr-ed" id="instrEd"></div>
             <div class="row">
@@ -782,14 +773,10 @@
               <button class="btn sm" id="instrRestart" hidden data-i18n="instr.restart">Restart the conversation now</button>
               <span class="hint" id="instrSaved" hidden data-i18n="instr.saved">Saved: the AI reads it at its next start.</span>
             </div>
-          </section>
-          <details class="proj-sec instr-details">
-            <summary data-i18n="instr.details">Technical details: files read</summary>
             <p class="hint" data-i18n="instr.details_hint">
               Claude reads every CLAUDE.md of the folder and of the folders above it, and the files they import with @.
             </p>
-            <ul class="instr-files" id="instrFiles"></ul>
-          </details>
+          </section>
         </div>
       </div>
     </div>

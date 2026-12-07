@@ -44,6 +44,7 @@ pub struct InstructionFile {
     skipped: Option<String>,
     /// Import nesting: 0 for a file found by its place, 1 for one it imports, …
     depth: usize,
+    content: String,
 }
 
 #[derive(Serialize, Debug)]
@@ -59,8 +60,6 @@ pub struct FolderInstructions {
 
 #[derive(Serialize, Debug)]
 pub struct Instructions {
-    global_path: String,
-    global_content: String,
     /// Whether odev ai has Claude read the instructions of the added folders (odev-plugin-ai
     /// sets `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD`).
     added_read: bool,
@@ -196,6 +195,7 @@ impl Scan<'_> {
             kind: kind.into(),
             skipped: skipped.map(Into::into),
             depth,
+            content: read_capped(path),
         });
         if skipped.is_none() {
             self.imports(path, depth + 1);
@@ -279,7 +279,6 @@ fn mounted_roots(cwd: &Path, dirs: &[PathBuf], home: &Path) -> Option<Vec<PathBu
 }
 
 fn overview_in(cwd: &Path, dirs: &[PathBuf], home: &Path, added_read: bool) -> Instructions {
-    let global = home.join(".claude").join("CLAUDE.md");
     let mut scan = Scan {
         home,
         mounted: mounted_roots(cwd, dirs, home),
@@ -287,7 +286,7 @@ fn overview_in(cwd: &Path, dirs: &[PathBuf], home: &Path, added_read: bool) -> I
         out: Vec::new(),
         dirs_left: NESTED_DIRS,
     };
-    scan.push(&global, "global", None, 0);
+    scan.push(&home.join(".claude").join("CLAUDE.md"), "global", None, 0);
     scan.ancestors(cwd);
     for dir in dirs {
         let skipped = (!added_read).then_some("add_dir_off");
@@ -298,8 +297,6 @@ fn overview_in(cwd: &Path, dirs: &[PathBuf], home: &Path, added_read: bool) -> I
         .chain(dirs.iter().map(|d| folder(d, true, home)))
         .collect();
     Instructions {
-        global_path: canon(&global).display().to_string(),
-        global_content: read_capped(&global),
         added_read,
         folders,
         files: scan.out,
@@ -381,6 +378,48 @@ fn save_folder_instructions_sync(
     save_in(&target, &content, &home)
 }
 
+/// Write `path`, one of the files the conversation's agent reads. One kept in `~/.agents` is
+/// saved through it, so that it keeps its history there as when edited in the Settings.
+fn save_listed(
+    cwd: &Path,
+    dirs: &[PathBuf],
+    home: &Path,
+    path: &str,
+    content: &str,
+) -> Result<(), String> {
+    let target = canon(Path::new(path));
+    let listed = overview_in(cwd, dirs, home, true)
+        .files
+        .iter()
+        .any(|f| canon(Path::new(&f.path)) == target);
+    if !listed || !target.is_file() {
+        return Err("not an instruction file of this conversation".into());
+    }
+    if let Ok(rel) = target.strip_prefix(canon(&home.join(".agents"))) {
+        return crate::agents_dir::save_agents_file_in(home, &rel.to_string_lossy(), content);
+    }
+    fs::write(&target, content).map_err(|e| e.to_string())
+}
+
+/// Save `path`, one of the instruction files listed by `instructions_overview`.
+#[tauri::command]
+pub async fn save_instruction_file(
+    cwd: String,
+    dirs: Vec<String>,
+    path: String,
+    content: String,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        let home = home();
+        let dirs: Vec<PathBuf> = dirs.iter().map(|d| expand(d, &home)).collect();
+        save_listed(&expand(&cwd, &home), &dirs, &home, &path, &content)?;
+        crate::config::sync_agents_md_default();
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -445,7 +484,7 @@ mod tests {
         assert!(got.folders[0].read_by_claude);
         assert_eq!(got.folders[0].content, "rules\n");
         assert!(got.folders[1].added && got.folders[1].read_by_claude);
-        assert_eq!(got.global_content, "global\n");
+        assert_eq!(got.files[0].content, "global\n");
     }
 
     #[test]
@@ -495,6 +534,24 @@ mod tests {
         save_in(&repo, "new\n", &home).unwrap();
         assert_eq!(fs::read_to_string(repo.join("CLAUDE.md")).unwrap(), "new\n");
         assert!(!repo.join("AGENTS.md").exists());
+    }
+
+    #[test]
+    fn saves_only_a_file_the_agent_reads() {
+        let root = tree("listed");
+        let home = root.join("home");
+        let repo = home.join("odoo/repo");
+        fs::write(repo.join("CLAUDE.md"), "old\n").unwrap();
+        fs::write(home.join("extra/notes.md"), "notes\n").unwrap();
+        let claude = repo.join("CLAUDE.md").display().to_string();
+        save_listed(&repo, &[], &home, &claude, "new\n").unwrap();
+        assert_eq!(fs::read_to_string(repo.join("CLAUDE.md")).unwrap(), "new\n");
+        let notes = home.join("extra/notes.md").display().to_string();
+        assert!(save_listed(&repo, &[], &home, &notes, "x").is_err());
+        assert_eq!(
+            fs::read_to_string(home.join("extra/notes.md")).unwrap(),
+            "notes\n"
+        );
     }
 
     #[test]

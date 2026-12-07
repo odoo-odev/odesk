@@ -5356,17 +5356,6 @@ body.resizing-v .bp-body {
 }
 
 /* instructions of the open conversation */
-.instr-preview {
-  max-height: 140px;
-  overflow: auto;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  white-space: pre-wrap;
-  font-size: 0.85rem;
-}
-.instr-preview.empty,
 .instr-files .skip {
   color: var(--muted);
 }
@@ -5393,11 +5382,6 @@ body.resizing-v .bp-body {
 .instr-state.warn {
   color: var(--warn);
 }
-.instr-details summary {
-  cursor: pointer;
-  font-weight: 600;
-  font-size: 0.92rem;
-}
 .instr-files {
   margin: 0;
   padding: 0;
@@ -5411,6 +5395,17 @@ body.resizing-v .bp-body {
   display: flex;
   gap: 8px;
   align-items: baseline;
+  padding: 3px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.instr-files li:hover {
+  background: var(--surface-2);
+}
+.instr-files li[aria-selected="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
 }
 .instr-files .path {
   flex: 1;
