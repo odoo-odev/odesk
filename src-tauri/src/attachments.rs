@@ -104,6 +104,8 @@ mod tests {
 
     #[test]
     fn root_is_outside_the_protected_folders() {
-        assert!(!crate::workdir::is_desk_config_path(&root().to_string_lossy()));
+        assert!(!crate::workdir::is_desk_config_path(
+            &root().to_string_lossy()
+        ));
     }
 }
