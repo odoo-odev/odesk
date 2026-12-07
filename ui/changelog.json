@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.22.2",
+    "date": "2026-12-07",
+    "items": [
+      {
+        "en": "Setup check: it now also looks for pgvector, the PostgreSQL extension odev needs to create any database, and offers the command that installs it (on macOS, a link to its install page)",
+        "fr": "Vérification de la configuration : elle cherche maintenant aussi pgvector, l'extension PostgreSQL sans laquelle odev ne peut créer aucune base, et propose la commande qui l'installe (sous macOS, un lien vers sa page d'installation)"
+      }
+    ]
+  },
+  {
     "version": "0.22.1",
     "date": "2026-12-07",
     "items": [
