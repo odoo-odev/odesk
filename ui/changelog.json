@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.23.3",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "Setup check: offers a one-click install command for gitleaks on Fedora and openSUSE too",
+        "fr": "Vérification de l'installation : propose aussi une commande d'installation en un clic pour gitleaks sur Fedora et openSUSE"
+      },
+      {
+        "en": "Confirmation popups are wider so commands and paths stay readable without awkward line breaks",
+        "fr": "Les fenêtres de confirmation sont plus larges pour que les commandes et chemins restent lisibles sans coupures gênantes"
+      }
+    ]
+  },
+  {
     "version": "0.23.2",
     "date": "2026-12-08",
     "items": [
