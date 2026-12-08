@@ -127,9 +127,11 @@ fn login_shell() -> String {
 
 /// [`run_with`] in the folder `cwd`.
 pub(crate) fn run_in(cmd: &str, timeout: Duration, cwd: Option<&Path>) -> Out {
-    let mut command = Command::new(login_shell());
+    let shell = login_shell();
+    let script = crate::login_shell_script(&shell, cmd);
+    let mut command = Command::new(shell);
     command
-        .args(["-lc", cmd])
+        .args(["-lc", &script])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -232,8 +234,10 @@ pub(crate) fn odev_line(out: &Out) -> Option<String> {
 /// Start `command` with `$SHELL -lc` in its own session, detached from the app: no
 /// stdin or output, never waited for (a thread reaps it). In `cwd` when it is a folder.
 fn spawn_detached(command: &str, cwd: Option<&str>) -> Result<(), String> {
-    let mut cmd = Command::new(login_shell());
-    cmd.args(["-lc", command])
+    let shell = login_shell();
+    let script = crate::login_shell_script(&shell, command);
+    let mut cmd = Command::new(shell);
+    cmd.args(["-lc", &script])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());

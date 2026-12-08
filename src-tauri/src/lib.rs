@@ -66,18 +66,15 @@ fn add_local_bin_to_path() {
     }
 }
 
-/// The PATH of the user's login shell, read once at startup: Homebrew's `/opt/homebrew/bin`
-/// and the like are set in `~/.zprofile`, which a Finder or Dock launch never reads, so
-/// `gh`, `git`, `pre-commit` or `psql` from Homebrew would not be found by the commands the
-/// app starts directly. `None` when the shell does not answer within a few seconds.
+/// Ask `shell` (with `flag`, e.g. `-lic` or `-lc`) for its `PATH`. `printenv PATH` outputs
+/// a colon-separated line in every shell (zsh, bash, fish, sh). `None` on timeout or error.
 #[cfg(target_os = "macos")]
-fn login_shell_path() -> Option<String> {
+fn query_shell_path(shell: &str, flag: &str) -> Option<String> {
     use std::process::{Command, Stdio};
     use std::time::{Duration, Instant};
     const MARK: &str = "__ODESK_PATH__=";
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
     let mut child = Command::new(shell)
-        .args(["-lc", &format!("printf '\\n{MARK}%s\\n' \"$PATH\"")])
+        .args([flag, &format!("printf '\\n{MARK}'; printenv PATH")])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -100,6 +97,15 @@ fn login_shell_path() -> Option<String> {
         .filter(|p| !p.is_empty())
 }
 
+/// The PATH of the user's shell, read once at startup: tries an interactive login shell
+/// (`-lic`) first so entries from `~/.zshrc` (pyenv, nvm, odev, brew…) are picked up too,
+/// falling back to `-lc` if the interactive rc is slow or fails.
+#[cfg(target_os = "macos")]
+fn login_shell_path() -> Option<String> {
+    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
+    query_shell_path(&shell, "-lic").or_else(|| query_shell_path(&shell, "-lc"))
+}
+
 /// `first` then the entries of `rest` it lacks, in order, without duplicates.
 #[cfg(any(target_os = "macos", test))]
 fn merge_paths(first: &str, rest: &str) -> String {
@@ -112,16 +118,63 @@ fn merge_paths(first: &str, rest: &str) -> String {
     seen.join(":")
 }
 
-/// A Finder or Dock launch on macOS has launchd's bare environment: take the login shell's
-/// PATH (plus Homebrew's folders), and a UTF-8 locale for the terminals when none is set,
-/// as Terminal.app does, or accented characters are mangled in zsh's line editor.
+/// Put Homebrew's folders ahead of `/usr/bin` when `/opt/homebrew/bin` exists on disk and
+/// the shell did not already list it, so Homebrew's `python3` or `git` beats Apple's.
+#[cfg(any(target_os = "macos", test))]
+fn with_homebrew_path(path: &str, has_opt_homebrew: bool) -> String {
+    let mut out = path.to_string();
+    if has_opt_homebrew && !out.split(':').any(|p| p == "/opt/homebrew/bin") {
+        out = merge_paths("/opt/homebrew/bin:/opt/homebrew/sbin", &out);
+    }
+    merge_paths(&out, "/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin")
+}
+
+/// Whether `shell` accepts POSIX `export PATH=...` syntax.
+#[cfg(any(target_os = "macos", test))]
+fn is_posix_shell(shell: &str) -> bool {
+    let name = std::path::Path::new(shell)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default();
+    matches!(name, "sh" | "bash" | "zsh" | "dash" | "ksh")
+}
+
+/// Prefix `script` so that on macOS `/etc/zprofile`'s `path_helper` cannot demote
+/// `~/.local/bin`, `/opt/homebrew/bin` or `~/.zshrc` entries behind `/usr/bin`.
+#[cfg(any(target_os = "macos", test))]
+fn preserve_path_script(shell: &str, path: &str, script: &str) -> String {
+    if path.is_empty() || !is_posix_shell(shell) {
+        return script.to_string();
+    }
+    format!("export PATH={}:\"$PATH\"\n{script}", pty::shell_quote(path))
+}
+
+/// Script to pass to `$SHELL -lc`: unchanged on Linux; on macOS restores Odesk's resolved
+/// `PATH` in front of whatever `/etc/zprofile` (`path_helper`) reordered.
+pub(crate) fn login_shell_script(shell: &str, script: &str) -> String {
+    #[cfg(target_os = "macos")]
+    {
+        let path = std::env::var("PATH").unwrap_or_default();
+        preserve_path_script(shell, &path, script)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = shell;
+        script.to_string()
+    }
+}
+
+/// A Finder or Dock launch on macOS has launchd's bare environment: take the interactive
+/// login shell's PATH (plus Homebrew's folders), and a UTF-8 locale for the terminals when
+/// none is set, as Terminal.app does, or accented characters are mangled in zsh's line editor.
 #[cfg(target_os = "macos")]
 fn complete_macos_env() {
     let mut path = std::env::var("PATH").unwrap_or_default();
     if let Some(login) = login_shell_path() {
         path = merge_paths(&login, &path);
     }
-    path = merge_paths(&path, "/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin");
+    let has_opt_homebrew = std::path::Path::new("/opt/homebrew/bin").is_dir();
+    path = with_homebrew_path(&path, has_opt_homebrew);
     // Called first thing in `run`, before any other thread exists.
     std::env::set_var("PATH", path);
     if std::env::var_os("LANG").is_none() && std::env::var_os("LC_ALL").is_none() {
@@ -314,12 +367,53 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{merge_paths, path_with};
+    use super::{merge_paths, path_with, preserve_path_script, with_homebrew_path};
 
     #[test]
     fn paths_merge_in_order_without_duplicates() {
         assert_eq!(merge_paths("/a:/b", "/b:/c::/a"), "/a:/b:/c");
         assert_eq!(merge_paths("", "/c"), "/c");
+    }
+
+    #[test]
+    fn homebrew_prepended_when_installed_but_missing_from_shell_path() {
+        assert_eq!(
+            with_homebrew_path("/usr/bin:/bin", true),
+            "/opt/homebrew/bin:/opt/homebrew/sbin:/usr/bin:/bin:/usr/local/bin"
+        );
+        // Existing order is kept when the user already configured Homebrew.
+        assert_eq!(
+            with_homebrew_path("/custom:/opt/homebrew/bin:/usr/bin", true),
+            "/custom:/opt/homebrew/bin:/usr/bin:/opt/homebrew/sbin:/usr/local/bin"
+        );
+        assert_eq!(
+            with_homebrew_path("/usr/bin:/bin", false),
+            "/usr/bin:/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin"
+        );
+    }
+
+    #[test]
+    fn preserve_path_wraps_posix_shells_only() {
+        assert_eq!(
+            preserve_path_script(
+                "/bin/zsh",
+                "/opt/homebrew/bin:/usr/bin",
+                "python3 --version"
+            ),
+            "export PATH=/opt/homebrew/bin:/usr/bin:\"$PATH\"\npython3 --version"
+        );
+        assert_eq!(
+            preserve_path_script(
+                "/opt/homebrew/bin/fish",
+                "/opt/homebrew/bin",
+                "odev version"
+            ),
+            "odev version"
+        );
+        assert_eq!(
+            preserve_path_script("/bin/zsh", "", "odev version"),
+            "odev version"
+        );
     }
 
     #[test]

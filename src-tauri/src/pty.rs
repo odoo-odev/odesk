@@ -115,8 +115,9 @@ fn spawn(
         .map_err(|e| e.to_string())?;
 
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into());
+    let wrapped = crate::login_shell_script(&shell, script);
     let mut cmd = CommandBuilder::new(shell);
-    cmd.args(["-lc", script]);
+    cmd.args(["-lc", &wrapped]);
     let dir = cwd
         .map(|d| expand_home(&d))
         .filter(|d| std::path::Path::new(d).is_dir())

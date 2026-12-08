@@ -33,8 +33,9 @@ fn checked_org(org: &str) -> Result<String, String> {
 /// Send `token` to `odev ai-token set <org>` on its stdin.
 fn set_token(org: &str, token: &str) -> Result<(), String> {
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into());
+    let script = crate::login_shell_script(&shell, &format!("odev ai-token set {org}"));
     let mut child = Command::new(shell)
-        .args(["-lc", &format!("odev ai-token set {org}")])
+        .args(["-lc", &script])
         .env("NO_COLOR", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
