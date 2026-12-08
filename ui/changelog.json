@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.24.9",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "Joined (Chrome) tabs: the line under the tabs takes the open tab's colour and no longer doubles up under a group, and a folded group's label stays in place",
+        "fr": "Onglets raccordés : la ligne sous les onglets prend la couleur de l'onglet ouvert et ne se dédouble plus sous un groupe, et l'étiquette d'un groupe replié ne bouge plus"
+      }
+    ]
+  },
+  {
     "version": "0.24.8",
     "date": "2026-12-08",
     "items": [
@@ -38,7 +48,7 @@
     "date": "2026-12-08",
     "items": [
       {
-        "en": "Joined tabs: the line under the tabs no longer disappears under a hovered tab, and the open tab's rounded corners always meet it",
+        "en": "Joined (Chrome) tabs: the line under the tabs no longer disappears under a hovered tab, and the open tab's rounded corners always meet it",
         "fr": "Onglets raccordés : la ligne sous les onglets ne disparaît plus sous un onglet survolé, et les arrondis de l'onglet ouvert la rejoignent toujours"
       }
     ]
