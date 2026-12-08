@@ -3739,31 +3739,42 @@ function watchNew() {
   };
   setTimeout(tick, 2000);
 }
+/** The conversation id Antigravity shows in its status line ("session #e154f47e"), if any. */
+function shownAgyId(t) {
+  const buf = t.term.buffer.active;
+  for (let y = buf.length - 1; y >= Math.max(0, buf.length - 100); y--) {
+    const m = buf
+      .getLine(y)
+      ?.translateToString(true)
+      .match(/\bsession #([0-9a-f]{8,})\b/);
+    if (m) return m[1];
+  }
+  return "";
+}
 /**
- * The session new conversation `p` became: a fresh one of its AI, in its folder; else, for
- * Antigravity, which records the repository a folder belongs to rather than the folder
- * itself, one in a folder above it (`repo`).
+ * The session new conversation `p` (terminal `t`) became. Antigravity records as its folder
+ * the one it last worked in, not the one it was started in: its conversation is the one whose
+ * id its terminal shows (`elsewhere`, as its folder may differ). Otherwise a fresh one of its
+ * AI, in its folder.
  */
-function pendingMatch(p) {
+function pendingMatch(p, t) {
+  const all = [...state.sessions, ...state.recent];
+  const id = p.draft?.cli === "agy" ? shownAgyId(t) : "";
+  const shown = id && all.find((s) => s.agent === "agy" && s.id.startsWith(id) && !state.terms.has(s.id));
+  if (shown) return { match: shown, elsewhere: true };
   const pCwd = normalizeProfilePath(p.cwd);
   const aCwd = normalizeProfilePath(p.agentCwd);
-  const fresh = [...state.sessions, ...state.recent].filter(
-    (s) =>
+  const match = all.find((s) => {
+    const sCwd = normalizeProfilePath(s.cwd);
+    return (
       s.mtime >= p.started &&
       !state.terms.has(s.id) &&
+      (!pCwd || sCwd === pCwd || (!!aCwd && sCwd === aCwd)) &&
       // Started with a given AI: not another one's conversation in the same folder.
-      (!p.draft?.cli || (s.agent || "claude") === p.draft.cli),
-  );
-  const exact = fresh.find((s) => {
-    const sCwd = normalizeProfilePath(s.cwd);
-    return !pCwd || sCwd === pCwd || (!!aCwd && sCwd === aCwd);
+      (!p.draft?.cli || (s.agent || "claude") === p.draft.cli)
+    );
   });
-  if (exact) return { match: exact, repo: false };
-  const repo = fresh.find((s) => {
-    const sCwd = normalizeProfilePath(s.cwd);
-    return s.agent === "agy" && !!pCwd && !!sCwd && pCwd.startsWith(`${sCwd}/`);
-  });
-  return { match: repo, repo: !!repo };
+  return { match, elsewhere: false };
 }
 /** Tie a conversation started here to the session file/row created for it. */
 function adoptNewSessions() {
@@ -3772,7 +3783,7 @@ function adoptNewSessions() {
     // Its terminal is gone: storing it under the session id would leave an empty entry that
     // breaks every later redraw of the tabs.
     if (!t) return false;
-    const { match, repo } = pendingMatch(p);
+    const { match, elsewhere } = pendingMatch(p, t);
     if (!match) return true;
     state.tabSessions.set(match.id, match);
     state.terms.delete(p.key);
@@ -3787,8 +3798,8 @@ function adoptNewSessions() {
     t.respawnKey = p.key;
     t.key = match.id;
     if (state.current?.key === p.key) {
-      // Still run in the folder it was started in, not its repository's root.
-      const cwd = (repo && p.cwd) || match.cwd || p.cwd;
+      // Still run in the folder it was started in, not the one Antigravity recorded.
+      const cwd = (elsewhere && p.cwd) || match.cwd || p.cwd;
       state.current = { key: match.id, session: match, task: null, draft: { ...p.draft, cwd } };
       rememberOpen(match.id);
       syncCurrentProfile(state.current);
