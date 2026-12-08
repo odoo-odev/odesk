@@ -38,7 +38,7 @@ pub struct SkillList {
     branch: String,
 }
 
-fn repositories_root() -> PathBuf {
+pub(crate) fn repositories_root() -> PathBuf {
     cfg_get("paths", "repositories")
         .map(PathBuf::from)
         .unwrap_or_else(|| {

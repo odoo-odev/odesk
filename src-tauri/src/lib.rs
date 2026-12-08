@@ -338,6 +338,7 @@ pub fn run() {
             instructions::save_instruction_file,
             files::add_file,
             odev::task_commands,
+            odev::hosted_db_info,
             odev::odev_release_notes,
             files::write_file,
             files::write_git_log,

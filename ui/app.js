@@ -3670,7 +3670,7 @@ function endTask(task, t, ok) {
   const color = ok === false ? 31 : 90;
   t.term.write(`\r\n\x1b[${color}m${T(ok === false ? "term.task_failed" : "term.task_ended")}\x1b[0m\r\n`);
   logRun({ title: task.title, command: task.command, cwd: task.cwd, ok, output: t.log || "", echo: false });
-  task.after?.();
+  task.after?.(ok);
   if (state.current?.key === task.key) updateStatus();
   renderList();
 }
@@ -6339,6 +6339,127 @@ const wizVisible = () => wiz.active || !state.current;
 // the client's repository from it, scaffold writes the module in it (its --path default).
 const ATTACHMENTS = "~/.local/share/odesk/attachments";
 const isTaskMode = () => wiz.mode === "analyze" || wiz.mode === "scaffold";
+const hasHostedInfo = () => isTaskMode() && !!state.taskCommands?.hosted_info;
+const taskUrlActive = (d) => hasHostedInfo() && !!d?.taskUrlOpen;
+const needsTaskClone = (d) =>
+  hasHostedInfo() &&
+  d?.taskDb?.status === "ok" &&
+  !!d.taskDb.info?.repository &&
+  !d.taskDb.info.cloned &&
+  d.cwd === d.taskDb.info.repo_path;
+function resetTaskDb(d) {
+  d.taskDb = { status: "idle", info: null, error: "", code: "", seq: (d.taskDb?.seq || 0) + 1 };
+}
+function renderTaskUrl(d) {
+  const open = taskUrlActive(d);
+  $("#taskUrlPanel").hidden = !open;
+  if (!open) return;
+  if ($("#taskDbUrl").value !== d.taskDbUrl) $("#taskDbUrl").value = d.taskDbUrl || "";
+  $("#taskDbCheck").disabled = !d.taskDbUrl?.trim() || d.taskDb?.status === "checking";
+  renderTaskDbStatus(d.taskDb);
+}
+function renderTaskDbStatus(db) {
+  const elStatus = $("#taskDbStatus");
+  if (!db || db.status === "idle") {
+    elStatus.hidden = true;
+    elStatus.replaceChildren();
+    return;
+  }
+  elStatus.hidden = false;
+  elStatus.classList.toggle("ok", db.status === "ok");
+  elStatus.classList.toggle("err", db.status === "error");
+  if (db.status === "checking") {
+    elStatus.replaceChildren(el("span", "btn-spin"), el("span", "", T("task.url_checking")));
+    return;
+  }
+  if (db.status === "error") {
+    if (db.code === "reason") return renderTaskDbReason(elStatus);
+    const nodes = [el("span", "", `✕ ${db.code === "auth" ? T("task.url_auth") : db.error}`)];
+    if (db.code === "auth") {
+      const btn = el("button", "btn sm", T("task.url_signin"));
+      btn.type = "button";
+      btn.onclick = () => signInTaskDb();
+      nodes.push(btn);
+    }
+    elStatus.replaceChildren(...nodes);
+    return;
+  }
+  const info = db.info;
+  const parts = [
+    info.platform,
+    info.version,
+    info.repository && (info.branch ? `${info.repository} (${info.branch})` : info.repository),
+  ].filter(Boolean);
+  const nodes = [el("span", "", `✓ ${parts.join(" · ") || info.name}`)];
+  if (info.repository) {
+    nodes.push(el("span", "task-url-badge", T(info.cloned ? "task.url_cloned" : "task.url_to_clone")));
+  } else {
+    nodes.push(el("span", "hint", T("task.url_no_repo")));
+  }
+  elStatus.replaceChildren(...nodes);
+}
+function renderTaskDbReason(elStatus) {
+  elStatus.classList.remove("err");
+  const inp = el("input", "input");
+  inp.type = "text";
+  inp.placeholder = T("task.url_reason_ph");
+  inp.value = wiz.draft?.taskDbReason || "";
+  const submit = () => {
+    const val = inp.value.trim();
+    if (!val || !wiz.draft) return;
+    wiz.draft.taskDbReason = val;
+    checkTaskDbUrl(val);
+  };
+  inp.oninput = () => {
+    if (wiz.draft) wiz.draft.taskDbReason = inp.value;
+  };
+  inp.onkeydown = (e) => {
+    if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      submit();
+    }
+  };
+  const btn = el("button", "btn sm", T("task.url_reason_go"));
+  btn.type = "button";
+  btn.onclick = submit;
+  elStatus.replaceChildren(el("span", "", T("task.url_reason")), inp, btn);
+  queueMicrotask(() => inp.focus());
+}
+function defaultTaskDbReason(d) {
+  if (d.taskDbReason?.trim()) return d.taskDbReason.trim();
+  const id = taskIdOf(d.taskId) || taskCopy?.task || "";
+  return id ? `Task #${id}` : "";
+}
+async function checkTaskDbUrl(explicitReason = "") {
+  const d = wiz.draft;
+  if (!d) return;
+  const target = (d.taskDbUrl || "").trim();
+  if (!target) return;
+  const reason = explicitReason.trim() || defaultTaskDbReason(d) || null;
+  const seq = (d.taskDb?.seq || 0) + 1;
+  d.taskDb = { status: "checking", info: null, error: "", code: "", seq };
+  renderWizard();
+  try {
+    const info = await invoke("hosted_db_info", { target, reason });
+    if (wiz.draft !== d || d.taskDb?.seq !== seq) return;
+    d.taskDb = { status: "ok", info, error: "", code: "", seq };
+    d.cwd = info.repo_path || "";
+  } catch (err) {
+    if (wiz.draft !== d || d.taskDb?.seq !== seq) return;
+    const code = typeof err === "object" && err?.code ? err.code : "error";
+    const msg = typeof err === "object" && err?.message ? err.message : String(err);
+    d.taskDb = { status: "error", info: null, error: msg, code, seq };
+    d.cwd = "";
+  }
+  renderWizard();
+}
+function signInTaskDb() {
+  const target = (wiz.draft?.taskDbUrl || "").trim();
+  if (!target) return;
+  runOdevTask(T("task.title_signin"), ["info", target], (ok) => {
+    if (ok === true && wiz.draft?.taskDbUrl?.trim() === target) checkTaskDbUrl();
+  });
+}
 function taskArgs(d, docs) {
   // The analysis command is `analysis` in today's plugins, `analyze` in older ones.
   const name = wiz.mode === "analyze" ? state.taskCommands?.analyze || "analyze" : wiz.mode;
@@ -6441,6 +6562,9 @@ function initWizDraft(cwd) {
     dbConfirm: "",
     version: "",
     prompt: "",
+    taskUrlOpen: false,
+    taskDbUrl: "",
+    taskDb: { status: "idle", info: null, error: "", auth: false, seq: 0 },
     files: [], // documents to hand over: { name, path } picked or dropped, { name, data } pasted
     feed: {
       url: "",
@@ -6669,6 +6793,8 @@ function wizSecretsBlocked(d) {
  * Both labels stay in the button, one hidden, so it keeps its width and Cancel does not move under the pointer. */
 function renderWizNextLabel() {
   const btn = $("#wizNext");
+  const lbl = $("#wizNextLabel");
+  if (lbl) lbl.textContent = T(needsTaskClone(wiz.draft) ? "task.clone_start" : "wiz.launch");
   const scanning = wiz.mode === "conv" && !!wizScan.sig && wizScan.status === "running";
   btn.classList.toggle("busy", scanning);
   btn.setAttribute("aria-busy", String(scanning));
@@ -6738,7 +6864,7 @@ function scheduleWizScan(d, risky) {
 }
 async function updateWizRisk() {
   const d = wiz.draft;
-  const r = await workdirRisk(d.cwd);
+  const r = needsTaskClone(d) ? null : await workdirRisk(d.cwd);
   if (wiz.draft !== d) return;
   const risky = !!r?.risky;
   const box = $("#wizRisk");
@@ -6754,7 +6880,7 @@ async function updateWizRisk() {
   // A task has no playground to fall back on: Start waits for a folder, and says so.
   const needCwd = isTaskMode() && !d.cwd;
   $("#wizCwdHint").classList.toggle("need", needCwd);
-  if (needCwd) $("#wizNext").title = T("wiz.cwd_required");
+  if (needCwd) $("#wizNext").title = T(taskUrlActive(d) ? "task.url_required" : "wiz.cwd_required");
   $("#wizNext").disabled = risky || needCwd || (wiz.mode === "conv" && (wizDbBlocked(d) || wizSecretsBlocked(d)));
   if (!risky) return;
   const example = `${shortPath(r.resolved)}/<project>`;
@@ -6809,10 +6935,12 @@ function renderWizard() {
     $("#wizYoloBox").hidden = true;
     renderWizAgent(d);
     renderWizCwd(d);
+    renderTaskUrl(d);
     renderWizTask(d);
     fillFileList($("#taskFiles"));
     return updateWizRisk();
   }
+  renderTaskUrl(d);
   renderWizAgent(d);
   renderWizCwd(d);
   renderWizAccess(d);
@@ -7019,6 +7147,7 @@ function renderWizCwd(d) {
     c.title = o.v ? `${o.s}` : o.s;
     c.onclick = () => {
       setWizCwd(d, o.v);
+      d.taskUrlOpen = false;
       wiz.dirty = true;
       if (wiz.panel === "folder") wiz.panel = "";
       renderWizard();
@@ -7039,6 +7168,17 @@ function renderWizCwd(d) {
   const other = el("button", "choice other", T("wiz.other_folder"));
   other.onclick = () => $("#wizPickCwd").click();
   box.append(other);
+  if (hasHostedInfo()) {
+    const byUrl = el("button", "choice other", T("task.from_url"));
+    byUrl.setAttribute("aria-expanded", String(!!d.taskUrlOpen));
+    byUrl.classList.toggle("active", !!d.taskUrlOpen);
+    byUrl.onclick = () => {
+      d.taskUrlOpen = !d.taskUrlOpen;
+      renderWizard();
+      if (d.taskUrlOpen) $("#taskDbUrl").focus();
+    };
+    box.append(byUrl);
+  }
 }
 function renderWizAccess(d) {
   // Same grid of pills as Working folder, with multi-select (dashed accent border when active).
@@ -7071,6 +7211,7 @@ $("#wizPickCwd").onclick = async () => {
   const p = await pickDir();
   if (p) {
     setWizCwd(wiz.draft, p);
+    wiz.draft.taskUrlOpen = false;
     wiz.dirty = true;
     renderWizard();
     renderTabs();
@@ -7121,7 +7262,8 @@ $("#wizNext").onclick = async () => {
 
 /** True when the dialog cannot go on yet; the reason is then shown in it. */
 async function wizBlocked(draft) {
-  if ((wiz.mode === "conv" || isTaskMode()) && (await workdirRisk(draft.cwd))?.risky) return (updateWizRisk(), true);
+  if ((wiz.mode === "conv" || isTaskMode()) && !needsTaskClone(draft) && (await workdirRisk(draft.cwd))?.risky)
+    return (updateWizRisk(), true);
   if (wiz.mode === "conv" && wizSecretsBlocked(draft)) return (updateWizRisk(), true);
   if (wiz.mode === "feed" && feedMissing(draft.feed)) return true;
   if (isTaskMode() && !draft.cwd) return (updateWizRisk(), true);
@@ -7141,10 +7283,40 @@ function wizPreScan(draft) {
 async function launchWizTask(mode, draft) {
   savePrefs();
   const docs = draft.files.length ? await stageAttachments(draft) : undefined;
+  const args = taskArgs(draft, docs);
   // The documents' folder stays one of the conversation's: a restart or a resume opens it again.
   const opts = { conv: true, cli: draft.cli, dirs: docs?.names.length ? [docs.dir] : [] };
-  return runOdevTask(T(`task.title_${mode}`), taskArgs(draft, docs), undefined, draft.cwd, opts);
+  const start = () => runOdevTask(T(`task.title_${mode}`), args, undefined, draft.cwd, opts);
+  if (!needsTaskClone(draft)) return start();
+  const info = draft.taskDb.info;
+  const cloneArgs = ["clone", info.target];
+  if (info.branch) cloneArgs.push("-b", info.branch);
+  return runOdevTask(T("task.title_clone", { name: info.name }), cloneArgs, (ok) => {
+    if (ok === true) start();
+  });
 }
+$("#taskDbUrl").oninput = (e) => {
+  const d = wiz.draft;
+  if (!d) return;
+  d.taskDbUrl = e.target.value;
+  if (d.taskDb?.status !== "idle") {
+    const prevPath = d.taskDb.info?.repo_path;
+    resetTaskDb(d);
+    if (prevPath && d.cwd === prevPath) d.cwd = "";
+  }
+  renderWizard();
+};
+$("#taskDbUrl").onkeydown = (e) => {
+  if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) {
+    e.preventDefault();
+    checkTaskDbUrl();
+  }
+};
+$("#taskDbUrl").onblur = () => {
+  const d = wiz.draft;
+  if (d && taskUrlActive(d) && d.taskDbUrl?.trim() && d.taskDb?.status === "idle") checkTaskDbUrl();
+};
+$("#taskDbCheck").onclick = () => checkTaskDbUrl();
 
 function launchWizFeed(draft) {
   const keep = { ...draft.feed };

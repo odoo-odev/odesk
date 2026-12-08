@@ -375,6 +375,20 @@
                         <span class="hint" id="wizCwdHint"></span>
                       </div>
                       <div class="choices" id="wizCwds"></div>
+                      <div class="task-url-panel" id="taskUrlPanel" hidden>
+                        <div class="row">
+                          <input
+                            class="input"
+                            id="taskDbUrl"
+                            type="text"
+                            autocomplete="off"
+                            spellcheck="false"
+                            data-i18n-placeholder="task.url_ph"
+                          />
+                          <button class="btn sm" id="taskDbCheck" type="button" data-i18n="task.url_check">Check</button>
+                        </div>
+                        <p class="task-url-status" id="taskDbStatus" role="status" aria-live="polite" hidden></p>
+                      </div>
                       <div class="risk" id="wizRisk" role="alert" hidden></div>
                       <button class="btn sm" id="wizPickCwd" hidden data-i18n="wiz.pick_other">Choose another folder…</button>
                     </div>
@@ -502,7 +516,8 @@
                     <button class="btn" id="wizCancel" hidden data-i18n="wiz.cancel">Cancel</button>
                     <button class="btn primary" id="wizNext">
                       <span class="go"
-                        ><span data-i18n="wiz.launch">▶ Start</span><kbd class="go-key" data-i18n="wiz.launch_key">Ctrl+Enter</kbd></span
+                        ><span id="wizNextLabel" data-i18n="wiz.launch">▶ Start</span
+                        ><kbd class="go-key" data-i18n="wiz.launch_key">Ctrl+Enter</kbd></span
                       >
                       <span class="wait"><span class="btn-spin"></span><span data-i18n="sec.checking">Checking for secrets…</span></span>
                     </button>

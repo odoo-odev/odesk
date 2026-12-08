@@ -3985,6 +3985,44 @@ body.open-tabs #newConvWrap {
   color: var(--ok);
   font-weight: 600;
 }
+.task-url-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+.task-url-panel .row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.task-url-panel .input {
+  flex: 1;
+  min-width: 0;
+}
+.task-url-status {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.task-url-status.ok {
+  color: var(--ok);
+}
+.task-url-status.err {
+  color: var(--err);
+}
+.task-url-badge {
+  font-size: 0.74rem;
+  font-weight: 500;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  opacity: 0.85;
+}
 
 /* folder under each tab's title (Settings → Interface → Folder under the tabs) */
 .tab.two-lines {

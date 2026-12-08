@@ -646,10 +646,12 @@ pub struct TaskCommands {
     /// the analysis is then delivered to that task, and the session may write to it.
     analyze_task: bool,
     scaffold: bool,
+    /// Whether `odev-plugin-hosted` is loaded and extends `odev info` for remote databases.
+    hosted_info: bool,
 }
 
 /// Whether the installed odev has `analysis` (or `analyze`) / `scaffold` taking a pasted
-/// task (`--paste`).
+/// task (`--paste`), and whether `odev-plugin-hosted` extends `odev info`.
 /// Read from odev's own command index (`~/.config/odev/odev-commands.json`) and the
 /// source files it points at: the paste flag is not in the index.
 #[tauri::command]
@@ -684,6 +686,15 @@ pub fn task_commands() -> TaskCommands {
             })
         })
     };
+    let hosted_info = commands["info"]["sources"]
+        .as_array()
+        .is_some_and(|sources| {
+            sources.iter().any(|s| {
+                s["path"]
+                    .as_str()
+                    .is_some_and(|p| p.contains("odev_plugin_hosted"))
+            })
+        });
     let analyze = ["analysis", "analyze"]
         .into_iter()
         .find(|name| declares(name, "--paste"));
@@ -691,5 +702,376 @@ pub fn task_commands() -> TaskCommands {
         analyze,
         analyze_task: analyze.is_some_and(|name| declares(name, "\"--task\"")),
         scaffold: declares("scaffold", "--paste"),
+        hosted_info,
+    }
+}
+
+// ---------------------------------------------------------------- hosted database info
+
+const INFO_TIMEOUT: Duration = Duration::from_secs(25);
+
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+pub struct HostedDbInfo {
+    /// Target normalized for `odev info` / `odev clone` (e.g. `acme.odoo.com`).
+    pub target: String,
+    pub name: String,
+    pub version: Option<String>,
+    pub platform: Option<String>,
+    /// `owner/repo` slug from Odoo.sh (or future SaaS JSON), when known.
+    pub repository: Option<String>,
+    pub branch: Option<String>,
+    /// Expected local path under `[paths] repositories` for `repository`.
+    pub repo_path: Option<String>,
+    /// Whether `repo_path/.git` already exists on disk.
+    pub cloned: bool,
+}
+
+/// Normalize a user-entered database URL or name (`https://acme.odoo.com/odoo` -> `acme.odoo.com`).
+fn normalize_db_target(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("Enter a database URL or name".into());
+    }
+    let without_scheme = trimmed
+        .strip_prefix("https://")
+        .or_else(|| trimmed.strip_prefix("http://"))
+        .unwrap_or(trimmed);
+    let host = without_scheme
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or("")
+        .trim();
+    if host.is_empty()
+        || host.len() > 200
+        || host.starts_with('-')
+        || !host
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+    {
+        return Err("Invalid database URL or name".into());
+    }
+    Ok(host.to_string())
+}
+
+/// Split `"odoo-ps/psbe-acme (18.0)"` into `("odoo-ps/psbe-acme", Some("18.0"))`.
+fn parse_custom_repo(raw: &str) -> (Option<String>, Option<String>) {
+    let s = raw.trim();
+    if s.is_empty() || s.eq_ignore_ascii_case("n/a") {
+        return (None, None);
+    }
+    let (repo_part, branch) = match s.find('(') {
+        Some(idx) => {
+            let b = s[idx + 1..].trim_end_matches(')').trim();
+            (s[..idx].trim(), (!b.is_empty()).then(|| b.to_string()))
+        }
+        None => (s, None),
+    };
+    let repo = repo_part.contains('/').then(|| repo_part.to_string());
+    (repo, branch)
+}
+
+/// Parse a box-drawn or whitespace-separated `odev info` table into `(label, value)` pairs.
+fn parse_info_rows(text: &str) -> Vec<(String, String)> {
+    let mut rows = Vec::new();
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || is_log_line(trimmed) {
+            continue;
+        }
+        // Rich table rows use `│ Key │ Value │` or `┃ ... ┃`.
+        if trimmed.starts_with('│') || trimmed.starts_with('┃') {
+            let sep = if trimmed.starts_with('│') {
+                '│'
+            } else {
+                '┃'
+            };
+            let cells: Vec<&str> = trimmed
+                .trim_matches(sep)
+                .split(sep)
+                .map(str::trim)
+                .collect();
+            if cells.len() >= 2 && !cells[0].is_empty() && !cells[1].is_empty() {
+                rows.push((cells[0].to_string(), cells[1].to_string()));
+            }
+            continue;
+        }
+        // Fallback for borderless Rich tables: `Key   Value` (2+ spaces).
+        if let Some((k, v)) = trimmed.split_once("  ") {
+            let k = k.trim();
+            let v = v.trim();
+            if !k.is_empty() && !v.is_empty() {
+                rows.push((k.to_string(), v.to_string()));
+            }
+        }
+    }
+    rows
+}
+
+fn parse_info_json(target: &str, text: &str) -> Option<HostedDbInfo> {
+    let start = text.find('{')?;
+    let val: serde_json::Value = serde_json::from_str(&text[start..]).ok()?;
+    let hosting = val.get("hosting");
+    let git = val.get("git");
+    let name = hosting
+        .and_then(|h| h.get("name"))
+        .or_else(|| val.get("name"))
+        .and_then(|v| v.as_str())
+        .unwrap_or(target)
+        .to_string();
+    let version = hosting
+        .and_then(|h| h.get("version"))
+        .or_else(|| val.get("version"))
+        .and_then(|v| v.as_str())
+        .map(str::to_string);
+    let platform = hosting
+        .and_then(|h| h.get("platform"))
+        .or_else(|| val.get("platform"))
+        .and_then(|v| v.as_str())
+        .map(str::to_string);
+    let (repo_from_custom, branch_from_custom) = git
+        .and_then(|g| g.get("custom"))
+        .and_then(|v| v.as_str())
+        .map(parse_custom_repo)
+        .unwrap_or((None, None));
+    let repository = val
+        .get("repository")
+        .and_then(|v| v.as_str())
+        .map(str::to_string)
+        .or(repo_from_custom);
+    let branch = val
+        .get("branch")
+        .and_then(|v| v.as_str())
+        .map(str::to_string)
+        .or(branch_from_custom);
+    Some(HostedDbInfo {
+        target: target.to_string(),
+        name,
+        version,
+        platform,
+        repository,
+        branch,
+        repo_path: None,
+        cloned: false,
+    })
+}
+
+fn parse_odev_info(target: &str, raw: &str) -> Option<HostedDbInfo> {
+    if let Some(info) = parse_info_json(target, raw) {
+        return Some(info);
+    }
+    let rows = parse_info_rows(raw);
+    let field = |label: &str| {
+        rows.iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(label))
+            .map(|(_, v)| v.clone())
+    };
+    let name = field("Name")?;
+    let version = field("Version");
+    let platform = field("Hosting");
+    let (repository, branch) = field("Custom")
+        .map(|v| parse_custom_repo(&v))
+        .unwrap_or((None, None));
+    Some(HostedDbInfo {
+        target: target.to_string(),
+        name,
+        version,
+        platform,
+        repository,
+        branch,
+        repo_path: None,
+        cloned: false,
+    })
+}
+
+#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
+pub struct HostedDbError {
+    pub code: &'static str,
+    pub message: String,
+}
+
+impl HostedDbError {
+    fn other(message: impl Into<String>) -> Self {
+        Self {
+            code: "error",
+            message: message.into(),
+        }
+    }
+
+    fn auth(message: impl Into<String>) -> Self {
+        Self {
+            code: "auth",
+            message: message.into(),
+        }
+    }
+
+    fn reason(message: impl Into<String>) -> Self {
+        Self {
+            code: "reason",
+            message: message.into(),
+        }
+    }
+}
+
+/// Extract a concise, user-readable error from `odev info` output, flagging interactive prompts.
+fn summarize_info_error(raw: &str) -> HostedDbError {
+    if raw.contains("Login reason") && raw.contains("in non-interactive mode") {
+        return HostedDbError::reason("Support login reason required (e.g. task ID).");
+    }
+    if raw.contains("in non-interactive mode")
+        || raw.contains("Failed to log in")
+        || raw.contains("Wrong login/password")
+    {
+        return HostedDbError::auth("Odoo support sign-in required (credentials or 2FA).");
+    }
+    let lines: Vec<&str> = raw
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    if let Some(err) = lines.iter().rev().find(|l| l.starts_with("[-]")) {
+        let cleaned = err.trim_start_matches("[-]").trim();
+        if !cleaned.is_empty() && !cleaned.contains("unhandled exception") {
+            return HostedDbError::other(cleaned);
+        }
+    }
+    if raw.contains("JSONDecodeError") || raw.contains("Expecting value") {
+        return HostedDbError::other("Database not found or unreachable on Odoo support.");
+    }
+    if let Some(msg) = lines
+        .iter()
+        .find(|l| l.contains("not found") || l.contains("does not exist") || l.contains("Error"))
+    {
+        return HostedDbError::other(*msg);
+    }
+    HostedDbError::other("Could not fetch information for this database.")
+}
+
+fn attach_local_repo(mut info: HostedDbInfo, root: &Path) -> HostedDbInfo {
+    if let Some(repo) = &info.repository {
+        let path = root.join(repo);
+        info.cloned = path.join(".git").exists();
+        info.repo_path = Some(path.display().to_string());
+    }
+    info
+}
+
+/// Query `odev info` for a remote/hosted database URL or name and check if its repository
+/// is already cloned under `[paths] repositories`.
+#[tauri::command]
+pub async fn hosted_db_info(
+    target: String,
+    reason: Option<String>,
+) -> Result<HostedDbInfo, HostedDbError> {
+    let normalized = normalize_db_target(&target).map_err(HostedDbError::other)?;
+    let reason = reason
+        .map(|r| r.trim().to_string())
+        .filter(|r| !r.is_empty());
+    tauri::async_runtime::spawn_blocking(move || {
+        let reason_env = reason
+            .as_deref()
+            .map(|r| format!("ODEV_LOGIN_REASON={} ", shell_quote(r)))
+            .unwrap_or_default();
+        let cmd = format!(
+            "ODEV_NON_INTERACTIVE=1 {reason_env}odev info {}",
+            shell_quote(&normalized)
+        );
+        let out = run_with(&cmd, INFO_TIMEOUT);
+        if !out.ok() {
+            return Err(summarize_info_error(&out.text));
+        }
+        let info = parse_odev_info(&normalized, &out.text)
+            .ok_or_else(|| summarize_info_error(&out.text))?;
+        Ok(attach_local_repo(info, &crate::skills::repositories_root()))
+    })
+    .await
+    .map_err(|e| HostedDbError::other(format!("Task failed: {e}")))?
+}
+
+#[cfg(test)]
+mod hosted_info_tests {
+    use super::*;
+
+    #[test]
+    fn normalizes_urls_and_rejects_bad_input() {
+        assert_eq!(
+            normalize_db_target("https://acme.odoo.com/odoo/tasks/123").unwrap(),
+            "acme.odoo.com"
+        );
+        assert_eq!(normalize_db_target("  acme  ").unwrap(), "acme");
+        assert!(normalize_db_target("").is_err());
+        assert!(normalize_db_target("-f").is_err());
+        assert!(normalize_db_target("acme; rm -rf /").is_err());
+    }
+
+    #[test]
+    fn parses_paas_table_with_custom_repo() {
+        let out = "\
+[i] Loading commands
+          ACME
+ Name              acme-main-12345
+ Version           18.0
+ Edition           Enterprise
+ Hosting           Odoo.sh (PaaS)
+
+      Git Revisions
+ Odoo              odoo/odoo (abc123)
+ Custom            odoo-ps/psbe-acme (18.0)
+";
+        let info = parse_odev_info("acme.odoo.com", out).unwrap();
+        assert_eq!(info.name, "acme-main-12345");
+        assert_eq!(info.version.as_deref(), Some("18.0"));
+        assert_eq!(info.platform.as_deref(), Some("Odoo.sh (PaaS)"));
+        assert_eq!(info.repository.as_deref(), Some("odoo-ps/psbe-acme"));
+        assert_eq!(info.branch.as_deref(), Some("18.0"));
+    }
+
+    #[test]
+    fn parses_saas_boxed_table_without_custom_repo() {
+        let out = "\
+│ Name    │ acme-saas           │
+│ Version │ saas-19.2           │
+│ Hosting │ Odoo Online (SaaS)  │
+│ Custom  │ N/A                 │
+";
+        let info = parse_odev_info("acme-saas.odoo.com", out).unwrap();
+        assert_eq!(info.name, "acme-saas");
+        assert_eq!(info.version.as_deref(), Some("saas-19.2"));
+        assert_eq!(info.platform.as_deref(), Some("Odoo Online (SaaS)"));
+        assert_eq!(info.repository, None);
+        assert_eq!(info.branch, None);
+    }
+
+    #[test]
+    fn parses_json_output_forward_compat() {
+        let out = r#"[i] Loading commands
+{"hosting":{"name":"acme","version":"18.0","platform":"Odoo.sh (PaaS)"},"git":{"custom":"odoo-ps/acme (staging)"}}"#;
+        let info = parse_odev_info("acme.odoo.com", out).unwrap();
+        assert_eq!(info.name, "acme");
+        assert_eq!(info.repository.as_deref(), Some("odoo-ps/acme"));
+        assert_eq!(info.branch.as_deref(), Some("staging"));
+    }
+
+    #[test]
+    fn summarizes_json_decode_error_cleanly() {
+        let raw =
+            "[-] Execution failed due to an unhandled exception:\nJSONDecodeError: Expecting value";
+        let err = summarize_info_error(raw);
+        assert_eq!(err.code, "error");
+        assert!(err.message.contains("not found"));
+    }
+
+    #[test]
+    fn detects_interactive_auth_prompt() {
+        let raw =
+            "[-] Cannot answer 'Login:' in non-interactive mode: no default answer to fall back on";
+        let err = summarize_info_error(raw);
+        assert_eq!(err.code, "auth");
+    }
+
+    #[test]
+    fn detects_login_reason_prompt() {
+        let raw = "[-] Cannot answer 'Login reason (i.e. task ID):' in non-interactive mode: no default answer to fall back on";
+        let err = summarize_info_error(raw);
+        assert_eq!(err.code, "reason");
     }
 }

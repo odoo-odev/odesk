@@ -35,6 +35,8 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   l'ouvrir dans une fenêtre, modifier les profils.
 - **Autres façons de démarrer** dans la flèche ▾ à côté de `+` (ou de « + Nouvelle conversation ») : analyser une tâche,
   écrire le module, remplir une base de démo ; l'assistant s'ouvre directement sur ce choix, `+` seul ouvre une conversation.
+  Quand `odev-plugin-hosted` est installé, **Depuis une URL Odoo…** vérifie l'adresse d'une base (`odev info`), sélectionne
+  son dépôt s'il est déjà cloné, ou le clone (`odev clone`) avant de démarrer.
 - **Terminal intégré** qui lance `odev ai`, donc le sandbox bwrap / seatbelt d'odev ; dossiers ajoutés par conversation ; une nouvelle conversation, l'analyse et le scaffold d'une tâche acceptent des documents (PDF,
   captures…), copiés hors du dossier de travail (pas de risque de les commiter) et ouverts à l'agent (`-d`), gardés avec
   la conversation (une relance les rouvre) et supprimés après 30 jours sans usage. Une description copiée depuis Odoo est signalée dans l'assistant, avec le n° de la tâche quand le
