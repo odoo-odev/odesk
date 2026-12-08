@@ -3739,6 +3739,71 @@ body.open-tabs #newConvWrap {
   margin: 0;
   font-size: 0.76rem;
 }
+/* A conversation's folder, other folders and database: one line of chips under the message, each
+   opening its panel below. */
+.wiz-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  max-width: 260px;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-2);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.chip-btn:hover {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+}
+.chip-btn[aria-expanded="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface-2));
+}
+.chip-btn.quiet {
+  border-style: dashed;
+  background: transparent;
+  color: var(--muted);
+}
+.chip-btn.warn {
+  border-color: var(--warn);
+}
+.chip-btn .ic,
+.chip-btn .chip-caret {
+  display: inline-grid;
+  flex: none;
+}
+.chip-btn .ic .i {
+  width: 14px;
+  height: 14px;
+}
+.chip-btn .chip-caret .i {
+  width: 12px;
+  height: 12px;
+  opacity: 0.6;
+  transition: transform 0.12s;
+}
+.chip-btn[aria-expanded="true"] .chip-caret .i {
+  transform: rotate(180deg);
+}
+.chip-l {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* No panel open: no empty gap under the chips. */
+.new-tab .wiz-panels:not(:has(> :not([hidden]))) {
+  display: none;
+}
 .wiz .choices {
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 6px;

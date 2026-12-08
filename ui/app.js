@@ -149,6 +149,8 @@ const ICONS = {
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>',
   undo: '<path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  database:
+    '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
   hash: '<path d="M5 9h15M4 15h15M10 4L8 20M16 4l-2 16"/>',
   paperclip: '<path d="M20 11l-8.5 8.5a5 5 0 0 1-7-7L13 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L14 7"/>',
   eye: '<path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7z"/><circle cx="12" cy="12" r="2.5"/>',
@@ -6171,7 +6173,8 @@ $("#popApply").onclick = async () => {
 // conversation, then on the mode last started. The Odoo database or version, if any, is
 // simply said in the first message.
 const WIZ_STEPS = { conv: ["cwd"], feed: ["feed"], analyze: ["task"], scaffold: ["task"] };
-const wiz = { mode: "conv", step: 0, draft: null, targets: null, open: false, active: false, dirty: false };
+// panel: the chip of a conversation whose settings are open under the message (folder, dirs, db).
+const wiz = { mode: "conv", step: 0, panel: "", draft: null, targets: null, open: false, active: false, dirty: false };
 const wizStep = () => WIZ_STEPS[wiz.mode][wiz.step];
 const wizVisible = () => wiz.active || !state.current;
 
@@ -6267,6 +6270,7 @@ function initWizDraft(cwd) {
   }
   wiz.mode = "conv";
   wiz.step = 0;
+  wiz.panel = "";
   wiz.dirty = false;
   resetWizScan();
   wiz.draft = {
@@ -6321,7 +6325,8 @@ function focusWizard() {
   syncConvBar();
   checkTaskCopy();
   renderTip();
-  $("#wizNext").focus();
+  // A conversation starts with what to ask: the cursor waits there.
+  $(wiz.mode === "conv" ? "#wizPrompt" : "#wizNext").focus();
 }
 /** `mode`: conv, or one of the other ways to start picked in the ▾ menu of "+". */
 function openWizard(cwd, mode = "conv") {
@@ -6583,6 +6588,13 @@ async function updateWizRisk() {
   const risky = !!r?.risky;
   const box = $("#wizRisk");
   box.hidden = !risky;
+  $("#wizChips .chip-folder")?.classList.toggle("warn", risky);
+  // Start waits on the folder: its panel opens, to say why.
+  if (risky && wiz.mode === "conv" && wiz.panel !== "folder") {
+    wiz.panel = "folder";
+    $("#wizFolder").hidden = false;
+    $("#wizChips .chip-folder")?.setAttribute("aria-expanded", "true");
+  }
   if (wizVisible()) scheduleWizScan(d, risky);
   // A task has no playground to fall back on: Start waits for a folder, and says so.
   const needCwd = isTaskMode() && !d.cwd;
@@ -6628,7 +6640,9 @@ function renderWizard() {
   renderWizNextLabel();
   $("#wizNext").disabled = wiz.mode === "conv" && (wizDbBlocked(d) || wizSecretsBlocked(d));
   $("#wizCancel").hidden = state.terms.size === 0;
-  $("#wizFolder").hidden = step === "feed";
+  // For a conversation the folder is a chip's panel; a task always shows it.
+  $("#wizFolder").hidden = step === "feed" || (step === "cwd" && wiz.panel !== "folder");
+  $("#wizDirsPanel").hidden = wiz.panel !== "dirs";
   if (step !== "cwd") $("#wizSecrets").hidden = true;
   if (step === "feed") {
     $("#wizAgentRow").hidden = true;
@@ -6648,6 +6662,7 @@ function renderWizard() {
   renderWizCwd(d);
   renderWizAccess(d);
   renderWizDb(d);
+  renderWizChips(d);
   $("#wizPrompt").value = d.prompt;
   // Yolo is offered only once authorized (command line) and allowed in Settings → Advanced;
   // ticked in advance only where the folder or its group starts with it.
@@ -6690,7 +6705,7 @@ function wizDbOptions(d) {
 }
 function renderWizDb(d) {
   const box = $("#wizDb");
-  box.hidden = !wizDatabases().length;
+  box.hidden = !wizDbOffered(d) || wiz.panel !== "db";
   if (box.hidden) return;
   const mode = d.dbMode || "none";
   $$("#wizDbMode button").forEach((b) => b.setAttribute("aria-checked", b.dataset.val === mode));
@@ -6763,6 +6778,38 @@ function auditDbChoice(d) {
     },
   }).catch(() => {});
 }
+/** The database is offered when there are local ones, unless the folder's profile turned its
+ * Odoo features off (a personal profile). */
+const wizDbOffered = (d) => wizDatabases().length > 0 && profileForCwd(d.cwd)?.odoo_features !== false;
+function wizChip(panel, ic, label, cls = "") {
+  const b = el("button", `chip-btn chip-${panel}${cls ? ` ${cls}` : ""}`);
+  b.type = "button";
+  b.setAttribute("aria-expanded", String(wiz.panel === panel));
+  b.append(icon(ic), el("span", "chip-l", label), icon("chevron", "chip-caret"));
+  b.onclick = () => {
+    wiz.panel = wiz.panel === panel ? "" : panel;
+    renderWizard();
+  };
+  return b;
+}
+function wizDbLabel(d) {
+  if (!d.db) return T((d.dbMode || "none") === "none" ? "wiz.chip_no_db" : "wiz.db_pick");
+  return d.dbMode === "demo" ? `${T("wiz.db_demo")} · ${d.db}` : d.db;
+}
+/** The conversation's settings in one line under the message: each chip says the current choice
+ * and opens its panel below. */
+function renderWizChips(d) {
+  const folder = d.cwd ? baseName(d.cwd) : T("wiz.playground");
+  const n = d.dirs.length;
+  const dirs = T(n ? `wiz.chip_dirs_${n === 1 ? "one" : "other"}` : "wiz.chip_add_dirs", { n });
+  const chips = [
+    wizChip("folder", "folder", folder),
+    wizChip("dirs", "folder-plus", dirs, d.dirs.length ? "" : "quiet"),
+  ];
+  if (wizDbOffered(d)) chips.push(wizChip("db", "database", wizDbLabel(d), wizDbBlocked(d) ? "warn" : ""));
+  $("#wizChips").replaceChildren(...chips);
+  $("#wizChips .chip-folder").title = d.cwd ? shortPath(d.cwd) : T("wiz.playground_sub");
+}
 const syncWizTop = () => ($(".wiz-top").hidden = $(".wiz-mode").hidden && $("#wizAgentRow").hidden);
 /** The AI to start, offered when Settings → Interface → "Conversations from" lists several. */
 function renderWizAgent(d) {
@@ -6818,6 +6865,7 @@ function renderWizCwd(d) {
     c.onclick = () => {
       setWizCwd(d, o.v);
       wiz.dirty = true;
+      if (wiz.panel === "folder") wiz.panel = "";
       renderWizard();
       renderTabs();
     };
