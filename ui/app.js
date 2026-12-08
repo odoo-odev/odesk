@@ -10084,8 +10084,6 @@ const TIPS = [
 ];
 let dykTimer;
 function renderTip() {
-  // A welcome when nothing is open yet; beside open conversations it only made the screen longer.
-  $("#dyk").hidden = state.terms.size > 0;
   const n = (((state.prefs.tip || 0) % TIPS.length) + TIPS.length) % TIPS.length;
   const [key, cmd] = TIPS[n];
   $("#dykText").textContent = T(key);

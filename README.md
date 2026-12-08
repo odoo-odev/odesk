@@ -24,7 +24,7 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   la taille du texte de la conversation seule se règle à part (Réglages → Terminal, ou Ctrl+= / Ctrl+-).
 - **Nouvelle conversation** : le message d'abord (le curseur y attend), puis une ligne de pastilles pour le dossier, les
   autres dossiers et la base ; chacune ouvre son panneau en dessous. Ctrl+Entrée démarre de n'importe où (le
-  raccourci est écrit sur Démarrer). « Le saviez-vous ? » n'apparaît que quand aucune conversation n'est ouverte.
+  raccourci est écrit sur Démarrer), avec « Le saviez-vous ? » en dessous.
 - **Profils** (Réglages → Profils, ou le `+` au bout des profils de la liste) : un profil regroupe les conversations de
   certains dossiers (travail, perso…), avec sa couleur, son onglet dans la liste et ses réglages ; ses dossiers se
   choisissent avec le sélecteur, la commande, le navigateur, le prompt de commit et les motifs sont sous « Avancé ».
