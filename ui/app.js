@@ -5292,8 +5292,18 @@ function bpTerminal(key) {
         ...linkEntries(box.hoverLink),
         sel && [T("term.copy"), "", () => copyText(sel), "copy"],
         sel && [T("term.run"), "", () => runSelection(sel), "play"],
-        key !== "out" && [T("term.paste"), "", () => readClip().then((c) => c.text && term.paste(c.text)), "paste"],
-        [T("term.select_all"), "", () => term.selectAll(), "select"],
+        // The menu took the focus: back to the terminal, or Enter would go nowhere until a click.
+        key !== "out" && [
+          T("term.paste"),
+          "",
+          () =>
+            readClip().then((c) => {
+              if (c.text) term.paste(c.text);
+              term.focus();
+            }),
+          "paste",
+        ],
+        [T("term.select_all"), "", () => (term.selectAll(), term.focus()), "select"],
         key === "out" && "-",
         key === "out" && [T("bp.clear"), "", () => term.clear(), "eraser"],
       ],
