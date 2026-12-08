@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.27.1",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "Running a command from a conversation: the command is now shown on its own, in a dark terminal-like box, before you confirm",
+        "fr": "Exécuter une commande depuis une conversation : la commande s'affiche maintenant à part, dans un cadre sombre façon terminal, avant de confirmer"
+      },
+      {
+        "en": "Database of a new conversation: one list instead of None / Demo / Other, with demo databases and customer copies apart; a database without demo data or neutralized is now taken for a customer copy (as in odev) and asks for its name to be typed",
+        "fr": "Base d'une nouvelle conversation : une seule liste au lieu de Aucune / Démo / Autre, bases de démo et copies de client séparées ; une base sans données de démo ou neutralisée est maintenant prise pour une copie de client (comme dans odev) et demande de retaper son nom"
+      }
+    ]
+  },
+  {
     "version": "0.27.0",
     "date": "2026-12-08",
     "items": [
