@@ -2587,6 +2587,46 @@ body.condensed .group {
 .git-out.ko {
   border-color: var(--danger);
 }
+/* running: a light runs round its border, as an endless progress bar. A turning conic gradient
+   behind the box, covered but for a 2px ring by a second layer; the text paints above both. */
+.git-out.running {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-color: transparent;
+}
+.git-out.running::before,
+.git-out.running::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+.git-out.running::before {
+  z-index: -2;
+  /* a square around the box, so the gradient covers its corners while it turns */
+  left: 50%;
+  top: 50%;
+  width: max(200%, 400px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background: conic-gradient(transparent 0 55%, var(--accent) 90%, transparent 100%);
+  animation: spin 1.8s linear infinite;
+}
+.git-out.running::after {
+  z-index: -1;
+  inset: 2px;
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+@media (prefers-reduced-motion: reduce) {
+  .git-out.running {
+    border-color: var(--accent);
+  }
+  .git-out.running::before,
+  .git-out.running::after {
+    display: none;
+  }
+}
 .git-out .git-fix {
   display: block;
   margin-top: 6px;

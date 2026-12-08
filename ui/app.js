@@ -5131,7 +5131,7 @@ async function gitRun(cmd, extra = {}) {
   updateGitButton();
   const out = $("#gitOut");
   out.hidden = false;
-  out.className = "git-out";
+  out.className = "git-out running";
   out.textContent = T(isPush ? "git.push_checking" : "git.running");
   // The Output panel stays closed: it opens on a click, a failure, or a question (runOut).
   const script = await gitScript(cmd, path, extra).catch(() => null);
@@ -5140,7 +5140,7 @@ async function gitRun(cmd, extra = {}) {
     : { ok: false, output: "" };
   gitp.busy = false;
   pushing.delete(path);
-  out.classList.add(res.ok ? "ok" : "ko");
+  out.classList.replace("running", res.ok ? "ok" : "ko");
   // The Output panel already holds what git said: one line here, the tail only for a fetch
   // that failed, as the panel stays closed for it.
   const verdict = res.ok ? T("git.done") : T("git.failed");
