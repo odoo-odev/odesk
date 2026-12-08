@@ -1236,6 +1236,12 @@ body.starting #profileSwitch {
 .field + .field {
   border-top: 1px solid var(--line);
 }
+.field > :first-child {
+  min-width: 0;
+}
+.field > .input:not(.auto) {
+  flex: 0 0 clamp(200px, 48%, 480px);
+}
 .f-lbl {
   font-weight: 500;
 }
