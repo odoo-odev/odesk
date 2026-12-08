@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.24.1",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "Source control: the delete and discard button no longer pushes the stage button onto a line of its own",
+        "fr": "Contrôle de source : le bouton supprimer / annuler ne repousse plus le bouton d'indexation sur une ligne à part"
+      }
+    ]
+  },
+  {
     "version": "0.24.0",
     "date": "2026-12-08",
     "items": [
