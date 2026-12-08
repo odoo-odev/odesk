@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.24.14",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "A conversation started in a folder that is a shortcut to another one now shows in the list (Active included), and its Source control panel finds its repository",
+        "fr": "Une conversation lancée dans un dossier qui est un raccourci vers un autre apparaît bien dans la liste (Active compris), et son panneau Source control trouve son dépôt"
+      }
+    ]
+  },
+  {
     "version": "0.24.13",
     "date": "2026-12-08",
     "items": [
