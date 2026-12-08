@@ -651,21 +651,45 @@ fn listening_for_pids(pids: &[u32], comm_by_pid: &HashMap<u32, String>) -> Vec<L
     services
 }
 
-/// TCP services currently listening inside terminal `id`'s process tree. Off the main
-/// thread: polled every few seconds, it starts `ps` and reads `/proc` (`lsof` on macOS).
+/// A service listening in one terminal's process tree.
+#[derive(serde::Serialize, Clone, Debug)]
+pub struct TerminalService {
+    /// The terminal (conversation or task) whose processes listen.
+    pub id: String,
+    #[serde(flatten)]
+    pub service: ListeningService,
+}
+
+/// TCP services currently listening inside every open terminal's process tree, so that a
+/// server started in one conversation stays reachable from the others. Off the main thread:
+/// polled every few seconds, it starts `ps` once and reads `/proc` (`lsof` on macOS).
 #[tauri::command]
 pub async fn pty_listening_ports(
     state: State<'_, PtyState>,
-    id: String,
-) -> Result<Vec<ListeningService>, String> {
-    let Some(root) = root_pid(&state, &id) else {
+) -> Result<Vec<TerminalService>, String> {
+    let roots: Vec<(String, u32)> = lock(&state)
+        .iter()
+        .filter_map(|(id, pty)| Some((id.clone(), pty.child.process_id()?)))
+        .collect();
+    if roots.is_empty() {
         return Ok(Vec::new());
-    };
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let table = process_table();
-        let order = descendants(root, &table);
-        let comm_by_pid: HashMap<u32, String> = table.into_iter().map(|(p, _, c)| (p, c)).collect();
-        listening_for_pids(&order, &comm_by_pid)
+        let comm_by_pid: HashMap<u32, String> =
+            table.iter().map(|(p, _, c)| (*p, c.clone())).collect();
+        roots
+            .into_iter()
+            .flat_map(|(id, root)| {
+                let order = descendants(root, &table);
+                listening_for_pids(&order, &comm_by_pid)
+                    .into_iter()
+                    .map(move |service| TerminalService {
+                        id: id.clone(),
+                        service,
+                    })
+            })
+            .collect()
     })
     .await
     .map_err(|e| e.to_string())

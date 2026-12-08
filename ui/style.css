@@ -5488,6 +5488,32 @@ body.resizing-v .bp-body {
   gap: 8px;
   min-width: 0;
 }
+.svc-text {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.svc-origin {
+  padding: 0 0 0 15px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.74rem;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.svc-origin.link {
+  cursor: pointer;
+}
+.svc-origin.link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
 .svc-dot {
   width: 7px;
   height: 7px;

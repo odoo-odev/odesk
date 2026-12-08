@@ -9355,7 +9355,6 @@ function linkEntries(uri) {
 }
 
 const servicesState = {
-  key: "",
   list: [],
   open: false,
   seq: 0,
@@ -9389,11 +9388,28 @@ function renderServicesPill() {
   pill.setAttribute("aria-expanded", String(servicesState.open));
 }
 
+/** Which conversation a service runs in: a link to it when it is not the one shown. */
+function serviceOrigin(svc) {
+  if (svc.key && svc.key === state.current?.key) return el("span", "svc-origin", T("svc.this_conv"));
+  if (!svc.key) return el("span", "svc-origin", svc.cwd ? T("svc.in_folder", { folder: baseName(svc.cwd) }) : "");
+  const link = el("button", "svc-origin link", T("svc.in_conv", { title: titleOf(svc.key) }));
+  link.title = T("svc.go_conv");
+  link.onclick = () => {
+    servicesState.open = false;
+    renderServicesDrawer();
+    renderServicesPill();
+    openTabKey(svc.key);
+  };
+  return link;
+}
+
 function serviceRow(svc) {
   const url = `http://localhost:${svc.port}`;
   const row = el("div", "svc-row");
   const info = el("div", "svc-info");
   info.append(el("span", "svc-dot"), el("span", "svc-name", svc.name), el("span", "svc-url mono", url));
+  const text = el("div", "svc-text");
+  text.append(info, serviceOrigin(svc));
 
   const actions = el("div", "svc-actions");
   const openBtn = el("button", "btn sm primary", T("svc.open"));
@@ -9408,7 +9424,7 @@ function serviceRow(svc) {
     }
   };
   actions.append(openBtn, copyBtn);
-  row.append(info, actions);
+  row.append(text, actions);
   return row;
 }
 
@@ -9447,41 +9463,42 @@ function renderServicesDrawer() {
   positionDrawerAbove(drawer, $("#sbServices"));
 }
 
-async function refreshServices() {
-  const cur = state.current;
-  const key = cur?.key || "";
-  const cwd = currentCwd();
-  const termAlive = !!(key && state.terms.get(key)?.alive);
-  const seq = ++servicesState.seq;
-  servicesState.key = key;
+/** The open terminal working in `cwd`, to tie a port published by odev's sandbox to its conversation. */
+function liveKeyIn(cwd) {
+  for (const [key, t] of state.terms) if (t.alive && tabCwd(key) === cwd) return key;
+  return "";
+}
 
+/** Services of every open conversation, not only the one shown: a server started in one stays reachable. */
+async function refreshServices() {
+  const seq = ++servicesState.seq;
   const byPort = new Map();
-  // 1. Ports published by netproxy/netguard for the current working directory.
-  if (cwd) {
-    for (const [, entry] of net.ports) {
-      if (entry.session?.cwd !== cwd) continue;
-      for (const [, outer] of Object.entries(entry.ports || {})) {
-        const port = Number(outer);
-        if (port > 0 && !byPort.has(port)) byPort.set(port, { port, name: "service" });
-      }
+  // 1. Ports published by odev's sandbox, for any conversation.
+  for (const [, entry] of net.ports) {
+    const cwd = entry.session?.cwd || "";
+    for (const outer of Object.values(entry.ports || {})) {
+      const port = Number(outer);
+      if (port > 0 && !byPort.has(port)) byPort.set(port, { port, name: "service", key: liveKeyIn(cwd), cwd });
     }
   }
-  // 2. Ports actively listening inside the active terminal's process tree.
-  if (termAlive) {
+  // 2. Ports listening inside the terminals' processes: they also give the service's name.
+  if ([...state.terms.values()].some((t) => t.alive)) {
     try {
-      const found = await invoke("pty_listening_ports", { id: safeKey(key) });
+      const found = await invoke("pty_listening_ports");
       if (seq !== servicesState.seq) return;
-      if (Array.isArray(found)) {
-        for (const s of found) {
-          byPort.set(s.port, { port: s.port, name: s.name || "service", pid: s.pid });
-        }
+      for (const s of Array.isArray(found) ? found : []) {
+        const key = s.id || "";
+        byPort.set(s.port, { port: s.port, name: s.name || "service", pid: s.pid, key, cwd: tabCwd(key) });
       }
     } catch {
       /* ignore */
     }
   }
   if (seq !== servicesState.seq) return;
-  servicesState.list = [...byPort.values()].sort((a, b) => a.port - b.port);
+  // The conversation shown first, then by port.
+  const cur = state.current?.key || "";
+  const rank = (svc) => (svc.key && svc.key === cur ? 0 : 1);
+  servicesState.list = [...byPort.values()].sort((a, b) => rank(a) - rank(b) || a.port - b.port);
   renderServicesPill();
   renderServicesDrawer();
 }
@@ -9756,9 +9773,10 @@ window.addEventListener("resize", () => {
 });
 
 setInterval(() => {
-  const key = state.current?.key;
   if (document.hidden) return;
-  if ((key && state.terms.get(key)?.alive) || net.ports.size > 0) refreshServices();
+  if ([...state.terms.values()].some((t) => t.alive) || net.ports.size > 0 || servicesState.list.length) {
+    refreshServices();
+  }
 }, 3000);
 
 let statusKey = null;

@@ -42,6 +42,9 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   Les liens (Ctrl+clic dans le terminal, services en écoute) s'ouvrent dans le navigateur choisi (Réglages →
   Interface, ou par profil) ; ceux vers cet ordinateur (`localhost`, un Odoo lancé par l'IA…) peuvent aller dans un
   autre, **Navigateur des liens de test** (un Chromium pour les tests, Chrome pour le reste).
+  La pastille des services en bas de la fenêtre liste les serveurs lancés dans toutes les conversations ouvertes
+  (un Odoo démarré dans l'une reste visible depuis les autres), chacun avec le nom de sa conversation : un clic
+  sur ce nom y emmène.
   Clic droit sur un lien du terminal : l'ouvrir dans le navigateur habituel ou dans celui de test (celui de test en
   premier pour `localhost`), ou le copier.
   Clic droit sur un texte sélectionné → **Exécuter dans un terminal** : après confirmation (la commande est montrée en
