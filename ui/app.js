@@ -8581,6 +8581,8 @@ $("#mcpSave").onclick = async () => {
 const pal = { all: null, items: [], sel: 0 };
 const PAL_MAX = 60;
 const PAL_USE_MAX = 200;
+const PAL_IDLE_CONVS = 15;
+const PAL_KIND_RANK = { tab: 0, conv: 1, new: 2, cmd: 3 };
 function paletteCommands() {
   const cwd = currentCwd();
   return [
@@ -8763,8 +8765,14 @@ function paletteItems(text) {
     const m = words.length ? paletteScore(words, it) : { score: 0, pos: null, subPos: null };
     if (m) scored.push({ ...it, ...m, order, score: m.score + palFrecency(it.id) });
   });
-  scored.sort((a, b) => b.score - a.score || a.order - b.order);
-  return scored.slice(0, PAL_MAX);
+  // Nothing typed: one kind after the other (tabs, conversations, folders, commands), the most
+  // picked first within each, rather than one list where frecency mixes them all up.
+  const rank = (it) => (words.length ? 0 : PAL_KIND_RANK[it.kind]);
+  scored.sort((a, b) => rank(a) - rank(b) || b.score - a.score || a.order - b.order);
+  // ...and only the latest conversations, so that the folders and commands still show below.
+  let convs = 0;
+  const shown = words.length ? scored : scored.filter((it) => it.kind !== "conv" || ++convs <= PAL_IDLE_CONVS);
+  return shown.slice(0, PAL_MAX);
 }
 /** `text` in a span of class `cls`, the characters at `pos` highlighted. */
 function marked(cls, text, pos) {
