@@ -4582,11 +4582,23 @@ function applyGitWidth(saved = snapshotTermScroll()) {
   document.documentElement.style.setProperty("--git-col", `${w + diff}px`);
   requestAnimationFrame(() => restoreTermScroll(saved));
 }
+function syncGitWatch(paths) {
+  const next = dockOpen() ? paths : [];
+  const sig = [...next].sort().join("\0");
+  if (sig === gitp.watchSig) return;
+  gitp.watchSig = sig;
+  invoke("git_watch_repos", { paths: next }).catch(() => {});
+}
 function setDock(open) {
   const saved = snapshotTermScroll();
   $("#gitPanel").hidden = !open;
   document.body.classList.toggle("git-dock", open);
-  if (!open) closeDiff();
+  if (!open) {
+    closeDiff();
+    syncGitWatch([]);
+  }
+  clearInterval(gitp.poll);
+  gitp.poll = open ? setInterval(() => !document.hidden && !gitp.busy && !prTab() && gitRefresh(), 3000) : 0;
   if (!!state.prefs.gitDock !== open) {
     state.prefs.gitDock = open;
     savePrefs();
@@ -4665,6 +4677,7 @@ async function gitRefresh() {
   const statuses = await Promise.all(repos.map((r) => invoke("git_status", { path: r.path }).catch(() => null)));
   if (seq !== gitp.seq) return;
   gitp.repos = repos.map((r, i) => ({ ...r, status: statuses[i] })).filter((r) => r.status);
+  syncGitWatch(gitp.repos.map((r) => r.path));
   // What the button and the push button show follows what was just read.
   for (const r of gitp.repos) {
     const g = gitCache.get(r.path);
@@ -5660,6 +5673,15 @@ async function openInEditor(dir) {
 }
 $("#gitBtn").onclick = () => (dockOpen() ? setDock(false) : openGitPanel());
 $("#gitClose").onclick = () => setDock(false);
+let gitWatchTimer = 0;
+const scheduleGitRefresh = (ms = 300) => {
+  if (!dockOpen() || gitp.busy) return;
+  clearTimeout(gitWatchTimer);
+  gitWatchTimer = setTimeout(() => dockOpen() && !gitp.busy && gitRefresh(), ms);
+};
+listen("git-changed", () => scheduleGitRefresh(300));
+window.addEventListener("focus", () => scheduleGitRefresh(150));
+document.addEventListener("visibilitychange", () => !document.hidden && scheduleGitRefresh(150));
 $("#gitRefresh").onclick = () => {
   if (prTab()) return loadPr();
   // A clone added to the folder since: looked for again.

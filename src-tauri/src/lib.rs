@@ -168,6 +168,7 @@ pub fn run() {
             }
         })
         .manage(pty::PtyState::default())
+        .manage(watch::GitWatch::default())
         .setup(|app| {
             // Before the page reads the conversations' folders: they stop naming what is deleted.
             attachments::prune();
@@ -177,6 +178,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             sessions::list_sessions,
+            watch::git_watch_repos,
             sessions::rename_session,
             search::search_sessions,
             search::export_session,
