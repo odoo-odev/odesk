@@ -813,7 +813,7 @@ const PACKAGES: &[(&str, [&str; 5])] = &[
     ("virtualenv",     ["python3-virtualenv",  "python3-virtualenv","python-virtualenv", "python3-virtualenv",        "virtualenv"]),
     ("git",            ["git",                 "git",               "git",               "git",                       "git"]),
     ("curl",           ["curl",                "curl",              "curl",              "curl",                      "curl"]),
-    ("gitleaks",       ["",                    "gitleaks",          "gitleaks",          "",                          "gitleaks"]),
+    ("gitleaks",       ["",                    "",                  "gitleaks",          "",                          "gitleaks"]),
     // node and rtlcss: npm is a supply-chain risk, so they are reported but never installed.
     ("psql",           ["postgresql",          "postgresql-client", "postgresql",        "postgresql",                "postgresql@16"]),
     ("pg_server",      ["postgresql-server",   "postgresql",        "postgresql",        "postgresql-server",         "postgresql@16"]),
@@ -867,8 +867,8 @@ const RTK_HOOK: &str = "rtk init -g --auto-patch";
 const RTK_VERSION: &str = "v1.3.0";
 const RTK_SCRIPT_SHA256: &str = "421809b558208d823054754db0dafcbf2b47cdf1fee8b78dc7232066048dd844";
 
-/// gitleaks release binary (for distributions without a package: Fedora, openSUSE), pinned to a
-/// release tag with its SHA-256 per architecture. Bump the three together.
+/// gitleaks release binary (for distributions without a package: Debian/Ubuntu, Fedora,
+/// openSUSE), pinned to a release tag with its SHA-256 per architecture. Bump the three together.
 const GITLEAKS_VERSION: &str = "8.30.1";
 const GITLEAKS_SHA256_X64: &str =
     "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb";
@@ -890,9 +890,16 @@ fn extra_fix(item: &str, pm: &str) -> Option<String> {
         // Homebrew installs postgresql@16 keg-only: psql and createuser are not on the PATH
         // until linked, and the probes and the role fix would keep failing.
         ("psql", "brew") => "brew link --force postgresql@16",
-        ("pg_server", "brew") => "brew services start postgresql@16",
-        ("pg_role", "brew") => "createuser -s \"$USER\"",
-        ("pg_role", "dnf" | "apt" | "pacman" | "zypper") => "sudo -u postgres createuser -s \"$USER\"",
+        ("pg_server", "brew") => {
+            "brew services start postgresql@16 \
+             && sh -c 'for i in 1 2 3 4 5 6 7 8 9 10; do pg_isready -q && exit 0; sleep 1; done; pg_isready'"
+        }
+        ("pg_role", "brew") => {
+            "psql -Xw -d postgres -tAc 'select 1' >/dev/null 2>&1 || createuser -s \"$USER\""
+        }
+        ("pg_role", "dnf" | "apt" | "pacman" | "zypper") => {
+            "psql -Xw -d postgres -tAc 'select 1' >/dev/null 2>&1 || sudo -u postgres createuser -s \"$USER\""
+        }
         ("cc", "brew") => "xcode-select --install",
         ("odev", _) => {
             let setup = crate::setup::odev_setup_command();
@@ -912,8 +919,8 @@ fn extra_fix(item: &str, pm: &str) -> Option<String> {
                  && RTK_VERSION={RTK_VERSION} sh \"$f\") && ~/.local/bin/{RTK_HOOK}"
             ))
         }
-        // Not packaged on Fedora or openSUSE: install the pinned release binary into ~/.local/bin.
-        ("gitleaks", "dnf" | "zypper") => {
+        // Not packaged on Debian/Ubuntu, Fedora or openSUSE: install the pinned release binary into ~/.local/bin.
+        ("gitleaks", "apt" | "dnf" | "zypper") => {
             return Some(format!(
                 "(d=$(mktemp -d) && trap 'rm -rf \"$d\"' EXIT \
                  && case $(uname -m) in \
@@ -1049,7 +1056,7 @@ impl Ctx {
         } else {
             "/opt/homebrew".into()
         };
-        for f in ["openldap", "cyrus-sasl"] {
+        for f in ["openldap", "cyrus-sasl", "libxml2", "libxslt", "libpq"] {
             prefixes.push(format!("{brew}/opt/{f}/include"));
         }
         prefixes.push(format!("{brew}/include"));
@@ -1074,17 +1081,24 @@ fn version_probe(c: &Ctx, id: &str) -> (bool, String) {
     (out.ok(), detail)
 }
 
-/// Library asked to `pkg-config`; without `pkg-config` (not installed by default on some
-/// distributions), its header tells whether the library's development files are there.
+/// Library asked to `pkg-config`; when `pkg-config` is missing or misses a keg-only
+/// Homebrew formula, its header tells whether the library's development files are there.
 fn lib_probe(c: &Ctx, id: &str, header: &str) -> (bool, String) {
     let out = c.get(id);
-    if !out.not_found() {
+    if out.ok() {
         return version_probe(c, id);
     }
     match header_probe(c, header) {
         (true, path) => (true, path),
-        (false, detail) => (false, format!("{detail} (pkg-config not found either)")),
+        (false, detail) if out.not_found() => {
+            (false, format!("{detail} (pkg-config not found either)"))
+        }
+        (false, _) => version_probe(c, id),
     }
+}
+
+fn libpq_probe(c: &Ctx, id: &str) -> (bool, String) {
+    lib_probe(c, id, "libpq-fe.h")
 }
 
 fn libxml2_probe(c: &Ctx, id: &str) -> (bool, String) {
@@ -1272,7 +1286,7 @@ const ITEMS: &[(&str, &str, &str, Probe)] = &[
     ("pgvector",       "pgvector (needed to create databases)",     POSTGRES, pgvector_probe),
     ("cc",             "C compiler",                                LIBS,     version_probe),
     ("python_headers", "Python headers (Python.h)",                 LIBS,     python_headers_probe),
-    ("libpq",          "libpq (psycopg2)",                          LIBS,     version_probe),
+    ("libpq",          "libpq (psycopg2)",                          LIBS,     libpq_probe),
     ("libxml2",        "libxml2 (lxml)",                            LIBS,     libxml2_probe),
     ("libxslt",        "libxslt (lxml)",                            LIBS,     libxslt_probe),
     ("ldap",           "OpenLDAP headers (python-ldap)",            LIBS,     ldap_probe),
@@ -1803,6 +1817,27 @@ mod tests {
         assert!(super::pgvector_probe(&brew, "pgvector")
             .1
             .contains("by hand"));
+    }
+
+    #[test]
+    fn gitleaks_uses_pinned_binary_on_apt() {
+        assert!(packages("gitleaks", "apt").is_empty());
+        let fix = extra_fix("gitleaks", "apt").expect("apt gitleaks fix");
+        assert!(fix.contains("sha256sum -c -"));
+        assert!(fix.contains("~/.local/bin"));
+        assert_eq!(packages("gitleaks", "brew"), vec!["gitleaks"]);
+    }
+
+    #[test]
+    fn pg_role_fix_is_idempotent() {
+        for pm in ["brew", "apt", "dnf"] {
+            let fix = extra_fix("pg_role", pm).expect("pg_role fix");
+            assert!(fix.contains("psql -Xw -d postgres"));
+            assert!(fix.contains("|| "));
+            assert!(fix.contains("createuser -s \"$USER\""));
+        }
+        let srv = extra_fix("pg_server", "brew").expect("brew pg_server fix");
+        assert!(srv.contains("pg_isready"));
     }
 
     #[test]
