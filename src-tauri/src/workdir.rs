@@ -95,7 +95,7 @@ fn home_root_folders(home: &Path, config_home: &Path) -> Vec<PathBuf> {
 }
 
 /// odev's `HOME_PATH`: `~/odev` for legacy installs still having it, `~/odoo` otherwise.
-fn odev_home(home: &Path) -> PathBuf {
+pub(crate) fn odev_home(home: &Path) -> PathBuf {
     let legacy = home.join("odev");
     if legacy.is_dir() {
         legacy

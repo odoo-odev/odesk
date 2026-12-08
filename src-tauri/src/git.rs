@@ -116,10 +116,23 @@ fn checked_dir(path: &str) -> Result<&Path, String> {
 fn repo_root(dir: &Path) -> Result<String, String> {
     let out = git(dir, &["rev-parse", "--show-toplevel"], &Opts::read());
     let root = out.stdout_text().trim().to_string();
-    if !out.ok() || root.is_empty() {
+    let odev = dirs::home_dir().map(|h| crate::workdir::odev_home(&h));
+    if !out.ok()
+        || root.is_empty()
+        || odev.is_some_and(|o| in_odev_clone(dir, Path::new(&root), &o))
+    {
         return Err(format!("Not in a git repository: {}", dir.display()));
     }
     Ok(root)
+}
+
+/// odev keeps its data (playground, browsers, worktrees…) in its home folder, which installs
+/// made in `~/odev` also use as odev's own clone. A folder in there belongs to the user, not to
+/// odev's repository: showing that repository would let them commit their playground into odev.
+fn in_odev_clone(dir: &Path, root: &Path, odev: &Path) -> bool {
+    let real = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let root = real(root);
+    root == real(odev) && real(dir) != root
 }
 
 /// Root of the repository containing `path`, which must be an existing folder.
@@ -740,6 +753,16 @@ mod tests {
         assert!(check_file("/etc/passwd").is_err());
         assert!(check_file("../x").is_err());
         assert!(check_file("a/../../x").is_err());
+    }
+
+    #[test]
+    fn hides_the_odev_clone_below_its_root() {
+        let odev = Path::new("/nowhere/odev");
+        let other = Path::new("/nowhere/project");
+        assert!(in_odev_clone(&odev.join("playground"), odev, odev));
+        assert!(in_odev_clone(&odev.join("playground/a/b"), odev, odev));
+        assert!(!in_odev_clone(odev, odev, odev));
+        assert!(!in_odev_clone(&other.join("src"), other, odev));
     }
 
     #[test]
