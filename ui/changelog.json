@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.24.24",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "Conversation folders: simplified to the same clickable folder chips as New conversation, without the raw command box; Save and restart appears only when you change something",
+        "fr": "Dossiers de la conversation : simplifié avec les mêmes pastilles cliquables que Nouvelle conversation, sans la boîte de commande brute ; Enregistrer et redémarrer n'apparaît que si vous changez quelque chose"
+      },
+      {
+        "en": "Cleaner conversation start: routine secret-scan and launch-command lines are no longer printed in the terminal (the secret scan stays in the bottom bar and the command stays on the folder tooltip)",
+        "fr": "Démarrage plus propre : les lignes habituelles de scan de secrets et de commande de lancement ne s'affichent plus dans le terminal (le scan reste dans la barre du bas et la commande au survol du dossier)"
+      },
+      {
+        "en": "Notifications, folders and other shared labels now say \"the AI\" instead of \"Claude\"",
+        "fr": "Les réglages de notifications, dossiers et autres libellés communs disent désormais « l'IA » au lieu de « Claude »"
+      }
+    ]
+  },
+  {
     "version": "0.24.23",
     "date": "2026-12-08",
     "items": [
