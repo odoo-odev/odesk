@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.24.12",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "Run in a terminal: a command over several lines keeps its own indentation and blank lines, so a script written with cat <<EOF runs as shown",
+        "fr": "Exécuter dans un terminal : une commande sur plusieurs lignes garde son indentation et ses lignes vides, un script écrit avec cat <<EOF s'exécute tel qu'affiché"
+      }
+    ]
+  },
+  {
     "version": "0.24.11",
     "date": "2026-12-08",
     "items": [
