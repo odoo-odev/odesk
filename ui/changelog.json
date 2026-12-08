@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.27.0",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "Source control: a “Clean up…” button next to the worktree list removes the copies left behind that lose nothing (no change and already on the server, or whose folder is gone), after showing what goes and what stays",
+        "fr": "Contrôle de source : un bouton « Nettoyer… » à côté de la liste des worktrees supprime les copies laissées de côté qui ne perdent rien (aucune modification et déjà sur le serveur, ou dont le dossier a disparu), après avoir montré ce qui part et ce qui reste"
+      },
+      {
+        "en": "Source control: the branch, Push and the commit box are back below the files, next to the terminal",
+        "fr": "Contrôle de source : la branche, Push et la zone de commit sont de retour sous les fichiers, près du terminal"
+      }
+    ]
+  },
+  {
     "version": "0.26.0",
     "date": "2026-12-08",
     "items": [
