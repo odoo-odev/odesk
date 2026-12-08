@@ -3724,7 +3724,9 @@ function watchNew() {
     // necessarily in the folder the task was started from: ask the terminal, each time, as
     // odev itself answers until the agent is started.
     // One started with no folder runs where odev put it (its playground): asked the same way.
-    for (const p of state.pendingNew.filter((x) => x.task || !x.cwd))
+    // Any other one too: the agent records the real folder, which differs from the one it was
+    // started in when that is a link (~/perso/infra -> SoEz).
+    for (const p of state.pendingNew)
       p.agentCwd = (await invoke("pty_cwd", { id: safeKey(p.key) }).catch(() => null)) || p.agentCwd;
     // The list may be filtered (a search, a project window) and never show the new one.
     if (state.query || PROJECT)
@@ -3739,43 +3741,6 @@ function watchNew() {
   };
   setTimeout(tick, 2000);
 }
-/** The conversation id Antigravity shows in its status line ("session #e154f47e"), if any. */
-function shownAgyId(t) {
-  const buf = t.term.buffer.active;
-  for (let y = buf.length - 1; y >= Math.max(0, buf.length - 100); y--) {
-    const m = buf
-      .getLine(y)
-      ?.translateToString(true)
-      .match(/\bsession #([0-9a-f]{8,})\b/);
-    if (m) return m[1];
-  }
-  return "";
-}
-/**
- * The session new conversation `p` (terminal `t`) became. Antigravity records as its folder
- * the one it last worked in, not the one it was started in: its conversation is the one whose
- * id its terminal shows (`elsewhere`, as its folder may differ). Otherwise a fresh one of its
- * AI, in its folder.
- */
-function pendingMatch(p, t) {
-  const all = [...state.sessions, ...state.recent];
-  const id = p.draft?.cli === "agy" ? shownAgyId(t) : "";
-  const shown = id && all.find((s) => s.agent === "agy" && s.id.startsWith(id) && !state.terms.has(s.id));
-  if (shown) return { match: shown, elsewhere: true };
-  const pCwd = normalizeProfilePath(p.cwd);
-  const aCwd = normalizeProfilePath(p.agentCwd);
-  const match = all.find((s) => {
-    const sCwd = normalizeProfilePath(s.cwd);
-    return (
-      s.mtime >= p.started &&
-      !state.terms.has(s.id) &&
-      (!pCwd || sCwd === pCwd || (!!aCwd && sCwd === aCwd)) &&
-      // Started with a given AI: not another one's conversation in the same folder.
-      (!p.draft?.cli || (s.agent || "claude") === p.draft.cli)
-    );
-  });
-  return { match, elsewhere: false };
-}
 /** Tie a conversation started here to the session file/row created for it. */
 function adoptNewSessions() {
   state.pendingNew = state.pendingNew.filter((p) => {
@@ -3783,7 +3748,18 @@ function adoptNewSessions() {
     // Its terminal is gone: storing it under the session id would leave an empty entry that
     // breaks every later redraw of the tabs.
     if (!t) return false;
-    const { match, elsewhere } = pendingMatch(p, t);
+    const pCwd = normalizeProfilePath(p.cwd);
+    const aCwd = normalizeProfilePath(p.agentCwd);
+    const match = [...state.sessions, ...state.recent].find((s) => {
+      const sCwd = normalizeProfilePath(s.cwd);
+      return (
+        s.mtime >= p.started &&
+        !state.terms.has(s.id) &&
+        (!pCwd || sCwd === pCwd || (!!aCwd && sCwd === aCwd)) &&
+        // Started with a given AI: not another one's conversation in the same folder.
+        (!p.draft?.cli || (s.agent || "claude") === p.draft.cli)
+      );
+    });
     if (!match) return true;
     state.tabSessions.set(match.id, match);
     state.terms.delete(p.key);
@@ -3798,9 +3774,7 @@ function adoptNewSessions() {
     t.respawnKey = p.key;
     t.key = match.id;
     if (state.current?.key === p.key) {
-      // Still run in the folder it was started in, not the one Antigravity recorded.
-      const cwd = (elsewhere && p.cwd) || match.cwd || p.cwd;
-      state.current = { key: match.id, session: match, task: null, draft: { ...p.draft, cwd } };
+      state.current = { key: match.id, session: match, task: null, draft: { ...p.draft, cwd: match.cwd || p.cwd } };
       rememberOpen(match.id);
       syncCurrentProfile(state.current);
       $("#ttl").textContent = match.title;
