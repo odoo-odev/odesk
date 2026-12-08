@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.23.0",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "Command palette (Ctrl+P): start a new conversation right away in any known folder (with its project folders and the profile's last AI), or click + / press Shift+Enter on an open tab or conversation. Coloured icons replace the text labels on the left",
+        "fr": "Palette de commandes (Ctrl+P) : démarrez directement une nouvelle conversation dans n'importe quel dossier connu (avec ses dossiers de projet et la dernière IA du profil), ou cliquez sur + / Maj+Entrée sur un onglet ou une conversation. Des icônes colorées remplacent les libellés texte à gauche"
+      },
+      {
+        "en": "Condensed list: pull request badges stay clickable on hover instead of being hidden under the ⋯ menu button",
+        "fr": "Liste réduite : les pastilles de pull request restent cliquables au survol au lieu d'être masquées par le bouton ⋯"
+      }
+    ]
+  },
+  {
     "version": "0.22.2",
     "date": "2026-12-07",
     "items": [
