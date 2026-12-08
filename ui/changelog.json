@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.25.0",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "OpenCode conversations are now listed alongside Claude Code, Copilot and Antigravity, with their own icon and toggle in Settings → Interface",
+        "fr": "Les conversations OpenCode sont désormais listées aux côtés de Claude Code, Copilot et Antigravity, avec leur icône et leur case dans Réglages → Interface"
+      },
+      {
+        "en": "AI instructions opens wider in two columns (compact file list on the left with unread/optional files collapsed, taller editor on the right)",
+        "fr": "Instructions de l'IA s'ouvre plus large en deux colonnes (liste compacte des fichiers à gauche avec les non lus repliés, éditeur plus haut à droite)"
+      },
+      {
+        "en": "Settings → Interface is split into clear sections (Appearance, Conversations & notifications, Tabs & list, Browsers, Odoo tools), and Brand colours dims when a profile sets the colour",
+        "fr": "Réglages → Interface est découpé en sections claires (Apparence, Conversations et notifications, Onglets et liste, Navigateurs, Outils Odoo), et Couleurs de marque se grise quand un profil définit la couleur"
+      },
+      {
+        "en": "Running services no longer shows internal ephemeral ports (>= 32768) from agents, and the redundant Overview grid button has been removed",
+        "fr": "Services actifs n'affiche plus les ports éphémères internes (>= 32768) des agents, et le bouton redondant de grille d'aperçu a été retiré"
+      }
+    ]
+  },
+  {
     "version": "0.24.24",
     "date": "2026-12-08",
     "items": [
