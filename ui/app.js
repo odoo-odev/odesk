@@ -2692,6 +2692,9 @@ function profileTabBtn(id, label, accent, selected) {
   btn.role = "tab";
   btn.setAttribute("aria-selected", String(selected));
   if (accent) {
+    // Its own colour when picked: the app's accent follows the conversation shown, which may
+    // belong to another profile.
+    btn.style.setProperty("--prof", accent);
     const dot = el("span", "profile-dot");
     dot.style.background = accent;
     btn.append(dot);

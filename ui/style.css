@@ -223,7 +223,7 @@ kbd {
   color: var(--fg);
 }
 .profile-tab[aria-selected="true"] {
-  background: var(--accent);
+  background: var(--prof, var(--accent));
   color: var(--on-accent);
 }
 .profile-tab.all[aria-selected="true"] {
