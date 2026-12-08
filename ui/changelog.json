@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.24.21",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "List hidden: a small handle stays at the left edge; click it to slide the list in. It no longer pops up by itself while you work in the terminal (Settings → Interface → Open the list on hover, to bring it back on hover)",
+        "fr": "Liste masquée : une petite poignée reste au bord gauche, un clic fait glisser la liste. Elle ne surgit plus toute seule quand on travaille dans le terminal (Réglages → Interface → Ouvrir la liste au survol, pour la retrouver au survol)"
+      }
+    ]
+  },
+  {
     "version": "0.24.20",
     "date": "2026-12-08",
     "items": [
