@@ -161,6 +161,7 @@ const ICONS = {
   copilot:
     '<circle cx="8" cy="13" r="3.2"/><circle cx="16" cy="13" r="3.2"/><path d="M11.2 13h1.6M4.8 13C4 9 6.5 5 12 5s8 4 7.2 8"/>',
   agy: '<path d="M12 20V5M6 11l6-6 6 6"/>',
+  opencode: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 10l3 2.5L8 15M13 15h4"/>',
 };
 function svgIcon(name) {
   const ns = "http://www.w3.org/2000/svg";
@@ -253,7 +254,7 @@ const PREF_DEFAULTS = {
   browser: "", // empty: the system's default browser
   browserDev: "", // for links to services on this computer (localhost); empty: same as browser
   pickDir: "~", // where the folder picker opens
-  agents: { claude: true, copilot: true, agy: true },
+  agents: { claude: true, copilot: true, agy: true, opencode: true },
   launchers: [],
   notify: "claude", // "claude" (its own signals), "guess" (also a pause after output), "off"
   netDefault: "session", // the network question's suggested answer: "session" (this conversation) or "once"
@@ -804,8 +805,10 @@ async function refresh() {
 }
 
 // ------------------------------------------------------------------ sidebar rendering
-const AGENTS = ["claude", "copilot", "agy"];
-const AGENT_LABEL = { claude: "Claude Code", copilot: "Copilot", agy: "Antigravity" };
+const AGENTS = ["claude", "copilot", "agy", "opencode"];
+const AGENT_LABEL = { claude: "Claude Code", copilot: "Copilot", agy: "Antigravity", opencode: "OpenCode" };
+/** odev ai --cli name for an agent id (OpenCode is registered as opencode-cli in odev). */
+const cliFlag = (agent) => (agent === "opencode" ? "opencode-cli" : agent);
 /** The AIs to offer: installed (unknown until checked: all) and ticked in Settings → Interface. */
 const usableAgents = () =>
   AGENTS.filter(
@@ -2551,7 +2554,7 @@ function launchVals(cur) {
     // A resumed Copilot / agy conversation, or the AI picked in New conversation.
     // The agent of a resumed conversation, Claude included: a launcher whose own default is
     // another agent (or odev's favorite_cli) would otherwise resume it with the wrong one.
-    cli: cur.session ? cur.session.agent || "claude" : cur.draft.cli || "",
+    cli: cur.session ? cliFlag(cur.session.agent || "claude") : cur.draft.cli ? cliFlag(cur.draft.cli) : "",
     dirs: cur.draft.dirs.join(","),
     model: cur.draft.model || "",
     yolo: cur.draft.yolo ? "-y" : "",
@@ -2568,8 +2571,8 @@ function argsFor(cur, { force = true } = {}) {
   const args = force ? ["ai", "-f"] : ["ai"];
   // Every conversation is resumed with its own agent (Claude included: odev's favorite_cli may
   // be another one), through odev so it keeps its sandbox.
-  if (cur.session) args.push("--cli", cur.session.agent || "claude");
-  if (!cur.session && cur.draft.cli) args.push("--cli", cur.draft.cli);
+  if (cur.session) args.push("--cli", cliFlag(cur.session.agent || "claude"));
+  if (!cur.session && cur.draft.cli) args.push("--cli", cliFlag(cur.draft.cli));
   if (cur.session) args.push("--resume", cur.session.id);
   if (cur.draft.dirs.length) args.push("-d", cur.draft.dirs.join(","));
   if (cur.draft.model) args.push("--model", cur.draft.model);
@@ -6068,6 +6071,7 @@ async function openInstructions() {
   instr.cwd = (await conversationDir()) || cur.draft.cwd || "~";
   instr.dirs = [...cur.draft.dirs];
   instr.path = "";
+  instr.showAll = false;
   $("#instrSaved").hidden = $("#instrRestart").hidden = true;
   $("#instrModal").hidden = false;
   await loadInstructions();
@@ -6119,31 +6123,48 @@ function instrRowHint(r) {
 function renderInstrFiles() {
   const ul = $("#instrFiles");
   ul.innerHTML = "";
-  for (const r of instr.rows) {
+  const hiddenRows = instr.rows.filter((r) => (r.skipped || r.folder) && r.path !== instr.path);
+  const visible = instr.showAll
+    ? instr.rows
+    : instr.rows.filter((r) => (!r.skipped && !r.folder) || r.path === instr.path);
+  for (const r of visible) {
     const off = r.skipped || r.folder;
     const li = el("li", off ? "skip" : "");
-    li.style.paddingLeft = `${8 + r.depth * 14}px`;
+    li.style.paddingLeft = `${8 + Math.min(r.depth, 3) * 12}px`;
     li.tabIndex = 0;
     li.setAttribute("role", "option");
     li.setAttribute("aria-selected", r.path === instr.path ? "true" : "false");
-    li.append(el("span", "", off ? "○" : "●"), el("span", "path mono", shortPath(r.path)));
-    li.append(el("span", "hint", instrRowHint(r)));
-    li.title = r.path;
+    const meta = el("span", "meta");
+    meta.append(el("span", "name", baseName(r.path)), el("span", "hint", instrRowHint(r)));
+    li.append(el("span", "dot", off ? "○" : "●"), meta);
+    li.title = shortPath(r.path);
     li.onclick = () => selectInstrFile(r.path);
     li.onkeydown = (e) => e.key === "Enter" && selectInstrFile(r.path);
     ul.append(li);
   }
+  const more = $("#instrMore");
+  more.hidden = !hiddenRows.length;
+  more.textContent = instr.showAll ? T("instr.less") : T("instr.more", { n: hiddenRows.length });
 }
+$("#instrMore").onclick = () => {
+  instr.showAll = !instr.showAll;
+  renderInstrFiles();
+};
 async function selectInstrFile(path) {
   if (path === instr.path || !(await mayDiscard($("#instrModal")))) return;
   instr.path = path;
   $("#instrSaved").hidden = true;
-  $$("#instrFiles li").forEach((li) => li.setAttribute("aria-selected", li.title === path ? "true" : "false"));
+  $$("#instrFiles li").forEach((li) =>
+    li.setAttribute("aria-selected", li.title === shortPath(path) ? "true" : "false"),
+  );
   renderInstrFile();
 }
 function renderInstrFile() {
   const r = instrCurrent();
   if (!r) return;
+  const cur = $("#instrCur");
+  cur.textContent = shortPath(r.path);
+  cur.title = r.path;
   const [cls, text] = instrStateText(r);
   const st = $("#instrState");
   st.className = `instr-state ${cls}`.trim();
@@ -6264,7 +6285,7 @@ function taskArgs(d, docs) {
   const name = wiz.mode === "analyze" ? state.taskCommands?.analyze || "analyze" : wiz.mode;
   const args = [name, "--paste"];
   // analysis and scaffold are `odev ai` aliases: the agent is picked the same way.
-  if (d.cli) args.push("--cli", d.cli);
+  if (d.cli) args.push("--cli", cliFlag(d.cli));
   // Bound to a Ps-Tools task, the analysis is delivered there: the only session allowed to write.
   const task = wiz.mode === "analyze" && state.taskCommands?.analyze_task && taskIdOf(d.taskId);
   if (task) args.push("--task", task);
@@ -7215,6 +7236,7 @@ const UPDATE_TOOLS = [
   ["claude", "Claude Code"],
   ["copilot", "Copilot"],
   ["agy", "Antigravity"],
+  ["opencode", "OpenCode"],
   ["odesk", "Odesk"],
 ];
 let lastUpdates = null;
@@ -7746,12 +7768,20 @@ function applyBrand() {
   const cur = currentBrand();
   $("#brandAccent").value = cur.accent;
   $("#brandAction").value = cur.action;
-  $$("#brandPresets [data-accent]").forEach((x) =>
+  const locked = !!profAccent;
+  $("#brandField").classList.toggle("is-locked", locked);
+  $("#brandSub").textContent = locked
+    ? T("ui.brand_by_profile", { name: effectiveProfile()?.name || "" })
+    : T("ui.brand_sub");
+  $("#brandAccent").disabled = locked;
+  $("#brandAction").disabled = locked;
+  $$("#brandPresets [data-accent]").forEach((x) => {
+    x.disabled = locked;
     x.setAttribute(
       "aria-checked",
       b ? x.dataset.accent === b.accent && x.dataset.action === b.action : !x.dataset.accent,
-    ),
-  );
+    );
+  });
 }
 /** The window's zoom (Settings → Interface → Interface size); the terminals refit on the resize it causes. */
 function applyUiZoom() {
@@ -7942,47 +7972,6 @@ $("#mainMenuBtn").onclick = (e) => {
     ],
     $("#mainMenuBtn"),
   );
-};
-
-// Overview of the open conversations (the grid button), as GNOME Console's tab overview.
-function openOverview() {
-  const pop = $("#overview");
-  const keys = tabOrder();
-  const cards = keys.map((key) => {
-    const t = state.terms.get(key);
-    const card = el("button", "ov-card");
-    card.setAttribute("aria-current", state.current?.key === key);
-    if (t.waiting) card.classList.add("waiting");
-    if (!t.alive) card.classList.add("ended");
-    const head = el("span", "ov-t");
-    const ic = termIcon(key);
-    head.append(icon(ic.name, ic.cls), tabTitle(key));
-    if (t.alive && t.waiting) head.append(icon("bell", "tab-bell"));
-    else if (!t.alive) head.append(el("span", "tab-done", "✓"));
-    const cwd = tabCwd(key);
-    card.append(
-      head,
-      el("span", "ov-p", cwd ? shortPath(cwd) : ""),
-      el("span", "ov-s", !t.alive ? T("conv.ended") : t.waiting ? T("conv.waiting") : T("conv.working")),
-    );
-    card.onclick = () => {
-      pop.hidden = true;
-      openTabKey(key);
-    };
-    return card;
-  });
-  $("#ovGrid").replaceChildren(...(cards.length ? cards : [el("p", "ov-empty", T("overview.empty"))]));
-  pop.hidden = false;
-  ($(".ov-card[aria-current='true']", pop) || $(".ov-card", pop))?.focus();
-}
-$("#overviewBtn").onclick = (e) => {
-  e.stopPropagation();
-  if ($("#overview").hidden) openOverview();
-  else $("#overview").hidden = true;
-};
-$("#overview").onclick = (e) => e.target.id === "overview" && ($("#overview").hidden = true);
-$("#overview").onkeydown = (e) => {
-  if (e.key === "Escape") $("#overview").hidden = true;
 };
 
 // List hidden: a click on the handle at the window's left edge (or the pointer on it, with Settings →
@@ -8764,7 +8753,6 @@ function paletteCommands() {
       hint: keyLabel(sc[2]),
       run: sc[5],
     })),
-    { id: "head.overview", label: T("head.overview"), run: openOverview },
     (cwd || PROJECT) && { id: "proj.menu", label: T("proj.menu"), run: () => openProjectSettings(cwd || PROJECT) },
     cwd &&
       PROJECT !== cwd && {
@@ -9511,12 +9499,13 @@ function liveKeyIn(cwd) {
 async function refreshServices() {
   const seq = ++servicesState.seq;
   const byPort = new Map();
-  // 1. Ports published by odev's sandbox, for any conversation.
+  // 1. Ports published by odev's sandbox, for any conversation (skip Linux ephemeral IPC ports >= 32768).
   for (const [, entry] of net.ports) {
     const cwd = entry.session?.cwd || "";
-    for (const outer of Object.values(entry.ports || {})) {
+    for (const [inner, outer] of Object.entries(entry.ports || {})) {
       const port = Number(outer);
-      if (port > 0 && !byPort.has(port)) byPort.set(port, { port, name: "service", key: liveKeyIn(cwd), cwd });
+      if (port > 0 && port < 32768 && Number(inner) < 32768 && !byPort.has(port))
+        byPort.set(port, { port, name: "service", key: liveKeyIn(cwd), cwd });
     }
   }
   // 2. Ports listening inside the terminals' processes: they also give the service's name.

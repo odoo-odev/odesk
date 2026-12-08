@@ -315,16 +315,6 @@
           </div>
           <button
             class="icon-btn head-only"
-            id="overviewBtn"
-            data-icon="grid"
-            aria-haspopup="dialog"
-            title="Open conversations"
-            aria-label="Open conversations"
-            data-i18n-title="head.overview"
-            data-i18n-aria="head.overview"
-          ></button>
-          <button
-            class="icon-btn head-only"
             id="mainMenuBtn"
             data-icon="menu"
             aria-haspopup="menu"
@@ -754,11 +744,6 @@
       </div>
     </div>
 
-    <!-- Overview of the open conversations (header grid button) -->
-    <div class="overview" id="overview" role="dialog" aria-label="Open conversations" data-i18n-aria="head.overview" hidden>
-      <div class="ov-grid" id="ovGrid"></div>
-    </div>
-
     <!-- Folders popover for the open conversation -->
     <div class="popover" id="dirsPop" role="dialog" aria-label="Conversation folders" data-i18n-aria="pop.title" hidden>
       <div class="row between pop-top">
@@ -784,21 +769,23 @@
           </div>
           <button class="icon-btn" data-close aria-label="Close" data-i18n-aria="set.close">✕</button>
         </header>
-        <div class="mcp-body">
-          <section class="proj-sec">
-            <p class="hint" data-i18n="instr.files_hint">Every file the AI reads, in order. Click one to read or change it.</p>
+        <div class="mcp-body instr-body">
+          <div class="instr-side">
             <ul class="instr-files" id="instrFiles" role="listbox" aria-label="Files" data-i18n-aria="instr.files_aria"></ul>
-            <p class="instr-state" id="instrState" aria-live="polite"></p>
+            <button class="btn sm ghost instr-more" id="instrMore" hidden></button>
+          </div>
+          <div class="instr-main">
+            <div class="instr-bar">
+              <span class="mono instr-cur" id="instrCur"></span>
+              <p class="instr-state" id="instrState" aria-live="polite"></p>
+            </div>
             <div class="instr-ed" id="instrEd"></div>
             <div class="row">
               <button class="btn primary sm" id="instrSave" data-i18n="instr.save">Save</button>
               <button class="btn sm" id="instrRestart" hidden data-i18n="instr.restart">Restart the conversation now</button>
               <span class="hint" id="instrSaved" hidden data-i18n="instr.saved">Saved: the AI reads it at its next start.</span>
             </div>
-            <p class="hint" data-i18n="instr.details_hint">
-              Claude reads every CLAUDE.md of the folder and of the folders above it, and the files they import with @.
-            </p>
-          </section>
+          </div>
         </div>
       </div>
     </div>
@@ -947,6 +934,7 @@
               <h3 data-i18n="ui.title">Interface</h3>
               <p class="sub" data-i18n="ui.sub">Applied right away and kept between launches.</p>
             </div>
+            <h4 class="set-sec-h" data-i18n="ui.sec_appearance">Appearance</h4>
             <div class="card">
               <div class="field">
                 <div><div class="f-lbl" data-i18n="ui.lang">Language</div></div>
@@ -956,21 +944,72 @@
               </div>
               <div class="field">
                 <div>
-                  <div class="f-lbl" data-i18n="ui.feeder">Demo databases (odoo-feeder)</div>
-                  <div class="f-sub" data-i18n="ui.feeder_sub">
-                    Adds “Demo database” to New conversation: fill an Odoo database with a prospect's data.
-                  </div>
+                  <div class="f-lbl" data-i18n="ui.theme">Theme</div>
+                  <div class="f-sub" data-i18n="ui.theme_sub">Odoo 19 colours, light or dark.</div>
                 </div>
-                <input type="checkbox" class="switch" id="prefFeeder" aria-label="Demo databases" data-i18n-aria="ui.feeder" />
+                <div class="seg" id="prefTheme" role="radiogroup" aria-label="Theme" data-i18n-aria="ui.theme">
+                  <button role="radio" data-val="system" data-i18n="ui.theme_system">System</button
+                  ><button role="radio" data-val="light" data-i18n="ui.theme_light">☀ Light</button
+                  ><button role="radio" data-val="dark" data-i18n="ui.theme_dark">☾ Dark</button>
+                </div>
               </div>
               <div class="field">
                 <div>
-                  <div class="f-lbl" data-i18n="ui.docs">Odoo documentation</div>
-                  <div class="f-sub" data-i18n="ui.docs_sub">
-                    Download odoo/documentation next to the code, to write or check docs. Ticking it opens the setup assistant.
+                  <div class="f-lbl" data-i18n="ui.zoom">Interface size</div>
+                  <div class="f-sub" data-i18n="ui.zoom_sub">Everything in the window, the conversation included.</div>
+                </div>
+                <select class="input auto" data-pref="uiZoom" aria-label="Interface size" data-i18n-aria="ui.zoom">
+                  <option value="90">90 %</option>
+                  <option value="100">100 %</option>
+                  <option value="110">110 %</option>
+                  <option value="125">125 %</option>
+                  <option value="140">140 %</option>
+                  <option value="160">160 %</option>
+                </select>
+              </div>
+              <div class="field" id="brandField">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.brand">Brand colours</div>
+                  <div class="f-sub" id="brandSub" data-i18n="ui.brand_sub">Accent and action colours, in both themes.</div>
+                </div>
+                <div class="brand-pick">
+                  <div class="seg" id="brandPresets" role="radiogroup" aria-label="Brand colours" data-i18n-aria="ui.brand">
+                    <button role="radio" data-accent="" data-i18n="ui.brand_default">Odoo</button
+                    ><button role="radio" data-accent="#71639e" data-action="#017e84">Community</button
+                    ><button role="radio" data-accent="#017e84" data-action="#714b67">Teal</button
+                    ><button role="radio" data-accent="#e46e78" data-action="#21b799">Coral</button>
+                  </div>
+                  <label class="swatch"><input type="color" id="brandAccent" /><span data-i18n="ui.brand_accent">Accent</span></label>
+                  <label class="swatch"><input type="color" id="brandAction" /><span data-i18n="ui.brand_action">Action</span></label>
+                </div>
+              </div>
+            </div>
+
+            <h4 class="set-sec-h" data-i18n="ui.sec_convs">Conversations &amp; notifications</h4>
+            <div class="card">
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.agents">Conversations from</div>
+                  <div class="f-sub" data-i18n="ui.agents_sub">
+                    Copilot, Antigravity and OpenCode conversations are resumed through odev ai --cli. Group them with Group by → Agent.
                   </div>
                 </div>
-                <input type="checkbox" class="switch" id="prefDocs" aria-label="Odoo documentation" data-i18n-aria="ui.docs" />
+                <div class="agent-pick" id="prefAgents">
+                  <label><input type="checkbox" data-agent="claude" /> Claude Code</label>
+                  <label><input type="checkbox" data-agent="copilot" /> Copilot</label>
+                  <label><input type="checkbox" data-agent="agy" /> Antigravity</label>
+                  <label><input type="checkbox" data-agent="opencode" /> OpenCode</label>
+                </div>
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.start">On start</div>
+                  <div class="f-sub" data-i18n="ui.start_sub">Reopen the conversation that was open when you quit.</div>
+                </div>
+                <div class="seg" id="prefStart" role="radiogroup" aria-label="On start" data-i18n-aria="ui.start">
+                  <button role="radio" data-val="last" data-i18n="ui.start_last">Open conversations</button
+                  ><button role="radio" data-val="home" data-i18n="ui.start_home">Home screen</button>
+                </div>
               </div>
               <div class="field">
                 <div>
@@ -999,80 +1038,10 @@
                   data-i18n-aria="ui.list_prs"
                 />
               </div>
-              <div class="field">
-                <div>
-                  <div class="f-lbl" data-i18n="ui.zoom">Interface size</div>
-                  <div class="f-sub" data-i18n="ui.zoom_sub">Everything in the window, the conversation included.</div>
-                </div>
-                <select class="input auto" data-pref="uiZoom" aria-label="Interface size" data-i18n-aria="ui.zoom">
-                  <option value="90">90 %</option>
-                  <option value="100">100 %</option>
-                  <option value="110">110 %</option>
-                  <option value="125">125 %</option>
-                  <option value="140">140 %</option>
-                  <option value="160">160 %</option>
-                </select>
-              </div>
-              <div class="field">
-                <div>
-                  <div class="f-lbl" data-i18n="ui.theme">Theme</div>
-                  <div class="f-sub" data-i18n="ui.theme_sub">Odoo 19 colours, light or dark.</div>
-                </div>
-                <div class="seg" id="prefTheme" role="radiogroup" aria-label="Theme" data-i18n-aria="ui.theme">
-                  <button role="radio" data-val="system" data-i18n="ui.theme_system">System</button
-                  ><button role="radio" data-val="light" data-i18n="ui.theme_light">☀ Light</button
-                  ><button role="radio" data-val="dark" data-i18n="ui.theme_dark">☾ Dark</button>
-                </div>
-              </div>
-              <div class="field">
-                <div>
-                  <div class="f-lbl" data-i18n="ui.start">On start</div>
-                  <div class="f-sub" data-i18n="ui.start_sub">Reopen the conversation that was open when you quit.</div>
-                </div>
-                <div class="seg" id="prefStart" role="radiogroup" aria-label="On start" data-i18n-aria="ui.start">
-                  <button role="radio" data-val="last" data-i18n="ui.start_last">Open conversations</button
-                  ><button role="radio" data-val="home" data-i18n="ui.start_home">Home screen</button>
-                </div>
-              </div>
-              <div class="field">
-                <div>
-                  <div class="f-lbl" data-i18n="ui.brand">Brand colours</div>
-                  <div class="f-sub" data-i18n="ui.brand_sub">Accent and action colours, in both themes.</div>
-                </div>
-                <div class="brand-pick">
-                  <div class="seg" id="brandPresets" role="radiogroup" aria-label="Brand colours" data-i18n-aria="ui.brand">
-                    <button role="radio" data-accent="" data-i18n="ui.brand_default">Odoo</button
-                    ><button role="radio" data-accent="#71639e" data-action="#017e84">Community</button
-                    ><button role="radio" data-accent="#017e84" data-action="#714b67">Teal</button
-                    ><button role="radio" data-accent="#e46e78" data-action="#21b799">Coral</button>
-                  </div>
-                  <label class="swatch"><input type="color" id="brandAccent" /><span data-i18n="ui.brand_accent">Accent</span></label>
-                  <label class="swatch"><input type="color" id="brandAction" /><span data-i18n="ui.brand_action">Action</span></label>
-                </div>
-              </div>
-              <div class="field">
-                <div>
-                  <div class="f-lbl" data-i18n="ui.agents">Conversations from</div>
-                  <div class="f-sub" data-i18n="ui.agents_sub">
-                    Copilot and Antigravity conversations are resumed through odev ai --cli. Group them with Group by → Agent.
-                  </div>
-                </div>
-                <div class="agent-pick" id="prefAgents">
-                  <label><input type="checkbox" data-agent="claude" /> Claude Code</label>
-                  <label><input type="checkbox" data-agent="copilot" /> Copilot</label>
-                  <label><input type="checkbox" data-agent="agy" /> Antigravity</label>
-                </div>
-              </div>
-              <div class="field">
-                <div>
-                  <div class="f-lbl" data-i18n="ui.density">List density</div>
-                  <div class="f-sub" data-i18n="ui.density_sub">Condensed: one line per conversation, to see more of them.</div>
-                </div>
-                <div class="seg" id="prefDensity" role="radiogroup" aria-label="List density" data-i18n-aria="ui.density">
-                  <button role="radio" data-val="comfortable" data-i18n="ui.density_comfortable">Comfortable</button
-                  ><button role="radio" data-val="condensed" data-i18n="ui.density_condensed">Condensed</button>
-                </div>
-              </div>
+            </div>
+
+            <h4 class="set-sec-h" data-i18n="ui.sec_layout">Tabs &amp; list</h4>
+            <div class="card">
               <div class="field">
                 <div>
                   <div class="f-lbl" data-i18n="ui.open_as">Open conversations</div>
@@ -1089,7 +1058,7 @@
                 <div>
                   <div class="f-lbl" data-i18n="ui.head_icons">Icons in the header</div>
                   <div class="f-sub" data-i18n="ui.head_icons_sub">
-                    New conversation, overview and menu as icons, as in GNOME Console; tabs on their own row.
+                    New conversation and menu as icons, as in GNOME Console; tabs on their own row.
                   </div>
                 </div>
                 <input
@@ -1150,6 +1119,37 @@
               </div>
               <div class="field">
                 <div>
+                  <div class="f-lbl" data-i18n="ui.density">List density</div>
+                  <div class="f-sub" data-i18n="ui.density_sub">Condensed: one line per conversation, to see more of them.</div>
+                </div>
+                <div class="seg" id="prefDensity" role="radiogroup" aria-label="List density" data-i18n-aria="ui.density">
+                  <button role="radio" data-val="comfortable" data-i18n="ui.density_comfortable">Comfortable</button
+                  ><button role="radio" data-val="condensed" data-i18n="ui.density_condensed">Condensed</button>
+                </div>
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.label">Conversation name in the list</div>
+                  <div class="f-sub" data-i18n="ui.label_sub">Its title, or the folder it works in.</div>
+                </div>
+                <div class="seg" id="prefLabel" role="radiogroup" aria-label="Conversation name in the list" data-i18n-aria="ui.label">
+                  <button role="radio" data-val="title" data-i18n="ui.label_title">Title</button
+                  ><button role="radio" data-val="folder" data-i18n="ui.label_folder">Folder</button>
+                </div>
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.path">Path in the list</div>
+                  <div class="f-sub" data-i18n="ui.path_sub">Under each conversation's title.</div>
+                </div>
+                <select class="input auto" data-pref="path" aria-label="Path in the list" data-i18n-aria="ui.path">
+                  <option value="repo" data-i18n="ui.path_repo">Folder name</option>
+                  <option value="full" data-i18n="ui.path_full">Full path</option>
+                  <option value="hide" data-i18n="ui.path_hide">Hidden</option>
+                </select>
+              </div>
+              <div class="field">
+                <div>
                   <div class="f-lbl" data-i18n="ui.side_peek">Open the list on hover</div>
                   <div class="f-sub" data-i18n="ui.side_peek_sub">
                     List hidden (Ctrl+B): pointing at the handle on the left edge shows it over the terminal, without a click.
@@ -1183,27 +1183,10 @@
                   <span class="hint mono" id="sidePeekDelayVal"></span>
                 </div>
               </div>
-              <div class="field">
-                <div>
-                  <div class="f-lbl" data-i18n="ui.label">Conversation name in the list</div>
-                  <div class="f-sub" data-i18n="ui.label_sub">Its title, or the folder it works in.</div>
-                </div>
-                <div class="seg" id="prefLabel" role="radiogroup" aria-label="Conversation name in the list" data-i18n-aria="ui.label">
-                  <button role="radio" data-val="title" data-i18n="ui.label_title">Title</button
-                  ><button role="radio" data-val="folder" data-i18n="ui.label_folder">Folder</button>
-                </div>
-              </div>
-              <div class="field">
-                <div>
-                  <div class="f-lbl" data-i18n="ui.path">Path in the list</div>
-                  <div class="f-sub" data-i18n="ui.path_sub">Under each conversation's title.</div>
-                </div>
-                <select class="input auto" data-pref="path" aria-label="Path in the list" data-i18n-aria="ui.path">
-                  <option value="repo" data-i18n="ui.path_repo">Folder name</option>
-                  <option value="full" data-i18n="ui.path_full">Full path</option>
-                  <option value="hide" data-i18n="ui.path_hide">Hidden</option>
-                </select>
-              </div>
+            </div>
+
+            <h4 class="set-sec-h" data-i18n="ui.sec_browsers">Browsers</h4>
+            <div class="card">
               <div class="field">
                 <div>
                   <div class="f-lbl" data-i18n="ui.browser">Browser</div>
@@ -1237,6 +1220,28 @@
                   aria-label="Browser for test links"
                   data-i18n-aria="ui.browser_dev"
                 />
+              </div>
+            </div>
+
+            <h4 class="set-sec-h" data-i18n="ui.sec_odoo">Odoo tools</h4>
+            <div class="card">
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.feeder">Demo databases (odoo-feeder)</div>
+                  <div class="f-sub" data-i18n="ui.feeder_sub">
+                    Adds “Demo database” to New conversation: fill an Odoo database with a prospect's data.
+                  </div>
+                </div>
+                <input type="checkbox" class="switch" id="prefFeeder" aria-label="Demo databases" data-i18n-aria="ui.feeder" />
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.docs">Odoo documentation</div>
+                  <div class="f-sub" data-i18n="ui.docs_sub">
+                    Download odoo/documentation next to the code, to write or check docs. Ticking it opens the setup assistant.
+                  </div>
+                </div>
+                <input type="checkbox" class="switch" id="prefDocs" aria-label="Odoo documentation" data-i18n-aria="ui.docs" />
               </div>
             </div>
             <p class="hint" data-i18n="ui.hint">Grouping and sorting are set at the top of the conversation list.</p>
