@@ -107,6 +107,9 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
 - **Tokens GitHub** (si `gh` est installé) : un token fine-grained par organisation, enregistré chiffré par odev
   (`odev ai-token`), jamais par Odesk ; un avertissement signale un token trop large. Le `gh` de la machine n'est pas
   concerné, la sandbox ne le voit pas.
+- **Correctifs et mises à jour** (Vérification, menu ⬆) : chacun tourne dans son onglet, sous « Tâches ». Ctrl+C
+  l'arrête ; une fois fini, un shell reste ouvert dans l'onglet pour taper d'autres commandes (Relancer, Ctrl+Maj+R, pour
+  la refaire). L'onglet se ferme à la main.
 - **Canal de mise à jour d'odev** (`main` / `beta`) dans Avancé, sans éditer `odev.cfg`.
 - **Mise à jour d'Odesk** (Linux) : le bandeau des mises à jour signale un paquet `odesk` plus récent, lu dans le
   cache de dnf ou d'apt (aucune requête d'Odesk), et le menu lance `dnf upgrade` / `apt-get install --only-upgrade`

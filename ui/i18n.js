@@ -415,6 +415,7 @@ const I18N = {
     "term.select_all": "Select all",
     "paste.failed": "Could not paste: no clipboard access (install wl-clipboard or xclip).",
     "term.task_ended": "── done ──",
+    "term.task_failed": "── failed ──",
     "term.odev_failed": "Could not start odev. Is it installed and on the shell's PATH?",
     "term.cmd_failed": "Could not run the command.",
 
@@ -1610,6 +1611,7 @@ const I18N = {
     "term.select_all": "Tout sélectionner",
     "paste.failed": "Impossible de coller : pas d’accès au presse-papiers (installez wl-clipboard ou xclip).",
     "term.task_ended": "── terminé ──",
+    "term.task_failed": "── échec ──",
     "term.odev_failed": "Impossible de lancer odev. Est-il installé et dans le PATH du shell ?",
     "term.cmd_failed": "Impossible de lancer la commande.",
     "pop.title": "Dossiers de la conversation",

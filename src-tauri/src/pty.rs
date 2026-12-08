@@ -262,15 +262,22 @@ fn paste_env(args: &[String]) -> &'static str {
     }
 }
 
-/// `line`, then the escape sequence carrying its exit status, which the Output panel reads.
-fn reporting_exit(line: &str) -> String {
-    let wrapped = format!("{line}\nprintf '\\033]7770;%s\\007' \"$?\"");
+/// `line`, then the escape sequence carrying its exit status, which the UI reads. With
+/// `keep_shell`, an interactive shell takes over once it ends, to run it again or another one:
+/// Ctrl+C then stops the command only (`trap :`, reset in the command itself), not this script.
+fn reporting_exit(line: &str, keep_shell: bool) -> String {
+    let report = "printf '\\033]7770;%s\\007' \"$?\"";
+    let wrapped = if keep_shell {
+        format!("trap : INT\n{line}\n{report}\ntrap - INT\nexec \"${{SHELL:-/bin/sh}}\" -i")
+    } else {
+        format!("{line}\n{report}")
+    };
     format!("exec /bin/sh -c {}", shell_quote(&wrapped))
 }
 
 /// Run a command line Odesk wrote (a fix, an update, a git script: see [`crate::trust`]) in a
 /// new terminal named `id`, with the same events as [`pty_spawn`]; with `report_exit`, its
-/// exit status is written at the end for the Output panel.
+/// exit status is written at the end, and with `keep_shell` a shell stays open after it.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub fn pty_spawn_shell(
@@ -283,10 +290,12 @@ pub fn pty_spawn_shell(
     cols: u16,
     rows: u16,
     report_exit: Option<bool>,
+    keep_shell: Option<bool>,
 ) -> Result<String, String> {
     crate::trust::prepared(&command)?;
-    let line = if report_exit.unwrap_or_default() {
-        reporting_exit(&command)
+    let keep = keep_shell.unwrap_or_default();
+    let line = if keep || report_exit.unwrap_or_default() {
+        reporting_exit(&command, keep)
     } else {
         command.clone()
     };

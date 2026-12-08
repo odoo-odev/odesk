@@ -1428,7 +1428,7 @@ function openTabKey(key) {
 async function mayStop(key) {
   const t = state.terms.get(key);
   const task = state.tasks.some((x) => x.key === key);
-  if (!t?.alive || !(t.working || task)) return true;
+  if (!t?.alive || t.run?.done || !(t.working || task)) return true;
   return askUser(T(task ? "conv.busy_task" : "conv.busy_text"), {
     title: T("conv.busy_title"),
     ok: T("conv.busy_ok"),
@@ -3610,40 +3610,64 @@ async function launchOnce(cur, background) {
 /**
  * Run a shell command (fix, update…) in its own terminal, listed under "Tâches". With `conv`
  * (an analysis or a scaffold: `odev ai` under another name), the agent's session file turns
- * it into a conversation like any other, in its folder's group, once it appears.
+ * it into a conversation like any other, in its folder's group, once it appears. Otherwise a
+ * shell stays open in the tab once the command ends, to go on with other commands. `key` runs
+ * it again in that task's tab.
  */
-async function runTask(title, command, after, cwd = "", { conv = false, cli = "", dirs = [] } = {}) {
-  const key = `task-${Date.now()}`;
-  const task = { key, title, command, cwd };
-  state.tasks.unshift(task);
-  state.current = { key, session: null, task, draft: { dirs: [], model: "", cwd } };
-  const t = await ensureTerm(key, (x) => {
-    x.term.write(`\r\n\x1b[90m${T("term.task_ended")}\x1b[0m\r\n`);
-    logRun({ title, command, cwd, ok: null, output: x.log || "", echo: false });
-    after?.();
-  });
+async function runTask(title, command, after, cwd = "", { conv = false, cli = "", dirs = [], key = "" } = {}) {
+  let task = key && state.tasks.find((x) => x.key === key);
+  if (!task) {
+    task = { key: `task-${Date.now()}`, title, command, cwd };
+    state.tasks.unshift(task);
+  }
+  task.after = after;
+  state.current = { key: task.key, session: null, task, draft: { dirs: [], model: "", cwd } };
+  const t = await ensureTerm(task.key, () => endTask(task, t, null));
+  t.run = { done: false };
+  if (!conv && !t.taskOsc) {
+    // The exit status, written by the script as the command ends (see reporting_exit).
+    t.taskOsc = t.term.parser.registerOscHandler(7770, (code) => (endTask(task, t, code === "0"), true));
+  }
   showCurrent();
   t.fit.fit();
+  t.term.focus();
   t.exited = false;
+  t.log = "";
   try {
     const line = await call("pty_spawn_shell", {
-      id: safeKey(key),
+      id: safeKey(task.key),
       command,
       cwd: cwd || null,
       cols: t.term.cols,
       rows: t.term.rows,
+      keepShell: !conv,
     });
     t.term.write(`\x1b[90m${line}\x1b[0m\r\n`);
-    t.alive = !t.exited;
+    t.alive = !t.exited && !t.run.done;
     if (conv) {
       const draft = { dirs, model: "", cwd, cli: cli || "claude" };
-      state.pendingNew.push({ key, cwd, started: Date.now() / 1000 - 5, draft, task: true });
+      state.pendingNew.push({ key: task.key, cwd, started: Date.now() / 1000 - 5, draft, task: true });
       watchNew();
     }
   } catch {
     t.term.write(`\x1b[31m${T("term.cmd_failed")}\x1b[0m\r\n`);
   }
   updateStatus();
+}
+/** Task `task`'s command ended (`ok`: its exit status, null when unknown): said, logged, its
+ * follow-up run, once. */
+function endTask(task, t, ok) {
+  if (t.run?.done) return;
+  t.run = { done: true };
+  // Its shell lives on (see runTask): a terminal like any other, not a finished tab.
+  t.alive = !t.exited;
+  t.waiting = false;
+  const color = ok === false ? 31 : 90;
+  t.term.write(`\r\n\x1b[${color}m${T(ok === false ? "term.task_failed" : "term.task_ended")}\x1b[0m\r\n`);
+  logRun({ title: task.title, command: task.command, cwd: task.cwd, ok, output: t.log || "", echo: false });
+  task.after?.();
+  if (state.current?.key === task.key) updateStatus();
+  renderList();
 }
 /** Kill the process of terminal `key` and drop the terminal. */
 function disposeTerm(key) {
@@ -3837,7 +3861,7 @@ function adoptClearedSessions() {
 async function relaunch() {
   const cur = state.current;
   if (!cur) return;
-  if (cur.task) return runTask(cur.task.title, cur.task.command, undefined, cur.task.cwd);
+  if (cur.task) return runTask(cur.task.title, cur.task.command, cur.task.after, cur.task.cwd, { key: cur.key });
   const t = state.terms.get(cur.key);
   if (t?.respawnKey) {
     // Started as a new conversation: from now on resume it under its real session id.
