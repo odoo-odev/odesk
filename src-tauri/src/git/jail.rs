@@ -47,6 +47,10 @@ const HOME_TOOL_DIRS: &[&str] = &[
     ".pyenv",
     ".npm-global",
     ".cargo/bin",
+    // Downloaded crates: without them a hook running cargo (clippy) downloads and builds
+    // every dependency again, minutes of silence before a commit or a push.
+    ".cargo/registry",
+    ".cargo/git",
     ".rustup",
     ".nvm",
 ];
@@ -387,5 +391,16 @@ mod tests {
         let dirs = home_path_dirs(&home, &path);
         let _ = std::fs::remove_dir_all(&home);
         assert_eq!(dirs, vec![venv, home.join(".local/bin")]);
+    }
+
+    #[test]
+    fn downloaded_crates_are_shown_but_not_cargo_settings() {
+        let home = env::temp_dir().join(format!("odesk-jail-cargo-{}", std::process::id()));
+        std::fs::create_dir_all(home.join(".cargo/registry")).unwrap();
+        std::fs::write(home.join(".cargo/credentials.toml"), "").unwrap();
+        let reads = home_reads(&home);
+        let _ = std::fs::remove_dir_all(&home);
+        assert!(reads.contains(&home.join(".cargo/registry")));
+        assert!(!reads.iter().any(|r| r == &home.join(".cargo")));
     }
 }
