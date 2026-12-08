@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.24.8",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "The Push button at the top of a conversation works again when several folders are attached to it",
+        "fr": "Le bouton Push en haut d'une conversation fonctionne à nouveau quand plusieurs dossiers y sont rattachés"
+      }
+    ]
+  },
+  {
     "version": "0.24.7",
     "date": "2026-12-08",
     "items": [
