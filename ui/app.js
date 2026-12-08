@@ -10717,7 +10717,17 @@ $("#deleteAgentsFile").onclick = async () => {
 // odev itself, `odev setup`, the AI plugin, Claude Code), each with its done state and the
 // command that does it. The steps still to do run one by one in a terminal on the splash,
 // and the plan is checked again after each one: a step only counts as done once its check passes.
-const setup = { plan: null, running: false, current: null, failed: null, skipped: new Set(), term: null, ptyKey: null };
+const setup = {
+  plan: null,
+  running: false,
+  aborted: false,
+  current: null,
+  failed: null,
+  skipped: new Set(),
+  term: null,
+  ptyKey: null,
+  cancel: null,
+};
 
 async function loadPlan() {
   try {
@@ -10735,7 +10745,7 @@ function setupStepState(st) {
   if (setup.skipped.has(st.id)) return "skipped";
   return st.command ? "todo" : "manual";
 }
-const SETUP_ICONS = { done: "✓", run: "", fail: "✗", skipped: "–", manual: "!", todo: "" };
+const SETUP_ICONS = { done: "✓", run: "", fail: "✗", skipped: "–", manual: "!" };
 function renderSetup() {
   const plan = setup.plan;
   if (!plan) return;
@@ -10751,7 +10761,7 @@ function renderSetup() {
     ...steps.map((st, i) => {
       const stt = setupStepState(st);
       const li = el("li", stt);
-      li.append(el("span", "ic", SETUP_ICONS[stt] || String(i + 1)), el("span", "nm", setupLabel(st)));
+      li.append(el("span", "ic", SETUP_ICONS[stt] ?? String(i + 1)), el("span", "nm", setupLabel(st)));
       const detail = stt === "manual" ? `${st.detail} · ${T("setup.manual")}` : st.detail;
       li.append(el("span", "dt", detail));
       if (st.command && !st.done) li.title = st.command;
@@ -10796,6 +10806,7 @@ async function runSetupStep(st) {
   term.write(`\r\n\x1b[1;35m▶ ${setupLabel(st)}\x1b[0m\r\n`);
   let resolveEnd;
   const ended = new Promise((resolve) => (resolveEnd = resolve));
+  setup.cancel = resolveEnd;
   // Both listeners are in place before the process starts, so no output or exit is missed.
   const unExit = await listen(`pty-exit-${key}`, () => resolveEnd());
   const unData = await listen(`pty-data-${key}`, (e) => term.write(e.payload));
@@ -10815,6 +10826,7 @@ async function runSetupStep(st) {
     term.write(`\x1b[31m${T("term.cmd_failed")}\x1b[0m\r\n`);
   } finally {
     setup.ptyKey = null;
+    setup.cancel = null;
     unData();
     unExit();
   }
@@ -10823,17 +10835,21 @@ async function runSetupStep(st) {
 async function runSetup() {
   if (setup.running) return;
   setup.running = true;
+  setup.aborted = false;
   setup.failed = null;
   renderSetup();
   for (;;) {
     const plan = await loadPlan();
+    if (setup.aborted) break;
     const st = plan?.steps.find((x) => !x.done && x.command && !setup.skipped.has(x.id));
     if (!st) break;
     setup.current = st.id;
     renderSetup();
     await runSetupStep(st);
     setup.current = null;
+    if (setup.aborted) break;
     const after = await loadPlan();
+    if (setup.aborted) break;
     if (!after?.steps.find((x) => x.id === st.id)?.done) {
       setup.failed = st.id;
       break;
@@ -10842,7 +10858,7 @@ async function runSetup() {
   setup.running = false;
   setup.current = null;
   renderSetup();
-  if (!setup.failed) {
+  if (!setup.failed && !setup.aborted) {
     statusVersions(true);
     runCheck();
   }
@@ -10854,8 +10870,13 @@ function openSetup() {
   applyHeadLayout();
   loadPlan();
 }
-function closeSetup() {
-  if (setup.running) return;
+function closeSetup(force = false) {
+  if (setup.running) {
+    if (!force) return;
+    setup.aborted = true;
+    if (setup.ptyKey) invoke("pty_kill", { id: setup.ptyKey }).catch(() => {});
+    setup.cancel?.();
+  }
   $("#setup").hidden = true;
   applyHeadLayout();
 }
@@ -10865,7 +10886,7 @@ $("#setupGo").onclick = () => {
   if (todo) runSetup();
   else closeSetup();
 };
-$("#setupSkip").onclick = closeSetup;
+$("#setupSkip").onclick = () => closeSetup(true);
 $("#setupRecheck").onclick = () => {
   setup.failed = null;
   loadPlan();
