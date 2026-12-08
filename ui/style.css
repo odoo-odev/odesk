@@ -4036,6 +4036,13 @@ body:not(.tab-chrome) .tab.in-group::after {
 /* "Joined" tab style, as in Chrome: the active tab is the page's own colour, outlined in its
    group's colour (the accent without one) on top and sides. The outline flares out through two
    concave corners into the line under the bar, so the line runs unbroken around the tab. */
+/* Room for the active tab's flared corners beside a group: closer, a corner lay over the end of
+   the group's bar. */
+body.tab-chrome.head-icons.tabs-mode .tab-group + .tab-group,
+body.tab-chrome.head-icons.tabs-mode .tab-group + .tab,
+body.tab-chrome.head-icons.tabs-mode .tab + .tab-group {
+  margin-left: 12px;
+}
 body.tab-chrome.head-icons.tabs-mode .tabbar {
   margin: 0 -10px;
   padding: 0 0 0 10px;
