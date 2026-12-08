@@ -6325,7 +6325,7 @@ function showNewMenu(anchor) {
   const on = wizModesOn();
   showMenu(
     [
-      [T("list.new"), "Ctrl+N", () => openWizard(), "plus"],
+      [T("head.new"), "Ctrl+N", () => openWizard(), "plus"],
       [T("head.quick_new"), "Ctrl+Alt+N", () => quickCreate(), "zap"],
       ...WIZ_MODE_MENU.filter(([m]) => on[m]).map(([m, key, ic]) => [T(key), "", () => openWizard(undefined, m), ic]),
       "-",
@@ -7785,7 +7785,8 @@ $("#headNew").onauxclick = (e) => e.button === 1 && quickCreate();
 for (const id of ["#headNewMore", "#newConvMore"])
   $(id).onclick = (e) => {
     e.stopPropagation();
-    showNewMenu($(id));
+    // Under the whole "+ ▾" of the header, not its ▾ only.
+    showNewMenu(id === "#headNewMore" ? $("#headNewWrap") : $(id));
   };
 $("#mainMenuBtn").onclick = (e) => {
   e.stopPropagation();

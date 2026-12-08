@@ -3914,12 +3914,41 @@ body.head-icons .head-only {
 body.head-icons .head-text {
   display: none !important;
 }
+/* "+" and its ▾ read as one split button: one frame on hover, a thin line between the halves. */
 .head-new {
   align-items: center;
   gap: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+.head-new:hover,
+.head-new:focus-within {
+  background: var(--surface-2);
+  border-color: var(--line);
+}
+.head-new .icon-btn {
+  height: 28px;
+  border: 0;
+  border-radius: 0;
+}
+.head-new .icon-btn:first-child {
+  border-radius: 5px 0 0 5px;
 }
 .head-new .caret {
   width: 20px;
+  border-left: 1px solid transparent;
+  border-radius: 0 5px 5px 0;
+}
+.head-new:hover .caret,
+.head-new:focus-within .caret {
+  border-left-color: var(--line);
+}
+.head-new .icon-btn:hover {
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+}
+/* an inline span sits on the text baseline, below the middle of the button */
+.head-new .caret .bi {
+  display: grid;
 }
 .head-new .caret .i {
   width: 12px;
