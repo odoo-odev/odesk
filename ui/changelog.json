@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.24.20",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "While a commit, push or fetch runs, a light runs round the line under the buttons, so it no longer looks stuck",
+        "fr": "Pendant un commit, un push ou un fetch, un trait lumineux fait le tour de la ligne sous les boutons : elle n'a plus l'air bloquée"
+      }
+    ]
+  },
+  {
     "version": "0.24.19",
     "date": "2026-12-08",
     "items": [
