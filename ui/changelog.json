@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.24.7",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "On a new computer, the setup assistant now lets you configure odev (where your files go) before it downloads Odoo, instead of downloading it first to the default folder",
+        "fr": "Sur un nouvel ordinateur, l'assistant d'installation vous fait d'abord configurer odev (où ranger vos fichiers) avant de télécharger Odoo, au lieu de le télécharger d'emblée dans le dossier par défaut"
+      }
+    ]
+  },
+  {
     "version": "0.24.6",
     "date": "2026-12-08",
     "items": [
