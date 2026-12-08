@@ -4839,30 +4839,43 @@ function renderGitHead() {
     $("#gitCommit").disabled = $("#gitPush").disabled = true;
     return;
   }
-  $("#gitRoot").textContent = shortPath(st.root);
+  $("#gitRoot").textContent = baseName(st.root);
   $("#gitRoot").title = st.root;
   $("#gitWt").hidden = !st.main_repo;
   if (st.main_repo) $("#gitWt").textContent = T("git.worktree_of", { repo: shortPath(st.main_repo) });
   const br = st.branch || `${T("git.detached")} ${st.head}`;
+  const up = st.upstream ? T("git.tracks", { remote: st.upstream }) : T("git.no_upstream");
   $("#gitBranch").textContent = `⎇ ${br}`;
-  $("#gitUp").textContent = st.upstream ? T("git.tracks", { remote: st.upstream }) : T("git.no_upstream");
+  $("#gitBranch").title = `${up} · ${T("git.switch_tip")}`;
   const sync = [
     st.ahead && T("git.ahead_short", { n: st.ahead }),
     st.behind && T("git.behind_short", { n: st.behind }),
   ];
-  $("#gitSync").textContent = sync.filter(Boolean).join(" · ") || (st.upstream ? `✓ ${T("git.in_sync")}` : "");
-  $("#gitSync").classList.toggle("ok", !st.ahead && !st.behind);
+  $("#gitSync").textContent = sync.filter(Boolean).join(" · ") || (st.upstream ? `✓ ${T("git.in_sync")}` : up);
+  $("#gitSync").classList.toggle("ok", !!st.upstream && !st.ahead && !st.behind);
   const r = gitp.remote;
   const push = $("#gitPush");
   const busy = pushing.has(gitp.path);
   push.textContent = busy ? T("git.pushing") : st.ahead ? T("git.push_n", { n: st.ahead }) : T("git.push");
   push.classList.toggle("busy", busy);
+  push.classList.toggle("primary", !!st.ahead && !busy);
   const readOnly = r?.can_push === false;
   push.disabled = readOnly || gitp.busy || busy;
   $("#gitAccess").hidden = !readOnly;
   if (readOnly) $("#gitAccess").textContent = T("git.read_only", { repo: r.slug });
   const staged = st.files.filter((f) => f.staged).length;
-  $("#gitCommit").disabled = !staged || gitp.busy;
+  const total = st.files.length;
+  const commit = $("#gitCommit");
+  syncCommitBtn();
+  commit.textContent = staged
+    ? T("git.commit_staged", { n: staged })
+    : total
+      ? T("git.commit_all", { n: total })
+      : T("git.commit");
+}
+function syncCommitBtn() {
+  const st = gitp.status;
+  $("#gitCommit").disabled = !st || !st.files.length || gitp.busy || !$("#gitMsg").value.trim();
 }
 const statusLetter = (f, staged) => (f.conflicted ? "!" : f.untracked ? "U" : staged ? f.staged : f.unstaged) || "";
 function fileRow(repo, f, staged) {
@@ -4871,7 +4884,15 @@ function fileRow(repo, f, staged) {
   if (sel?.repo === repo.path && sel.file === f.path && sel.staged === staged) row.classList.add("sel");
   const letter = statusLetter(f, staged);
   const dir = f.path.includes("/") ? f.path.slice(0, f.path.lastIndexOf("/") + 1) : "";
-  row.append(el("span", `gs s-${letter}`, letter));
+  const chk = document.createElement("input");
+  chk.type = "checkbox";
+  chk.className = "gf-chk";
+  chk.checked = staged;
+  chk.title = staged ? T("git.unstage") : T("git.stage");
+  chk.setAttribute("aria-label", `${chk.title} ${f.path}`);
+  chk.onclick = (e) => e.stopPropagation();
+  chk.onchange = () => gitAct(repo.path, staged ? "git_unstage" : "git_stage", [f.path]);
+  row.append(chk, el("span", `gs s-${letter}`, letter));
   const name = el("span", "gn");
   name.append(el("b", "", f.path.slice(dir.length)), el("small", "", dir));
   row.append(name);
@@ -4896,14 +4917,6 @@ function fileRow(repo, f, staged) {
     if (canDiscard) items.push([discardLabel(f), "", () => discardFile(repo, f), "trash"]);
     showMenu(items, null, e.clientX, e.clientY);
   };
-  const act = el("button", "icon-btn sm", staged ? "−" : "+");
-  act.title = staged ? T("git.unstage") : T("git.stage");
-  act.setAttribute("aria-label", `${act.title} ${f.path}`);
-  act.onclick = (e) => {
-    e.stopPropagation();
-    gitAct(repo.path, staged ? "git_unstage" : "git_stage", [f.path]);
-  };
-  row.append(act);
   row.title = f.orig_path ? `${f.orig_path} → ${f.path}` : f.path;
   row.onclick = () => {
     setActive(repo.path);
@@ -5761,7 +5774,18 @@ async function switchBranch(path, branch) {
   updateGitButton();
 }
 $("#gitPush").onclick = () => gitRun("git_push");
-$("#gitCommit").onclick = () => gitRun("git_commit", { message: $("#gitMsg").value });
+$("#gitCommit").onclick = async () => {
+  const st = gitp.status;
+  if (st && !st.files.some((f) => f.staged) && st.files.length) {
+    try {
+      await call("git_stage", { path: gitp.path, files: st.files.map((f) => f.path) });
+    } catch {
+      return;
+    }
+  }
+  gitRun("git_commit", { message: $("#gitMsg").value });
+};
+$("#gitMsg").oninput = syncCommitBtn;
 $("#gitMsg").onkeydown = (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !$("#gitCommit").disabled) $("#gitCommit").click();
 };

@@ -2499,15 +2499,22 @@ body.condensed .group {
 }
 .gf {
   display: grid;
-  /* status, name, then one column per button (reveal, discard, stage): a fixed count pushed
+  /* checkbox, status, name, then one column per button (reveal, discard): a fixed count pushed
      an extra button on its own line */
-  grid-template-columns: 18px minmax(0, 1fr);
+  grid-template-columns: 16px 16px minmax(0, 1fr);
   grid-auto-flow: column;
   grid-auto-columns: auto;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   padding: 4px 6px;
   border-radius: 6px;
+  cursor: pointer;
+}
+.gf-chk {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--action);
   cursor: pointer;
 }
 .gf:hover {
@@ -2585,11 +2592,11 @@ body.condensed .group {
   color: var(--muted);
 }
 .git-foot {
-  border-top: 1px solid var(--line);
-  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  padding: 8px 10px 10px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
 }
 .git-foot textarea {
   resize: vertical;
@@ -4883,37 +4890,52 @@ body.no-side .git-panel.diff-max .git-diff-wrap {
   grid-template-columns: minmax(0, 1fr);
 }
 .git-target {
-  padding: 6px 10px;
-  border-top: 1px solid var(--line);
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
   font-size: 12px;
-}
-/* labelled rows: Folder, Worktree, Branch (what it tracks, and whether it is in step) */
-.git-row {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
-  padding: 3px 0;
+  flex-direction: column;
+  gap: 5px;
 }
-.git-row[hidden] {
+.git-ctx {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.git-root {
+  font-weight: 600;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 140px;
+}
+.git-ctx-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.git-wt-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.git-wt-bar[hidden] {
   display: none;
+}
+.git-wt-bar select {
+  flex: 1;
+  min-width: 160px;
+  max-width: 100%;
+  font: 12px var(--f-mono);
+  padding: 3px 26px 3px 8px;
 }
 .git-k {
   flex: none;
-  width: 64px;
   color: var(--faint);
-}
-.git-v {
-  flex: 1;
-  min-width: 0;
-}
-.git-v select {
-  width: 100%;
-  max-width: 100%;
-  font: 12px var(--f-mono);
-  padding: 4px 28px 4px 8px;
-}
-.git-v .hint {
-  margin-top: 3px;
 }
 .git-wt-toggle {
   border: 0;

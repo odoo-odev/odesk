@@ -598,42 +598,26 @@
                 data-i18n-aria="set.close"
               ></button>
             </header>
-            <div class="git-body">
-              <div class="git-files" id="gitRepos"></div>
-              <div class="git-diff-wrap" id="gitDiffWrap" hidden>
-                <div class="git-diff-head">
-                  <span class="mono" id="gitDiffName"></span>
-                  <button class="icon-btn sm" id="gitDiffMax" title="Wider" data-i18n-title="git.diff_max">⤢</button>
-                  <button class="icon-btn sm" id="gitDiffClose" data-icon="close" title="Close" data-i18n-title="set.close"></button>
-                </div>
-                <pre class="git-diff" id="gitDiff" aria-label="Diff"></pre>
-              </div>
-            </div>
-            <!-- The repository the commit box, push and pull request act on -->
+            <!-- Active repository context & sync -->
             <div class="git-target">
-              <div class="git-row">
-                <span class="git-k" data-i18n="git.k_folder">Folder</span>
-                <div class="git-v">
-                  <div class="git-root mono" id="gitRoot"></div>
-                  <div class="git-wt" id="gitWt" hidden></div>
-                </div>
+              <div class="git-ctx">
+                <span class="git-root mono" id="gitRoot"></span>
+                <button type="button" class="git-br mono" id="gitBranch" data-i18n-title="git.switch_tip"></button>
+                <span class="git-sync" id="gitSync"></span>
+                <span class="git-ctx-actions">
+                  <button class="btn sm" id="gitFetch" data-i18n="git.fetch" title="Fetch">⤓ Fetch</button>
+                  <button class="btn sm" id="gitPush" data-i18n="git.push">⬆ Push</button>
+                </span>
               </div>
-              <div class="git-row" id="gitWtRow" hidden>
+              <div class="git-wt-bar" id="gitWtRow" hidden>
                 <label class="git-k" for="gitWtSel" data-i18n="git.wt_label">Worktree</label>
-                <div class="git-v">
-                  <select class="input" id="gitWtSel"></select>
-                  <div class="hint" id="gitWtN"></div>
-                </div>
+                <select class="input" id="gitWtSel"></select>
+                <span class="hint" id="gitWtN"></span>
               </div>
-              <div class="git-row">
-                <span class="git-k" data-i18n="git.k_branch">Branch</span>
-                <div class="git-v git-branch mono">
-                  <button type="button" class="git-br" id="gitBranch" data-i18n-title="git.switch_tip"></button>
-                  <span class="git-up" id="gitUp"></span>
-                  <span class="git-sync" id="gitSync"></span>
-                </div>
-              </div>
+              <div class="git-wt hint" id="gitWt" hidden></div>
+              <p class="hint warn-text" id="gitAccess" hidden></p>
             </div>
+            <!-- Commit box (Changes tab) -->
             <footer class="git-foot">
               <textarea
                 class="input"
@@ -648,18 +632,27 @@
                   class="btn gen"
                   id="gitGen"
                   title="Write the message with AI"
+                  data-i18n="git.gen_btn"
                   data-i18n-title="git.gen"
                   aria-label="Write the message with AI"
                   data-i18n-aria="git.gen"
                 >
-                  ⚡
+                  ⚡ Write with AI
                 </button>
-                <button class="btn" id="gitPush" data-i18n="git.push">⬆ Push</button>
-                <button class="btn" id="gitFetch" data-i18n="git.fetch">⤓ Fetch</button>
               </div>
-              <p class="hint warn-text" id="gitAccess" hidden></p>
               <pre class="git-out" id="gitOut" hidden></pre>
             </footer>
+            <div class="git-body">
+              <div class="git-files" id="gitRepos"></div>
+              <div class="git-diff-wrap" id="gitDiffWrap" hidden>
+                <div class="git-diff-head">
+                  <span class="mono" id="gitDiffName"></span>
+                  <button class="icon-btn sm" id="gitDiffMax" title="Wider" data-i18n-title="git.diff_max">⤢</button>
+                  <button class="icon-btn sm" id="gitDiffClose" data-icon="close" title="Close" data-i18n-title="set.close"></button>
+                </div>
+                <pre class="git-diff" id="gitDiff" aria-label="Diff"></pre>
+              </div>
+            </div>
             <!-- Pull request of the branch, through the GitHub CLI -->
             <section class="git-pr" id="gitPr">
               <p class="hint" id="prLoading" data-i18n="pr.loading">Asking GitHub…</p>
