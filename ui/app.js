@@ -1523,26 +1523,27 @@ function toggleTabGroup(id, wasFolded) {
   renderTabs();
 }
 
-// The scroll bar is hidden: the wheel moves the tabs sideways when they overflow.
-$("#tabbar").addEventListener(
-  "wheel",
-  (e) => {
-    const bar = e.currentTarget;
-    if (bar.scrollWidth <= bar.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-    bar.scrollLeft += e.deltaY;
-    e.preventDefault();
-  },
-  { passive: false },
-);
-
-// Fades on the edges that hide tabs tell the bar scrolls sideways.
-function updateTabFades() {
-  const bar = $("#tabbar");
+// The scroll bar is hidden: the wheel moves the tabs sideways when they overflow,
+// and fades on the edges tell there are more tabs out of view.
+function updateStripFades(bar) {
   bar.classList.toggle("fade-l", bar.scrollLeft > 1);
   bar.classList.toggle("fade-r", bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 1);
 }
-$("#tabbar").addEventListener("scroll", updateTabFades, { passive: true });
-new ResizeObserver(updateTabFades).observe($("#tabbar"));
+function wireTabStrip(bar) {
+  bar.addEventListener(
+    "wheel",
+    (e) => {
+      if (bar.scrollWidth <= bar.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      bar.scrollLeft += e.deltaY;
+      e.preventDefault();
+    },
+    { passive: false },
+  );
+  bar.addEventListener("scroll", () => updateStripFades(bar), { passive: true });
+  new ResizeObserver(() => updateStripFades(bar)).observe(bar);
+}
+wireTabStrip($("#tabbar"));
+wireTabStrip($("#bpTabs"));
 
 function renderTabs() {
   const bar = $("#tabbar");
@@ -1577,7 +1578,7 @@ function renderTabs() {
   }
   if (showNewTab) nodes.push(newTabEl());
   bar.replaceChildren(...nodes);
-  requestAnimationFrame(updateTabFades);
+  requestAnimationFrame(() => updateStripFades(bar));
   $(".tab[aria-selected='true']", bar)?.scrollIntoView({ block: "nearest", inline: "nearest" });
   renderProfileBadge();
 }
@@ -5283,7 +5284,8 @@ function renderBpTabs() {
     { key: "out", name: T("bp.out"), busy: !!bp.run },
     ...bp.terms.map((t) => ({ key: t.key, name: t.name, title: t.cwd, ended: !t.alive, close: true })),
   ];
-  $("#bpTabs").replaceChildren(
+  const bar = $("#bpTabs");
+  bar.replaceChildren(
     ...tabs.map((x) => {
       const b = el("button", `bp-tab${x.key === bp.tab ? " on" : ""}${x.ended ? " ended" : ""}`);
       b.role = "tab";
@@ -5305,6 +5307,8 @@ function renderBpTabs() {
       return b;
     }),
   );
+  requestAnimationFrame(() => updateStripFades(bar));
+  $(".bp-tab.on", bar)?.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 /** Show the panel on tab `tab`: "out", or a terminal's key. */
 function showBp(tab = bp.tab) {

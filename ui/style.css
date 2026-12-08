@@ -3305,20 +3305,24 @@ html.translucent .empty {
   scrollbar-width: none;
 }
 /* WebKitGTK ignores scrollbar-width and draws its overlay scrollbar across the tabs */
-.tabbar::-webkit-scrollbar {
+.tabbar::-webkit-scrollbar,
+.bp-tabs::-webkit-scrollbar {
   display: none;
   height: 0;
 }
 .tabbar[hidden] {
   display: none;
 }
-.tabbar.fade-l {
+.tabbar.fade-l,
+.bp-tabs.fade-l {
   mask-image: linear-gradient(to right, transparent, #000 28px);
 }
-.tabbar.fade-r {
+.tabbar.fade-r,
+.bp-tabs.fade-r {
   mask-image: linear-gradient(to left, transparent, #000 28px);
 }
-.tabbar.fade-l.fade-r {
+.tabbar.fade-l.fade-r,
+.bp-tabs.fade-l.fade-r {
   mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
 }
 body.tab-scroll .tab {
@@ -4910,6 +4914,7 @@ body.resizing-v .bp-body {
   flex: 1;
   min-width: 0;
   overflow-x: auto;
+  scrollbar-width: none;
 }
 .bp-tab {
   display: inline-flex;
