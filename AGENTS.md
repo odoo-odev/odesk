@@ -31,7 +31,7 @@ When a change only makes sense to a developer, hide it behind a setting or leave
     npm run dev          # dev window
     npm run lint         # eslint + prettier + cargo fmt --check + clippy -D warnings
     npm run format       # the same tools, fixing
-    npm run quality      # polyscan HTML report
+    npm run quality      # polyscan HTML report, in polyscan-report.html (not opened)
 
 Run `cargo` as `PATH="$HOME/.cargo/bin:$PATH" cargo …`. In a sandbox without Rust the cargo hooks skip themselves:
 say so, never claim the Rust code was compiled.
