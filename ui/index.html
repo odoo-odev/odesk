@@ -244,7 +244,7 @@
             id="dirsBtn"
             disabled
             aria-haspopup="dialog"
-            title="Folders Claude can open besides its working folder"
+            title="Folders the AI can open besides its working folder"
             data-i18n-title="head.dirs_tip"
           >
             <span class="bi" data-icon="folder"></span><span class="lbl" data-i18n="head.dirs">Folders</span>
@@ -393,7 +393,7 @@
                         <div class="lbl-row">
                           <div class="lbl" data-i18n="wiz.dirs">Other folders (optional)</div>
                           <span class="hint" data-i18n="dirs.hint"
-                            >Claude can read and change the files in them, as in its working folder.</span
+                            >The AI can read and change the files in them, as in its working folder.</span
                           >
                         </div>
                         <div class="choices" id="wizOtherDirs"></div>
@@ -761,22 +761,17 @@
 
     <!-- Folders popover for the open conversation -->
     <div class="popover" id="dirsPop" role="dialog" aria-label="Conversation folders" data-i18n-aria="pop.title" hidden>
-      <div class="row between">
-        <h3 data-i18n="pop.title">Conversation folders</h3>
+      <div class="row between pop-top">
+        <div class="pop-head">
+          <h3 data-i18n="pop.title">Conversation folders</h3>
+          <div class="pop-cwd mono" id="popCwd"></div>
+        </div>
         <button class="icon-btn sm" id="closeDirs" aria-label="Close" data-i18n-aria="set.close">✕</button>
       </div>
-      <div class="lbl" data-i18n="pop.cwd">Working directory</div>
-      <div class="cwd mono" id="popCwd"></div>
-      <div class="lbl" data-i18n="pop.dirs">Other folders Claude can open</div>
-      <p class="hint" data-i18n="dirs.hint">Claude can read and change the files in them, as in its working folder.</p>
-      <ul class="dirs" id="popDirs"></ul>
+      <p class="hint" data-i18n="dirs.hint">The AI can read and change the files in them, as in its working folder.</p>
+      <div class="choices" id="popDirs"></div>
       <div id="popDirRisk" class="stack"></div>
-      <div class="row">
-        <button class="btn sm" id="popAddDir" data-i18n="pop.add">+ Add a folder…</button>
-        <select class="input auto" id="popRecent" aria-label="Add a recent folder" data-i18n-aria="pop.recent_aria"></select>
-      </div>
-      <div class="cmd" id="popCmd"></div>
-      <button class="btn primary" id="popApply" data-i18n="pop.apply">Save and restart</button>
+      <button class="btn primary" id="popApply" data-i18n="pop.apply" hidden>Save and restart</button>
     </div>
 
     <!-- Instructions of the open conversation: global, per folder (AGENTS.md), and what is read -->
@@ -983,7 +978,7 @@
                   <div class="f-sub" data-i18n="ui.notify_sub">When a conversation in the background waits for you.</div>
                 </div>
                 <select class="input auto" id="prefNotify" data-pref="notify" aria-label="Notifications" data-i18n-aria="ui.notify">
-                  <option value="claude" data-i18n="ui.notify_claude">When Claude asks</option>
+                  <option value="claude" data-i18n="ui.notify_claude">When the AI asks</option>
                   <option value="guess" data-i18n="ui.notify_guess">Also guess from a pause</option>
                   <option value="off" data-i18n="ui.notify_off">Off</option>
                 </select>
@@ -1428,7 +1423,7 @@
                 <div class="f-lbl" data-i18n="adv.preview">Preview</div>
                 <div class="cmd" id="launcherPreview"></div>
                 <p class="callout-warn" data-i18n="adv.warn">
-                  Only odev ai runs Claude in odev's sandbox. Another command runs as you, with your rights.
+                  Only odev ai runs the AI in odev's sandbox. Another command runs as you, with your rights.
                 </p>
               </div>
 
@@ -1474,7 +1469,7 @@
                   <div>
                     <div class="f-lbl" data-i18n="adv.yolo">Offer yolo mode</div>
                     <div class="f-sub" data-i18n="adv.yolo_sub">
-                      Adds a "yolo" box to New conversation (odev ai -y): Claude then runs every command without asking. Unticked each time.
+                      Adds a "yolo" box to New conversation (odev ai -y): the AI then runs every command without asking. Unticked each time.
                     </div>
                   </div>
                   <input type="checkbox" class="switch" id="prefYolo" aria-label="Offer yolo mode" data-i18n-aria="adv.yolo" />

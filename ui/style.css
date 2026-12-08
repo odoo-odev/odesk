@@ -967,6 +967,26 @@ body.starting #profileSwitch {
   gap: 9px;
   z-index: 6;
 }
+.popover .pop-top {
+  align-items: flex-start;
+}
+.popover .pop-head {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.popover .pop-cwd {
+  font-size: 0.74rem;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.popover .choices {
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 6px;
+}
 .cwd {
   font-size: 0.78rem;
   background: var(--surface-2);
@@ -3861,42 +3881,42 @@ body.open-tabs #newConvWrap {
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 6px;
 }
-.wiz .choice {
+:is(.wiz, .popover) .choice {
   padding: 6px 10px;
   border-radius: 7px;
 }
-.wiz .choice b {
+:is(.wiz, .popover) .choice b {
   font-size: 0.85rem;
 }
-.wiz .choice.dir-opt {
+:is(.wiz, .popover) .choice.dir-opt {
   border-style: dashed;
   flex-direction: row;
   align-items: center;
   gap: 6px;
 }
-.wiz .choice.dir-opt::before {
+:is(.wiz, .popover) .choice.dir-opt::before {
   content: "+";
   font-size: 0.8rem;
   color: var(--muted);
   flex: none;
 }
-.wiz .choice.dir-opt[aria-checked="true"] {
+:is(.wiz, .popover) .choice.dir-opt[aria-checked="true"] {
   border-style: dashed;
   border-color: var(--accent);
   background: var(--accent-soft);
   box-shadow: none;
 }
-.wiz .choice.dir-opt[aria-checked="true"]::before {
+:is(.wiz, .popover) .choice.dir-opt[aria-checked="true"]::before {
   content: "✓";
   color: var(--accent);
   font-weight: 700;
 }
-.wiz .choice.other {
+:is(.wiz, .popover) .choice.other {
   border-style: dashed;
   color: var(--muted);
   font-size: 0.85rem;
 }
-.wiz .choice.other:hover {
+:is(.wiz, .popover) .choice.other:hover {
   color: var(--fg);
 }
 .new-tab .wiz-foot {

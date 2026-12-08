@@ -2588,7 +2588,6 @@ function argsFor(cur, { force = true } = {}) {
   }
   return args;
 }
-const commandLine = (cur) => `cd ${shortPath(cur.draft.cwd) || "~"}\n${launchLine(cur)}`;
 
 function openSession(s) {
   if (state.renaming) return;
@@ -3524,7 +3523,7 @@ async function spawnPrepared(key, cur, t) {
     renderTabs();
     renderSecrets();
   } else {
-    const gate = await secretsGate(key, t, folders);
+    const gate = await secretsGate(key, folders);
     if (!gate) {
       t.term.write(`\x1b[33m${T("sec.cancelled")}\x1b[0m\r\n`);
       updateStatus();
@@ -3555,8 +3554,9 @@ async function spawnPrepared(key, cur, t) {
         cols: t.term.cols,
         rows: t.term.rows,
       });
-  t.term.write(`\x1b[90m${line}\x1b[0m\r\n`);
+  t.launchCmd = line;
   t.alive = !t.exited;
+  syncConvBar();
   renderList();
   if (!cur.session) {
     const p = state.pendingNew.find((x) => x.key === key);
@@ -5980,18 +5980,49 @@ $("#prCreate").onclick = async () => {
 };
 
 // ------------------------------------------------------------------ folders popover (open conversation)
+const popDirs = { dirs: [], initial: "" };
+const dirsSig = (dirs) => [...dirs].sort().join("\0");
+function renderDirChoices(box, { cwd, dirs, onChange }) {
+  box.innerHTML = "";
+  const extras = recentFolders(10).filter((f) => f !== cwd && f !== state.playground && !dirs.includes(f));
+  const list = [...dirs, ...extras].slice(0, Math.max(6, dirs.length));
+  for (const f of list) {
+    const selected = dirs.includes(f);
+    const c = el("button", "choice dir-opt");
+    c.role = "checkbox";
+    c.setAttribute("aria-checked", String(selected));
+    c.append(el("b", "", baseName(f)));
+    c.title = shortPath(f);
+    c.onclick = async () => {
+      if (selected) {
+        const idx = dirs.indexOf(f);
+        if (idx >= 0) dirs.splice(idx, 1);
+        onChange();
+      } else if (await addDir(dirs, f, cwd)) {
+        onChange();
+      }
+    };
+    box.append(c);
+  }
+  const other = el("button", "choice other", T("wiz.other_folder"));
+  other.onclick = async () => {
+    if (await addDirs(dirs, await pickDirs(), cwd)) onChange();
+  };
+  box.append(other);
+}
 function openDirsPop() {
   const cur = state.current;
   if (!cur || cur.task) return;
   const pop = $("#dirsPop");
   pop.hidden = false;
-  $("#popCwd").textContent = shortPath(cur.draft.cwd) || T("pop.playground");
-  $("#popApply").textContent = cur.session ? T("pop.apply") : T("pop.launch");
-  const sel = $("#popRecent");
-  sel.innerHTML = "";
-  sel.add(new Option(T("pop.recent"), ""));
-  for (const f of recentFolders()) if (f !== cur.draft.cwd) sel.add(new Option(shortPath(f), f));
-  renderDirList($("#popDirs"), cur.draft.dirs, renderDirsPop);
+  const cwd = cur.draft.cwd || cur.session?.cwd || "";
+  const cwdEl = $("#popCwd");
+  cwdEl.textContent = shortPath(cwd) || T("pop.playground");
+  cwdEl.title = cwd || T("pop.playground");
+  popDirs.dirs = [...cur.draft.dirs];
+  popDirs.initial = dirsSig(popDirs.dirs);
+  const running = !!(cur.session || state.terms.get(cur.key)?.alive);
+  $("#popApply").textContent = running ? T("pop.apply") : T("pop.launch");
   renderDirsPop();
   const rect = $("#dirsBtn").getBoundingClientRect();
   const width = pop.offsetWidth || 380;
@@ -6002,9 +6033,12 @@ function openDirsPop() {
   pop.style.right = "auto";
 }
 function renderDirsPop() {
-  renderDirList($("#popDirs"), state.current.draft.dirs, renderDirsPop);
-  $("#popCmd").textContent = commandLine(state.current);
-  renderDirRisks($("#popDirRisk"), state.current.draft.dirs);
+  const cur = state.current;
+  const cwd = cur.draft.cwd || cur.session?.cwd || "";
+  renderDirChoices($("#popDirs"), { cwd, dirs: popDirs.dirs, onChange: renderDirsPop });
+  renderDirRisks($("#popDirRisk"), popDirs.dirs);
+  const running = !!(cur.session || state.terms.get(cur.key)?.alive);
+  $("#popApply").hidden = running && dirsSig(popDirs.dirs) === popDirs.initial;
 }
 function renderDirList(ul, dirs, rerender) {
   ul.innerHTML = "";
@@ -6192,23 +6226,16 @@ try {
 
 $("#dirsBtn").onclick = () => ($("#dirsPop").hidden ? openDirsPop() : ($("#dirsPop").hidden = true));
 $("#closeDirs").onclick = () => ($("#dirsPop").hidden = true);
-$("#popAddDir").onclick = async () => {
-  await addDirs(state.current.draft.dirs, await pickDirs(), state.current.draft.cwd || state.current.session?.cwd);
-  renderDirsPop();
-};
-$("#popRecent").onchange = async (e) => {
-  const d = e.target.value;
-  e.target.value = "";
-  await addDir(state.current.draft.dirs, d, state.current.draft.cwd || state.current.session?.cwd);
-  renderDirsPop();
-};
 $("#popApply").onclick = async () => {
   const cur = state.current;
   $("#dirsPop").hidden = true;
+  cur.draft.dirs = [...popDirs.dirs];
   if (cur.session) {
     const s = { dirs: cur.draft.dirs, model: cur.draft.model, yolo: !!cur.draft.yolo };
     await call("set_conv_settings", { id: cur.session.id, settings: s });
     state.settings[cur.session.id] = s;
+    await relaunch();
+  } else if (state.terms.get(cur.key)?.alive) {
     await relaunch();
   } else {
     await launch();
@@ -6934,38 +6961,15 @@ function renderWizCwd(d) {
   box.append(other);
 }
 function renderWizAccess(d) {
-  const box = $("#wizOtherDirs");
-  box.innerHTML = "";
   // Same grid of pills as Working folder, with multi-select (dashed accent border when active).
-  const extras = recentFolders(10).filter((f) => f !== d.cwd && f !== state.playground && !d.dirs.includes(f));
-  const list = [...d.dirs, ...extras].slice(0, Math.max(6, d.dirs.length));
-  for (const f of list) {
-    const selected = d.dirs.includes(f);
-    const c = el("button", "choice dir-opt");
-    c.role = "checkbox";
-    c.setAttribute("aria-checked", String(selected));
-    c.append(el("b", "", baseName(f)));
-    c.title = shortPath(f);
-    c.onclick = async () => {
-      if (selected) {
-        d.dirs = d.dirs.filter((x) => x !== f);
-        wiz.dirty = true;
-        renderWizard();
-      } else if (await addDir(d.dirs, f, d.cwd)) {
-        wiz.dirty = true;
-        renderWizard();
-      }
-    };
-    box.append(c);
-  }
-  const other = el("button", "choice other", T("wiz.other_folder"));
-  other.onclick = async () => {
-    if (await addDirs(d.dirs, await pickDirs(), d.cwd)) {
+  renderDirChoices($("#wizOtherDirs"), {
+    cwd: d.cwd,
+    dirs: d.dirs,
+    onChange: () => {
       wiz.dirty = true;
       renderWizard();
-    }
-  };
-  box.append(other);
+    },
+  });
   renderDirRisks($("#wizDirRisk"), d.dirs);
 }
 function renderWizFeed(d) {
@@ -7856,8 +7860,9 @@ function syncConvBar() {
     $("#convBarActions").append($("#dirsBtn"), $("#instrBtn"), $("#quickPush"), $("#gitBtn"));
     const cwd = currentCwd();
     const cwdEl = $("#convCwd");
+    const cmd = state.current && state.terms.get(state.current.key)?.launchCmd;
     cwdEl.textContent = cwd ? shortPath(cwd) : "";
-    cwdEl.title = cwd || "";
+    cwdEl.title = cmd ? `${cwd || ""}\n${cmd}`.trim() : cwd || "";
     cwdEl.hidden = !cwd;
   } else {
     const ttlWrap = $(".chat-head .ttl-wrap");
@@ -9676,9 +9681,8 @@ function auditSecretsOverride(report, folders) {
     },
   }).catch(() => {});
 }
-async function secretsGate(key, t, folders) {
+async function secretsGate(key, folders) {
   const cached = cachedSecretReport(folders);
-  if (!cached) t.term.write(`\x1b[90m${T("sec.scanning")}\x1b[0m\r\n`);
   const report = cached ? await scanSecrets(key, folders, { useCache: true }) : await scanSecrets(key, folders);
   if (report?.status !== "findings") return true;
   const ok = await confirmSecretsInline(key, report);
@@ -9686,13 +9690,11 @@ async function secretsGate(key, t, folders) {
   auditSecretsOverride(report, folders);
   return "override";
 }
-/** The scan's outcome, in the terminal before the agent's first line, so a start is never silent about it. */
+/** Warn in the terminal only when a secret scan was bypassed or could not run; clean scans show in the status bar. */
 function writeScanOutcome(t, report, overridden) {
   const n = report?.findings?.length || 0;
-  if (report?.status === "clean")
-    t.term.write(`\x1b[90m${T("sec.term_clean", { n: report.scanned.length })}\x1b[0m\r\n`);
-  else if (report?.status === "findings" && overridden)
-    t.term.write(`\x1b[33m${T("sec.term_override", { n })}\x1b[0m\r\n`);
+  if (report?.status === "clean") return;
+  if (report?.status === "findings" && overridden) t.term.write(`\x1b[33m${T("sec.term_override", { n })}\x1b[0m\r\n`);
   else if (report?.status === "unavailable") t.term.write(`\x1b[33m${T("sec.unavailable")}\x1b[0m\r\n`);
   else t.term.write(`\x1b[33m${T("sec.term_handoff")}\x1b[0m\r\n`);
 }
