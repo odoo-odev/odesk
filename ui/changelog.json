@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.24.19",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "After a failed push, \"Ask the AI to fix\" no longer asks the AI to push: it fixes the cause, and you push again from Odesk",
+        "fr": "Après un push en échec, « Demander à l'IA de corriger » ne lui demande plus de pousser : elle corrige la cause, et vous repoussez depuis Odesk"
+      }
+    ]
+  },
+  {
     "version": "0.24.18",
     "date": "2026-12-08",
     "items": [
