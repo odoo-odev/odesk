@@ -4196,10 +4196,12 @@ body.tab-chrome.head-icons.tabs-mode .tabbar::after {
   flex: 0 0 6px;
   align-self: stretch;
 }
-/* The line runs under the whole bar, in the active tab's colour (renderTabs sets --head-line) and
-   as thick as its outline, so the outline flares into it as one stroke; a grey line, or another
-   colour, turned its corners into hooks. A group's own bar lies exactly on it, in its colour. */
-body.tab-chrome.head-icons.tabs-mode .chat-head {
+/* When no tab groups are shown, the line runs under the whole bar in the active tab's colour
+   (renderTabs sets --head-line) and as thick as its outline, so the outline flares into it as one
+   stroke. With groups, each open group draws its own coloured bar and the rest of the bar stays
+   neutral, so the active group's colour never runs under a folded group of another profile or out
+   to the right. */
+body.tab-chrome.head-icons.tabs-mode .chat-head:not(:has(.tab-group)) {
   box-shadow: inset 0 -2px 0 var(--head-line, var(--accent));
 }
 /* Hovered, a tab floats above that line instead of covering it. */
@@ -4226,6 +4228,12 @@ body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"] {
   border-bottom: 0;
   border-radius: calc(var(--r) + 2px) calc(var(--r) + 2px) 0 0;
   box-shadow: none;
+}
+/* Outside a group while groups are shown, the bar line is neutral (--line, 1px): match it so the
+   tab's flared corners run into it unbroken. */
+body.tab-chrome.head-icons.tabs-mode .chat-head:has(.tab-group) .tab:not(.in-group)[aria-selected="true"] {
+  --tab-line: var(--line);
+  --ring: 1px;
 }
 body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"]::before,
 body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"]::after {
