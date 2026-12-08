@@ -277,7 +277,7 @@ const PREF_DEFAULTS = {
   tabOverflow: "shrink", // many tabs: "shrink" them down to a minimum width, or "scroll" at a fixed width
   tabStyle: "line", // active tab: "line" (outlined, as before) or "chrome" (joined to the content, rounded)
   tabPath: true, // the folder name under each tab's title
-  sidePeekHover: false, // list hidden: pointing at the handle on the left edge slides it in, without a click
+  sidePeekHover: true, // list hidden: pointing at the handle on the left edge slides it in, without a click
   sidePeekDelay: "400", // ms the pointer stays on that handle before the list slides in
   headIcons: true, // GNOME-style header: + and ▾ on the left, overview and ☰ menu on the right
   sbHidden: [], // status bar items turned off from its right-click menu
