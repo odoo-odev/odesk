@@ -6513,6 +6513,7 @@ function renderWizard() {
   if (step !== "cwd") $("#wizSecrets").hidden = true;
   if (step === "feed") {
     $("#wizAgentRow").hidden = true;
+    syncWizTop();
     $("#wizYoloBox").hidden = true;
     return renderWizFeed(d);
   }
@@ -6643,11 +6644,13 @@ function auditDbChoice(d) {
     },
   }).catch(() => {});
 }
+const syncWizTop = () => ($(".wiz-top").hidden = $(".wiz-mode").hidden && $("#wizAgentRow").hidden);
 /** The AI to start, offered when Settings → Interface → "Conversations from" lists several. */
 function renderWizAgent(d) {
   const on = usableAgents();
   const project = agentFor(d.cwd);
   $("#wizAgentRow").hidden = on.length < 2;
+  syncWizTop();
   if (on.length < 2) {
     // Nothing to pick: odev's own default, unless the project names this very AI.
     d.cli = project && on.includes(project) ? project : "";
