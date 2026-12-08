@@ -841,6 +841,14 @@ const RTK_HOOK: &str = "rtk init -g --auto-patch";
 const RTK_VERSION: &str = "v1.3.0";
 const RTK_SCRIPT_SHA256: &str = "421809b558208d823054754db0dafcbf2b47cdf1fee8b78dc7232066048dd844";
 
+/// gitleaks release binary (for distributions without a package: Fedora, openSUSE), pinned to a
+/// release tag with its SHA-256 per architecture. Bump the three together.
+const GITLEAKS_VERSION: &str = "8.30.1";
+const GITLEAKS_SHA256_X64: &str =
+    "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb";
+const GITLEAKS_SHA256_ARM64: &str =
+    "e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080";
+
 /// Fix that is not a package install, run after the packages.
 fn extra_fix(item: &str, pm: &str) -> Option<String> {
     let s = match (item, pm) {
@@ -873,6 +881,22 @@ fn extra_fix(item: &str, pm: &str) -> Option<String> {
                  && echo \"{RTK_SCRIPT_SHA256}  $f\" \
                  | {{ sha256sum -c - 2>/dev/null || shasum -a 256 -c -; }} \
                  && RTK_VERSION={RTK_VERSION} sh \"$f\") && ~/.local/bin/{RTK_HOOK}"
+            ))
+        }
+        // Not packaged on Fedora or openSUSE: install the pinned release binary into ~/.local/bin.
+        ("gitleaks", "dnf" | "zypper") => {
+            return Some(format!(
+                "(d=$(mktemp -d) && trap 'rm -rf \"$d\"' EXIT \
+                 && case $(uname -m) in \
+                    x86_64) a=x64; s={GITLEAKS_SHA256_X64} ;; \
+                    aarch64|arm64) a=arm64; s={GITLEAKS_SHA256_ARM64} ;; \
+                    *) echo 'Unsupported architecture' >&2; exit 1 ;; \
+                 esac \
+                 && f=\"$d/gitleaks.tar.gz\" \
+                 && curl -fsSL -o \"$f\" \
+                 https://github.com/gitleaks/gitleaks/releases/download/v{GITLEAKS_VERSION}/gitleaks_{GITLEAKS_VERSION}_linux_${{a}}.tar.gz \
+                 && echo \"$s  $f\" | sha256sum -c - \
+                 && mkdir -p ~/.local/bin && tar -xzf \"$f\" -C ~/.local/bin gitleaks)"
             ))
         }
         _ => return None,
