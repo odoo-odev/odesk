@@ -5564,7 +5564,7 @@ async function runSelection(sel) {
   const dir = curCwd();
   if (!cmd) return;
   const where = shortPath(dir) || "~";
-  if (!(await confirmAction(T("term.run_confirm", { cmd, where }), T("term.run_ok")))) return;
+  if (!(await confirmAction(T("term.run_confirm", { cmd, where }), T("term.run_ok"), { enterOk: true }))) return;
   openBpTerm(dir, cmd);
 }
 
@@ -7343,7 +7343,10 @@ new MutationObserver((changes) => {
   for (const o of overlays) {
     if (!o.hidden && !overlayFocus.has(o)) {
       overlayFocus.set(o, document.activeElement);
-      requestAnimationFrame(() => [...o.querySelectorAll(FOCUSABLE)].find((e) => e.offsetParent)?.focus());
+      requestAnimationFrame(() => {
+        const shown = [...o.querySelectorAll(FOCUSABLE)].filter((e) => e.offsetParent);
+        (shown.find((e) => e.autofocus) || shown[0])?.focus();
+      });
     } else if (o.hidden && overlayFocus.has(o)) {
       const back = overlayFocus.get(o);
       overlayFocus.delete(o);
@@ -9989,11 +9992,12 @@ function mdSaved(id, text) {
   box.dirty = false;
 }
 // The app's own confirmation box, in its theme (the system one is a grey window of its own).
-// Cancel gets the focus, so Enter alone never confirms; Escape, a click beside it or a
-// newer question answer no.
+// Cancel gets the focus, so Enter alone never confirms, unless `enterOk` (an action the user just
+// asked for, shown in full: Enter goes on); Escape, a click beside it or a newer question answer no.
 let askDone = null;
-function askUser(text, { title, ok, cancel }) {
+function askUser(text, { title, ok, cancel, enterOk = false }) {
   askDone?.(false);
+  $("#askOk").autofocus = enterOk;
   $("#askTitle").textContent = title;
   $("#askText").textContent = text;
   $("#askOk").textContent = ok;
@@ -10014,7 +10018,8 @@ new MutationObserver(() => $("#askModal").hidden && askDone?.(false)).observe($(
   attributeFilter: ["hidden"],
 });
 /** Ask before an action that cannot simply be undone; true when confirmed. */
-const confirmAction = (text, ok) => askUser(text, { title: T("confirm.title"), ok, cancel: T("confirm.cancel") });
+const confirmAction = (text, ok, { enterOk = false } = {}) =>
+  askUser(text, { title: T("confirm.title"), ok, cancel: T("confirm.cancel"), enterOk });
 /** Whether unsaved edits of the Markdown editors inside `root` may be dropped: asks when there are some. */
 async function mayDiscard(root) {
   const dirty = Object.entries(editors).some(([id, box]) => box.dirty && root.contains($(`#${id}`)));
