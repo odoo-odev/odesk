@@ -2928,7 +2928,8 @@ body.condensed .group {
   color: var(--warn);
 }
 .btn.gen.busy,
-#quickPush.busy {
+#quickPush.busy,
+#gitPush.busy {
   animation: pulse 1s ease-in-out infinite;
 }
 @keyframes pulse {
@@ -2938,7 +2939,8 @@ body.condensed .group {
 }
 @media (prefers-reduced-motion: reduce) {
   .btn.gen.busy,
-  #quickPush.busy {
+  #quickPush.busy,
+  #gitPush.busy {
     animation: none;
   }
 }
