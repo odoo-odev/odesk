@@ -936,6 +936,11 @@ const I18N = {
     "git.unstage": "Unstage",
     "git.stage_all": "+ All",
     "git.unstage_all": "− All",
+    "git.delete": "Delete file",
+    "git.delete_confirm": "Delete “{file}”? This new file was never saved in git: it cannot be recovered.",
+    "git.discard": "Discard changes",
+    "git.discard_confirm":
+      "Discard your changes to “{file}”? It goes back to its last saved version: the changes cannot be recovered.",
     "git.empty": "Nothing to commit: the working tree is clean.",
     "git.msg_ph": "Commit message (Ctrl+Enter to commit)",
     "git.commit": "✓ Commit",
@@ -2123,6 +2128,12 @@ const I18N = {
     "git.unstage": "Retirer de l'index",
     "git.stage_all": "+ Tout",
     "git.unstage_all": "− Tout",
+    "git.delete": "Supprimer le fichier",
+    "git.delete_confirm":
+      "Supprimer « {file} » ? Ce nouveau fichier n'a jamais été enregistré dans git : il ne pourra pas être récupéré.",
+    "git.discard": "Annuler les modifications",
+    "git.discard_confirm":
+      "Annuler vos modifications de « {file} » ? Il revient à sa dernière version enregistrée : les modifications ne pourront pas être récupérées.",
     "git.empty": "Rien à commiter : la copie de travail est propre.",
     "git.msg_ph": "Message de commit (Ctrl+Entrée pour commiter)",
     "git.commit": "✓ Commit",

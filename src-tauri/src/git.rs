@@ -419,6 +419,22 @@ fn unstage(path: &str, files: &[String]) -> Result<(), String> {
     change(&root, &with_files(args, files))
 }
 
+/// Throw away the work-tree changes of `files`: a new (untracked) file or folder is deleted, a
+/// tracked one goes back to its staged or last committed content. Staged changes are kept.
+fn discard(path: &str, files: &[String], untracked: bool) -> Result<(), String> {
+    check_files(files)?;
+    let root = root_of(path)?;
+    if files.is_empty() {
+        return Ok(());
+    }
+    // `clean` without `-x` or a second `-f` never touches an ignored file or a nested repository.
+    let args = match untracked {
+        true => vec!["--literal-pathspecs", "clean", "-f", "-d", "-q"],
+        false => vec!["--literal-pathspecs", "restore", "--worktree"],
+    };
+    change(&root, &with_files(args, files))
+}
+
 /// Run `args` in the repository of `path` and forget its cached state.
 fn run(path: &str, args: &[&str], opts: Opts) -> GitRun {
     let root = match root_of(path) {
@@ -565,6 +581,21 @@ pub async fn git_unstage(path: String, files: Vec<String>) -> Result<(), String>
     tauri::async_runtime::spawn_blocking(move || unstage(&path, &files))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// Throw away the changes of `files` not yet staged (see [`discard`]).
+#[tauri::command]
+pub async fn git_discard(path: String, files: Vec<String>, untracked: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let done = discard(&path, &files, untracked);
+        crate::audit::record(
+            "git.discard",
+            serde_json::json!({"path": path, "files": files, "untracked": untracked, "ok": done.is_ok()}),
+        );
+        done
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// `git commit -F -`, hooks included.
@@ -735,6 +766,34 @@ mod tests {
                 commit_message(&path).unwrap_err(),
                 "Stage some changes first."
             );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn discard_deletes_new_files_and_restores_tracked_ones() {
+        let dir = std::env::temp_dir().join(format!("odev-desk-discard-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("new/sub")).unwrap();
+        let sh = |cmd: &str| {
+            std::process::Command::new("sh")
+                .args(["-c", cmd])
+                .current_dir(&dir)
+                .status()
+                .is_ok_and(|s| s.success())
+        };
+        let ready = sh("git init -q && echo a > kept && echo ignored > .gitignore \
+            && git add -A && git -c user.name=t -c user.email=t@t commit -qm init");
+        if ready {
+            let path = dir.to_string_lossy().to_string();
+            std::fs::write(dir.join("kept"), "changed").unwrap();
+            std::fs::write(dir.join("new/sub/f"), "x").unwrap();
+            std::fs::write(dir.join("ignored"), "x").unwrap();
+            discard(&path, &["kept".into()], false).unwrap();
+            discard(&path, &["new/".into()], true).unwrap();
+            assert_eq!(std::fs::read_to_string(dir.join("kept")).unwrap(), "a\n");
+            assert!(!dir.join("new").exists());
+            assert!(dir.join("ignored").exists());
+            assert!(discard(&path, &["../x".into()], true).is_err());
         }
         let _ = std::fs::remove_dir_all(&dir);
     }

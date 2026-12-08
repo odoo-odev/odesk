@@ -147,6 +147,7 @@ const ICONS = {
   window: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/>',
   zap: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>',
+  undo: '<path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   hash: '<path d="M5 9h15M4 15h15M10 4L8 20M16 4l-2 16"/>',
   paperclip: '<path d="M20 11l-8.5 8.5a5 5 0 0 1-7-7L13 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L14 7"/>',
@@ -4796,17 +4797,16 @@ function fileRow(repo, f, staged) {
     revealPath(filePath());
   };
   row.append(reveal);
+  const canDiscard = !staged && !f.conflicted;
+  if (canDiscard) row.append(discardButton(repo, f));
   row.oncontextmenu = (e) => {
     e.preventDefault();
-    showMenu(
-      [
-        [T("reveal.file"), "", () => revealPath(filePath()), "file"],
-        [T("folder.copy_path"), "", () => copyText(filePath(), T("copy.path")), "copy"],
-      ],
-      null,
-      e.clientX,
-      e.clientY,
-    );
+    const items = [
+      [T("reveal.file"), "", () => revealPath(filePath()), "file"],
+      [T("folder.copy_path"), "", () => copyText(filePath(), T("copy.path")), "copy"],
+    ];
+    if (canDiscard) items.push([discardLabel(f), "", () => discardFile(repo, f), "trash"]);
+    showMenu(items, null, e.clientX, e.clientY);
   };
   const act = el("button", "icon-btn sm", staged ? "−" : "+");
   act.title = staged ? T("git.unstage") : T("git.stage");
@@ -4824,6 +4824,24 @@ function fileRow(repo, f, staged) {
     showDiff();
   };
   return row;
+}
+const discardLabel = (f) => T(f.untracked ? "git.delete" : "git.discard");
+/** Delete a new file, or put a changed one back as it was, once confirmed: there is no undo. */
+async function discardFile(repo, f) {
+  const text = T(f.untracked ? "git.delete_confirm" : "git.discard_confirm", { file: f.path });
+  if (!(await confirmAction(text, discardLabel(f)))) return;
+  gitAct(repo.path, "git_discard", [f.path], { untracked: f.untracked });
+}
+function discardButton(repo, f) {
+  const btn = el("button", "icon-btn sm discard");
+  btn.append(svgIcon(f.untracked ? "trash" : "undo"));
+  btn.title = discardLabel(f);
+  btn.setAttribute("aria-label", `${btn.title} ${f.path}`);
+  btn.onclick = (e) => {
+    e.stopPropagation();
+    discardFile(repo, f);
+  };
+  return btn;
 }
 /** "Staged" or "Changes" of a repository: title, count, and its all-at-once button. */
 function fileSection(repo, title, files, staged) {
@@ -5017,9 +5035,9 @@ function closeDiff() {
   $("#gitDiff").replaceChildren();
   applyGitWidth();
 }
-async function gitAct(path, cmd, files) {
+async function gitAct(path, cmd, files, extra = {}) {
   try {
-    await call(cmd, { path, files });
+    await call(cmd, { path, files, ...extra });
   } catch {
     return;
   }

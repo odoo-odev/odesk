@@ -3262,12 +3262,15 @@ body.no-side #showSide {
   width: 13px;
   height: 13px;
 }
-/* reveal a changed file in the file manager */
-.gf .reveal {
+/* reveal a changed file in the file manager, or throw its changes away */
+.gf .reveal,
+.gf .discard {
   opacity: 0;
 }
 .gf:hover .reveal,
-.gf .reveal:focus-visible {
+.gf .reveal:focus-visible,
+.gf:hover .discard,
+.gf .discard:focus-visible {
   opacity: 1;
 }
 

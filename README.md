@@ -37,7 +37,8 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   Clic droit sur un texte sélectionné → **Exécuter dans un terminal** : après confirmation (la commande est montrée en
   entier), elle tourne dans un nouveau terminal du panneau du bas, sur l'ordinateur et avec les droits de
   l'utilisateur, hors du sandbox de la conversation (un `git push` que l'agent ne peut pas faire, par exemple).
-- **Contrôle de source** : changements, diff, commit, push, pull request (titre et description écrits par l'IA depuis
+- **Contrôle de source** : changements (un bouton par fichier supprime un nouveau fichier ou annule ses
+  modifications, après confirmation), diff, commit, push, pull request (titre et description écrits par l'IA depuis
   les commits de la branche, via `odev ai --headless`), changement de branche (un clic sur son nom : branches locales
   ou seulement sur GitHub ; les modifications non commitées suivent, après confirmation), worktrees, hooks git,
   version d'Odoo (lue dans les `__manifest__.py`) dans la barre d'état.
