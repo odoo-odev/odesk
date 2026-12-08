@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.23.2",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "Source control: stays on the selected repository after an action or branch switch, opens the existing folder when picking a branch already checked out elsewhere, and lets you show unchanged worktrees in the selector",
+        "fr": "Contrôle de source : reste sur le dépôt sélectionné après une action ou un changement de branche, ouvre le dossier existant si la branche choisie est déjà ouverte ailleurs, et permet d'afficher les worktrees sans changement dans le sélecteur"
+      }
+    ]
+  },
+  {
     "version": "0.23.1",
     "date": "2026-12-08",
     "items": [
