@@ -409,16 +409,12 @@
                           <span class="hint" data-i18n="wiz.db_hint">A copy is used, thrown away when the conversation ends.</span>
                         </div>
                         <div class="row">
-                          <div class="seg" id="wizDbMode" role="radiogroup" aria-label="Database" data-i18n-aria="wiz.db">
-                            <button role="radio" data-val="none" data-i18n="wiz.db_none">None</button
-                            ><button role="radio" data-val="demo" data-i18n="wiz.db_demo">Demo</button
-                            ><button role="radio" data-val="other" data-i18n="wiz.db_other">Other</button>
-                          </div>
                           <select class="input auto" id="wizDbName" aria-label="Database" data-i18n-aria="wiz.db"></select>
                         </div>
                         <p class="risk" id="wizDbRisk" role="alert" hidden>
                           <span data-i18n="wiz.db_risk"
-                            >This database is not neutralized: it may hold real customer data the AI could read.</span
+                            >This database has no demo data or was neutralized: it is most likely a copy of a customer's, whose real data
+                            the AI could read.</span
                           >
                           <label class="db-confirm"
                             ><span data-i18n="wiz.db_confirm">Type its name to use it:</span>

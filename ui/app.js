@@ -6602,7 +6602,6 @@ function initWizDraft(cwd) {
     yolo: false,
     cli: "",
     db: "",
-    dbMode: "none", // none | demo | other
     keepDb: false,
     keepName: "",
     dbConfirm: "",
@@ -7003,19 +7002,20 @@ function renderWizard() {
 
 // ------------------------------------------------------------------ database of a new conversation
 // By default the session gets a throw-away copy (odev's own sandbox cluster). A database is offered
-// from the local ones; keeping the copy at the end (--keep-db) is a choice, and a database that is
-// neither neutralized nor a demo one needs its name typed back before the AI may read it.
+// from the local ones; keeping the copy at the end (--keep-db) is a choice. Like odev, a database
+// without demo data or neutralized is taken for a customer's copy: its name must be typed back
+// before the AI may read it.
 const DB_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
 const wizDatabases = () => wiz.targets?.databases || [];
 const wizDbInfo = (d) => wizDatabases().find((x) => x.name === d.db);
 const dbNeedsConfirm = (d) => {
   const info = wizDbInfo(d);
-  return !!info && !info.neutralized && !info.demo;
+  return !!info && (info.neutralized || !info.demo);
 };
 const keepNameError = (d) => !DB_NAME_RE.test(d.keepName || "") || wizDatabases().some((x) => x.name === d.keepName);
 /** The database choices that keep the conversation from starting yet. */
 function wizDbBlocked(d) {
-  if (!d.db) return (d.dbMode || "none") !== "none";
+  if (!d.db) return false;
   if (dbNeedsConfirm(d) && d.dbConfirm !== d.db) return true;
   return !!d.keepDb && keepNameError(d);
 }
@@ -7024,27 +7024,33 @@ async function loadWizTargets() {
   wiz.targets = targets;
   if (wizVisible() && wiz.draft) renderWizard();
 }
-function wizDbOptions(d) {
-  const demo = d.dbMode === "demo";
-  const list = wizDatabases().filter((x) => x.demo === demo);
+/** One list: no database first, then the demo ones (safe), then the customers' copies. */
+function wizDbOptions() {
+  const group = (key, list) => {
+    const g = document.createElement("optgroup");
+    g.label = T(key);
+    g.append(...list.map((x) => new Option(x.version ? `${x.name} (${x.version})` : x.name, x.name)));
+    return list.length ? [g] : [];
+  };
+  const all = wizDatabases();
+  const customer = all.filter((x) => dbNeedsConfirm({ db: x.name }));
   return [
-    new Option(T("wiz.db_pick"), ""),
-    ...list.map((x) => new Option(x.version ? `${x.name} (${x.version})` : x.name, x.name)),
+    new Option(T("wiz.db_none"), ""),
+    ...group(
+      "wiz.db_group_demo",
+      all.filter((x) => !customer.includes(x)),
+    ),
+    ...group("wiz.db_group_customer", customer),
   ];
 }
 function renderWizDb(d) {
   const box = $("#wizDb");
   box.hidden = !wizDbOffered(d) || wiz.panel !== "db";
   if (box.hidden) return;
-  const mode = d.dbMode || "none";
-  $$("#wizDbMode button").forEach((b) => b.setAttribute("aria-checked", b.dataset.val === mode));
   const select = $("#wizDbName");
-  select.hidden = mode === "none";
-  if (mode !== "none") {
-    select.replaceChildren(...wizDbOptions(d));
-    select.value = d.db;
-    if (select.value !== d.db) d.db = select.value;
-  }
+  select.replaceChildren(...wizDbOptions());
+  select.value = d.db;
+  if (select.value !== d.db) d.db = select.value;
   const risky = dbNeedsConfirm(d);
   $("#wizDbRisk").hidden = !risky;
   if (risky && $("#wizDbConfirm").value !== d.dbConfirm) $("#wizDbConfirm").value = d.dbConfirm;
@@ -7059,16 +7065,6 @@ function renderWizDb(d) {
     $("#wizDbKeepName").classList.toggle("invalid", keepNameError(d));
   }
 }
-$$("#wizDbMode button").forEach(
-  (b) =>
-    (b.onclick = () => {
-      const d = wiz.draft;
-      d.dbMode = b.dataset.val;
-      Object.assign(d, { db: "", keepDb: false, keepName: "", dbConfirm: "" });
-      wiz.dirty = true;
-      renderWizard();
-    }),
-);
 $("#wizDbName").onchange = (e) => {
   const d = wiz.draft;
   Object.assign(d, { db: e.target.value, keepDb: false, keepName: "", dbConfirm: "" });
@@ -7098,7 +7094,6 @@ function auditDbChoice(d) {
     kind: "db.choice",
     detail: {
       db: d.db,
-      mode: d.dbMode,
       neutralized: !!info?.neutralized,
       demo: !!info?.demo,
       confirmed: dbNeedsConfirm(d),
@@ -7122,8 +7117,7 @@ function wizChip(panel, ic, label, cls = "") {
   return b;
 }
 function wizDbLabel(d) {
-  if (!d.db) return T((d.dbMode || "none") === "none" ? "wiz.chip_no_db" : "wiz.db_pick");
-  return d.dbMode === "demo" ? `${T("wiz.db_demo")} · ${d.db}` : d.db;
+  return d.db || T("wiz.chip_no_db");
 }
 /** The conversation's settings in one line under the message: each chip says the current choice
  * and opens its panel below. */
