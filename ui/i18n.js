@@ -999,7 +999,8 @@ const I18N = {
     "git.fix_sent": "Sent to the conversation: the AI reads the error and fixes it.",
     "git.fix_prompt_commit":
       "The commit failed. Read what git said in @{file}, fix the cause, then make the commit again.",
-    "git.fix_prompt_push": "The push failed. Read what git said in @{file}, fix the cause, then push again.",
+    "git.fix_prompt_push":
+      "The push failed. Read what git said in @{file} and fix the cause, committing the fix if it needs one. Do not push: you cannot from here, I push again from Odesk once it is fixed.",
     "git.read_only":
       "No push access to {repo}: GitHub gives you read-only access. Push from a fork, or ask for write access.",
     "sc.git": "Source control",
@@ -2214,7 +2215,7 @@ const I18N = {
     "git.fix_prompt_commit":
       "Le commit a échoué. Lis ce que git a répondu dans @{file}, corrige la cause, puis refais le commit.",
     "git.fix_prompt_push":
-      "Le push a échoué. Lis ce que git a répondu dans @{file}, corrige la cause, puis refais le push.",
+      "Le push a échoué. Lis ce que git a répondu dans @{file} et corrige la cause, en commitant la correction s'il en faut une. Ne pousse pas : tu ne peux pas d'ici, je repousse depuis Odesk une fois corrigé.",
     "git.read_only":
       "Pas de droit de push sur {repo} : GitHub vous donne un accès en lecture seule. Poussez depuis un fork, ou demandez l'accès en écriture.",
     "sc.git": "Gestion de version",
