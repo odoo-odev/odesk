@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.25.1",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "Source control now refreshes automatically on commits, branch changes and pushes, on window focus, and every 3 seconds while open",
+        "fr": "Source control se rafraîchit désormais automatiquement lors des commits, changements de branche et pushs, au retour de focus, et toutes les 3 secondes tant qu'il est ouvert"
+      }
+    ]
+  },
+  {
     "version": "0.25.0",
     "date": "2026-12-08",
     "items": [
