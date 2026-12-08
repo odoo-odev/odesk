@@ -10060,6 +10060,7 @@ $$("[data-fullscreen]").forEach(
 // button. They rotate every 15 s; "Next tip" moves on, and the position is kept between launches.
 const TIPS = [
   ["tips.new"],
+  ["tips.start"],
   ["tips.rename"],
   ["tips.search"],
   ["tips.dirs"],
