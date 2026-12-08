@@ -1,5 +1,31 @@
 [
   {
+    "version": "0.24.18",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "A fix or an update no longer leaves a dead tab: once it ends, a terminal stays open there for other commands. Ctrl+C stops it",
+        "fr": "Un correctif ou une mise à jour ne laisse plus un onglet mort : une fois fini, un terminal y reste ouvert pour d'autres commandes. Ctrl+C l'arrête"
+      },
+      {
+        "en": "A task's tab is as tall as the others",
+        "fr": "L'onglet d'une tâche a la même hauteur que les autres"
+      },
+      {
+        "en": "Enter confirms running a selected command in a terminal",
+        "fr": "Entrée confirme l'exécution d'une commande sélectionnée dans un terminal"
+      },
+      {
+        "en": "\"Did you know?\" shows again under New conversation when conversations are open",
+        "fr": "« Le saviez-vous ? » s'affiche de nouveau sous Nouvelle conversation quand des conversations sont ouvertes"
+      },
+      {
+        "en": "The Start button of a new conversation shows its shortcut, Ctrl+Enter",
+        "fr": "Le bouton Démarrer d'une nouvelle conversation affiche son raccourci, Ctrl+Entrée"
+      }
+    ]
+  },
+  {
     "version": "0.24.17",
     "date": "2026-12-08",
     "items": [
