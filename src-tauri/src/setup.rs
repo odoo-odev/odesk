@@ -3,7 +3,7 @@
 //!
 //! Built from one pass of the system checks plus a read of `odev.cfg`.
 
-use crate::config::{odev_cfg_path, parse_cfg};
+use crate::config::{desk_dir, odev_cfg_path, parse_cfg};
 use crate::odev::{parse_plugins, probe_plugins};
 use crate::system::{combined_fix, probe_system, run_with, Item, Probed, ODEV_INSTALL};
 use serde::Serialize;
@@ -60,6 +60,8 @@ struct Input<'a> {
     plugins: Option<String>,
     /// Whether the user asked for the Odoo documentation sources as well.
     docs: bool,
+    /// Whether Odesk saw `odev setup` succeed (its marker file exists).
+    setup_ran: bool,
 }
 
 impl Input<'_> {
@@ -175,15 +177,41 @@ fn ai_enabled(text: &str) -> bool {
     })
 }
 
+/// Written once `odev setup` succeeds: any odev command creates `odev.cfg` with every default
+/// filled in, `[paths] repositories` included, so the file alone cannot tell that setup ran.
+const SETUP_MARKER: &str = "odev-setup.done";
+
+fn setup_marker() -> std::path::PathBuf {
+    desk_dir().join(SETUP_MARKER)
+}
+
+/// `odev setup`, then the marker saying it went through.
+pub(crate) fn odev_setup_command() -> String {
+    format!(
+        "sh -c 'odev setup && mkdir -p \"$HOME/.config/odev-desk\" && touch \"$HOME/.config/odev-desk/{SETUP_MARKER}\"'"
+    )
+}
+
+/// Repositories folder once `odev setup` has run: seen by Odesk, or evident from a machine set
+/// up before the marker existed (Odoo already cloned, or the AI plugin already enabled).
+fn configured_root(i: &Input) -> Option<String> {
+    root_after_setup(i.cfg.as_deref()?, i.setup_ran, odev_ai_step(i).0)
+}
+
+fn root_after_setup(cfg: &str, setup_ran: bool, ai_on: bool) -> Option<String> {
+    let root = cfg_value(cfg, "paths", "repositories")?;
+    (setup_ran || ai_on || cloned(&root, "odoo/odoo")).then_some(root)
+}
+
 fn odev_setup_step(i: &Input) -> (bool, String, Option<String>) {
-    let command = Some("odev setup".to_string());
-    let Some(text) = &i.cfg else {
+    let command = Some(odev_setup_command());
+    if i.cfg.is_none() {
         let detail = format!("{} not found", odev_cfg_path().display());
         return (false, detail, command);
-    };
-    match cfg_value(text, "paths", "repositories") {
+    }
+    match configured_root(i) {
         Some(path) => (true, format!("repositories in {path}"), None),
-        None => (false, "no repositories path configured".into(), command),
+        None => (false, "odev setup not run yet".into(), command),
     }
 }
 
@@ -280,11 +308,7 @@ fn repos_for(docs: bool) -> Vec<&'static str> {
 }
 
 fn sources_step(i: &Input) -> (bool, String, Option<String>) {
-    let Some(root) = i
-        .cfg
-        .as_deref()
-        .and_then(|t| cfg_value(t, "paths", "repositories"))
-    else {
+    let Some(root) = configured_root(i) else {
         return (false, "odev is not configured yet".into(), None);
     };
     let missing: Vec<&str> = repos_for(i.docs)
@@ -358,6 +382,7 @@ fn compute_plan(docs: bool) -> SetupPlan {
         ssh,
         plugins,
         docs,
+        setup_ran: setup_marker().exists(),
     })
 }
 
@@ -436,6 +461,21 @@ mod tests {
         let root_s = root.to_string_lossy().to_string();
         assert!(cloned(&root_s, "odoo/odoo"));
         assert!(!cloned(&root_s, "odoo/enterprise"));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn setup_not_taken_from_default_cfg() {
+        // What any odev command writes on its first run, before `odev setup`.
+        let fresh = "[paths]\nrepositories = /nonexistent/odoo/repositories\n";
+        assert_eq!(root_after_setup(fresh, false, false), None);
+        assert!(root_after_setup(fresh, true, false).is_some());
+        assert!(root_after_setup(fresh, false, true).is_some());
+        assert_eq!(root_after_setup("[paths]\n", true, true), None);
+        let root = std::env::temp_dir().join(format!("odev-desk-setup-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("odoo/odoo/.git")).unwrap();
+        let cfg = format!("[paths]\nrepositories = {}\n", root.display());
+        assert!(root_after_setup(&cfg, false, false).is_some());
         std::fs::remove_dir_all(&root).unwrap();
     }
 

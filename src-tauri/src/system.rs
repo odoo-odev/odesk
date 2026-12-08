@@ -868,7 +868,10 @@ fn extra_fix(item: &str, pm: &str) -> Option<String> {
         ("pg_role", "brew") => "createuser -s \"$USER\"",
         ("pg_role", "dnf" | "apt" | "pacman" | "zypper") => "sudo -u postgres createuser -s \"$USER\"",
         ("cc", "brew") => "xcode-select --install",
-        ("odev", _) => return Some(format!("{ODEV_INSTALL} && odev setup")),
+        ("odev", _) => {
+            let setup = crate::setup::odev_setup_command();
+            return Some(format!("{ODEV_INSTALL} && {setup}"));
+        }
         ("claude", _) => "curl -fsSL https://claude.ai/install.sh | bash",
         // Installed, its hook not set: only the hook. Else the official install (~/.local/bin).
         ("rtk_hook", _) => RTK_HOOK,
