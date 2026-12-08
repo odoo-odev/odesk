@@ -247,7 +247,19 @@ fn odev_line(args: &[String]) -> Result<String, String> {
 /// `odev history`, `odev pre-commit`.
 #[tauri::command]
 pub fn odev_command(args: Vec<String>) -> Result<String, String> {
-    odev_line(&args).map(crate::trust::issue)
+    odev_line(&args)
+        .map(|line| format!("{}{line}", paste_env(&args)))
+        .map(crate::trust::issue)
+}
+
+/// With `--paste`, tells odev that the task on the clipboard was copied for this run: the user
+/// copied it, then started the analysis or scaffold in Odesk. odev then reads it without asking.
+fn paste_env(args: &[String]) -> &'static str {
+    if args.iter().any(|a| a == "--paste") {
+        "ODESK_PASTE=1 "
+    } else {
+        ""
+    }
 }
 
 /// `line`, then the escape sequence carrying its exit status, which the Output panel reads.
@@ -688,6 +700,14 @@ mod tests {
         assert!(asks_yolo(&args(&["ai", "--yolo"])));
         assert!(!asks_yolo(&args(&["ai", "-f", "--resume", "x"])));
         assert!(!asks_yolo(&args(&["update", "-y"])));
+    }
+
+    #[test]
+    fn a_task_paste_is_marked_as_from_odesk() {
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let line = odev_command(args(&["analysis", "--paste", "--cli", "claude"])).unwrap();
+        assert_eq!(line, "ODESK_PASTE=1 odev analysis --paste --cli claude");
+        assert_eq!(odev_command(args(&["history"])).unwrap(), "odev history");
     }
 
     #[test]
