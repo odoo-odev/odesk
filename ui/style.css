@@ -2462,8 +2462,11 @@ body.condensed .group {
 }
 .gf {
   display: grid;
-  /* status, name, reveal, stage: a missing column pushed the stage button on its own line */
-  grid-template-columns: 18px minmax(0, 1fr) auto auto;
+  /* status, name, then one column per button (reveal, discard, stage): a fixed count pushed
+     an extra button on its own line */
+  grid-template-columns: 18px minmax(0, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: auto;
   align-items: center;
   gap: 8px;
   padding: 4px 6px;
