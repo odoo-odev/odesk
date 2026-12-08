@@ -5648,7 +5648,8 @@ async function runSelection(sel) {
   const dir = curCwd();
   if (!cmd) return;
   const where = shortPath(dir) || "~";
-  if (!(await confirmAction(T("term.run_confirm", { cmd, where }), T("term.run_ok"), { enterOk: true }))) return;
+  const ask = { enterOk: true, cmd, note: T("term.run_warn") };
+  if (!(await confirmAction(T("term.run_confirm", { where }), T("term.run_ok"), ask))) return;
   openBpTerm(dir, cmd);
 }
 
@@ -10260,11 +10261,16 @@ function mdSaved(id, text) {
 // Cancel gets the focus, so Enter alone never confirms, unless `enterOk` (an action the user just
 // asked for, shown in full: Enter goes on); Escape, a click beside it or a newer question answer no.
 let askDone = null;
-function askUser(text, { title, ok, cancel, enterOk = false }) {
+function askUser(text, { title, ok, cancel, enterOk = false, cmd = "", note = "" }) {
   askDone?.(false);
   $("#askOk").autofocus = enterOk;
   $("#askTitle").textContent = title;
   $("#askText").textContent = text;
+  // A command is shown apart, as in a terminal, so it cannot be mistaken for the question.
+  $("#askCmd").hidden = !cmd;
+  $("#askCmd").textContent = cmd;
+  $("#askNote").hidden = !note;
+  $("#askNote").textContent = note;
   $("#askOk").textContent = ok;
   $("#askCancel").textContent = cancel;
   $("#askModal").hidden = false;
@@ -10283,8 +10289,8 @@ new MutationObserver(() => $("#askModal").hidden && askDone?.(false)).observe($(
   attributeFilter: ["hidden"],
 });
 /** Ask before an action that cannot simply be undone; true when confirmed. */
-const confirmAction = (text, ok, { enterOk = false } = {}) =>
-  askUser(text, { title: T("confirm.title"), ok, cancel: T("confirm.cancel"), enterOk });
+const confirmAction = (text, ok, { enterOk = false, cmd = "", note = "" } = {}) =>
+  askUser(text, { title: T("confirm.title"), ok, cancel: T("confirm.cancel"), enterOk, cmd, note });
 /** Whether unsaved edits of the Markdown editors inside `root` may be dropped: asks when there are some. */
 async function mayDiscard(root) {
   const dirty = Object.entries(editors).some(([id, box]) => box.dirty && root.contains($(`#${id}`)));

@@ -1095,6 +1095,28 @@ body.starting #profileSwitch {
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
+/* The command of a confirmation, as a terminal shows it: dark in both themes. */
+.ask-cmd {
+  margin: 0 20px;
+  padding: 12px 14px;
+  max-height: 40vh;
+  overflow: auto;
+  background: #0c0c0e;
+  color: #e6e6e6;
+  border: 1px solid #2a2a2e;
+  border-radius: 6px;
+  font: 0.85rem/1.5 var(--f-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ask-cmd::before {
+  content: "$ ";
+  color: #7ee787;
+  user-select: none;
+}
+.ask-note {
+  color: var(--muted);
+}
 .modal-foot {
   display: flex;
   align-items: center;

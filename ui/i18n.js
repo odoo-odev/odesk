@@ -423,8 +423,9 @@ const I18N = {
     "term.paste": "Paste",
     "term.run": "Run in a terminal",
     "term.run_ok": "Run",
-    "term.run_confirm":
-      "Run this command on your computer, in a new terminal in “{where}”?\n\n{cmd}\n\nIt runs outside the conversation's protected space, with your own rights: only run a command you trust.",
+    "term.run_confirm": "Run this command on your computer, in a new terminal in “{where}”?",
+    "term.run_warn":
+      "It runs outside the conversation's protected space, with your own rights: only run a command you trust.",
     "term.select_all": "Select all",
     "paste.failed": "Could not paste: no clipboard access (install wl-clipboard or xclip).",
     "term.task_ended": "── done ──",
@@ -1665,8 +1666,9 @@ const I18N = {
     "term.paste": "Coller",
     "term.run": "Exécuter dans un terminal",
     "term.run_ok": "Exécuter",
-    "term.run_confirm":
-      "Exécuter cette commande sur votre ordinateur, dans un nouveau terminal dans « {where} » ?\n\n{cmd}\n\nElle s'exécute hors de l'espace protégé de la conversation, avec vos propres droits : n'exécutez qu'une commande en laquelle vous avez confiance.",
+    "term.run_confirm": "Exécuter cette commande sur votre ordinateur, dans un nouveau terminal dans « {where} » ?",
+    "term.run_warn":
+      "Elle s'exécute hors de l'espace protégé de la conversation, avec vos propres droits : n'exécutez qu'une commande en laquelle vous avez confiance.",
     "term.select_all": "Tout sélectionner",
     "paste.failed": "Impossible de coller : pas d’accès au presse-papiers (installez wl-clipboard ou xclip).",
     "term.task_ended": "── terminé ──",
