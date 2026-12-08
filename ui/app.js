@@ -5490,14 +5490,20 @@ function outBlock({ command, cwd, ok, output }) {
   }
 }
 
-/** A command picked in a terminal's text: its lines without the margin nor a `$ ` prompt
- * that the program printed around it. */
-const commandOf = (sel) =>
-  sel
-    .split(/\r?\n/)
-    .map((l) => l.trim().replace(/^\$\s+/, ""))
-    .filter(Boolean)
+/** A command picked in a terminal's text, without the margin the program printed it with (the
+ * first line may start at the selection, with none) nor a `$ ` prompt. Only the margin the lines
+ * share goes: a heredoc keeps its own indentation and blank lines, its EOF ends up unindented. */
+const commandOf = (sel) => {
+  const lines = sel.split(/\r?\n/).map((l) => l.trimEnd());
+  while (lines.length && !lines[0].trim()) lines.shift();
+  while (lines.length && !lines.at(-1).trim()) lines.pop();
+  if (!lines.length) return "";
+  const rest = lines.slice(1).filter((l) => l.trim());
+  const margin = rest.length ? Math.min(...rest.map((l) => l.length - l.trimStart().length)) : 0;
+  return [lines[0].trimStart(), ...lines.slice(1).map((l) => l.slice(margin))]
+    .map((l) => l.replace(/^\$\s+/, ""))
     .join("\n");
+};
 /** The selected text run as a command in a new shell of the panel, on this computer with the
  * user's own rights, not in the conversation's sandbox: asked first, the command shown in full. */
 async function runSelection(sel) {
