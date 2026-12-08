@@ -3304,6 +3304,11 @@ html.translucent .empty {
   overflow-x: auto;
   scrollbar-width: none;
 }
+/* WebKitGTK ignores scrollbar-width and draws its overlay scrollbar across the tabs */
+.tabbar::-webkit-scrollbar {
+  display: none;
+  height: 0;
+}
 .tabbar[hidden] {
   display: none;
 }
