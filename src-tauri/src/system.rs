@@ -497,7 +497,7 @@ pub struct Clip {
 
 /// How long a clipboard tool may take: the clipboard's owner answers it, and one that never
 /// does (a hung app) would leave the Paste menu waiting forever.
-const CLIP_TIMEOUT: Duration = Duration::from_secs(3);
+pub(crate) const CLIP_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Standard output of a clipboard tool, None when it is missing, fails or times out.
 pub(crate) fn clip_output(prog: &str, args: &[&str]) -> Option<Vec<u8>> {

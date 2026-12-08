@@ -6157,10 +6157,14 @@ function taskIdOf(value) {
 // What the clipboard holds, asked when the task step shows and when the window comes back: a
 // description copied out of Odoo is read by odev at once (no Enter in the terminal), and the
 // browser may name its task (Chrome does, Firefox does not).
+// One check at a time: focus comes and goes in bursts, and checks run together answered apart.
 let taskCopy = null;
+let taskCopyBusy = false;
 async function checkTaskCopy() {
-  if (!wizVisible() || !isTaskMode()) return;
+  if (!wizVisible() || !isTaskMode() || taskCopyBusy) return;
+  taskCopyBusy = true;
   taskCopy = await call("task_copy").catch(() => null);
+  taskCopyBusy = false;
   renderTaskCopy();
 }
 function renderTaskCopy() {

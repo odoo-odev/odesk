@@ -4,7 +4,7 @@
 //! custom-data flavour next to the HTML; Chromium also gives the page it was copied on, so the
 //! task's number. Only those flavours are read: never the description itself, which odev reads.
 
-use crate::system::clip_output;
+use crate::system::CLIP_TIMEOUT;
 use serde::Serialize;
 
 const ODOO_MARK: &[u8] = b"vnd.odoo.odoo-editor";
@@ -23,13 +23,31 @@ pub struct TaskCopy {
     task: Option<String>,
 }
 
-/// One clipboard flavour: wl-paste, else xclip. macOS names them otherwise: not read there yet.
-fn flavour(mime: &str) -> Option<Vec<u8>> {
-    if cfg!(target_os = "macos") {
-        return None;
-    }
-    clip_output("wl-paste", &["--no-newline", "--type", mime])
-        .or_else(|| clip_output("xclip", &["-selection", "clipboard", "-o", "-t", mime]))
+/// One clipboard flavour, read through GTK inside Odesk. Not with wl-paste: on GNOME it opens a
+/// window of its own, which takes the focus; Odesk checks the clipboard each time it gets the
+/// focus back, so each check started another, and the dock filled with them. macOS names the
+/// flavours otherwise: not read there yet.
+#[cfg(target_os = "linux")]
+fn flavour(app: &tauri::AppHandle, mime: &'static str) -> Option<Vec<u8>> {
+    let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>();
+    app.run_on_main_thread(move || {
+        let board = gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD);
+        board.request_contents(&gtk::gdk::Atom::intern(mime), move |_, data| {
+            let _ = tx.send(if data.length() > 0 {
+                data.data()
+            } else {
+                Vec::new()
+            });
+        });
+    })
+    .ok()?;
+    rx.recv_timeout(CLIP_TIMEOUT)
+        .ok()
+        .filter(|raw| !raw.is_empty())
+}
+#[cfg(not(target_os = "linux"))]
+fn flavour(_: &tauri::AppHandle, _: &'static str) -> Option<Vec<u8>> {
+    None
 }
 
 /// The bytes without their NULs: Chromium writes UTF-16, which leaves ASCII readable this way.
@@ -83,25 +101,25 @@ pub fn task_id(url: &str) -> Option<String> {
     })
 }
 
-fn read_task_copy() -> TaskCopy {
+fn read_task_copy(app: &tauri::AppHandle) -> TaskCopy {
     let odoo = CUSTOM_DATA
         .iter()
-        .any(|m| flavour(m).is_some_and(|raw| has_odoo_mark(&raw)));
+        .any(|m| flavour(app, m).is_some_and(|raw| has_odoo_mark(&raw)));
     if !odoo {
         return TaskCopy::default();
     }
     let task = SOURCE_URL
         .iter()
-        .find_map(|m| flavour(m).as_deref().and_then(source_url))
+        .find_map(|m| flavour(app, m).as_deref().and_then(source_url))
         .and_then(|url| task_id(&url));
     TaskCopy { odoo, task }
 }
 
-/// What the clipboard says about a task copied out of Odoo (see [`TaskCopy`]). Async: clipboard
-/// tools are answered by the main thread for what the app itself copied.
+/// What the clipboard says about a task copied out of Odoo (see [`TaskCopy`]). Async: GTK answers
+/// on the main thread, which must stay free meanwhile.
 #[tauri::command]
-pub async fn task_copy() -> TaskCopy {
-    tauri::async_runtime::spawn_blocking(read_task_copy)
+pub async fn task_copy(app: tauri::AppHandle) -> TaskCopy {
+    tauri::async_runtime::spawn_blocking(move || read_task_copy(&app))
         .await
         .unwrap_or_default()
 }
