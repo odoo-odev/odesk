@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.24.23",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "List hidden: pointing at the handle on the left edge slides the list in by default (turn it off in Settings → Interface → Open the list on hover if you prefer to click)",
+        "fr": "Liste masquée : pointer la poignée du bord gauche fait glisser la liste par défaut (désactivable dans Réglages → Interface → Ouvrir la liste au survol si vous préférez cliquer)"
+      }
+    ]
+  },
+  {
     "version": "0.24.22",
     "date": "2026-12-08",
     "items": [
