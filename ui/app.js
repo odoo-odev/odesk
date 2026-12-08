@@ -2699,13 +2699,36 @@ function profileTabBtn(id, label, accent, selected) {
   btn.append(document.createTextNode(label));
   btn.onclick = () => setActiveProfile(id);
   if (id) {
-    btn.title = T("profiles.open_window_hint");
+    btn.title = T("profiles.menu_hint");
     btn.oncontextmenu = (e) => {
       e.preventDefault();
-      openProfileWindow(id, label);
+      showMenu(
+        [
+          [T("profiles.only", { name: label }), "", () => setActiveProfile(id), "eye"],
+          [T("profiles.open_window"), "", () => openProfileWindow(id, label), "window"],
+          "-",
+          [T("profiles.edit"), "", () => openTab("profiles"), "user"],
+        ],
+        null,
+        e.clientX,
+        e.clientY,
+      );
     };
   }
   return btn;
+}
+
+/** "+" at the end of the profiles: a new one, in Settings → Profiles. */
+function newProfileBtn() {
+  const b = el("button", "profile-tab add", "+");
+  b.type = "button";
+  b.title = T("profiles.add_tip");
+  b.setAttribute("aria-label", T("profiles.add_tip"));
+  b.onclick = async () => {
+    await openTab("profiles");
+    $("#profileAdd").click();
+  };
+  return b;
 }
 
 function renderProfileSwitch() {
@@ -2723,6 +2746,7 @@ function renderProfileSwitch() {
   wrap.replaceChildren(
     profileTabBtn("", T("profile.all"), "", cur === ""),
     ...state.profiles.map((p) => profileTabBtn(p.id, p.name, p.accent, cur === p.id)),
+    newProfileBtn(),
   );
 }
 
@@ -2747,12 +2771,6 @@ async function loadProfiles() {
 
 // ------------------------------------------------------------------ settings → profiles
 let profileDrafts = [];
-const profileLines = (text) =>
-  String(text || "")
-    .split("\n")
-    .map((s) => s.trim())
-    .filter(Boolean);
-
 function profileField(labelText, control, cls = "", extra = null) {
   const wrap = el("div", `prof-field${cls ? ` ${cls}` : ""}`);
   const lbl = el("label");
@@ -2762,13 +2780,122 @@ function profileField(labelText, control, cls = "", extra = null) {
   return wrap;
 }
 
-function profileBrowseBtn(onPick) {
-  const btn = el("button", "btn sm", T("profiles.add_folder"));
-  btn.type = "button";
-  btn.onclick = async () => {
-    for (const dir of await pickDirs()) onPick(dir);
+function profileHead(p, idx) {
+  const head = el("div", "prof-head");
+  const color = el("input", "prof-color");
+  color.type = "color";
+  color.title = T("profiles.accent");
+  color.setAttribute("aria-label", T("profiles.accent"));
+  color.value = /^#[0-9a-f]{6}$/i.test(p.accent || "") ? p.accent : "#714b67";
+  color.oninput = () => (p.accent = color.value);
+
+  const name = el("input", "input prof-name");
+  name.placeholder = T("profiles.name");
+  name.setAttribute("aria-label", T("profiles.name"));
+  name.value = p.name || "";
+  name.oninput = () => (p.name = name.value);
+
+  const btn = (label, title, disabled, onclick) => {
+    const b = el("button", "icon-btn", label);
+    b.type = "button";
+    b.title = title;
+    b.setAttribute("aria-label", title);
+    b.disabled = disabled;
+    b.onclick = onclick;
+    return b;
   };
-  return btn;
+  const swap = (j) => {
+    [profileDrafts[j], profileDrafts[idx]] = [profileDrafts[idx], profileDrafts[j]];
+    renderProfilesEditor();
+  };
+  const saved = p.id && profileById(p.id);
+  head.append(
+    color,
+    name,
+    btn("↗", T("profiles.open_window"), !saved, () => saved && openProfileWindow(saved.id, saved.name)),
+    btn("↑", T("profiles.move_up"), idx === 0, () => swap(idx - 1)),
+    btn("↓", T("profiles.move_down"), idx === profileDrafts.length - 1, () => swap(idx + 1)),
+    btn("✕", T("profiles.delete"), false, () => (profileDrafts.splice(idx, 1), renderProfilesEditor())),
+  );
+  return head;
+}
+
+/** Its folders as chips: picked with the folder picker, a pattern only under Advanced. */
+function profileRoots(p) {
+  const box = el("div", "prof-roots");
+  const lbl = el("div", "prof-sub");
+  lbl.append(el("b", "", T("profiles.roots")), el("span", "hint", T("profiles.roots_hint")));
+  const chips = el("div", "prof-chips");
+  if (!p.roots.length) chips.append(el("span", "hint", T("profiles.roots_empty")));
+  p.roots.forEach((root, i) => {
+    const chip = el("span", "prof-chip mono");
+    chip.title = root;
+    const x = el("button", "prof-chip-x", "✕");
+    x.type = "button";
+    x.title = T("profiles.remove_folder");
+    x.setAttribute("aria-label", `${T("profiles.remove_folder")} ${root}`);
+    x.onclick = () => (p.roots.splice(i, 1), renderProfilesEditor());
+    chip.append(el("span", "", root), x);
+    chips.append(chip);
+  });
+  const add = el("button", "btn sm", T("profiles.add_folder"));
+  add.type = "button";
+  add.onclick = async () => {
+    for (const dir of await pickDirs()) if (!p.roots.includes(dir)) p.roots.push(dir);
+    renderProfilesEditor();
+  };
+  chips.append(add);
+  box.append(lbl, chips);
+  return box;
+}
+
+function profileToggle(label, checked, onchange, tip = "") {
+  const row = el("label", "prof-toggle");
+  const input = el("input", "switch");
+  input.type = "checkbox";
+  input.checked = checked;
+  input.onchange = () => onchange(input.checked);
+  if (tip) row.title = tip;
+  row.append(input, el("span", "", label));
+  return row;
+}
+
+/** What only a developer sets: the start command, the browser, the commit prompt, a folder
+ * pattern. Closed, and says how many are set. */
+function profileAdvanced(p) {
+  const det = el("details", "prof-adv");
+  const set = [p.launcher, p.browser, p.commit_prompt].filter((v) => (v || "").trim()).length;
+  det.append(el("summary", "", set ? T("profiles.advanced_set", { n: set }) : T("profiles.advanced")));
+  const field = (key, value, ph, onInput, area = false) => {
+    const input = el(area ? "textarea" : "input", area ? "input" : "input mono");
+    input.placeholder = ph;
+    input.value = value || "";
+    input.oninput = () => onInput(input.value);
+    return profileField(T(key), input, area ? "full" : "");
+  };
+  const pattern = el("input", "input mono");
+  pattern.placeholder = "~/work/*-odoo";
+  pattern.onkeydown = (e) => {
+    if (e.key !== "Enter" || !pattern.value.trim()) return;
+    e.preventDefault();
+    p.roots.push(pattern.value.trim());
+    renderProfilesEditor();
+  };
+  const grid = el("div", "prof-grid");
+  grid.append(
+    field("profiles.launcher", p.launcher, T("profiles.launcher_ph"), (v) => (p.launcher = v)),
+    field("profiles.browser", p.browser, T("profiles.browser_ph"), (v) => (p.browser = v)),
+    profileField(T("profiles.pattern"), pattern, "full"),
+    field(
+      "profiles.commit_prompt",
+      p.commit_prompt,
+      T("profiles.commit_prompt_ph"),
+      (v) => (p.commit_prompt = v),
+      true,
+    ),
+  );
+  det.append(grid);
+  return det;
 }
 
 function renderProfilesEditor() {
@@ -2781,144 +2908,43 @@ function renderProfilesEditor() {
   }
   profileDrafts.forEach((p, idx) => {
     const card = el("div", "prof-card");
-    const head = el("div", "prof-head");
-    const color = el("input", "prof-color");
-    color.type = "color";
-    color.title = T("profiles.accent");
-    color.value = /^#[0-9a-f]{6}$/i.test(p.accent || "") ? p.accent : "#714b67";
-    color.oninput = () => (p.accent = color.value);
-
-    const name = el("input", "input prof-name");
-    name.placeholder = T("profiles.name");
-    name.value = p.name || "";
-    name.oninput = () => (p.name = name.value);
-
-    const id = el("input", "input mono prof-id");
-    id.placeholder = T("profiles.id");
-    id.value = p.id || "";
-    id.oninput = () => (p.id = id.value);
-
-    const up = el("button", "icon-btn", "↑");
-    up.type = "button";
-    up.title = T("profiles.move_up");
-    up.disabled = idx === 0;
-    up.onclick = () => {
-      [profileDrafts[idx - 1], profileDrafts[idx]] = [profileDrafts[idx], profileDrafts[idx - 1]];
-      renderProfilesEditor();
-    };
-
-    const down = el("button", "icon-btn", "↓");
-    down.type = "button";
-    down.title = T("profiles.move_down");
-    down.disabled = idx === profileDrafts.length - 1;
-    down.onclick = () => {
-      [profileDrafts[idx + 1], profileDrafts[idx]] = [profileDrafts[idx], profileDrafts[idx + 1]];
-      renderProfilesEditor();
-    };
-
-    const openWin = el("button", "icon-btn", "↗");
-    openWin.type = "button";
-    openWin.title = T("profiles.open_window");
-    const savedProfile = p.id && profileById(p.id);
-    openWin.disabled = !savedProfile;
-    openWin.onclick = () => savedProfile && openProfileWindow(savedProfile.id, savedProfile.name);
-
-    const del = el("button", "icon-btn", "✕");
-    del.type = "button";
-    del.title = T("profiles.delete");
-    del.onclick = () => {
-      profileDrafts.splice(idx, 1);
-      renderProfilesEditor();
-    };
-
-    head.append(color, name, id, openWin, up, down, del);
-
-    const grid = el("div", "prof-grid");
-    const roots = el("textarea", "input mono");
-    roots.placeholder = "~/odoo\n~/odoo/ps/odev-plugin-*";
-    roots.value = (p.roots || []).join("\n");
-    roots.oninput = () => (p.roots = profileLines(roots.value));
-    const addRoot = profileBrowseBtn((dir) => {
-      const next = [...profileLines(roots.value), dir];
-      p.roots = next;
-      roots.value = next.join("\n");
-    });
-
-    const launcher = el("input", "input mono");
-    launcher.placeholder = T("profiles.launcher_ph");
-    launcher.value = p.launcher || "";
-    launcher.oninput = () => (p.launcher = launcher.value);
-
-    const commit = el("textarea", "input");
-    commit.placeholder = T("profiles.commit_prompt_ph");
-    commit.value = p.commit_prompt || "";
-    commit.oninput = () => (p.commit_prompt = commit.value);
-
-    const browser = el("input", "input mono");
-    browser.placeholder = T("profiles.browser_ph");
-    browser.value = p.browser || "";
-    browser.oninput = () => (p.browser = browser.value);
-
-    grid.append(
-      profileField(T("profiles.roots"), roots, "full", addRoot),
-      profileField(T("profiles.launcher"), launcher),
-      profileField(T("profiles.browser"), browser),
-      profileField(T("profiles.commit_prompt"), commit, "full"),
+    card.style.setProperty("--grp", p.accent || "#714b67");
+    card.append(
+      profileHead(p, idx),
+      profileRoots(p),
+      profileToggle(T("profiles.odoo_features"), p.odoo_features !== false, (v) => (p.odoo_features = v)),
     );
-
-    const toggle = el("label", "prof-toggle");
-    const odoo = el("input", "switch");
-    odoo.type = "checkbox";
-    odoo.checked = p.odoo_features !== false;
-    odoo.onchange = () => (p.odoo_features = odoo.checked);
-    toggle.append(odoo, el("span", "", T("profiles.odoo_features")));
-    card.append(head, grid, toggle);
-
     // Offered only once the command line authorized yolo; kept as it is otherwise.
-    if (state.yoloOk) {
-      const yoloRow = el("label", "prof-toggle");
-      const yolo = el("input", "switch");
-      yolo.type = "checkbox";
-      yolo.checked = !!p.yolo;
-      yolo.onchange = () => (p.yolo = yolo.checked);
-      yoloRow.title = T("profiles.yolo_tip");
-      yoloRow.append(yolo, el("span", "", T("profiles.yolo")));
-      card.append(yoloRow);
-    }
+    if (state.yoloOk)
+      card.append(profileToggle(T("profiles.yolo"), !!p.yolo, (v) => (p.yolo = v), T("profiles.yolo_tip")));
+    card.append(profileAdvanced(p));
     list.append(card);
   });
 }
+
+/** A profile as the editor holds it; the same from the file, after a save or new. */
+const profileDraft = (p) => ({
+  id: p.id || "",
+  name: p.name || "",
+  roots: [...(p.roots || [])],
+  launcher: p.launcher || "",
+  accent: p.accent || "#714b67",
+  odoo_features: p.odoo_features !== false,
+  commit_prompt: p.commit_prompt || "",
+  browser: p.browser || "",
+  yolo: !!p.yolo,
+});
 
 async function loadProfilesEditor() {
   const err = $("#profilesError");
   if (err) err.hidden = true;
   const loaded = await call("list_profiles").catch(() => state.profiles);
-  profileDrafts = loaded.map((p) => ({
-    id: p.id || "",
-    name: p.name || "",
-    roots: [...(p.roots || [])],
-    launcher: p.launcher || "",
-    accent: p.accent || "#714b67",
-    odoo_features: p.odoo_features !== false,
-    commit_prompt: p.commit_prompt || "",
-    browser: p.browser || "",
-    yolo: !!p.yolo,
-  }));
+  profileDrafts = loaded.map(profileDraft);
   renderProfilesEditor();
 }
 
 $("#profileAdd").onclick = () => {
-  profileDrafts.push({
-    id: "",
-    name: "",
-    roots: [],
-    launcher: "",
-    accent: "#714b67",
-    odoo_features: true,
-    commit_prompt: "",
-    browser: "",
-    yolo: false,
-  });
+  profileDrafts.push(profileDraft({}));
   renderProfilesEditor();
   const inputs = $$("#profilesList .prof-name");
   inputs[inputs.length - 1]?.focus();
@@ -2940,16 +2966,7 @@ $("#saveProfiles").onclick = async () => {
   }));
   try {
     const saved = await invoke("save_profiles", { profiles: payload });
-    profileDrafts = saved.map((p) => ({
-      id: p.id || "",
-      name: p.name || "",
-      roots: [...(p.roots || [])],
-      launcher: p.launcher || "",
-      accent: p.accent || "#714b67",
-      odoo_features: p.odoo_features !== false,
-      commit_prompt: p.commit_prompt || "",
-      yolo: !!p.yolo,
-    }));
+    profileDrafts = saved.map(profileDraft);
     await loadProfiles();
     syncCurrentProfile(state.current);
     renderProfilesEditor();
