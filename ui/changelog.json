@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.24.4",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "Source control: a push no longer stays silent for minutes while the project is checked, and both Push buttons show it is under way",
+        "fr": "Contrôle de source : un push ne reste plus muet pendant des minutes pendant la vérification du projet, et les deux boutons Push montrent qu'il est en cours"
+      }
+    ]
+  },
+  {
     "version": "0.24.3",
     "date": "2026-12-08",
     "items": [
