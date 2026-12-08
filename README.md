@@ -22,6 +22,8 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   `>` au début pour les commandes seules ; ce qui est choisi souvent et récemment remonte.
   **Taille de l'interface** (Réglages → Interface, de 90 à 160 %) : agrandit toute la fenêtre, conversation comprise ;
   la taille du texte de la conversation seule se règle à part (Réglages → Terminal, ou Ctrl+= / Ctrl+-).
+  **Liste masquée** (Ctrl+B) : une poignée reste au bord gauche ; un clic fait glisser la liste par-dessus le
+  terminal, le temps de changer de conversation (au simple survol avec Réglages → Interface → Ouvrir la liste au survol).
 - **Nouvelle conversation** : le message d'abord (le curseur y attend), puis une ligne de pastilles pour le dossier, les
   autres dossiers et la base ; chacune ouvre son panneau en dessous. Ctrl+Entrée démarre de n'importe où (le
   raccourci est écrit sur Démarrer), avec « Le saviez-vous ? » en dessous.

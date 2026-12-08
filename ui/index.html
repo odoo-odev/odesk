@@ -31,7 +31,17 @@
       </symbol>
     </svg>
     <div class="app">
-      <div class="side-edge" id="sideEdge" aria-hidden="true"></div>
+      <button
+        type="button"
+        class="side-edge"
+        id="sideEdge"
+        title="Show the list"
+        aria-label="Show the list"
+        data-i18n-title="side.rail"
+        data-i18n-aria="side.rail"
+      >
+        <span class="grip" aria-hidden="true"></span>
+      </button>
       <!-- No system title bar (body.csd): the window is resized from these edges and corners. -->
       <div class="win-resize" aria-hidden="true">
         <i data-dir="North"></i><i data-dir="South"></i><i data-dir="West"></i><i data-dir="East"></i><i data-dir="NorthWest"></i
@@ -1145,38 +1155,18 @@
               </div>
               <div class="field">
                 <div>
-                  <div class="f-lbl" data-i18n="ui.side_peek">Slide the list in</div>
+                  <div class="f-lbl" data-i18n="ui.side_peek">Open the list on hover</div>
                   <div class="f-sub" data-i18n="ui.side_peek_sub">
-                    List hidden (Ctrl+B): point at the window's left edge to show it over the terminal.
+                    List hidden (Ctrl+B): pointing at the handle on the left edge shows it over the terminal, without a click.
                   </div>
                 </div>
                 <input
                   type="checkbox"
                   class="switch"
-                  data-pref-bool="sidePeek"
-                  aria-label="Slide the list in"
+                  data-pref-bool="sidePeekHover"
+                  aria-label="Open the list on hover"
                   data-i18n-aria="ui.side_peek"
                 />
-              </div>
-              <div class="field">
-                <div>
-                  <div class="f-lbl" data-i18n="ui.side_peek_edge">Width of the edge</div>
-                  <div class="f-sub" data-i18n="ui.side_peek_edge_sub">
-                    How far from the window's left edge the pointer slides the list in.
-                  </div>
-                </div>
-                <div class="row tight">
-                  <input
-                    type="range"
-                    id="sidePeekEdge"
-                    min="2"
-                    max="48"
-                    step="2"
-                    aria-label="Width of the edge"
-                    data-i18n-aria="ui.side_peek_edge"
-                  />
-                  <span class="hint mono" id="sidePeekEdgeVal"></span>
-                </div>
               </div>
               <div class="field">
                 <div>

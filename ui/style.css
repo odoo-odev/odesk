@@ -150,6 +150,8 @@ kbd {
 
 /* ---------------------------------------------------------------- sidebar */
 .side {
+  grid-column: 1;
+  grid-row: 1;
   background: var(--side);
   border-right: 1px solid var(--line);
   display: flex;
@@ -2214,7 +2216,10 @@ body.starting #profileSwitch {
   overflow: hidden;
 }
 body.no-side .app {
-  grid-template-columns: 0 minmax(0, 1fr);
+  grid-template-columns: 12px minmax(0, 1fr);
+}
+body.csd.no-side .app {
+  grid-template-columns: 16px minmax(0, 1fr);
 }
 body.no-side .side {
   visibility: hidden;
@@ -3970,22 +3975,46 @@ body.open-tabs #newConvWrap {
   color: var(--faint);
 }
 
-/* list hidden: a strip at the left edge slides it in over the terminal (Slide the list in) */
+/* list hidden: a handle stays at the left edge, in its own column beside the terminal, so working near the
+   terminal's edge never slides the list in; a click (or the pointer, with "Open the list on hover") does */
 .side-edge {
   display: none;
 }
 body.no-side .side-edge {
-  display: block;
-  position: fixed;
-  left: 0;
-  top: 48px; /* below the header: its buttons sit near the edge */
-  bottom: 0;
-  width: var(--peek-edge, 6px);
-  z-index: 40;
+  display: grid;
+  place-items: center;
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-right: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--side);
+  color: var(--faint);
+  cursor: pointer;
 }
-/* the outer pixels resize the window (body.csd), the strip after them slides the list in */
+body.no-side .side-edge:hover,
+body.no-side .side-edge:focus-visible {
+  color: var(--action);
+}
+/* the grip: three short vertical lines */
+.side-edge .grip {
+  width: 7px;
+  height: 22px;
+  background: linear-gradient(
+    to right,
+    currentColor 0 1px,
+    transparent 1px 3px,
+    currentColor 3px 4px,
+    transparent 4px 6px,
+    currentColor 6px 7px
+  );
+  border-radius: 1px;
+}
+/* the outer pixels resize the window (body.csd): the handle is wider by as much */
 body.csd.no-side .side-edge {
-  left: 4px;
+  padding-left: 4px;
 }
 body.no-side.side-peek .side {
   visibility: visible;

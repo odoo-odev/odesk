@@ -277,9 +277,8 @@ const PREF_DEFAULTS = {
   tabOverflow: "shrink", // many tabs: "shrink" them down to a minimum width, or "scroll" at a fixed width
   tabStyle: "line", // active tab: "line" (outlined, as before) or "chrome" (joined to the content, rounded)
   tabPath: true, // the folder name under each tab's title
-  sidePeek: true, // list hidden: pointing at the left edge slides it over the terminal
-  sidePeekEdge: "6", // the width in px of that edge strip
-  sidePeekDelay: "400", // ms the pointer stays on that edge before the list slides in
+  sidePeekHover: false, // list hidden: pointing at the handle on the left edge slides it in, without a click
+  sidePeekDelay: "400", // ms the pointer stays on that handle before the list slides in
   headIcons: true, // GNOME-style header: + and ▾ on the left, overview and ☰ menu on the right
   sbHidden: [], // status bar items turned off from its right-click menu
   projectDirs: {}, // project folder -> other folders every conversation in it can open
@@ -353,6 +352,9 @@ function loadPrefs() {
       if (p.role === "marketing") p.docs = true;
       delete p.role;
     }
+    // The list slid in from an invisible strip over the terminal: a handle beside it took its place.
+    delete p.sidePeek;
+    delete p.sidePeekEdge;
     // Notifications were a switch: on is now Claude's own signals only.
     if (typeof p.notify === "boolean") p.notify = p.notify ? "claude" : "off";
     return p;
@@ -682,14 +684,9 @@ function applyTheme() {
     i.closest(".swatch").classList.toggle("set", !!state.prefs[key]);
   });
   $("#termOpacity").value = state.prefs.termOpacity || "100";
-  const edge = state.prefs.sidePeekEdge || PREF_DEFAULTS.sidePeekEdge;
-  document.documentElement.style.setProperty("--peek-edge", `${edge}px`);
-  $("#sidePeekEdge").value = edge;
-  $("#sidePeekEdge").disabled = !state.prefs.sidePeek;
-  $("#sidePeekEdgeVal").textContent = `${edge} px`;
   const delay = state.prefs.sidePeekDelay ?? PREF_DEFAULTS.sidePeekDelay;
   $("#sidePeekDelay").value = delay;
-  $("#sidePeekDelay").disabled = !state.prefs.sidePeek;
+  $("#sidePeekDelay").disabled = !state.prefs.sidePeekHover;
   $("#sidePeekDelayVal").textContent = `${(delay / 1000).toFixed(2)} s`;
   $("#termOpacityVal").textContent = `${state.prefs.termOpacity || 100} %`;
   $("#termBlink").checked = state.prefs.termBlink !== false;
@@ -7377,7 +7374,6 @@ $("#termColorsReset").onclick = () => {
   setPref("termOpacity", state.prefs.termOpacity);
 };
 $("#termOpacity").oninput = (e) => setPref("termOpacity", e.target.value);
-$("#sidePeekEdge").oninput = (e) => setPref("sidePeekEdge", e.target.value);
 $("#sidePeekDelay").oninput = (e) => setPref("sidePeekDelay", e.target.value);
 /** The Colours list: built-in schemes, then every Ghostty theme installed on this machine. */
 let ghosttyThemeNames = null;
@@ -7984,17 +7980,19 @@ $("#overview").onkeydown = (e) => {
   if (e.key === "Escape") $("#overview").hidden = true;
 };
 
-// List hidden (Settings → Interface → Slide the list in): the pointer at the window's left edge
-// slides the list over the terminal, for a quick switch; it goes away once the pointer leaves it
-// or a conversation is opened.
+// List hidden: a click on the handle at the window's left edge (or the pointer on it, with Settings →
+// Interface → Open the list on hover) slides the list over the terminal, for a quick switch; it goes
+// away once the pointer leaves it or a conversation is opened. The handle has its own column, beside
+// the terminal, so working near the terminal's edge never brings the list in.
 let peekTimer;
 function setPeek(on) {
   clearTimeout(peekTimer);
-  document.body.classList.toggle("side-peek", on && !!state.prefs.sideHidden && !!state.prefs.sidePeek);
+  document.body.classList.toggle("side-peek", on && !!state.prefs.sideHidden);
 }
+$("#sideEdge").onclick = () => setPeek(!document.body.classList.contains("side-peek"));
 $("#sideEdge").onmouseenter = (e) => {
   // Selecting text in the terminal drags the pointer toward the left edge: do not slide the list in.
-  if (e.buttons) return;
+  if (e.buttons || !state.prefs.sidePeekHover) return;
   clearTimeout(peekTimer);
   // Not at once: a pointer only passing by, or going to select text near the edge, is left alone.
   peekTimer = setTimeout(() => setPeek(true), Number(state.prefs.sidePeekDelay ?? PREF_DEFAULTS.sidePeekDelay));
