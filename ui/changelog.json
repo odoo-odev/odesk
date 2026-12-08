@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.26.0",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "Task analysis and module writing: pick a project directly from its Odoo database URL (when the hosted plugin is installed) — Odesk checks the database, selects the folder if already on your computer, or clones it before starting",
+        "fr": "Analyse de tâche et écriture de module : choisissez un projet directement depuis l'URL de sa base Odoo (quand le plugin hosted est installé) — Odesk vérifie la base, sélectionne le dossier s'il est déjà sur l'ordinateur, ou le clone avant de démarrer"
+      },
+      {
+        "en": "Source control: more compact layout for file checkboxes and commit actions",
+        "fr": "Contrôle de source : mise en page plus compacte pour les cases à cocher et le bouton de commit"
+      },
+      {
+        "en": "Setup assistant: fixed step spinner and list scrolling, and steps can now be skipped while running",
+        "fr": "Assistant d'installation : correction du témoin de progression et du défilement de la liste, avec possibilité de passer une étape en cours"
+      },
+      {
+        "en": "Secrets check: the scan report is now kept when a new conversation starts or is cleared",
+        "fr": "Détection de secrets : le rapport d'analyse est désormais conservé quand une nouvelle conversation démarre ou est réinitialisée"
+      }
+    ]
+  },
+  {
     "version": "0.25.2",
     "date": "2026-12-08",
     "items": [
