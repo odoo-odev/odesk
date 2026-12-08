@@ -1556,8 +1556,9 @@ function renderTabs() {
   syncConvBar();
   if (!on) return renderProfileBadge();
   const groups = tabGroups();
-  // One group open: a chip would only repeat what the switcher or the tab says.
-  const chips = groups.filter((g) => g.id).length > 1;
+  // All the tabs in one group: a chip would only repeat what the switcher or the tab says. One
+  // profile beside tabs of no profile still needs its chip, to tell them apart.
+  const chips = groups.length > 1;
   const many = groups.filter((g) => g.id).length >= AUTO_FOLD_FROM;
   const nodes = [];
   for (const g of groups) {
