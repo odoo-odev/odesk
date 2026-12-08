@@ -5144,10 +5144,13 @@ async function askAiToFix(cmd, path, output) {
   target.t.term.focus();
   toast(T("git.fix_sent"));
 }
-/** Push the open conversation's folder, or pick one repo when multiple repos are attached. */
-function quickPush() {
+/** Push the open conversation's folder, or pick one repo when several have commits to push. */
+function quickPush(e) {
+  // The click would reach the document, whose handler closes the menu opened here.
+  e?.stopPropagation();
   const ahead = foldersToPush();
   if (convRepos().length <= 1) return pushFolders(ahead.length ? [ahead[0].path] : [curCwd()]);
+  if (ahead.length === 1) return pushFolders([ahead[0].path]);
   if (!ahead.length) return;
   showMenu(
     ahead.map((f) => [
