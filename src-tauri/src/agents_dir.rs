@@ -12,6 +12,8 @@ const AGENTS_DIR_NAME: &str = ".agents";
 const MAX_FILE_BYTES: u64 = 512 * 1024;
 const MAX_WALK_DEPTH: usize = 6;
 const MAX_REF_DIR_FILES: usize = 50;
+/// How far references are followed from `AGENTS.md`.
+const MAX_REF_DEPTH: usize = 3;
 
 const SKIPPED_ENTRIES: &[&str] = &[
     ".git",
@@ -216,8 +218,8 @@ fn walk_dir_entries(
     Ok(())
 }
 
-/// Extract explicit `~/...` paths referenced in `AGENTS.md` (outside `~/.agents/`).
-fn extract_tilde_tokens(text: &str) -> Vec<String> {
+/// Extract the explicit `~/...` paths named in an instruction file.
+pub(crate) fn extract_tilde_tokens(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut seen = HashSet::new();
     for raw in text.split_whitespace() {
@@ -249,56 +251,74 @@ fn collect_referenced_entries(
     let Ok(home_canon) = fs::canonicalize(base_home) else {
         return Vec::new();
     };
-    let agents_canon = fs::canonicalize(agents_dir).ok();
-    let mut out = Vec::new();
-    let mut seen_canon: HashSet<PathBuf> = HashSet::new();
-
-    for token in extract_tilde_tokens(agents_md_text) {
-        let rel = &token[2..];
-        let candidate = base_home.join(rel);
-        let Ok(canon) = fs::canonicalize(&candidate) else {
-            continue;
-        };
-        if !canon.starts_with(&home_canon) {
-            continue;
-        }
-        if agents_canon.as_ref().is_some_and(|a| canon.starts_with(a)) {
-            continue;
-        }
-        if !seen_canon.insert(canon.clone()) {
-            continue;
-        }
-        if canon.is_file() && is_readable_text_file(&canon) {
-            let name = canon
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_else(|| token.clone());
-            out.push(AgentsEntry {
-                path: token,
-                name,
-                kind: "file".into(),
-                depth: 0,
-                in_repo: false,
-            });
-        } else if canon.is_dir() {
-            let name = canon
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_else(|| token.clone());
-            out.push(AgentsEntry {
-                path: token.clone(),
-                name,
-                kind: "dir".into(),
-                depth: 0,
-                in_repo: false,
-            });
-            collect_referenced_dir_files(&home_canon, &canon, &mut out);
-        }
-    }
-    out
+    let mut scan = RefScan {
+        base_home,
+        home_canon,
+        agents_canon: fs::canonicalize(agents_dir).ok(),
+        seen: HashSet::new(),
+        out: Vec::new(),
+    };
+    scan.walk(agents_md_text, 0);
+    scan.out
 }
 
-fn collect_referenced_dir_files(home_canon: &Path, dir: &Path, out: &mut Vec<AgentsEntry>) {
+/// The files `AGENTS.md` names, then the files those name, and so on: a rule file often
+/// points to more specific ones (`ODOO.md` to its tests and PR template).
+struct RefScan<'a> {
+    base_home: &'a Path,
+    home_canon: PathBuf,
+    agents_canon: Option<PathBuf>,
+    seen: HashSet<PathBuf>,
+    out: Vec<AgentsEntry>,
+}
+
+impl RefScan<'_> {
+    /// The canonical path of `token`, once, when it is in the home and outside `~/.agents/`.
+    fn resolve(&mut self, token: &str) -> Option<PathBuf> {
+        let canon = fs::canonicalize(self.base_home.join(&token[2..])).ok()?;
+        let outside_agents = !self
+            .agents_canon
+            .as_ref()
+            .is_some_and(|a| canon.starts_with(a));
+        (canon.starts_with(&self.home_canon) && outside_agents && self.seen.insert(canon.clone()))
+            .then_some(canon)
+    }
+
+    fn walk(&mut self, text: &str, depth: usize) {
+        for token in extract_tilde_tokens(text) {
+            let Some(canon) = self.resolve(&token) else {
+                continue;
+            };
+            let name = canon
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| token.clone());
+            let is_file = canon.is_file() && is_readable_text_file(&canon);
+            if !is_file && !canon.is_dir() {
+                continue;
+            }
+            self.out.push(AgentsEntry {
+                path: token,
+                name,
+                kind: if is_file { "file" } else { "dir" }.into(),
+                depth,
+                in_repo: false,
+            });
+            if !is_file {
+                collect_referenced_dir_files(&self.home_canon, &canon, depth + 1, &mut self.out);
+            } else if depth < MAX_REF_DEPTH {
+                self.walk(&fs::read_to_string(&canon).unwrap_or_default(), depth + 1);
+            }
+        }
+    }
+}
+
+fn collect_referenced_dir_files(
+    home_canon: &Path,
+    dir: &Path,
+    depth: usize,
+    out: &mut Vec<AgentsEntry>,
+) {
     let Ok(rd) = fs::read_dir(dir) else {
         return;
     };
@@ -326,7 +346,7 @@ fn collect_referenced_dir_files(home_canon: &Path, dir: &Path, out: &mut Vec<Age
             path: format!("~/{}", rel.to_string_lossy().replace('\\', "/")),
             name,
             kind: "file".into(),
-            depth: 1,
+            depth,
             in_repo: false,
         });
     }
@@ -673,7 +693,12 @@ mod tests {
     fn discovers_and_edits_external_referenced_files_only() {
         let home = temp_home("refs");
         fs::create_dir_all(home.join(".claude")).unwrap();
-        fs::write(home.join(".claude/ODOO.md"), "# Odoo rules\n").unwrap();
+        fs::write(
+            home.join(".claude/ODOO.md"),
+            "# Odoo rules\nRead `~/.claude/ODOO-TESTS.md` for tests.\n",
+        )
+        .unwrap();
+        fs::write(home.join(".claude/ODOO-TESTS.md"), "# Tests\n").unwrap();
         fs::write(home.join(".claude/SECRET.md"), "nope\n").unwrap();
         save_agents_file_in(
             &home,
@@ -683,13 +708,15 @@ mod tests {
         .unwrap();
 
         let tree = list_agents_files_in(&home).unwrap();
-        assert_eq!(tree.referenced.len(), 1);
+        assert_eq!(tree.referenced.len(), 2);
         assert_eq!(tree.referenced[0].path, "~/.claude/ODOO.md");
         assert!(!tree.referenced[0].in_repo);
+        assert_eq!(tree.referenced[1].path, "~/.claude/ODOO-TESTS.md");
+        assert_eq!(tree.referenced[1].depth, 1);
 
         assert_eq!(
-            read_agents_file_in(&home, "~/.claude/ODOO.md").unwrap(),
-            "# Odoo rules\n"
+            read_agents_file_in(&home, "~/.claude/ODOO-TESTS.md").unwrap(),
+            "# Tests\n"
         );
         save_agents_file_in(&home, "~/.claude/ODOO.md", "# Updated\n").unwrap();
         assert_eq!(

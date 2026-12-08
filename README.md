@@ -84,7 +84,7 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   consignes a sa ligne pour les écrire : elles vont dans son `AGENTS.md`, qu'Odesk fait importer par un `CLAUDE.md`
   (`@AGENTS.md`), Claude Code ne lisant pas `AGENTS.md` de lui-même.
 - **Skills** (activation + PR distante), édition d'`odev.cfg` et de `~/.agents/` (`AGENTS.md`, arborescence et fichiers
-  référencés, historique git local).
+  référencés, y compris ceux que cite un fichier référencé, historique git local).
 - **Réseau du sandbox** : questions d'odev (réponse proposée : « Cette conversation », ou « Une fois » dans les
   réglages ; « Partout » ajoute le domaine à la liste commune), historique (par domaine ou chronologique) et règles ; domaines autorisés
   par profil (`ai.net_allow_<profil>` d'`odev.cfg`) à ajouter ou retirer dans les réglages, chaque changement
