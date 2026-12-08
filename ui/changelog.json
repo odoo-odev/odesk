@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.25.2",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "macOS: Odesk now finds tools installed in your terminal setup (Homebrew, odev, Python, Claude Code) reliably even when launched from the Dock",
+        "fr": "macOS : Odesk retrouve désormais de façon fiable les outils installés dans votre terminal (Homebrew, odev, Python, Claude Code) même lancé depuis le Dock"
+      },
+      {
+        "en": "Setup fixes: gitleaks now installs cleanly on Ubuntu and Debian, and PostgreSQL and system library checks work reliably on macOS",
+        "fr": "Correctifs d'installation : gitleaks s'installe désormais sans erreur sur Ubuntu et Debian, et les vérifications PostgreSQL et bibliothèques système sont fiabilisées sur macOS"
+      }
+    ]
+  },
+  {
     "version": "0.25.1",
     "date": "2026-12-08",
     "items": [
