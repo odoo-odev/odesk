@@ -4377,6 +4377,7 @@ const gitp = {
   open: new Map(), // repository -> expanded, when the user chose
   override: new Map(), // repository -> worktree picked for it
   showClean: false,
+  showAllWt: false,
   busy: false,
   worktrees: [],
   seq: 0,
@@ -4581,6 +4582,7 @@ async function openGitPanel(path = curCwd(), sessionId = state.current?.session?
   gitp.worktrees = [];
   gitp.override.clear();
   gitp.showClean = false;
+  gitp.showAllWt = false;
   closeDiff();
   renderWorktrees();
   $("#gitOut").hidden = true;
@@ -4604,7 +4606,13 @@ async function gitRefresh() {
   for (const r of gitp.repos) {
     const g = gitCache.get(r.path);
     if (g)
-      gitCache.set(r.path, { ...g, ahead: r.status.ahead, behind: r.status.behind, changes: r.status.files.length });
+      gitCache.set(r.path, {
+        ...g,
+        branch: r.status.branch || r.status.head || g.branch,
+        ahead: r.status.ahead,
+        behind: r.status.behind,
+        changes: r.status.files.length,
+      });
   }
   const active = gitp.repos.find((r) => r.path === gitp.path) || gitp.repos[0];
   if (active && active.path !== gitp.path) setActive(active.path);
@@ -4627,6 +4635,7 @@ function setActive(path) {
   gitp.path = path;
   gitp.status = gitp.repos.find((r) => r.path === path)?.status || null;
   gitp.worktrees = [];
+  gitp.showAllWt = false;
   renderWorktrees();
   loadRemote();
   // The conversation's own repository: the worktrees it used come first.
@@ -4644,6 +4653,7 @@ function switchWorktree(path) {
   gitp.override.set(repo.orig, path);
   gitp.path = path;
   closeDiff();
+  renderWorktrees();
   loadRemote();
   if (prTab()) loadPr();
   gitRefresh();
@@ -4708,19 +4718,30 @@ function renderWorktrees() {
     return g;
   };
   const used = list.filter((w) => w.used || w.current);
-  // Other worktrees only when they hold changes: a repository can have dozens of clean ones.
-  const other = list.filter((w) => !(w.used || w.current) && (w.changes || w.path === gitp.path));
-  const hidden = list.length - used.length - other.length;
+  // Other worktrees only when they hold changes unless expanded: a repository can have dozens of clean ones.
+  const otherAll = list.filter((w) => !(w.used || w.current));
+  const other = gitp.showAllWt ? otherAll : otherAll.filter((w) => w.changes || w.path === gitp.path);
+  const hidden = otherAll.length - other.length;
   sel.replaceChildren(
     ...[used.length && group(T("git.wt_used"), used), other.length && group(T("git.wt_other"), other)].filter(Boolean),
   );
   sel.value = list.some((w) => w.path === gitp.path) ? gitp.path : list[0].path;
-  $("#gitWtN").textContent = [
-    T("git.wt_n", { n: list.length, used: used.length }),
-    hidden ? T("git.wt_hidden", { n: hidden }) : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const hasCleanOther = otherAll.some((w) => !w.changes && w.path !== gitp.path);
+  renderWtCount(list.length, used.length, hidden, hasCleanOther);
+}
+function renderWtCount(n, used, hidden, hasCleanOther) {
+  const box = $("#gitWtN");
+  const parts = [document.createTextNode(T("git.wt_n", { n, used }))];
+  if (hidden || (gitp.showAllWt && hasCleanOther)) {
+    const btn = el("button", "git-wt-toggle", hidden ? T("git.wt_show_hidden", { n: hidden }) : T("git.wt_hide_clean"));
+    btn.type = "button";
+    btn.onclick = () => {
+      gitp.showAllWt = !gitp.showAllWt;
+      renderWorktrees();
+    };
+    parts.push(document.createTextNode(" · "), btn);
+  }
+  box.replaceChildren(...parts);
 }
 function renderGitHead() {
   const st = gitp.status;
@@ -5000,7 +5021,7 @@ async function gitAct(path, cmd, files) {
   } catch {
     return;
   }
-  gitCache.delete(path);
+  gitReadAt.delete(path);
   await gitRefresh();
   requestGitInfo(true);
 }
@@ -5039,7 +5060,7 @@ async function gitRun(cmd, extra = {}) {
   out.textContent = `${tail}${verdict} ${T("git.see_output")}`;
   if (!res.ok && script && cmd !== "git_fetch") offerFix(out, cmd, gitp.path, res.output);
   if (res.ok && cmd === "git_commit") $("#gitMsg").value = "";
-  gitCache.delete(gitp.path);
+  gitReadAt.delete(gitp.path);
   await gitRefresh();
   requestGitInfo(true);
   updateGitButton();
@@ -5122,7 +5143,7 @@ async function pushFolders(paths) {
       : { ok: false };
     if (!res.ok) failed.push(baseName(path));
     if (!res.ok && script) fix ??= fixButton("git_push", path, res.output, "toast-copy");
-    gitCache.delete(path);
+    gitReadAt.delete(path);
   }
   paths.forEach((p) => pushing.delete(p));
   if (!failed.length) toast(T("git.pushed"));
@@ -5130,7 +5151,7 @@ async function pushFolders(paths) {
     const msg = paths.length > 1 ? `${T("git.push_failed")} ${failed.join(", ")}` : T("git.push_failed");
     toast(msg, true, "", fix);
   }
-  paths.forEach((p) => gitCache.delete(p));
+  paths.forEach((p) => gitReadAt.delete(p));
   requestGitInfo(true);
   updateGitButton();
 }
@@ -5555,7 +5576,16 @@ async function branchMenu() {
   } catch {
     return;
   }
-  const entry = (name, remote) => [name, "", () => switchBranch(path, name), remote ? "download" : "branch"];
+  const wtOf = (name) => gitp.worktrees.find((w) => w.branch === name && w.path !== path);
+  const entry = (name, remote) => {
+    const wt = !remote && wtOf(name);
+    return [
+      name,
+      wt ? shortPath(wt.path) : "",
+      () => (wt ? switchWorktree(wt.path) : switchBranch(path, name)),
+      remote ? "download" : "branch",
+    ];
+  };
   const remote = b.remote.map((n) => entry(n, true));
   if (!b.local.length && !remote.length) return toast(T("git.switch_none"));
   showMenu(
@@ -5566,6 +5596,8 @@ async function branchMenu() {
 /** `git switch`: uncommitted changes come along, after the user agreed; git refuses when they
  * would be overwritten, and the panel says so. */
 async function switchBranch(path, branch) {
+  const wt = gitp.worktrees.find((w) => w.branch === branch && w.path !== path);
+  if (wt) return switchWorktree(wt.path);
   const n = gitp.status?.files.length || 0;
   if (n && !(await confirmAction(T("git.switch_confirm", { n, branch }), T("git.switch_ok")))) return;
   gitp.busy = true;
@@ -5578,7 +5610,7 @@ async function switchBranch(path, branch) {
   gitp.busy = false;
   out.classList.add(res.ok ? "ok" : "ko");
   out.textContent = res.ok ? T("git.switched", { branch }) : `${T("git.switch_failed")}\n${lastLines(res.output)}`;
-  gitCache.delete(path);
+  gitReadAt.delete(path);
   await gitRefresh();
   requestGitInfo(true);
   updateGitButton();

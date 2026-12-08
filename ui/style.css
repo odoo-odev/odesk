@@ -4725,6 +4725,18 @@ body.no-side .git-panel.diff-max .git-diff-wrap {
 .git-v .hint {
   margin-top: 3px;
 }
+.git-wt-toggle {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--muted);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.git-wt-toggle:hover {
+  color: var(--fg);
+}
 .git-target .git-branch {
   display: flex;
   flex-wrap: wrap;
