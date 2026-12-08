@@ -300,7 +300,10 @@ fn confine(
     for root in roots {
         a.extend([bind.into(), s(root), s(root)]);
     }
-    a.extend(["--chdir".into(), s(dir), "--".into(), s(git)]);
+    // Only the real folders are mounted: a folder reached through a link (~/infra -> SoEz) is
+    // not there under its link's name.
+    let dir = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
+    a.extend(["--chdir".into(), s(&dir), "--".into(), s(git)]);
     a.extend(args.iter().map(|x| x.to_string()));
     Some(Line {
         program: PathBuf::from("bwrap"),
@@ -402,5 +405,25 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
         assert!(reads.contains(&home.join(".cargo/registry")));
         assert!(!reads.iter().any(|r| r == &home.join(".cargo")));
+    }
+
+    #[test]
+    fn a_linked_folder_is_entered_by_its_real_path() {
+        let tmp = env::temp_dir().join(format!("odesk-jail-link-{}", std::process::id()));
+        let real = tmp.join("SoEz");
+        std::fs::create_dir_all(&real).unwrap();
+        std::os::unix::fs::symlink("SoEz", tmp.join("infra")).unwrap();
+        let real = real.canonicalize().unwrap();
+        let line = confine(
+            Path::new("git"),
+            &tmp.join("infra"),
+            &["status"],
+            std::slice::from_ref(&real),
+            &Access { write: false },
+        );
+        let _ = std::fs::remove_dir_all(&tmp);
+        let args = line.expect("a home to confine in").args;
+        let at = args.iter().position(|a| a == "--chdir").unwrap();
+        assert_eq!(args[at + 1], real.to_string_lossy());
     }
 }
