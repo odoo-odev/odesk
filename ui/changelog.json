@@ -1,5 +1,31 @@
 [
   {
+    "version": "0.24.13",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "New conversation is simpler: write what the AI should do first, then change the folder, other folders or database from the chips under it if needed",
+        "fr": "Nouvelle conversation simplifiée : écrivez d'abord ce que l'IA doit faire, puis changez si besoin le dossier, les autres dossiers ou la base avec les pastilles en dessous"
+      },
+      {
+        "en": "\"Did you know?\" now only shows when no conversation is open",
+        "fr": "« Le saviez-vous ? » ne s'affiche plus que quand aucune conversation n'est ouverte"
+      },
+      {
+        "en": "Profiles explained and simpler: folders picked with the folder picker, commands under Advanced, a + in the list to create one and a right-click menu on each",
+        "fr": "Profils expliqués et simplifiés : dossiers choisis avec le sélecteur, commandes sous « Avancé », un + dans la liste pour en créer un et un menu au clic droit sur chacun"
+      },
+      {
+        "en": "Profiles: the database is offered in New conversation only for a profile doing Odoo work",
+        "fr": "Profils : la base n'est proposée dans Nouvelle conversation que pour un profil de travail Odoo"
+      },
+      {
+        "en": "Profiles: a profile's browser is no longer lost when saving twice",
+        "fr": "Profils : le navigateur d'un profil n'est plus perdu après deux enregistrements"
+      }
+    ]
+  },
+  {
     "version": "0.24.12",
     "date": "2026-12-08",
     "items": [
