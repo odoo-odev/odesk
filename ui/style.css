@@ -1049,7 +1049,7 @@ body.starting #profileSwitch {
   z-index: 100;
 }
 .ask-box {
-  width: min(440px, 100%);
+  width: min(620px, 92vw);
 }
 .ask-box h2 {
   margin: 0;
@@ -1060,6 +1060,7 @@ body.starting #profileSwitch {
   padding: 16px 20px;
   line-height: 1.5;
   white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 .modal-foot {
   display: flex;
