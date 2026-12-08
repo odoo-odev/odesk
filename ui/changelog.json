@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.24.11",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "Paste from a terminal's right-click menu: Enter now sends at once, without a click in the terminal first",
+        "fr": "Coller depuis le menu clic droit d'un terminal : Entrée envoie désormais tout de suite, sans clic préalable dans le terminal"
+      },
+      {
+        "en": "Text copied in a conversation no longer takes the keyboard away from Odesk on GNOME",
+        "fr": "Un texte copié dans une conversation ne retire plus le clavier à Odesk sous GNOME"
+      }
+    ]
+  },
+  {
     "version": "0.24.10",
     "date": "2026-12-08",
     "items": [
