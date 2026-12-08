@@ -613,7 +613,18 @@
                 data-i18n-aria="set.close"
               ></button>
             </header>
-            <!-- Active repository context & sync -->
+            <div class="git-body">
+              <div class="git-files" id="gitRepos"></div>
+              <div class="git-diff-wrap" id="gitDiffWrap" hidden>
+                <div class="git-diff-head">
+                  <span class="mono" id="gitDiffName"></span>
+                  <button class="icon-btn sm" id="gitDiffMax" title="Wider" data-i18n-title="git.diff_max">⤢</button>
+                  <button class="icon-btn sm" id="gitDiffClose" data-icon="close" title="Close" data-i18n-title="set.close"></button>
+                </div>
+                <pre class="git-diff" id="gitDiff" aria-label="Diff"></pre>
+              </div>
+            </div>
+            <!-- Below the files, next to the terminal: the repository picked in the list, its sync and the commit box -->
             <div class="git-target">
               <div class="git-ctx">
                 <span class="git-root mono" id="gitRoot"></span>
@@ -657,17 +668,6 @@
               </div>
               <pre class="git-out" id="gitOut" hidden></pre>
             </footer>
-            <div class="git-body">
-              <div class="git-files" id="gitRepos"></div>
-              <div class="git-diff-wrap" id="gitDiffWrap" hidden>
-                <div class="git-diff-head">
-                  <span class="mono" id="gitDiffName"></span>
-                  <button class="icon-btn sm" id="gitDiffMax" title="Wider" data-i18n-title="git.diff_max">⤢</button>
-                  <button class="icon-btn sm" id="gitDiffClose" data-icon="close" title="Close" data-i18n-title="set.close"></button>
-                </div>
-                <pre class="git-diff" id="gitDiff" aria-label="Diff"></pre>
-              </div>
-            </div>
             <!-- Pull request of the branch, through the GitHub CLI -->
             <section class="git-pr" id="gitPr">
               <p class="hint" id="prLoading" data-i18n="pr.loading">Asking GitHub…</p>

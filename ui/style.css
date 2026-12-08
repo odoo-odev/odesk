@@ -2592,7 +2592,6 @@ body.condensed .group {
   color: var(--muted);
 }
 .git-foot {
-  border-bottom: 1px solid var(--line);
   padding: 8px 10px 10px;
   display: flex;
   flex-direction: column;
@@ -4927,9 +4926,10 @@ body.no-side .git-panel.diff-max .git-diff-wrap {
 .git-panel.diff-max .git-body {
   grid-template-columns: minmax(0, 1fr);
 }
+/* Below the files, above the commit box; on the pull request tab, alone above the form. */
 .git-target {
   padding: 7px 10px;
-  border-bottom: 1px solid var(--line);
+  border-top: 1px solid var(--line);
   font-size: 12px;
   display: flex;
   flex-direction: column;
@@ -4963,6 +4963,10 @@ body.no-side .git-panel.diff-max .git-diff-wrap {
 }
 .git-wt-bar[hidden] {
   display: none;
+}
+.git-panel[data-tab="pr"] .git-target {
+  border-top: 0;
+  border-bottom: 1px solid var(--line);
 }
 .git-wt-bar select {
   flex: 1;
