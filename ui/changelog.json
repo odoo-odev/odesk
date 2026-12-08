@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.24.22",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "Joined tabs with profile groups: the line under a folded profile and on the right of the tab bar stays neutral instead of taking the active tab's colour",
+        "fr": "Onglets joints avec groupes de profils : la ligne sous un profil replié et à droite de la barre d'onglets reste neutre au lieu de prendre la couleur de l'onglet actif"
+      }
+    ]
+  },
+  {
     "version": "0.24.21",
     "date": "2026-12-08",
     "items": [
