@@ -4019,8 +4019,25 @@ body.tab-chrome.head-icons.tabs-mode .tabbar::after {
   flex: 0 0 6px;
   align-self: stretch;
 }
-body.tab-chrome.head-icons.tabs-mode .chat-head:not(:has(.tab-group)) {
+/* The line runs under the whole bar, groups included (their own bar covers it): the active tab
+   outside a group flares into it, a grey line there turned its corners into hooks. */
+body.tab-chrome.head-icons.tabs-mode .chat-head {
   box-shadow: inset 0 -1.5px 0 var(--accent);
+}
+/* Hovered, a tab floats above that line instead of covering it. */
+body.tab-chrome.head-icons.tabs-mode .tab:not([aria-selected="true"]) {
+  isolation: isolate;
+}
+body.tab-chrome.head-icons.tabs-mode .tab:not([aria-selected="true"]):hover {
+  background: transparent;
+}
+body.tab-chrome.head-icons.tabs-mode .tab:not([aria-selected="true"]):hover::before {
+  content: "";
+  position: absolute;
+  inset: 2px 0 4px;
+  z-index: -1;
+  border-radius: 7px;
+  background: var(--surface-2);
 }
 body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"] {
   --tab-line: var(--grp, var(--accent));
