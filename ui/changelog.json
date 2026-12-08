@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.24.5",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "Joined tabs: the line under the tabs no longer disappears under a hovered tab, and the open tab's rounded corners always meet it",
+        "fr": "Onglets raccordés : la ligne sous les onglets ne disparaît plus sous un onglet survolé, et les arrondis de l'onglet ouvert la rejoignent toujours"
+      }
+    ]
+  },
+  {
     "version": "0.24.4",
     "date": "2026-12-08",
     "items": [
