@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.24.3",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "New conversation is lighter: analyzing a task, writing the module or filling a demo database are now in the ▾ arrow next to +, which opens straight on the one you pick",
+        "fr": "Nouvelle conversation allégée : analyser une tâche, écrire le module ou remplir une base de démo sont désormais dans la flèche ▾ à côté de +, qui ouvre directement sur votre choix"
+      }
+    ]
+  },
+  {
     "version": "0.24.2",
     "date": "2026-12-08",
     "items": [
