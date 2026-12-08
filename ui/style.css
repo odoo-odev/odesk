@@ -4961,7 +4961,8 @@ body.no-side .git-panel.diff-max .git-diff-wrap {
   align-items: center;
   gap: 6px 8px;
 }
-.git-wt-bar[hidden] {
+.git-wt-bar[hidden],
+.git-wt-bar .btn[hidden] {
   display: none;
 }
 .git-panel[data-tab="pr"] .git-target {

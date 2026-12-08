@@ -32,7 +32,8 @@ pub(super) struct Opts<'a> {
     merged: bool,
     stdin: Option<&'a str>,
     cap: usize,
-    /// Reaches a remote with the user's credentials: runs outside the jail, without hooks.
+    /// Runs outside the jail, without hooks: reaches a remote with the user's credentials, or
+    /// a folder outside the repository.
     online: bool,
 }
 
@@ -69,6 +70,12 @@ impl<'a> Opts<'a> {
             online: true,
             ..self
         }
+    }
+
+    /// Outside the jail, without hooks, for a command that changes a folder outside the
+    /// repository (a linked worktree's) and runs nothing else.
+    pub(super) fn outside(self) -> Self {
+        self.online()
     }
 
     pub(super) fn cap(self, cap: usize) -> Self {

@@ -1,6 +1,7 @@
 //! Worktrees of a repository (`git worktree list`), with the brief state of each and,
 //! for a conversation, which of them it worked in.
 
+use super::cleanup::{self, Cleanup};
 use super::exec::{git, Opts};
 use super::{checked_dir, info, usage};
 use crate::agents;
@@ -10,9 +11,9 @@ use std::path::Path;
 
 #[derive(Serialize, Debug, Clone, PartialEq)]
 pub struct Worktree {
-    path: String,
+    pub(super) path: String,
     /// `None` when detached.
-    branch: Option<String>,
+    pub(super) branch: Option<String>,
     /// Short sha, `""` on an unborn branch.
     head: String,
     /// The main working tree (first one listed).
@@ -27,6 +28,8 @@ pub struct Worktree {
     used: bool,
     /// The conversation (or the given path) is in it now.
     current: bool,
+    /// What the cleanup would do with it, `None` when it never offers it.
+    pub(super) cleanup: Option<Cleanup>,
 }
 
 #[derive(Serialize, Debug)]
@@ -41,11 +44,11 @@ pub struct ConvWorktrees {
 pub(super) struct Listed {
     pub(super) path: String,
     /// Full sha, `None` on an unborn branch or a bare repository.
-    head: Option<String>,
-    branch: Option<String>,
-    bare: bool,
-    locked: bool,
-    prunable: bool,
+    pub(super) head: Option<String>,
+    pub(super) branch: Option<String>,
+    pub(super) bare: bool,
+    pub(super) locked: bool,
+    pub(super) prunable: bool,
 }
 
 impl Listed {
@@ -85,7 +88,7 @@ pub(super) fn parse_list(raw: &[u8]) -> Vec<Listed> {
     records
 }
 
-fn list(dir: &Path) -> Result<Vec<Listed>, String> {
+pub(super) fn list(dir: &Path) -> Result<Vec<Listed>, String> {
     let out = git(
         dir,
         &["worktree", "list", "--porcelain", "-z"],
@@ -94,7 +97,12 @@ fn list(dir: &Path) -> Result<Vec<Listed>, String> {
     if !out.ok() {
         return Err(out.error());
     }
-    let listed = parse_list(&out.stdout);
+    let mut listed = parse_list(&out.stdout);
+    // git runs in the jail, which shows only this repository: a worktree in a folder beside
+    // it looks gone there. Odesk sees the real folders.
+    for l in &mut listed {
+        l.prunable = l.prunable && !Path::new(&l.path).exists();
+    }
     match listed.is_empty() {
         true => Err(format!("Not in a git repository: {}", dir.display())),
         false => Ok(listed),
@@ -122,12 +130,14 @@ fn build(listed: &[Listed], used: &[bool], current: Option<usize>) -> Vec<Worktr
         .map(|l| l.path.clone())
         .collect();
     let briefs = info::collect(paths);
+    let root = Path::new(&listed[0].path);
     let mut items: Vec<Worktree> = listed
         .iter()
         .enumerate()
         .filter(|(_, l)| !l.bare)
         .map(|(i, l)| {
             let brief = briefs.get(&l.path).cloned().flatten();
+            let changes = brief.as_ref().map(|b| b.changes);
             Worktree {
                 path: l.path.clone(),
                 branch: l.branch.clone(),
@@ -139,11 +149,12 @@ fn build(listed: &[Listed], used: &[bool], current: Option<usize>) -> Vec<Worktr
                 main: i == 0,
                 locked: l.locked,
                 prunable: l.prunable,
-                changes: brief.as_ref().map_or(0, |b| b.changes),
+                changes: changes.unwrap_or(0),
                 ahead: brief.as_ref().map_or(0, |b| b.ahead),
                 behind: brief.as_ref().map_or(0, |b| b.behind),
                 used: i == 0 || used.get(i).copied().unwrap_or(false),
                 current: current == Some(i),
+                cleanup: cleanup::verdict(root, l, i == 0, current == Some(i), changes),
             }
         })
         .collect();
@@ -307,6 +318,7 @@ mod tests {
             behind: 0,
             used,
             current,
+            cleanup: None,
         };
         let mut items = vec![
             wt("/main", true, true, false),

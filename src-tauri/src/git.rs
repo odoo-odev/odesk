@@ -3,6 +3,7 @@
 //! a repository.
 
 pub mod branches;
+mod cleanup;
 mod exec;
 mod forgejo;
 mod guard;
@@ -21,6 +22,7 @@ mod worktrees;
 
 use crate::odev::{self, CommitSuggestion};
 use crate::system::strip_ansi;
+use cleanup::CleanResult;
 use exec::{git, GitOut, Opts, COMMIT_TIMEOUT, NETWORK_TIMEOUT, WRITE_TIMEOUT};
 use porcelain::{GitFile, Parsed};
 use remote::GitRemote;
@@ -715,6 +717,15 @@ fn commit_message(path: &str) -> Result<CommitSuggestion, String> {
 #[tauri::command]
 pub async fn generate_commit_message(path: String) -> Result<CommitSuggestion, String> {
     tauri::async_runtime::spawn_blocking(move || commit_message(&path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Remove the worktrees among `paths` of the repository containing `path` that lose nothing
+/// (see [`cleanup`]), once the user confirmed the list.
+#[tauri::command]
+pub async fn git_clean_worktrees(path: String, paths: Vec<String>) -> Result<CleanResult, String> {
+    tauri::async_runtime::spawn_blocking(move || cleanup::clean(&path, &paths))
         .await
         .map_err(|e| e.to_string())?
 }

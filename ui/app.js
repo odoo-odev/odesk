@@ -4791,6 +4791,7 @@ function renderWorktrees() {
       cut(w.branch || w.head || "", 48),
       `— ${cut(shortPath(w.path), 56)}`,
       w.changes ? `●${w.changes}` : "",
+      WT_TAG[w.cleanup] ? T(WT_TAG[w.cleanup]) : "",
       w.current ? T("git.wt_current") : "",
       w.main ? T("git.wt_main") : "",
     ]
@@ -4831,6 +4832,49 @@ function renderWtCount(n, used, hidden, hasCleanOther) {
     parts.push(document.createTextNode(" · "), btn);
   }
   box.replaceChildren(...parts);
+  $("#gitWtClean").hidden = !gitp.worktrees.some(wtGoes);
+}
+/** Labels of a worktree's cleanup state in the list, and why the cleanup keeps one. */
+const WT_TAG = { forget: "git.wt_tag_gone", not_pushed: "git.wt_tag_not_pushed" };
+const WT_KEEP = {
+  changes: "git.wt_keep_changes",
+  not_pushed: "git.wt_keep_not_pushed",
+  locked: "git.wt_keep_locked",
+  in_use: "git.wt_keep_in_use",
+  recent: "git.wt_keep_recent",
+};
+const wtGoes = (w) => w.cleanup === "remove" || w.cleanup === "forget";
+/** The confirmation of a cleanup: what goes, and what stays with the reason. */
+function wtCleanText(goes, kept) {
+  const line = (w, why) => `• ${shortPath(w.path)}${w.branch ? ` (${w.branch})` : ""}${why ? ` : ${why}` : ""}`;
+  return [
+    tn("git.wt_clean_goes", goes.length),
+    ...goes.map((w) => line(w, w.cleanup === "forget" ? T("git.wt_tag_gone") : "")),
+    kept.length ? `\n${tn("git.wt_clean_kept", kept.length)}` : "",
+    ...kept.map((w) => line(w, T(WT_KEEP[w.cleanup]))),
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+/** Remove the worktrees that lose nothing (no change, already on the server, or folder gone),
+ * once confirmed; the backend checks each one again before removing it. */
+async function cleanWorktrees() {
+  const path = gitp.path;
+  const goes = gitp.worktrees.filter(wtGoes);
+  const kept = gitp.worktrees.filter((w) => WT_KEEP[w.cleanup]);
+  if (!goes.length) return;
+  if (!(await confirmAction(wtCleanText(goes, kept), tn("git.wt_clean_ok", goes.length)))) return;
+  let res;
+  try {
+    res = await call("git_clean_worktrees", { path, paths: goes.map((w) => w.path) });
+  } catch {
+    return;
+  }
+  const detail = res.failed.map(([p, err]) => `${shortPath(p)}: ${err}`).join("\n");
+  if (res.failed.length) toast(tn("git.wt_clean_failed", res.failed.length), true, detail);
+  else toast(tn("git.wt_cleaned", res.removed));
+  const own = gitp.conv && path === gitp.repos[0]?.path;
+  if (gitp.path === path) loadWorktrees(path, own ? gitp.sessionId : null);
 }
 function renderGitHead() {
   const st = gitp.status;
@@ -5193,6 +5237,7 @@ async function gitRun(cmd, extra = {}) {
   updateGitButton();
 }
 $("#gitWtSel").onchange = (e) => switchWorktree(e.target.value);
+$("#gitWtClean").onclick = cleanWorktrees;
 $("#gitOut").onclick = $("#prOut").onclick = () => showBp("out");
 const GIT_CMDS = { git_commit: "git commit -F -", git_push: "git push", git_fetch: "git fetch --prune" };
 /** The open conversation, when it runs and works in the repository at `path`: the one that can
