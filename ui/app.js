@@ -2552,8 +2552,8 @@ function launchVals(cur) {
 const launchLine = (cur) => renderLauncher(launcherFor(cur.draft.cwd), launchVals(cur));
 const isDefaultLauncher = (cur) => launcherFor(cur.draft.cwd) === DEFAULT_LAUNCHER;
 
-function argsFor(cur) {
-  const args = ["ai", "-f"];
+function argsFor(cur, { force = true } = {}) {
+  const args = force ? ["ai", "-f"] : ["ai"];
   // Every conversation is resumed with its own agent (Claude included: odev's favorite_cli may
   // be another one), through odev so it keeps its sandbox.
   if (cur.session) args.push("--cli", cur.session.agent || "claude");
@@ -2562,7 +2562,6 @@ function argsFor(cur) {
   if (cur.draft.dirs.length) args.push("-d", cur.draft.dirs.join(","));
   if (cur.draft.model) args.push("--model", cur.draft.model);
   if (cur.draft.yolo) args.push("-y");
-  if (cur.draft.allowSecrets) args.push("--allow-secrets");
   // New conversations only: `odev ai [database] [-V version] [prompt]`.
   if (!cur.session) {
     if (cur.draft.db) {
@@ -3509,7 +3508,7 @@ async function spawnPrepared(key, cur, t) {
   const line = isDefaultLauncher(cur)
     ? await call("pty_spawn", {
         id: safeKey(key),
-        args: argsFor(run),
+        args: argsFor(run, { force: scannedDirs.length > 0 }),
         cwd: cur.draft.cwd || null,
         cols: t.term.cols,
         rows: t.term.rows,
@@ -9466,6 +9465,7 @@ function writeScanOutcome(t, report, overridden) {
     t.term.write(`\x1b[90m${T("sec.term_clean", { n: report.scanned.length })}\x1b[0m\r\n`);
   else if (report?.status === "findings" && overridden)
     t.term.write(`\x1b[33m${T("sec.term_override", { n })}\x1b[0m\r\n`);
+  else if (report?.status === "unavailable") t.term.write(`\x1b[33m${T("sec.unavailable")}\x1b[0m\r\n`);
   else t.term.write(`\x1b[33m${T("sec.term_handoff")}\x1b[0m\r\n`);
 }
 function secretsDrawerEl() {
