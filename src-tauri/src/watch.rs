@@ -33,6 +33,8 @@ fn relevant(kind: &EventKind, path: &Path) -> bool {
     (created && name.ends_with(".jsonl") && !name.starts_with("events"))
         || (written && name == "workspace.yaml")
         || (written && name.starts_with("conversation_summaries.db"))
+        || (written && name.starts_with("opencode.db"))
+        || (written && name.ends_with(".json"))
 }
 
 /// The stores to watch, the missing ones (agent never run) left out, and whether to go down
@@ -48,6 +50,18 @@ fn stores() -> Vec<(PathBuf, RecursiveMode)> {
         (
             home.join(".gemini").join("antigravity-cli"),
             RecursiveMode::NonRecursive,
+        ),
+        (
+            home.join(".local").join("share").join("opencode"),
+            RecursiveMode::NonRecursive,
+        ),
+        (
+            home.join(".local")
+                .join("share")
+                .join("opencode")
+                .join("storage")
+                .join("session"),
+            RecursiveMode::Recursive,
         ),
     ]
     .into_iter()

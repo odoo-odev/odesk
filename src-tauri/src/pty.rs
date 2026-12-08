@@ -470,7 +470,15 @@ fn agent_cwd(root: u32) -> Option<String> {
             .map(|(_, _, c)| c.to_lowercase())
             .unwrap_or_default()
     };
-    const AGENTS: &[&str] = &["claude", "copilot", "gemini", "antigravity", "agy", "node"];
+    const AGENTS: &[&str] = &[
+        "claude",
+        "copilot",
+        "gemini",
+        "antigravity",
+        "agy",
+        "opencode",
+        "node",
+    ];
     let agent = order
         .iter()
         .rev()

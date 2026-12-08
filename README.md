@@ -11,7 +11,7 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
 
 ## Fonctionnalités
 
-- **Conversations** Claude, Copilot et Antigravity listées depuis `~/.claude/projects`, avec des onglets
+- **Conversations** Claude, Copilot, Antigravity et OpenCode listées depuis leurs dossiers locaux, avec des onglets
   groupés par profil ou par dossier, style cerné ou raccordé comme Chrome (Réglages → Interface) (l'icône de l'IA respire quand le terminal travaille) ; un groupe replié montre son nombre d'onglets dans une pastille.
   La barre d'état indique la dernière activité de la conversation ouverte (« il y a 5 min », date exacte au survol).
   Une nouvelle conversation démarre avec l'IA choisie pour son dossier (Réglages du projet), sinon la dernière lancée

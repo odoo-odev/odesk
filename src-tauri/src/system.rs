@@ -1661,6 +1661,12 @@ fn compute_status() -> StatusInfo {
         ("claude", "claude --version".to_string()),
         ("copilot", "copilot --version".to_string()),
         ("agy", "agy --version".to_string()),
+        (
+            "opencode",
+            "(command -v opencode >/dev/null 2>&1 && opencode --version) || \
+             ([ -x \"$HOME/.opencode/bin/opencode\" ] && \"$HOME/.opencode/bin/opencode\" --version)"
+                .to_string(),
+        ),
     ];
     let (os, r) = thread::scope(|s| {
         let os = s.spawn(detect_os);
@@ -1675,7 +1681,7 @@ fn compute_status() -> StatusInfo {
             .get("odev")
             .filter(|o| o.ok())
             .and_then(|o| version_of(&odev_line(o)?)),
-        agents: ["claude", "copilot", "agy"]
+        agents: ["claude", "copilot", "agy", "opencode"]
             .into_iter()
             .filter_map(|agent| {
                 let out = r.get(agent).filter(|o| o.ok())?;

@@ -3,7 +3,9 @@
 //! - GitHub Copilot CLI: one folder per session in `~/.copilot/session-state`, described
 //!   by its `workspace.yaml`;
 //! - Antigravity CLI (`agy`): the `conversation_summaries` table of
-//!   `~/.gemini/antigravity-cli/conversation_summaries.db`, opened read-only.
+//!   `~/.gemini/antigravity-cli/conversation_summaries.db`, opened read-only;
+//! - OpenCode (`opencode`): the `session` table of `~/.local/share/opencode/opencode.db`
+//!   (or the older JSON files under `~/.local/share/opencode/storage/session/`).
 //!
 //! Both are cached: each `workspace.yaml` by its mtime and size, the database by the
 //! mtime of its file and of its WAL.
@@ -29,6 +31,9 @@ pub(crate) fn sessions() -> Vec<Session> {
             .join(".gemini")
             .join("antigravity-cli")
             .join("conversation_summaries.db"),
+    ));
+    all.extend(opencode_sessions(
+        &home.join(".local").join("share").join("opencode"),
     ));
     all
 }
@@ -284,6 +289,139 @@ fn agy_sessions(db: &Path) -> Vec<Session> {
     }
 }
 
+// ------------------------------------------------------------------ OpenCode
+
+/// OpenCode stores timestamps in milliseconds; convert to seconds for `Session.mtime`.
+fn opencode_secs(raw: i64) -> u64 {
+    if raw <= 0 {
+        0
+    } else if raw > 1_000_000_000_000 {
+        (raw / 1000) as u64
+    } else {
+        raw as u64
+    }
+}
+
+fn query_opencode(db: &Path) -> rusqlite::Result<Vec<Session>> {
+    let conn = Connection::open_with_flags(
+        db,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    conn.busy_timeout(Duration::from_millis(500))?;
+    let mut stmt = conn.prepare(
+        "SELECT id, title, directory, time_updated, time_created \
+         FROM session \
+         WHERE parent_id IS NULL",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        Ok((
+            r.get::<_, Option<String>>(0)?,
+            r.get::<_, Option<String>>(1)?,
+            r.get::<_, Option<String>>(2)?,
+            r.get::<_, Option<i64>>(3)?,
+            r.get::<_, Option<i64>>(4)?,
+        ))
+    })?;
+    let mut out = Vec::new();
+    for row in rows {
+        let (Some(id), title, dir, updated, created) = row? else {
+            continue;
+        };
+        let title = title
+            .map(|t| t.trim().to_string())
+            .filter(|t| !t.is_empty());
+        let cwd = dir.filter(|d| !d.is_empty());
+        let mut s = session("opencode", id, title, cwd);
+        s.mtime = updated.or(created).map(opencode_secs).unwrap_or(0);
+        out.push(s);
+    }
+    Ok(out)
+}
+
+fn opencode_json_session(text: &str) -> Option<Session> {
+    let v: serde_json::Value = serde_json::from_str(text).ok()?;
+    if v.get("parentID")
+        .and_then(|p| p.as_str())
+        .is_some_and(|p| !p.is_empty())
+    {
+        return None;
+    }
+    let id = v.get("id")?.as_str()?.to_string();
+    let title = v
+        .get("title")
+        .and_then(|t| t.as_str())
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(String::from);
+    let cwd = v
+        .get("directory")
+        .and_then(|d| d.as_str())
+        .filter(|d| !d.is_empty())
+        .map(String::from);
+    let time = v.get("time");
+    let ts = time
+        .and_then(|t| t.get("updated").and_then(|x| x.as_i64()))
+        .or_else(|| time.and_then(|t| t.get("created").and_then(|x| x.as_i64())))
+        .unwrap_or(0);
+    let mut s = session("opencode", id, title, cwd);
+    s.mtime = opencode_secs(ts);
+    Some(s)
+}
+
+fn opencode_json_sessions(storage_dir: &Path) -> Vec<Session> {
+    let Ok(projects) = fs::read_dir(storage_dir) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for proj in projects.flatten() {
+        let Ok(files) = fs::read_dir(proj.path()) else {
+            continue;
+        };
+        for file in files.flatten() {
+            let p = file.path();
+            if p.extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
+            }
+            if let Ok(text) = fs::read_to_string(&p) {
+                if let Some(s) = opencode_json_session(&text) {
+                    out.push(s);
+                }
+            }
+        }
+    }
+    out
+}
+
+static OPENCODE: Mutex<Option<(DbStamp, Vec<Session>)>> = Mutex::new(None);
+
+fn opencode_sessions(root: &Path) -> Vec<Session> {
+    let db = root.join("opencode.db");
+    let Ok(meta) = fs::metadata(&db) else {
+        return opencode_json_sessions(&root.join("storage").join("session"));
+    };
+    let mut wal = db.as_os_str().to_owned();
+    wal.push("-wal");
+    let wal = fs::metadata(PathBuf::from(wal)).ok();
+    let stamp: DbStamp = (
+        meta.modified().ok(),
+        wal.as_ref().and_then(|m| m.modified().ok()),
+        wal.as_ref().map_or(0, |m| m.len()),
+    );
+    let mut guard = OPENCODE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((cached, rows)) = guard.as_ref() {
+        if *cached == stamp {
+            return rows.clone();
+        }
+    }
+    match query_opencode(&db) {
+        Ok(rows) => {
+            *guard = Some((stamp, rows.clone()));
+            rows
+        }
+        Err(_) => guard.as_ref().map(|(_, r)| r.clone()).unwrap_or_default(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -361,15 +499,61 @@ mod tests {
         assert!(agy_sessions(Path::new("/nonexistent/agy.db")).is_empty());
         let _ = fs::remove_file(&path);
     }
+
+    #[test]
+    fn reads_an_opencode_database() {
+        let dir = std::env::temp_dir().join(format!("odev-desk-oc-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("opencode.db");
+        {
+            let c = Connection::open(&db).unwrap();
+            c.execute_batch(
+                "CREATE TABLE session (id text PRIMARY KEY, project_id text, parent_id text, \
+                 directory text, title text, time_created integer, time_updated integer);
+                 INSERT INTO session VALUES
+                   ('s1', 'p1', NULL, '/home/u/app', 'Fix bug', 1796059000000, 1796059317000),
+                   ('s2', 'p1', NULL, '', '', 1796059000000, NULL),
+                   ('s3', 'p1', 's1', '/home/u/app', 'Subtask', 1796059000000, 1796059400000);",
+            )
+            .unwrap();
+        }
+        let mut rows = opencode_sessions(&dir);
+        rows.sort_by(|x, y| x.id.cmp(&y.id));
+        let ids: Vec<&str> = rows.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, ["s1", "s2"]);
+        assert_eq!(rows[0].agent, "opencode");
+        assert_eq!(rows[0].title, "Fix bug");
+        assert_eq!(rows[0].cwd.as_deref(), Some("/home/u/app"));
+        assert_eq!(rows[0].mtime, 1_796_059_317);
+        assert_eq!(rows[1].title, UNTITLED);
+        assert_eq!(rows[1].mtime, 1_796_059_000);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parses_opencode_json() {
+        let s = opencode_json_session(
+            r#"{"id":"ses_1","directory":"/r","title":"Hello","time":{"created":1796059000000,"updated":1796059317000}}"#,
+        )
+        .unwrap();
+        assert_eq!(s.id, "ses_1");
+        assert_eq!(s.agent, "opencode");
+        assert_eq!(s.title, "Hello");
+        assert_eq!(s.cwd.as_deref(), Some("/r"));
+        assert_eq!(s.mtime, 1_796_059_317);
+        assert!(opencode_json_session(r#"{"id":"sub","parentID":"ses_1"}"#).is_none());
+    }
 }
 
 /// The agent CLIs on the login shell's PATH (a GUI app does not get the terminal's one).
 #[tauri::command]
 pub async fn installed_agents() -> Vec<String> {
-    const NAMES: [&str; 3] = ["claude", "copilot", "agy"];
+    const NAMES: [&str; 4] = ["claude", "copilot", "agy", "opencode"];
     tauri::async_runtime::spawn_blocking(|| {
         let out = crate::system::run_with(
-            "for a in claude copilot agy; do command -v \"$a\" >/dev/null 2>&1 && echo \"$a\"; done",
+            "for a in claude copilot agy opencode; do command -v \"$a\" >/dev/null 2>&1 && echo \"$a\"; done; \
+             [ -x \"$HOME/.opencode/bin/opencode\" ] && ! command -v opencode >/dev/null 2>&1 && echo opencode",
             Duration::from_secs(10),
         );
         out.text
