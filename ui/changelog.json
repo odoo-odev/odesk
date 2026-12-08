@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.24.16",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "Running services (bottom bar) lists the servers of every open conversation, not only the one shown, each with the name of its conversation: a click on it goes there",
+        "fr": "Services actifs (barre du bas) liste les serveurs de toutes les conversations ouvertes, pas seulement celle affichée, chacun avec le nom de sa conversation : un clic dessus y emmène"
+      }
+    ]
+  },
+  {
     "version": "0.24.15",
     "date": "2026-12-08",
     "items": [
