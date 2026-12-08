@@ -1626,6 +1626,27 @@ function newTabEl() {
   return tab;
 }
 
+/** Tab `key`'s title, with its folder underneath (Settings → Interface → Folder under the tabs). */
+function appendTabLabel(tab, key, s) {
+  const title = el("span", "tab-t", tabTitle(key));
+  // Named by its folder already: no need to repeat it underneath. A task run in no folder of its
+  // own runs in the home folder: said too, or its tab alone would be a line shorter.
+  const task = !s && state.tasks.some((x) => x.key === key);
+  const cwd = state.prefs.label === "folder" ? "" : tabCwd(key) || (task ? "~" : "");
+  if (!state.prefs.tabPath || !cwd) return tab.append(title);
+  const label = el("span", "tab-lbl");
+  const folder = el("span", "tab-p", baseName(cwd));
+  // In its group's colour, as in the list (Group settings → Colour). With profiles, the tab's
+  // underline already carries its profile's colour.
+  const color = state.profiles.length
+    ? ""
+    : (state.prefs.groupSettings || {})[s ? groupIdOf(s) : folderGroupFor(cwd)]?.color;
+  if (color) folder.style.color = color;
+  label.append(title, folder);
+  tab.title += `\n${shortPath(cwd)}`;
+  tab.classList.add("two-lines");
+  tab.append(label);
+}
 /** One tab; in a group, underlined in its colour as Chrome does. */
 function tabEl(key, group) {
   const t = state.terms.get(key);
@@ -1644,24 +1665,8 @@ function tabEl(key, group) {
   const s = sessionOf(key);
   const ic = termIcon(key);
   tab.append(icon(ic.name, ic.cls));
-  const title = el("span", "tab-t", tabTitle(key));
   tab.title = tabTitle(key);
-  // Named by its folder already: no need to repeat it underneath.
-  const cwd = state.prefs.label === "folder" ? "" : tabCwd(key);
-  if (state.prefs.tabPath && cwd) {
-    const label = el("span", "tab-lbl");
-    const folder = el("span", "tab-p", baseName(cwd));
-    // In its group's colour, as in the list (Group settings → Colour). With profiles, the tab's
-    // underline already carries its profile's colour.
-    const color = state.profiles.length
-      ? ""
-      : (state.prefs.groupSettings || {})[s ? groupIdOf(s) : folderGroupFor(cwd)]?.color;
-    if (color) folder.style.color = color;
-    label.append(title, folder);
-    tab.title += `\n${shortPath(cwd)}`;
-    tab.classList.add("two-lines");
-    tab.append(label);
-  } else tab.append(title);
+  appendTabLabel(tab, key, s);
   const x = el("button", "tab-x", "✕");
   x.title = T("head.stop_tip");
   x.setAttribute("aria-label", T("conv.stop"));
