@@ -4351,7 +4351,7 @@ body.csd .win-resize {
 }
 .pal-item {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
   padding: 7px 10px;
   border-radius: 6px;
@@ -4361,15 +4361,77 @@ body.csd .win-resize {
 .pal-item[aria-selected="true"] {
   background: var(--surface-2);
 }
-.pal-k {
+.pal-ic {
+  position: relative;
   flex: none;
-  width: 52px;
-  font-size: 0.7rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--faint);
+  width: 22px;
+  height: 22px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--muted);
 }
-.pal-k.tab {
+.pal-ic .i {
+  width: 15px;
+  height: 15px;
+}
+.pal-ic.a-claude {
+  color: var(--ai-claude);
+}
+.pal-ic.a-copilot {
+  color: var(--ai-copilot);
+}
+.pal-ic.a-agy {
+  color: var(--ai-agy);
+}
+.pal-ic.new {
+  color: var(--action);
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+.pal-ic.tab {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.pal-ic .live-dot {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 1.5px var(--surface);
+}
+.pal-ic .live-dot.waiting {
+  background: var(--warn);
+}
+.pal-item[aria-selected="true"] .pal-ic .live-dot {
+  box-shadow: 0 0 0 1.5px var(--surface-2);
+}
+.pal-new {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0;
+}
+.pal-new .i {
+  width: 13px;
+  height: 13px;
+}
+.pal-item:hover .pal-new,
+.pal-item[aria-selected="true"] .pal-new,
+.pal-new:focus-visible {
+  opacity: 1;
+}
+.pal-new:hover {
+  background: var(--surface);
+  border-color: var(--line);
   color: var(--accent-text);
 }
 .pal-l {

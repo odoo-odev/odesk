@@ -6268,6 +6268,23 @@ function pickQuickAgent(cwd, preferred) {
   const cli = preferred || project || lastCliFor(cwd);
   return on.includes(cli) ? cli : on[0];
 }
+/** Start a new conversation right away in `cwd`, with its project folders, yolo and profile's last AI. */
+async function quickCreateIn(cwd) {
+  if (cwd && (await workdirRisk(cwd))?.risky) return openWizard(cwd);
+  const dirs = [...projectDirsFor(cwd)];
+  const cli = pickQuickAgent(cwd, "");
+  const yoloAllowed = (state.yoloOk && state.prefs.allowYolo) || yoloFor(cwd);
+  const yolo = yoloAllowed && !!yoloFor(cwd);
+  wiz.open = wiz.active = wiz.dirty = false;
+  wiz.draft = null;
+  state.current = {
+    key: `new-${Date.now()}`,
+    session: null,
+    task: null,
+    draft: { cwd, dirs, model: "", yolo, cli, db: "", version: "", prompt: "", files: [] },
+  };
+  await launch();
+}
 /** Start a new conversation right away with the same folder, AI, extra folders and yolo as the current one. */
 async function quickCreate(fromSession = null) {
   const s = fromSession || currentSession();
@@ -8636,6 +8653,29 @@ function notePalUse(id) {
   state.prefs.palUse = use;
   savePrefs();
 }
+/** Unique known folders (open tabs, conversations, pinned) as "New conversation in …" palette entries. */
+function paletteFolders() {
+  const seen = new Set();
+  const cwds = [
+    ...[...state.terms.keys()].map(tabCwd),
+    ...(pal.all || state.sessions).map((s) => s.cwd),
+    ...(state.prefs.pinnedFolders || []),
+  ];
+  const out = [];
+  for (const cwd of cwds) {
+    if (!cwd || cwd === state.playground || seen.has(cwd)) continue;
+    seen.add(cwd);
+    out.push({
+      id: `n:${cwd}`,
+      kind: "new",
+      label: T("pal.new_in", { name: baseName(cwd) }),
+      sub: shortPath(cwd),
+      cwd,
+      run: () => quickCreateIn(cwd),
+    });
+  }
+  return out;
+}
 /** Everything the palette can offer, in its order when nothing scores above the rest. */
 function paletteCandidates(commandsOnly) {
   const out = [];
@@ -8643,12 +8683,35 @@ function paletteCandidates(commandsOnly) {
     for (const key of state.terms.keys()) {
       const t = state.terms.get(key);
       const mark = !t.alive ? "done" : t.waiting ? "bell" : "";
-      const sub = shortPath(tabCwd(key));
-      out.push({ id: `s:${key}`, kind: "tab", label: tabTitle(key), mark, sub, run: () => openTabKey(key) });
+      const cwd = tabCwd(key);
+      const ic = termIcon(key);
+      out.push({
+        id: `s:${key}`,
+        kind: "tab",
+        icon: ic.name,
+        agent: ic.cls.match(/\ba-\S+/)?.[0] || "",
+        live: t.alive,
+        waiting: t.waiting,
+        label: tabTitle(key),
+        mark,
+        sub: shortPath(cwd),
+        cwd,
+        run: () => openTabKey(key),
+      });
     }
     for (const s of pal.all || state.sessions)
       if (!state.terms.has(s.id))
-        out.push({ id: `s:${s.id}`, kind: "conv", label: s.title, sub: shortPath(s.cwd), run: () => openSession(s) });
+        out.push({
+          id: `s:${s.id}`,
+          kind: "conv",
+          icon: (s.agent || "claude") in ICONS ? s.agent || "claude" : "claude",
+          agent: `a-${s.agent || "claude"}`,
+          label: s.title,
+          sub: shortPath(s.cwd),
+          cwd: s.cwd,
+          run: () => openSession(s),
+        });
+    out.push(...paletteFolders());
   }
   for (const c of paletteCommands())
     out.push({ id: `c:${c.id}`, kind: "cmd", label: c.label, sub: c.hint || "", run: c.run });
@@ -8675,6 +8738,36 @@ function marked(cls, text, pos) {
   else [...text].forEach((c, i) => span.append(pos.has(i) ? el("mark", "", c) : c));
   return span;
 }
+function runPaletteNew(cwd) {
+  notePalUse(`n:${cwd}`);
+  closePalette();
+  quickCreateIn(cwd);
+}
+function palIcon(it) {
+  const name = it.icon || (it.kind === "new" ? "folder-plus" : "terminal");
+  const cls = `pal-ic ${it.kind}${it.agent ? ` ${it.agent}` : ""}`;
+  const ic = icon(name, cls);
+  ic.title = T(`pal.${it.kind}`);
+  if (it.kind === "new") {
+    const accent = profileForCwd(it.cwd)?.accent;
+    if (accent) ic.style.color = accent;
+  }
+  if (it.kind === "tab" && it.live) ic.append(el("span", `live-dot${it.waiting ? " waiting" : ""}`));
+  return ic;
+}
+function palNewBtn(cwd) {
+  const b = el("button", "pal-new");
+  b.type = "button";
+  b.append(svgIcon("plus"));
+  const tip = T("pal.new_here_tip", { name: baseName(cwd) });
+  b.title = tip;
+  b.setAttribute("aria-label", tip);
+  b.onclick = (e) => {
+    e.stopPropagation();
+    runPaletteNew(cwd);
+  };
+  return b;
+}
 function renderPalette() {
   pal.items = paletteItems($("#palQ").value);
   pal.sel = Math.min(pal.sel, Math.max(0, pal.items.length - 1));
@@ -8685,10 +8778,11 @@ function renderPalette() {
       const li = el("li", "pal-item");
       li.role = "option";
       li.setAttribute("aria-selected", i === pal.sel);
-      li.append(el("span", `pal-k ${it.kind}`, T(`pal.${it.kind}`)), marked("pal-l", it.label, it.pos));
+      li.append(palIcon(it), marked("pal-l", it.label, it.pos));
       if (it.mark === "bell") li.append(icon("bell", "tab-bell"));
       if (it.mark === "done") li.append(el("span", "tab-done", "✓"));
       if (it.sub) li.append(marked("pal-s", it.sub, it.subPos));
+      if (it.cwd && it.kind !== "new") li.append(palNewBtn(it.cwd));
       li.onmousemove = () => {
         if (pal.sel === i) return;
         pal.sel = i;
@@ -8734,6 +8828,7 @@ $("#palQ").onkeydown = (e) => {
   const n = pal.items.length;
   if (e.key === "ArrowDown" && n) pal.sel = (pal.sel + 1) % n;
   else if (e.key === "ArrowUp" && n) pal.sel = (pal.sel - 1 + n) % n;
+  else if (e.key === "Enter" && e.shiftKey && pal.items[pal.sel]?.cwd) return runPaletteNew(pal.items[pal.sel].cwd);
   else if (e.key === "Enter") return runPalette(pal.sel);
   else if (e.key === "Escape") return closePalette();
   else return;

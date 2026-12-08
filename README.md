@@ -16,8 +16,9 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   La barre d'état indique la dernière activité de la conversation ouverte (« il y a 5 min », date exacte au survol).
   Une nouvelle conversation démarre avec l'IA choisie pour son dossier (Réglages du projet), sinon la dernière lancée
   dans son profil : Antigravity pour un profil perso, Claude pour le travail, par exemple.
-  **Palette** (Ctrl+P, Ctrl+Shift+P dans le terminal) : onglets, conversations et commandes en une recherche
-  approximative comme dans VS Code (`lvpl` trouve « Leave Plan », mots dans n'importe quel ordre, sans accents) ;
+  **Palette** (Ctrl+P, Ctrl+Shift+P dans le terminal) : onglets, conversations, dossiers (« Nouvelle conversation dans … »,
+  avec l'IA du projet ou la dernière du profil ; aussi via `+` ou Maj+Entrée sur un onglet ou une conversation) et commandes
+  en une recherche approximative comme dans VS Code (`lvpl` trouve « Leave Plan », mots dans n'importe quel ordre, sans accents) ;
   `>` au début pour les commandes seules ; ce qui est choisi souvent et récemment remonte.
   **Taille de l'interface** (Réglages → Interface, de 90 à 160 %) : agrandit toute la fenêtre, conversation comprise ;
   la taille du texte de la conversation seule se règle à part (Réglages → Terminal, ou Ctrl+= / Ctrl+-).
