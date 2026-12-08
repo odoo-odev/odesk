@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.24.0",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "Source control: a button on each changed file deletes a new file or puts a modified one back as it was, after asking",
+        "fr": "Contrôle de source : un bouton sur chaque fichier modifié supprime un nouveau fichier ou remet un fichier modifié comme avant, après confirmation"
+      }
+    ]
+  },
+  {
     "version": "0.23.7",
     "date": "2026-12-08",
     "items": [
