@@ -3390,8 +3390,8 @@ body.tabs-mode .chat-head .ttl-wrap:has(.ttl-edit:not([hidden])) {
   padding-bottom: 2px;
 }
 .tab-group:not(.has-tabs) {
-  align-self: center;
-  padding-bottom: 0;
+  /* as tall as an open group, its chip centred the same way: folding it no longer moves it */
+  align-self: stretch;
 }
 .tab-group + .tab-group,
 .tab-group + .tab,
@@ -3401,11 +3401,10 @@ body.tabs-mode .chat-head .ttl-wrap:has(.ttl-edit:not([hidden])) {
 .tab-group.has-tabs::after {
   content: "";
   position: absolute;
-  left: 2px;
-  right: 2px;
+  left: 0;
+  right: 0;
   bottom: 0;
   height: 2px;
-  border-radius: 1px;
   background: var(--grp, var(--muted));
   z-index: 1;
   pointer-events: none;
@@ -4048,10 +4047,11 @@ body.tab-chrome.head-icons.tabs-mode .tabbar::after {
   flex: 0 0 6px;
   align-self: stretch;
 }
-/* The line runs under the whole bar, groups included (their own bar covers it): the active tab
-   outside a group flares into it, a grey line there turned its corners into hooks. */
+/* The line runs under the whole bar, in the active tab's colour (renderTabs sets --head-line) and
+   as thick as its outline, so the outline flares into it as one stroke; a grey line, or another
+   colour, turned its corners into hooks. A group's own bar lies exactly on it, in its colour. */
 body.tab-chrome.head-icons.tabs-mode .chat-head {
-  box-shadow: inset 0 -1.5px 0 var(--accent);
+  box-shadow: inset 0 -2px 0 var(--head-line, var(--accent));
 }
 /* Hovered, a tab floats above that line instead of covering it. */
 body.tab-chrome.head-icons.tabs-mode .tab:not([aria-selected="true"]) {
@@ -4070,16 +4070,13 @@ body.tab-chrome.head-icons.tabs-mode .tab:not([aria-selected="true"]):hover::bef
 }
 body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"] {
   --tab-line: var(--grp, var(--accent));
-  --ring: 1.5px;
+  --ring: 2px;
   --r: 8px;
   overflow: visible;
   border: var(--ring) solid var(--tab-line);
   border-bottom: 0;
   border-radius: calc(var(--r) + 2px) calc(var(--r) + 2px) 0 0;
   box-shadow: none;
-}
-body.tab-chrome.head-icons.tabs-mode .tab.in-group[aria-selected="true"] {
-  --ring: 2px;
 }
 body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"]::before,
 body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"]::after {

@@ -1580,6 +1580,9 @@ function renderTabs() {
   }
   if (showNewTab) nodes.push(newTabEl());
   bar.replaceChildren(...nodes);
+  // The line under the bar takes the active tab's colour, so its outline runs into it unbroken.
+  const active = $(".tab[aria-selected='true']", bar);
+  bar.parentElement.style.setProperty("--head-line", active?.style.getPropertyValue("--grp") || "var(--accent)");
   requestAnimationFrame(() => updateStripFades(bar));
   $(".tab[aria-selected='true']", bar)?.scrollIntoView({ block: "nearest", inline: "nearest" });
   renderProfileBadge();
