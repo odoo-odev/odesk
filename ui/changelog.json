@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.24.6",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "The \"+\" for a new conversation and its ▾ now form one button, with the arrow centred",
+        "fr": "Le « + » de nouvelle conversation et sa flèche ▾ forment désormais un seul bouton, la flèche bien centrée"
+      },
+      {
+        "en": "A tab group's label always shows how many conversations it holds, so it keeps its size when you fold it",
+        "fr": "L'étiquette d'un groupe d'onglets affiche toujours son nombre de conversations : elle garde sa taille quand vous le repliez"
+      }
+    ]
+  },
+  {
     "version": "0.24.5",
     "date": "2026-12-08",
     "items": [
