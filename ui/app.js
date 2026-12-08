@@ -1489,14 +1489,15 @@ function tabChip(group, folded) {
   chip.setAttribute("aria-expanded", String(!folded));
   chip.title = T(folded ? "tabs.unfold" : "tabs.fold", { name: group.name });
   if (group.tip) chip.title += `\n${group.tip}`;
-  // Folded: how many tabs it holds, and a dot when one of them waits for you.
+  // How many tabs it holds, folded or not, so the chip keeps its size when it folds; folded, a
+  // dot when one of the hidden tabs waits for you.
+  const n = group.keys.length;
+  const count = el("span", "tab-chip-c", String(n));
+  count.setAttribute("aria-label", T("tabs.count", { n }));
+  chip.append(count);
+  chip.title += `\n${T("tabs.count", { n })}`;
   const hidden = folded ? group.keys.filter((k) => k !== state.current?.key) : [];
   if (folded) {
-    const n = group.keys.length;
-    const count = el("span", "tab-chip-c", String(n));
-    count.setAttribute("aria-label", T("tabs.count", { n }));
-    chip.append(count);
-    chip.title += `\n${T("tabs.count", { n })}`;
     if (hidden.some(isWaiting)) {
       chip.classList.add("waiting");
       chip.title += `\n${T("conv.waiting")}`;
