@@ -3796,6 +3796,7 @@ function adoptNewSessions() {
     state.tabSessions.set(match.id, match);
     state.terms.delete(p.key);
     state.terms.set(match.id, t);
+    moveSecrets(p.key, match.id);
     // An analysis or scaffold is now a conversation: out of "Tasks", into its folder's group.
     if (p.task) state.tasks = state.tasks.filter((x) => x.key !== p.key);
     // Event names keep the original key: the PTY was spawned under it.
@@ -3811,15 +3812,26 @@ function adoptNewSessions() {
       syncCurrentProfile(state.current);
       $("#ttl").textContent = match.title;
       $("#renameBtn").hidden = !isClaude(match);
+      renderSecrets();
     }
     return false;
   });
+}
+
+/** Keep a conversation's secret-scan report when its temporary or cleared key becomes a session id. */
+function moveSecrets(from, to) {
+  if (secrets.reports.has(from)) {
+    secrets.reports.set(to, secrets.reports.get(from));
+    secrets.reports.delete(from);
+  }
+  if (secrets.running.delete(from)) secrets.running.add(to);
 }
 
 /** Move terminal `t` (a conversation's, running under key `from`) to session `s`. */
 function moveTerm(from, t, s) {
   state.terms.delete(from);
   state.terms.set(s.id, t);
+  moveSecrets(from, s.id);
   // Event names keep the original key: the PTY was spawned under it.
   t.respawnKey ||= from;
   t.key = s.id;
@@ -3833,6 +3845,7 @@ function moveTerm(from, t, s) {
     rememberOpen(s.id);
     $("#ttl").textContent = s.title;
     $("#renameBtn").hidden = false;
+    renderSecrets();
   }
 }
 
