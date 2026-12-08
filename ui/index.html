@@ -79,7 +79,20 @@
             </button>
           </div>
           <div class="profile-switch" id="profileSwitch" role="tablist" aria-label="Profile" data-i18n-aria="profile.aria" hidden></div>
-          <button class="btn primary" id="newConv" title="Ctrl+N" data-i18n="list.new">+ New conversation</button>
+          <div class="new-split" id="newConvWrap">
+            <button class="btn primary" id="newConv" title="Ctrl+N" data-i18n="list.new">+ New conversation</button
+            ><button
+              class="btn primary caret"
+              id="newConvMore"
+              aria-haspopup="menu"
+              title="Other ways to start…"
+              aria-label="Other ways to start…"
+              data-i18n-title="head.new_more"
+              data-i18n-aria="head.new_more"
+            >
+              <span class="bi" data-icon="chevron"></span>
+            </button>
+          </div>
           <input
             class="input"
             id="q"
@@ -189,8 +202,8 @@
               class="icon-btn caret"
               id="headNewMore"
               aria-haspopup="menu"
-              title="New window…"
-              aria-label="New window…"
+              title="Other ways to start…"
+              aria-label="Other ways to start…"
               data-i18n-title="head.new_more"
               data-i18n-aria="head.new_more"
             >
@@ -333,14 +346,7 @@
               <div class="empty" id="empty">
                 <div class="new-tab wiz" id="wizard" role="region" aria-label="New conversation" data-i18n-aria="wiz.title">
                   <div class="wiz-top">
-                    <div class="wiz-mode">
-                      <div class="seg" id="wizMode" role="radiogroup" aria-label="Mode" data-i18n-aria="wiz.mode">
-                        <button role="radio" data-mode="conv" data-i18n="wiz.mode_conv">Conversation</button
-                        ><button role="radio" data-mode="analyze" data-i18n="wiz.mode_analyze" hidden>Analyze a task</button
-                        ><button role="radio" data-mode="scaffold" data-i18n="wiz.mode_scaffold" hidden>Write the module</button
-                        ><button role="radio" data-mode="feed" data-i18n="wiz.mode_feed">Demo database (odoo-feeder)</button>
-                      </div>
-                    </div>
+                    <div class="wiz-mode" hidden><h2 class="wiz-mode-title" id="wizModeTitle"></h2></div>
                     <div class="wiz-agent" id="wizAgentRow" hidden>
                       <div class="seg" id="wizAgent" role="radiogroup" aria-label="AI" data-i18n-aria="wiz.agent"></div>
                     </div>

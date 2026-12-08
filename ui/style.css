@@ -230,12 +230,12 @@ kbd {
   background: var(--line);
   color: var(--fg);
 }
-body.profile-all #newConv {
+body.profile-all .new-split .btn {
   background: var(--line);
   border-color: var(--line);
   color: var(--fg);
 }
-body.profile-all #newConv:hover {
+body.profile-all .new-split .btn:hover {
   background: color-mix(in srgb, var(--line) 82%, var(--fg));
   border-color: color-mix(in srgb, var(--line) 82%, var(--fg));
 }
@@ -3650,8 +3650,27 @@ body.tabs-mode .chat-head .ttl-wrap:has(.ttl-edit:not([hidden])) {
 }
 
 /* In Tabs mode, the "+" in the tab bar replaces the sidebar's "+ New conversation" button. */
-body.open-tabs #newConv {
+body.open-tabs #newConvWrap {
   display: none;
+}
+/* "+ New conversation" and its ▾: the other ways to start, as the "+" of the tab bar. */
+.new-split {
+  display: flex;
+}
+.new-split #newConv {
+  flex: 1;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.new-split .caret {
+  padding: 0 8px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-left: 1px solid color-mix(in srgb, var(--on-accent) 35%, transparent);
+}
+.wiz-mode-title {
+  margin: 0;
+  font-size: 15px;
 }
 
 /* New conversation as a New Tab inside #empty: compact, no scroll, unified folder grids. */

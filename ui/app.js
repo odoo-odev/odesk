@@ -1591,8 +1591,9 @@ function newTabEl() {
   tab.tabIndex = 0;
   tab.setAttribute("aria-selected", String(wiz.active || !state.current));
   tab.append(icon("plus", "tab-ic"));
-  const title = el("span", "tab-t", T("head.new"));
-  tab.title = T("head.new");
+  const newTitle = wiz.open && wiz.mode !== "conv" ? T(`wiz.mode_${wiz.mode}`) : T("head.new");
+  const title = el("span", "tab-t", newTitle);
+  tab.title = newTitle;
   const cwd = wiz.draft?.cwd || "";
   const newAccent = (cwd ? profileForCwd(cwd)?.accent : "") || activeProfileObj()?.accent || "";
   if (newAccent) tab.style.setProperty("--grp", newAccent);
@@ -6231,7 +6232,7 @@ function initWizDraft(cwd) {
       })
       .catch(() => {});
   }
-  wiz.mode = state.prefs.feeder && state.prefs.lastWizMode === "feed" ? "feed" : "conv";
+  wiz.mode = "conv";
   wiz.step = 0;
   wiz.dirty = false;
   resetWizScan();
@@ -6289,11 +6290,41 @@ function focusWizard() {
   renderTip();
   $("#wizNext").focus();
 }
-function openWizard(cwd) {
+/** `mode`: conv, or one of the other ways to start picked in the ▾ menu of "+". */
+function openWizard(cwd, mode = "conv") {
   // Reuse the open New conversation tab if the user already started editing it; otherwise
   // pre-fill from the active conversation (or the requested folder).
   if (!wiz.open || !wiz.dirty || cwd !== undefined) initWizDraft(cwd);
+  if (wiz.mode !== mode) Object.assign(wiz, { mode, step: 0 });
   focusWizard();
+}
+/** The ways to start besides a conversation: the demo database once switched on in Settings →
+ * Interface, the task ones when the installed odev reads a pasted task. */
+function wizModesOn() {
+  const tc = state.taskCommands || {};
+  return { conv: true, analyze: !!tc.analyze, scaffold: !!tc.scaffold, feed: !!state.prefs.feeder };
+}
+const WIZ_MODE_MENU = [
+  ["analyze", "wiz.mode_analyze", "file"],
+  ["scaffold", "wiz.mode_scaffold", "code"],
+  ["feed", "wiz.mode_feed", "sparkles"],
+];
+/** The ▾ of "+": the other ways to start, then the windows. */
+function showNewMenu(anchor) {
+  const cwd = currentCwd();
+  const on = wizModesOn();
+  showMenu(
+    [
+      [T("list.new"), "Ctrl+N", () => openWizard(), "plus"],
+      [T("head.quick_new"), "Ctrl+Alt+N", () => quickCreate(), "zap"],
+      ...WIZ_MODE_MENU.filter(([m]) => on[m]).map(([m, key, ic]) => [T(key), "", () => openWizard(undefined, m), ic]),
+      "-",
+      cwd &&
+        PROJECT !== cwd && [T("win.open_here", { name: baseName(cwd) }), "", () => openProjectWindow(cwd), "window"],
+      [T("win.open_pick"), "", pickProjectWindow, "window"],
+    ],
+    anchor,
+  );
 }
 function closeWizard() {
   wiz.open = false;
@@ -6557,13 +6588,10 @@ function renderWizard() {
   const step = wizStep();
   // The demo-database mode only when switched on in Settings → Interface; the task modes only
   // when the installed odev has analysis / scaffold reading a pasted task.
-  const tc = state.taskCommands || {};
-  $('#wizMode [data-mode="feed"]').hidden = !state.prefs.feeder;
-  $('#wizMode [data-mode="analyze"]').hidden = !tc.analyze;
-  $('#wizMode [data-mode="scaffold"]').hidden = !tc.scaffold;
-  if ($(`#wizMode [data-mode="${wiz.mode}"]`)?.hidden) wiz.mode = "conv";
-  $(".wiz-mode").hidden = !state.prefs.feeder && !tc.analyze && !tc.scaffold;
-  $$("#wizMode button").forEach((b) => b.setAttribute("aria-checked", b.dataset.mode === wiz.mode));
+  if (!wizModesOn()[wiz.mode]) Object.assign(wiz, { mode: "conv", step: 0 });
+  // Picked in the ▾ menu of "+": named on top, the plain conversation needs no title.
+  $(".wiz-mode").hidden = wiz.mode === "conv";
+  $("#wizModeTitle").textContent = wiz.mode === "conv" ? "" : T(`wiz.mode_${wiz.mode}`);
   $$(".wiz-step").forEach((sec) => (sec.hidden = sec.dataset.step !== step));
   renderWizNextLabel();
   $("#wizNext").disabled = wiz.mode === "conv" && (wizDbBlocked(d) || wizSecretsBlocked(d));
@@ -6837,15 +6865,6 @@ $("#wizPickCwd").onclick = async () => {
   }
 };
 $("#wizCancel").onclick = () => closeWizard();
-$$("#wizMode button").forEach(
-  (b) =>
-    (b.onclick = () => {
-      wiz.mode = b.dataset.mode;
-      wiz.step = 0;
-      renderWizard();
-      checkTaskCopy();
-    }),
-);
 $("#wizPrompt").oninput = (e) => {
   wiz.draft.prompt = e.target.value;
   wiz.dirty = true;
@@ -6878,7 +6897,6 @@ $("#wizNext").onclick = async () => {
   wiz.dirty = false;
   wiz.draft = null;
   if (draft.cli) rememberCli(draft.cwd, draft.cli);
-  state.prefs.lastWizMode = mode;
   if (mode === "analyze" || mode === "scaffold") return launchWizTask(mode, draft);
   if (mode === "conv" && draft.db) auditDbChoice(draft);
   if (mode === "feed") return launchWizFeed(draft);
@@ -7754,21 +7772,11 @@ const currentCwd = () => state.current?.session?.cwd || state.current?.draft?.cw
 const usable = (sel) => !$(sel).hidden && !$(sel).disabled;
 $("#headNew").onclick = (e) => (e.shiftKey ? quickCreate() : openWizard());
 $("#headNew").onauxclick = (e) => e.button === 1 && quickCreate();
-$("#headNewMore").onclick = (e) => {
-  e.stopPropagation();
-  const cwd = currentCwd();
-  showMenu(
-    [
-      [T("list.new"), "Ctrl+N", () => openWizard(), "plus"],
-      [T("head.quick_new"), "Ctrl+Alt+N", () => quickCreate(), "zap"],
-      "-",
-      cwd &&
-        PROJECT !== cwd && [T("win.open_here", { name: baseName(cwd) }), "", () => openProjectWindow(cwd), "window"],
-      [T("win.open_pick"), "", pickProjectWindow, "window"],
-    ],
-    $("#headNewMore"),
-  );
-};
+for (const id of ["#headNewMore", "#newConvMore"])
+  $(id).onclick = (e) => {
+    e.stopPropagation();
+    showNewMenu($(id));
+  };
 $("#mainMenuBtn").onclick = (e) => {
   e.stopPropagation();
   const cwd = currentCwd();
