@@ -3,7 +3,8 @@
 //!
 //! Claude Code reads `CLAUDE.md` (and `.claude/CLAUDE.md`, `CLAUDE.local.md`) in the working
 //! folder and in each folder above it, follows their `@path` imports, and reads those of
-//! sub-folders only when it opens a file there. It does not read `AGENTS.md` by itself: a
+//! sub-folders only when it opens a file there. A file named by its `~/…` path is read only
+//! when the instructions call for it. It does not read `AGENTS.md` by itself: a
 //! folder's `AGENTS.md` reaches it through a `CLAUDE.md` importing it, which Odesk writes.
 //!
 //! On Linux the bwrap sandbox of odev ai mounts only the conversation's folders: a
@@ -23,6 +24,9 @@ const NESTED_MAX: usize = 40;
 /// Folders looked into for sub-folder files: an Odoo checkout holds tens of thousands.
 const NESTED_DIRS: usize = 3000;
 const BRIDGE: &str = "@AGENTS.md";
+const WHEN_NEEDED: &str = "when_needed";
+/// What a named file must be to be listed: instructions, not any path a file happens to cite.
+const TEXT_EXTENSIONS: &[&str] = &["md", "markdown", "txt"];
 const ADD_DIR_FLAG: &str = "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD";
 const PLUGIN_CLAUDE_HANDLER: &str = ".config/odev/plugins/odev_plugin_ai/common/handlers/claude.py";
 const SKIPPED_DIRS: &[&str] = &[
@@ -37,10 +41,10 @@ const SKIPPED_DIRS: &[&str] = &[
 #[derive(Serialize, Debug, Clone, PartialEq)]
 pub struct InstructionFile {
     path: String,
-    /// `global`, `project`, `parent`, `local`, `added`, `nested` or `import`.
+    /// `global`, `project`, `parent`, `local`, `added`, `nested`, `import` or `reference`.
     kind: String,
     /// Why Claude does not read it when the conversation starts: `outside_sandbox`,
-    /// `add_dir_off` or `on_demand`. `None` when it does.
+    /// `add_dir_off`, `on_demand` or `when_needed`. `None` when it does.
     skipped: Option<String>,
     /// Import nesting: 0 for a file found by its place, 1 for one it imports, …
     depth: usize,
@@ -199,6 +203,32 @@ impl Scan<'_> {
         });
         if skipped.is_none() {
             self.imports(path, depth + 1);
+        }
+        if skipped.is_none_or(|s| s == WHEN_NEEDED) {
+            self.mentions(path, depth + 1);
+        }
+    }
+
+    /// The files `file` tells the AI to read by their `~/…` path, not imported with `@`:
+    /// Claude opens them itself, only when the instructions call for it.
+    fn mentions(&mut self, file: &Path, depth: usize) {
+        if depth > MAX_IMPORT_DEPTH {
+            return;
+        }
+        for token in crate::agents_dir::extract_tilde_tokens(&read_capped(file)) {
+            let target = expand(&token, self.home);
+            let text = target
+                .extension()
+                .is_some_and(|e| TEXT_EXTENSIONS.iter().any(|t| e.eq_ignore_ascii_case(t)));
+            if !text {
+                continue;
+            }
+            let skipped = if self.visible(&target) {
+                WHEN_NEEDED
+            } else {
+                "outside_sandbox"
+            };
+            self.push(&target, "reference", Some(skipped), depth);
         }
     }
 
@@ -485,6 +515,39 @@ mod tests {
         assert_eq!(got.folders[0].content, "rules\n");
         assert!(got.folders[1].added && got.folders[1].read_by_claude);
         assert_eq!(got.files[0].content, "global\n");
+    }
+
+    #[test]
+    fn lists_the_files_the_instructions_name_as_read_when_needed() {
+        let root = tree("refs");
+        let home = root.join("home");
+        let repo = home.join("odoo/repo");
+        fs::write(
+            home.join(".claude/CLAUDE.md"),
+            "On Odoo, `Read ~/.claude/ODOO.md` first.\n",
+        )
+        .unwrap();
+        fs::write(
+            home.join(".claude/ODOO.md"),
+            "Tests: ~/.claude/ODOO-TESTS.md. Not ~/.bashrc nor ~/.claude/missing.md\n",
+        )
+        .unwrap();
+        fs::write(home.join(".claude/ODOO-TESTS.md"), "tests\n").unwrap();
+        fs::write(home.join(".bashrc"), "x\n").unwrap();
+        let got = overview_in(&repo, &[], &home, true);
+        let when = Some("when_needed".to_string());
+        assert_eq!(
+            kinds(&got),
+            vec![
+                ("CLAUDE.md".into(), "global".into(), None),
+                ("ODOO.md".into(), "reference".into(), when.clone()),
+                ("ODOO-TESTS.md".into(), "reference".into(), when),
+            ]
+        );
+        assert_eq!(got.files[2].depth, 2);
+        let tests = home.join(".claude/ODOO-TESTS.md");
+        save_listed(&repo, &[], &home, &tests.to_string_lossy(), "v2\n").unwrap();
+        assert_eq!(fs::read_to_string(tests).unwrap(), "v2\n");
     }
 
     #[test]

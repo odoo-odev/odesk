@@ -5988,10 +5988,10 @@ function instrStateText(r) {
   if (r.added && !instr.data.added_read) return ["warn", T("instr.state_added_off")];
   if (r.fresh) return ["", T("instr.state_none")];
   if (r.folder) return ["warn", T("instr.state_unread")];
-  if (r.skipped) return ["warn", T(`instr.skip_${r.skipped}`)];
+  if (r.skipped) return [r.skipped === "when_needed" ? "" : "warn", T(`instr.skip_${r.skipped}`)];
   return ["ok", T("instr.state_read")];
 }
-const INSTR_KINDS = ["global", "project", "parent", "local", "added", "nested", "import"];
+const INSTR_KINDS = ["global", "project", "parent", "local", "added", "nested", "import", "reference"];
 function instrRowHint(r) {
   const kind = INSTR_KINDS.includes(r.kind) ? T(`instr.kind_${r.kind}`) : r.kind;
   if (r.fresh) return `${kind} · ${T("instr.row_new")}`;

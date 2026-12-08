@@ -79,7 +79,7 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   analyse et peut redemander dans le terminal.
 - **Consignes d'une conversation** (bouton « Consignes ») : la liste de tous les fichiers de consignes que l'IA lit,
   dans l'ordre (consignes générales `~/.claude/CLAUDE.md`, `CLAUDE.md` des dossiers parents, imports `@`, sous-dossiers
-  lus à la demande), et ceux qu'elle ne lit pas : sous Linux, le sandbox ne monte pas les dossiers au-dessus de la
+  lus à la demande, fichiers cités par leur chemin `~/…` et ouverts quand les consignes le demandent), et ceux qu'elle ne lit pas : sous Linux, le sandbox ne monte pas les dossiers au-dessus de la
   conversation. Un clic ouvre le fichier dans un seul éditeur, modifiable en clair. Un dossier de la conversation sans
   consignes a sa ligne pour les écrire : elles vont dans son `AGENTS.md`, qu'Odesk fait importer par un `CLAUDE.md`
   (`@AGENTS.md`), Claude Code ne lisant pas `AGENTS.md` de lui-même.
