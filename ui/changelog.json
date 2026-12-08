@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.23.1",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "Starting or resuming a conversation when the secret scan cannot run (e.g. gitleaks not installed) no longer cancels itself immediately: odev now waits for your answer",
+        "fr": "Démarrer ou reprendre une conversation quand l'analyse de secrets ne peut pas tourner (ex. gitleaks non installé) ne s'annule plus toute seule : odev attend désormais votre réponse"
+      },
+      {
+        "en": "New conversation: the empty header bar above Working folder is hidden when only one mode and one AI are available",
+        "fr": "Nouvelle conversation : la bande vide au-dessus du dossier de travail est masquée quand un seul mode et une seule IA sont disponibles"
+      }
+    ]
+  },
+  {
     "version": "0.23.0",
     "date": "2026-12-08",
     "items": [
