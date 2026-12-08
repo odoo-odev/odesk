@@ -6606,9 +6606,8 @@ function renderWizard() {
   // The demo-database mode only when switched on in Settings → Interface; the task modes only
   // when the installed odev has analysis / scaffold reading a pasted task.
   if (!wizModesOn()[wiz.mode]) Object.assign(wiz, { mode: "conv", step: 0 });
-  // Picked in the ▾ menu of "+": named on top, the plain conversation needs no title.
-  $(".wiz-mode").hidden = wiz.mode === "conv";
-  $("#wizModeTitle").textContent = wiz.mode === "conv" ? "" : T(`wiz.mode_${wiz.mode}`);
+  // Named on top, as its tab: what "+" or its ▾ menu opened.
+  $("#wizModeTitle").textContent = T(wiz.mode === "conv" ? "wiz.title" : `wiz.mode_${wiz.mode}`);
   $$(".wiz-step").forEach((sec) => (sec.hidden = sec.dataset.step !== step));
   renderWizNextLabel();
   $("#wizNext").disabled = wiz.mode === "conv" && (wizDbBlocked(d) || wizSecretsBlocked(d));
