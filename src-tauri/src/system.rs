@@ -442,14 +442,36 @@ fn open_url_with(url: String, browser: Option<String>) -> Result<(), String> {
 }
 
 /// Put `text` on the system clipboard, for the copies the webview refuses (one asked by the
-/// program in a terminal, OSC 52, comes with no click): pbcopy, else wl-copy, xclip or xsel.
-/// Async, as every clipboard command here: a sync command runs on the main thread, which also
-/// answers the clipboard requests for what the app itself copied.
+/// program in a terminal, OSC 52, comes with no click): on Linux through GTK, else pbcopy,
+/// wl-copy, xclip or xsel. Async, as every clipboard command here: a sync command runs on the
+/// main thread, which also answers the clipboard requests for what the app itself copied.
 #[tauri::command]
-pub async fn copy_text(text: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || copy_text_sync(text))
-        .await
-        .map_err(|e| e.to_string())?
+pub async fn copy_text(app: tauri::AppHandle, text: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "linux")]
+        if gtk_copy(&app, text.clone()) {
+            return Ok(());
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = app;
+        copy_text_sync(text)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The text on GTK's clipboard, as Odesk's own window. On GNOME, wl-copy opens a window of its
+/// own to set it, which takes the keyboard focus from Odesk until a click (see [`gtk_clip`]).
+#[cfg(target_os = "linux")]
+fn gtk_copy(app: &tauri::AppHandle, text: String) -> bool {
+    let (tx, rx) = mpsc::channel::<()>();
+    let asked = app.run_on_main_thread(move || {
+        let board = gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD);
+        // Not `store()`: it spins a nested main loop under Tauri's, as `wait_for_*` would.
+        board.set_text(&text);
+        let _ = tx.send(());
+    });
+    asked.is_ok() && rx.recv_timeout(CLIP_TIMEOUT).is_ok()
 }
 
 fn copy_text_sync(text: String) -> Result<(), String> {
