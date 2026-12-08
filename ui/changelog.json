@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.23.4",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "Tabs grouped by profile: a profile's chip now shows even when the other open tabs belong to no profile",
+        "fr": "Onglets groupés par profil : l'étiquette d'un profil s'affiche aussi quand les autres onglets ouverts n'appartiennent à aucun profil"
+      }
+    ]
+  },
+  {
     "version": "0.23.3",
     "date": "2026-12-08",
     "items": [
