@@ -2699,7 +2699,7 @@ dependencies = [
 
 [[package]]
 name = "odesk"
-version = "0.23.5"
+version = "0.23.6"
 dependencies = [
  "chrono",
  "dirs 5.0.1",

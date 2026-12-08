@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.23.6",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "Analyze a task: copying the task no longer opens empty windows in the dock, and the copied task number no longer comes and goes",
+        "fr": "Analyser une tâche : copier la tâche n'ouvre plus de fenêtres vides dans le dock, et le numéro de la tâche copiée ne disparaît plus"
+      }
+    ]
+  },
+  {
     "version": "0.23.5",
     "date": "2026-12-08",
     "items": [
