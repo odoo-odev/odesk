@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.24.2",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "AGENTS.md settings: the files named by a referenced file (for example a tests or pull request guide named in ODOO.md) are now listed and can be edited",
+        "fr": "Réglages AGENTS.md : les fichiers cités par un fichier référencé (par exemple un guide des tests ou des pull requests cité dans ODOO.md) sont désormais listés et modifiables"
+      },
+      {
+        "en": "AI instructions: the files the instructions tell the AI to read by their path now have their line, marked as read when needed",
+        "fr": "Consignes de l'IA : les fichiers que les consignes demandent de lire par leur chemin ont désormais leur ligne, marqués comme lus si besoin"
+      }
+    ]
+  },
+  {
     "version": "0.24.1",
     "date": "2026-12-08",
     "items": [
