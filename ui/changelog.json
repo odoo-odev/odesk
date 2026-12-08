@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.24.17",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "The profile picked in the sidebar shows in its own colour, not in the colour of the conversation shown",
+        "fr": "Le profil choisi dans la barre de gauche s'affiche dans sa propre couleur, et non dans celle de la conversation affichée"
+      }
+    ]
+  },
+  {
     "version": "0.24.16",
     "date": "2026-12-08",
     "items": [
