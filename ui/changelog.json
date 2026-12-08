@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.24.15",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "A conversation in odev's playground no longer shows odev's own installation in Source control, with \"playground\" and \"browsers\" as changes ready to be committed into it",
+        "fr": "Une conversation dans le playground d'odev n'affiche plus l'installation d'odev elle-même dans Source control, avec « playground » et « browsers » comme changements prêts à y être commités"
+      }
+    ]
+  },
+  {
     "version": "0.24.14",
     "date": "2026-12-08",
     "items": [
