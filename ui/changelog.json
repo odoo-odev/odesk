@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.24.10",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "New conversation now shows its title on top, as Analyze a task and the other ways to start do",
+        "fr": "Nouvelle conversation affiche désormais son titre en haut, comme Analyser une tâche et les autres façons de démarrer"
+      },
+      {
+        "en": "Joined tabs: the open tab's rounded corners no longer overlap the coloured bar of a group beside it",
+        "fr": "Onglets raccordés : les arrondis de l'onglet ouvert ne chevauchent plus la barre colorée d'un groupe voisin"
+      }
+    ]
+  },
+  {
     "version": "0.24.9",
     "date": "2026-12-08",
     "items": [
