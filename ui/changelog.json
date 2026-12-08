@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.27.2",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "Settings: the boxes to fill in keep the same width next to their label, and long labels no longer push them off the window",
+        "fr": "Réglages : les champs à remplir gardent la même largeur à côté de leur libellé, et les libellés longs ne les poussent plus hors de la fenêtre"
+      }
+    ]
+  },
+  {
     "version": "0.27.1",
     "date": "2026-12-08",
     "items": [
