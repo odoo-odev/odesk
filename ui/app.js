@@ -3722,6 +3722,32 @@ function watchNew() {
   };
   setTimeout(tick, 2000);
 }
+/**
+ * The session new conversation `p` became: a fresh one of its AI, in its folder; else, for
+ * Antigravity, which records the repository a folder belongs to rather than the folder
+ * itself, one in a folder above it (`repo`).
+ */
+function pendingMatch(p) {
+  const pCwd = normalizeProfilePath(p.cwd);
+  const aCwd = normalizeProfilePath(p.agentCwd);
+  const fresh = [...state.sessions, ...state.recent].filter(
+    (s) =>
+      s.mtime >= p.started &&
+      !state.terms.has(s.id) &&
+      // Started with a given AI: not another one's conversation in the same folder.
+      (!p.draft?.cli || (s.agent || "claude") === p.draft.cli),
+  );
+  const exact = fresh.find((s) => {
+    const sCwd = normalizeProfilePath(s.cwd);
+    return !pCwd || sCwd === pCwd || (!!aCwd && sCwd === aCwd);
+  });
+  if (exact) return { match: exact, repo: false };
+  const repo = fresh.find((s) => {
+    const sCwd = normalizeProfilePath(s.cwd);
+    return s.agent === "agy" && !!pCwd && !!sCwd && pCwd.startsWith(`${sCwd}/`);
+  });
+  return { match: repo, repo: !!repo };
+}
 /** Tie a conversation started here to the session file/row created for it. */
 function adoptNewSessions() {
   state.pendingNew = state.pendingNew.filter((p) => {
@@ -3729,18 +3755,7 @@ function adoptNewSessions() {
     // Its terminal is gone: storing it under the session id would leave an empty entry that
     // breaks every later redraw of the tabs.
     if (!t) return false;
-    const pCwd = normalizeProfilePath(p.cwd);
-    const aCwd = normalizeProfilePath(p.agentCwd);
-    const match = [...state.sessions, ...state.recent].find((s) => {
-      const sCwd = normalizeProfilePath(s.cwd);
-      return (
-        s.mtime >= p.started &&
-        !state.terms.has(s.id) &&
-        (!pCwd || sCwd === pCwd || (!!aCwd && sCwd === aCwd)) &&
-        // Started with a given AI: not another one's conversation in the same folder.
-        (!p.draft?.cli || (s.agent || "claude") === p.draft.cli)
-      );
-    });
+    const { match, repo } = pendingMatch(p);
     if (!match) return true;
     state.tabSessions.set(match.id, match);
     state.terms.delete(p.key);
@@ -3755,7 +3770,9 @@ function adoptNewSessions() {
     t.respawnKey = p.key;
     t.key = match.id;
     if (state.current?.key === p.key) {
-      state.current = { key: match.id, session: match, task: null, draft: { ...p.draft, cwd: match.cwd || p.cwd } };
+      // Still run in the folder it was started in, not its repository's root.
+      const cwd = (repo && p.cwd) || match.cwd || p.cwd;
+      state.current = { key: match.id, session: match, task: null, draft: { ...p.draft, cwd } };
       rememberOpen(match.id);
       syncCurrentProfile(state.current);
       $("#ttl").textContent = match.title;
