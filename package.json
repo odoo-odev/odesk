@@ -1,7 +1,7 @@
 {
   "name": "odesk",
   "private": true,
-  "version": "0.23.4",
+  "version": "0.23.5",
   "scripts": {
     "vendor": "node scripts/vendor.mjs",
     "dev": "npm run vendor && tauri dev",

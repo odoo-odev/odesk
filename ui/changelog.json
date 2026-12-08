@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.23.5",
+    "date": "2026-12-08",
+    "items": [
+      {
+        "en": "Tabs: the scrollbar no longer covers the tabs when they do not all fit",
+        "fr": "Onglets : la barre de défilement ne recouvre plus les onglets quand ils ne tiennent pas tous"
+      },
+      {
+        "en": "Quick search (Ctrl+P): with nothing typed, the list is in order: open tabs, then latest conversations, folders and commands",
+        "fr": "Recherche rapide (Ctrl+P) : sans rien taper, la liste est rangée : onglets ouverts, puis dernières conversations, dossiers et commandes"
+      }
+    ]
+  },
+  {
     "version": "0.23.4",
     "date": "2026-12-08",
     "items": [
