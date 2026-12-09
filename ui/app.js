@@ -8377,6 +8377,27 @@ const TABS = [
   "claude",
   "domains",
 ];
+/** What a settings tab loads as it opens: only the awaited ones hold the opening up. */
+const TAB_LOAD = {
+  ui: () => void syncPrefControls(),
+  term: () => (syncPrefControls(), void loadGhosttyThemes()),
+  profiles: () => loadProfilesEditor(),
+  system: () => void (renderCheck(state.check) || runCheck()),
+  keys: () => void renderShortcuts(),
+  adv: () => void (syncPrefControls(), renderLaunchers(), loadUpdateChannel(), loadPrices()),
+  hist: () => void renderActivity(),
+  audit: () => void renderAudit(),
+  folders: () => renderFoldersAudit(),
+  domains: () => void renderDomains(),
+  news: () => void loadNews(),
+  debug: () => loadDebug(),
+  skills: () => loadSkills(),
+  odev: async () => {
+    await loadCfg();
+    loadOdevReleaseNotes();
+  },
+  claude: () => loadClaudeMd(),
+};
 async function openTab(tab) {
   $("#overlay").hidden = false;
   if (await refreshYoloOk()) syncPrefControls();
@@ -8386,24 +8407,7 @@ async function openTab(tab) {
   $("#toggleHist").setAttribute("aria-pressed", state.prefs.mdHist !== false);
   for (const k of TABS) $(`#pane-${k}`).hidden = k !== tab;
   $$("#overlay nav [data-tab]").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === tab));
-  if (tab === "ui" || tab === "term") syncPrefControls();
-  if (tab === "profiles") await loadProfilesEditor();
-  if (tab === "term") loadGhosttyThemes();
-  if (tab === "system") renderCheck(state.check) || runCheck();
-  if (tab === "keys") renderShortcuts();
-  if (tab === "adv") (syncPrefControls(), renderLaunchers(), loadUpdateChannel(), loadPrices());
-  if (tab === "hist") renderActivity();
-  if (tab === "audit") renderAudit();
-  if (tab === "folders") await renderFoldersAudit();
-  if (tab === "domains") renderDomains();
-  if (tab === "news") loadNews();
-  if (tab === "debug") await loadDebug();
-  if (tab === "skills") await loadSkills();
-  if (tab === "odev") {
-    await loadCfg();
-    loadOdevReleaseNotes();
-  }
-  if (tab === "claude") await loadClaudeMd();
+  await TAB_LOAD[tab]?.();
   refreshGithubTab(tab === "github");
 }
 $$("#overlay nav [data-tab]").forEach((b) => (b.onclick = () => openTab(b.dataset.tab)));
