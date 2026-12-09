@@ -1,8 +1,11 @@
 //! Files handed to a conversation: copied into its working folder, which the sandbox
 //! of `odev ai` already exposes, so the agent can open them with an `@` mention.
 
+use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::UNIX_EPOCH;
 
 /// A file name Claude Code's `@` mentions read whole: spaces and shell-special
 /// characters become `_`.
@@ -167,6 +170,190 @@ pub fn write_git_log(repo: String, cmd: String, output: String) -> Result<String
     write_git_log_in(Path::new(&repo), &cmd, &output).map(|p| p.to_string_lossy().into_owned())
 }
 
+const PREVIEW_MAX_BYTES: u64 = 8 * 1024 * 1024;
+const HIDDEN_DIRS: &[&str] = &[".git", ".claude", "node_modules", "__pycache__", ".venv"];
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceFile {
+    pub name: String,
+    pub rel_path: String,
+    pub path: String,
+    pub is_dir: bool,
+    pub size: u64,
+    pub mtime: u64,
+    pub mime: String,
+    pub kind: String,
+}
+
+fn mime_and_kind(name: &str, is_dir: bool) -> (&'static str, &'static str) {
+    if is_dir {
+        return ("inode/directory", "folder");
+    }
+    let ext = Path::new(name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    match ext.as_str() {
+        "png" => ("image/png", "image"),
+        "jpg" | "jpeg" => ("image/jpeg", "image"),
+        "gif" => ("image/gif", "image"),
+        "webp" => ("image/webp", "image"),
+        "svg" => ("image/svg+xml", "image"),
+        "bmp" => ("image/bmp", "image"),
+        "pdf" => ("application/pdf", "pdf"),
+        "csv" => ("text/csv", "sheet"),
+        "xls" | "xlsx" | "ods" => ("application/vnd.ms-excel", "sheet"),
+        "doc" | "docx" | "odt" | "rtf" => ("application/msword", "doc"),
+        "ppt" | "pptx" | "odp" => ("application/vnd.ms-powerpoint", "doc"),
+        "md" | "txt" | "log" => ("text/plain", "text"),
+        "json" | "xml" | "yaml" | "yml" | "toml" | "html" | "css" | "js" | "ts" | "py" | "rs"
+        | "sh" | "sql" => ("text/code", "code"),
+        "zip" | "tar" | "gz" | "tgz" | "7z" | "rar" => ("application/zip", "archive"),
+        _ => ("application/octet-stream", "other"),
+    }
+}
+
+fn confined_path(dir: &str, rel: Option<&str>) -> Result<(PathBuf, PathBuf), String> {
+    let root = fs::canonicalize(dir).map_err(|e| format!("Folder unavailable: {e}"))?;
+    let target = match rel.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(sub) => root.join(sub),
+        None => root.clone(),
+    };
+    let resolved = fs::canonicalize(&target).map_err(|e| format!("Path unavailable: {e}"))?;
+    if !resolved.starts_with(&root) {
+        return Err("Path escapes workspace folder".into());
+    }
+    Ok((root, resolved))
+}
+
+#[tauri::command]
+pub fn list_workspace_files(
+    dir: String,
+    subpath: Option<String>,
+    show_hidden: bool,
+) -> Result<Vec<WorkspaceFile>, String> {
+    let (root, target) = confined_path(&dir, subpath.as_deref())?;
+    let entries = fs::read_dir(&target).map_err(|e| format!("Cannot read folder: {e}"))?;
+    let mut out = Vec::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !show_hidden && (name.starts_with('.') || HIDDEN_DIRS.contains(&name.as_str())) {
+            continue;
+        }
+        let Ok(meta) = entry.metadata() else { continue };
+        let is_dir = meta.is_dir();
+        let full = entry.path();
+        let rel_path = full
+            .strip_prefix(&root)
+            .unwrap_or(&full)
+            .to_string_lossy()
+            .into_owned();
+        let mtime = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let (mime, kind) = mime_and_kind(&name, is_dir);
+        out.push(WorkspaceFile {
+            name,
+            rel_path,
+            path: full.display().to_string(),
+            is_dir,
+            size: if is_dir { 0 } else { meta.len() },
+            mtime,
+            mime: mime.into(),
+            kind: kind.into(),
+        });
+    }
+    out.sort_by(|a, b| {
+        b.is_dir
+            .cmp(&a.is_dir)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+    Ok(out)
+}
+
+fn encode_base64(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = *chunk.get(1).unwrap_or(&0) as u32;
+        let b2 = *chunk.get(2).unwrap_or(&0) as u32;
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((n >> 18) & 63) as usize] as char);
+        out.push(TABLE[((n >> 12) & 63) as usize] as char);
+        out.push(if chunk.len() > 1 {
+            TABLE[((n >> 6) & 63) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[(n & 63) as usize] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
+#[tauri::command]
+pub fn read_file_preview(dir: String, rel_path: String) -> Result<String, String> {
+    let (_root, target) = confined_path(&dir, Some(&rel_path))?;
+    let meta = fs::metadata(&target).map_err(|e| format!("Cannot read file: {e}"))?;
+    if !meta.is_file() {
+        return Err("Not a file".into());
+    }
+    if meta.len() > PREVIEW_MAX_BYTES {
+        return Err("Image too large to preview".into());
+    }
+    let name = target
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or_default();
+    let (mime, kind) = mime_and_kind(name, false);
+    if kind != "image" {
+        return Err("Not an image".into());
+    }
+    let bytes = fs::read(&target).map_err(|e| format!("Cannot read file: {e}"))?;
+    Ok(format!("data:{mime};base64,{}", encode_base64(&bytes)))
+}
+
+#[tauri::command]
+pub fn open_workspace_file(dir: String, rel_path: String) -> Result<(), String> {
+    let (_root, target) = confined_path(&dir, Some(&rel_path))?;
+    let prog = if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    Command::new(prog)
+        .arg(&target)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("{prog}: {e}"))
+}
+
+#[tauri::command]
+pub fn delete_workspace_file(dir: String, rel_path: String) -> Result<(), String> {
+    let (root, target) = confined_path(&dir, Some(&rel_path))?;
+    if target == root {
+        return Err("Cannot delete workspace root".into());
+    }
+    let meta = fs::symlink_metadata(&target).map_err(|e| format!("Cannot stat: {e}"))?;
+    if meta.is_dir() {
+        fs::remove_dir(&target).map_err(|e| format!("Cannot remove folder: {e}"))
+    } else {
+        fs::remove_file(&target).map_err(|e| format!("Cannot delete file: {e}"))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -249,6 +436,33 @@ mod tests {
             (w1.as_str(), w2.as_str()),
             ("texte_collé.md", "texte_collé-2.md")
         );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn lists_workspace_files_and_confines_paths() {
+        let root = std::env::temp_dir().join(format!("odev-desk-wsfiles-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("sub")).unwrap();
+        fs::create_dir_all(root.join(".git")).unwrap();
+        fs::write(root.join("photo.png"), b"\x89PNG").unwrap();
+        fs::write(root.join("notes.md"), "hello").unwrap();
+        fs::write(root.join(".secret"), "x").unwrap();
+
+        let dir = root.display().to_string();
+        let visible = list_workspace_files(dir.clone(), None, false).unwrap();
+        let names: Vec<&str> = visible.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(names, vec!["sub", "notes.md", "photo.png"]);
+        assert_eq!(visible[2].kind, "image");
+
+        let all = list_workspace_files(dir.clone(), None, true).unwrap();
+        assert!(all.iter().any(|f| f.name == ".secret"));
+        assert!(list_workspace_files(dir.clone(), Some("..".into()), false).is_err());
+
+        let preview = read_file_preview(dir.clone(), "photo.png".into()).unwrap();
+        assert!(preview.starts_with("data:image/png;base64,"));
+        assert!(read_file_preview(dir, "notes.md".into()).is_err());
+
         let _ = fs::remove_dir_all(&root);
     }
 }

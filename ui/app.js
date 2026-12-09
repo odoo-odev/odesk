@@ -95,11 +95,23 @@ const el = (tag, cls, text) => {
   if (text !== undefined) e.textContent = text;
   return e;
 };
-/** Working directories of the known sessions, most recent first. */
+/** Projects root configured in Settings → Interface, or `<Documents>/Odesk`. */
+function effectiveProjectsDir() {
+  return (state.prefs.projectsDir || state.defaultProjectsDir || "").replace(/\/+$/, "");
+}
+/** True when `cwd` is an auto-created standalone folder (no workspace chosen) or legacy playground. */
+function isStandaloneCwd(cwd) {
+  if (!cwd) return true;
+  if (state.playground && cwd === state.playground) return true;
+  const root = effectiveProjectsDir();
+  if (root && cwd.startsWith(`${root}/_conversations/`)) return true;
+  return /\/_conversations\/[^/]+$/.test(cwd);
+}
+/** Working directories of the known sessions, most recent first (excluding standalone folders). */
 function recentFolders(limit = 12) {
   const seen = new Map();
   for (const s of [...state.sessions].sort((a, b) => b.mtime - a.mtime)) {
-    if (s.cwd && !seen.has(s.cwd)) seen.set(s.cwd, s.mtime);
+    if (s.cwd && !isStandaloneCwd(s.cwd) && !seen.has(s.cwd)) seen.set(s.cwd, s.mtime);
   }
   return [...seen.keys()].slice(0, limit);
 }
@@ -147,6 +159,9 @@ const ICONS = {
   window: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/>',
   zap: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>',
+  image:
+    '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M21 16l-5-5-5 5-2-2-6 5"/>',
+  external: '<path d="M14 4h6v6M10 14L20 4M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6"/>',
   undo: '<path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   database:
@@ -254,6 +269,7 @@ const PREF_DEFAULTS = {
   browser: "", // empty: the system's default browser
   browserDev: "", // for links to services on this computer (localhost); empty: same as browser
   pickDir: "~", // where the folder picker opens
+  projectsDir: "", // empty: <Documents>/Odesk (for new workspaces & standalone conversations)
   agents: { claude: true, copilot: true, agy: true, opencode: true },
   launchers: [],
   notify: "claude", // "claude" (its own signals), "guess" (also a pause after output), "off"
@@ -1009,7 +1025,14 @@ function subGroups(out, rest, prefix) {
   }
   const map = new Map();
   for (const s of rest) {
-    const k = group === "folder" ? s.cwd || "" : group === "agent" ? s.agent || "claude" : bucket(s.mtime);
+    const k =
+      group === "folder"
+        ? isStandaloneCwd(s.cwd)
+          ? ""
+          : s.cwd || ""
+        : group === "agent"
+          ? s.agent || "claude"
+          : bucket(s.mtime);
     if (!map.has(k)) map.set(k, []);
     map.get(k).push(s);
   }
@@ -1295,6 +1318,7 @@ function convPath(s, showPath) {
     return p;
   }
   // The LRM keeps "~/a/b" in order inside the right-to-left box that cuts paths from the start.
+  if (isStandaloneCwd(s.cwd)) return p;
   p.textContent = state.prefs.path === "full" ? `‎${shortPath(s.cwd)}‎` : baseName(s.cwd);
   p.classList.toggle("full", state.prefs.path === "full");
   return p;
@@ -2393,6 +2417,17 @@ function syncPrefControls() {
     if (key === "group") $("[data-val='profile']", w).hidden = !state.profiles.length;
   });
   $("#activeOnly")?.setAttribute("aria-pressed", String(!!state.prefs.activeOnly));
+  renderProjectsDirSetting();
+  if (state.defaultProjectsDir === undefined) {
+    state.defaultProjectsDir = "";
+    invoke("default_projects_dir")
+      .then((p) => {
+        state.defaultProjectsDir = p || "";
+        renderProjectsDirSetting();
+        renderList();
+      })
+      .catch(() => {});
+  }
   applyTheme();
 }
 function closeMenus(except) {
@@ -3018,7 +3053,9 @@ function showCurrent() {
   // The docked source control follows the conversation shown (the same one: read again only,
   // the commit message being typed is kept).
   if (dockOpen()) gitp.conv && gitp.root === (curCwd() || null) ? gitRefresh() : openGitPanel();
+  if (filesDockOpen()) refreshFilesPanel(true);
   updateGitButton();
+  updateFilesButton();
   updateStatus();
   syncConvBar();
   // Tasks and not-yet-saved conversations do not replace the conversation to reopen.
@@ -3039,6 +3076,7 @@ function syncHeader(cur) {
   );
   $("#dirsBtn").disabled = $("#instrBtn").disabled = !!cur.task;
   $("#addFileBtn").disabled = !!cur.task;
+  $("#filesBtn").disabled = !!cur.task;
   $("#relaunch").disabled = !state.terms.has(cur.key);
   const n = cur.draft.dirs.length;
   $("#dirCount").hidden = !n;
@@ -3697,6 +3735,8 @@ function clearCurrent() {
   $("#renameBtn").hidden = true;
   $("#stopBtn").hidden = true;
   $("#dirsBtn").disabled = $("#instrBtn").disabled = $("#relaunch").disabled = $("#addFileBtn").disabled = true;
+  $("#filesBtn").disabled = true;
+  if (filesDockOpen()) setFilesDock(false);
   updateGitButton();
   updateStatusbar();
   if (!wiz.draft) initWizDraft();
@@ -4603,6 +4643,7 @@ function syncGitWatch(paths) {
   invoke("git_watch_repos", { paths: next }).catch(() => {});
 }
 function setDock(open) {
+  if (open && filesDockOpen()) setFilesDock(false);
   const saved = snapshotTermScroll();
   $("#gitPanel").hidden = !open;
   document.body.classList.toggle("git-dock", open);
@@ -5743,6 +5784,234 @@ async function openInEditor(dir) {
     logRun({ title: T("hist.editor"), command: template, cwd: dir, ok: false, output: String(e) });
   }
 }
+
+// ------------------------------------------------------------------ workspace files panel
+const filesp = { dir: "", sub: "", showHidden: false, items: [], seq: 0, poll: 0 };
+const filesDockOpen = () => !$("#filesPanel").hidden;
+const FILE_KIND_ICON = { folder: "folder", image: "image", code: "code" };
+function formatFileSize(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+function updateFilesButton() {
+  const btn = $("#filesBtn");
+  if (!btn) return;
+  btn.classList.toggle("active", filesDockOpen());
+  btn.setAttribute("aria-expanded", String(filesDockOpen()));
+  const count = $("#filesCount");
+  if (count) {
+    const n = filesDockOpen() ? filesp.items.length : 0;
+    count.hidden = !n;
+    count.textContent = String(n);
+  }
+}
+function setFilesDock(open) {
+  if (open && dockOpen()) setDock(false);
+  const saved = snapshotTermScroll();
+  $("#filesPanel").hidden = !open;
+  document.body.classList.toggle("files-dock", open);
+  clearInterval(filesp.poll);
+  filesp.poll = open ? setInterval(() => !document.hidden && refreshFilesPanel(), 4000) : 0;
+  if (!open) closeFilePreview();
+  applyGitWidth(saved);
+  if (open) refreshFilesPanel(true);
+  updateFilesButton();
+}
+function closeFilePreview() {
+  $("#filesPreview").hidden = true;
+  $("#filesPreviewImg").src = "";
+}
+function renderFilesCrumbs() {
+  const box = $("#filesCrumbs");
+  box.replaceChildren();
+  const rootBtn = el("button", "crumb", baseName(filesp.dir) || T("files.root"));
+  rootBtn.type = "button";
+  rootBtn.title = filesp.dir;
+  rootBtn.onclick = () => {
+    filesp.sub = "";
+    refreshFilesPanel();
+  };
+  box.append(rootBtn);
+  const parts = filesp.sub ? filesp.sub.split("/").filter(Boolean) : [];
+  let acc = "";
+  for (const part of parts) {
+    acc = acc ? `${acc}/${part}` : part;
+    const target = acc;
+    box.append(el("span", "crumb-sep", "/"));
+    const b = el("button", "crumb", part);
+    b.type = "button";
+    b.onclick = () => {
+      filesp.sub = target;
+      refreshFilesPanel();
+    };
+    box.append(b);
+  }
+}
+function mentionWorkspaceFile(relPath) {
+  const cur = state.current;
+  const t = cur && state.terms.get(cur.key);
+  if (!t?.alive) return toast(T("file.not_running"), true);
+  invoke("pty_write", { id: safeKey(t.respawnKey || cur.key), data: `@${relPath} ` }).catch(() => {});
+  t.term.focus();
+}
+async function previewWorkspaceImage(item) {
+  try {
+    const src = await invoke("read_file_preview", { dir: filesp.dir, relPath: item.relPath });
+    $("#filesPreviewName").textContent = item.name;
+    $("#filesPreviewImg").src = src;
+    $("#filesPreview").hidden = false;
+  } catch (e) {
+    toast(String(e), true);
+  }
+}
+function fileRowEl(item) {
+  const li = el("li", `file-row kind-${item.kind}`);
+  const main = el("button", "file-main");
+  main.type = "button";
+  main.title = `${item.name} (${item.mime})`;
+  const ic = icon(FILE_KIND_ICON[item.kind] || "file");
+  const name = el("span", "file-name", item.name);
+  const meta = el("span", "file-meta", item.isDir ? "" : formatFileSize(item.size));
+  main.append(ic, name, meta);
+  main.onclick = () => {
+    if (item.isDir) {
+      filesp.sub = item.relPath;
+      closeFilePreview();
+      refreshFilesPanel();
+    } else if (item.kind === "image") {
+      previewWorkspaceImage(item);
+    } else {
+      invoke("open_workspace_file", { dir: filesp.dir, relPath: item.relPath }).catch((e) => toast(String(e), true));
+    }
+  };
+  const acts = el("span", "file-acts");
+  if (!item.isDir) {
+    const mention = el("button", "icon-btn xs", "@");
+    mention.type = "button";
+    mention.title = T("files.mention");
+    mention.onclick = (e) => {
+      e.stopPropagation();
+      mentionWorkspaceFile(item.relPath);
+    };
+    const open = el("button", "icon-btn xs");
+    open.type = "button";
+    open.append(icon("external"));
+    open.title = T("files.open");
+    open.onclick = (e) => {
+      e.stopPropagation();
+      invoke("open_workspace_file", { dir: filesp.dir, relPath: item.relPath }).catch((err) =>
+        toast(String(err), true),
+      );
+    };
+    acts.append(mention, open);
+  }
+  const reveal = el("button", "icon-btn xs");
+  reveal.type = "button";
+  reveal.append(icon("folder"));
+  reveal.title = T("files.reveal");
+  reveal.onclick = (e) => {
+    e.stopPropagation();
+    invoke("reveal_path", { path: item.path }).catch((err) => toast(String(err), true));
+  };
+  const del = el("button", "icon-btn xs");
+  del.type = "button";
+  del.append(icon("trash"));
+  del.title = T("files.delete");
+  del.onclick = async (e) => {
+    e.stopPropagation();
+    if (!window.confirm(T("files.delete_confirm", { name: item.name }))) return;
+    try {
+      await invoke("delete_workspace_file", { dir: filesp.dir, relPath: item.relPath });
+      refreshFilesPanel();
+    } catch (err) {
+      toast(String(err), true);
+    }
+  };
+  acts.append(reveal, del);
+  li.append(main, acts);
+  return li;
+}
+async function refreshFilesPanel(resetSub = false) {
+  if (!filesDockOpen()) return;
+  const dir = (await conversationDir()) || "";
+  if (resetSub && dir !== filesp.dir) {
+    filesp.sub = "";
+    closeFilePreview();
+  }
+  filesp.dir = dir;
+  renderFilesCrumbs();
+  const list = $("#filesList");
+  if (!dir) {
+    filesp.items = [];
+    list.replaceChildren(el("li", "hint files-empty", T("files.no_dir")));
+    return updateFilesButton();
+  }
+  const seq = ++filesp.seq;
+  try {
+    const items = await invoke("list_workspace_files", {
+      dir,
+      subpath: filesp.sub || null,
+      showHidden: filesp.showHidden,
+    });
+    if (seq !== filesp.seq) return;
+    filesp.items = items || [];
+    if (!filesp.items.length) {
+      list.replaceChildren(el("li", "hint files-empty", T("files.empty")));
+    } else {
+      list.replaceChildren(...filesp.items.map(fileRowEl));
+    }
+    updateFilesButton();
+  } catch (e) {
+    if (seq !== filesp.seq) return;
+    list.replaceChildren(el("li", "hint files-empty", String(e)));
+  }
+}
+$("#filesBtn").onclick = () => setFilesDock(!filesDockOpen());
+$("#filesClose").onclick = () => setFilesDock(false);
+$("#filesRefresh").onclick = () => refreshFilesPanel();
+$("#filesPreviewClose").onclick = () => closeFilePreview();
+$("#filesHidden").onclick = () => {
+  filesp.showHidden = !filesp.showHidden;
+  $("#filesHidden").classList.toggle("active", filesp.showHidden);
+  refreshFilesPanel();
+};
+$("#filesReveal").onclick = () => {
+  if (!filesp.dir) return;
+  const path = filesp.sub ? `${filesp.dir}/${filesp.sub}` : filesp.dir;
+  invoke("reveal_path", { path }).catch((e) => toast(String(e), true));
+};
+$("#filesAdd").onclick = async () => {
+  const picked = await dialog.open({ multiple: true, directory: false }).catch(() => null);
+  if (!picked || !filesp.dir) return;
+  const target = filesp.sub ? `${filesp.dir}/${filesp.sub}` : filesp.dir;
+  const list = Array.isArray(picked) ? picked : [picked];
+  for (const src of list) {
+    await invoke("add_file", { src, dir: target }).catch((e) => toast(String(e), true));
+  }
+  refreshFilesPanel();
+};
+$("#filesResizer").addEventListener("pointerdown", (e) => {
+  const r = e.currentTarget;
+  r.setPointerCapture(e.pointerId);
+  const startX = e.clientX;
+  const startW = state.prefs.gitWidth || GIT_W;
+  document.body.classList.add("resizing");
+  const move = (ev) => {
+    state.prefs.gitWidth = Math.min(900, Math.max(260, startW + (startX - ev.clientX)));
+    applyGitWidth();
+  };
+  r.addEventListener("pointermove", move);
+  r.addEventListener(
+    "pointerup",
+    () => {
+      r.removeEventListener("pointermove", move);
+      document.body.classList.remove("resizing");
+      savePrefs();
+    },
+    { once: true },
+  );
+});
 $("#gitBtn").onclick = () => (dockOpen() ? setDock(false) : openGitPanel());
 $("#gitClose").onclick = () => setDock(false);
 let gitWatchTimer = 0;
@@ -6125,8 +6394,8 @@ function openDirsPop() {
   pop.hidden = false;
   const cwd = cur.draft.cwd || cur.session?.cwd || "";
   const cwdEl = $("#popCwd");
-  cwdEl.textContent = shortPath(cwd) || T("pop.playground");
-  cwdEl.title = cwd || T("pop.playground");
+  cwdEl.textContent = cwd && !isStandaloneCwd(cwd) ? shortPath(cwd) : T("pop.no_workspace");
+  cwdEl.title = cwd || T("pop.no_workspace");
   popDirs.dirs = [...cur.draft.dirs];
   popDirs.initial = dirsSig(popDirs.dirs);
   const running = !!(cur.session || state.terms.get(cur.key)?.alive);
@@ -6332,6 +6601,7 @@ async function addFiles(paths) {
   const data = names.map((n) => `@${n} `).join("");
   invoke("pty_write", { id: safeKey(t.respawnKey || cur.key), data }).catch(() => {});
   t.term.focus();
+  if (filesDockOpen()) refreshFilesPanel();
   toast(T("file.added", { n: names.length, dir: shortPath(dir) }));
 }
 $("#addFileBtn").onclick = async () => {
@@ -6579,8 +6849,9 @@ $("#taskComment").oninput = (e) => {
 
 function initWizDraft(cwd) {
   loadWizTargets();
-  if (cwd === undefined) cwd = currentCwd() || PROJECT || undefined;
-  // Where odev's playground is, to merge it with the "odev playground" choice.
+  // Global "+ New conversation" starts with no workspace selected (so a new client never
+  // accidentally lands in the previous client's folder). Explicit "+" on a workspace pre-fills it.
+  if (cwd === undefined) cwd = PROJECT || "";
   if (state.playground === undefined) {
     state.playground = null;
     invoke("check_workdir", { path: "~" })
@@ -6590,9 +6861,20 @@ function initWizDraft(cwd) {
       })
       .catch(() => {});
   }
+  if (state.defaultProjectsDir === undefined) {
+    state.defaultProjectsDir = "";
+    invoke("default_projects_dir")
+      .then((p) => {
+        state.defaultProjectsDir = p || "";
+        renderProjectsDirSetting();
+        if (wizVisible()) renderWizard();
+        renderList();
+      })
+      .catch(() => {});
+  }
   wiz.mode = "conv";
   wiz.step = 0;
-  wiz.panel = "";
+  wiz.panel = "folder";
   wiz.dirty = false;
   resetWizScan();
   wiz.draft = {
@@ -6607,6 +6889,7 @@ function initWizDraft(cwd) {
     dbConfirm: "",
     version: "",
     prompt: "",
+    newWsOpen: false,
     taskUrlOpen: false,
     taskDbUrl: "",
     taskDb: { status: "idle", info: null, error: "", auth: false, seq: 0 },
@@ -6623,7 +6906,7 @@ function initWizDraft(cwd) {
       ...(state.prefs.lastFeed || {}),
     },
   };
-  if (typeof cwd === "string") {
+  if (typeof cwd === "string" && cwd && !isStandaloneCwd(cwd)) {
     wiz.mode = "conv";
     setWizCwd(wiz.draft, cwd);
   }
@@ -6719,9 +7002,23 @@ function pickQuickAgent(cwd, preferred) {
   const cli = preferred || project || lastCliFor(cwd);
   return on.includes(cli) ? cli : on[0];
 }
+async function ensureConvCwd(cwd) {
+  if (cwd) return cwd;
+  try {
+    return await invoke("create_conv_folder", {
+      projectsDir: state.prefs.projectsDir || null,
+      name: null,
+    });
+  } catch (e) {
+    toast(String(e), true);
+    return "";
+  }
+}
 /** Start a new conversation right away in `cwd`, with its project folders, yolo and profile's last AI. */
 async function quickCreateIn(cwd) {
   if (cwd && (await workdirRisk(cwd))?.risky) return openWizard(cwd);
+  cwd = await ensureConvCwd(cwd);
+  if (!cwd) return;
   const dirs = [...projectDirsFor(cwd)];
   const cli = pickQuickAgent(cwd, "");
   const yoloAllowed = (state.yoloOk && state.prefs.allowYolo) || yoloFor(cwd);
@@ -6739,8 +7036,11 @@ async function quickCreateIn(cwd) {
 /** Start a new conversation right away with the same folder, AI, extra folders and yolo as the current one. */
 async function quickCreate(fromSession = null) {
   const s = fromSession || currentSession();
-  const cwd = s?.cwd || currentCwd() || PROJECT || "";
+  let cwd = s?.cwd || currentCwd() || PROJECT || "";
+  if (isStandaloneCwd(cwd)) cwd = "";
   if (cwd && (await workdirRisk(cwd))?.risky) return openWizard(cwd);
+  cwd = await ensureConvCwd(cwd);
+  if (!cwd) return;
   const src = s ? state.settings[s.id] || {} : state.current?.draft || {};
   const dirs = [...(src.dirs?.length ? src.dirs : projectDirsFor(cwd))];
   const cli = pickQuickAgent(cwd, s?.agent || src.cli);
@@ -6966,8 +7266,8 @@ function renderWizard() {
   renderWizNextLabel();
   $("#wizNext").disabled = wiz.mode === "conv" && (wizDbBlocked(d) || wizSecretsBlocked(d));
   $("#wizCancel").hidden = state.terms.size === 0;
-  // For a conversation the folder is a chip's panel; a task always shows it.
-  $("#wizFolder").hidden = step === "feed" || (step === "cwd" && wiz.panel !== "folder");
+  // Workspace selection stays visible by default in conv mode (and always in task mode).
+  $("#wizFolder").hidden = step === "feed";
   $("#wizDirsPanel").hidden = wiz.panel !== "dirs";
   if (step !== "cwd") $("#wizSecrets").hidden = true;
   if (step === "feed") {
@@ -7122,16 +7422,18 @@ function wizDbLabel(d) {
 /** The conversation's settings in one line under the message: each chip says the current choice
  * and opens its panel below. */
 function renderWizChips(d) {
-  const folder = d.cwd ? baseName(d.cwd) : T("wiz.playground");
+  const folder = d.cwd ? baseName(d.cwd) : T("wiz.no_workspace");
   const n = d.dirs.length;
   const dirs = T(n ? `wiz.chip_dirs_${n === 1 ? "one" : "other"}` : "wiz.chip_add_dirs", { n });
   const chips = [
-    wizChip("folder", "folder", folder),
+    wizChip("folder", "folder", folder, d.cwd ? "" : "quiet"),
     wizChip("dirs", "folder-plus", dirs, d.dirs.length ? "" : "quiet"),
   ];
   if (wizDbOffered(d)) chips.push(wizChip("db", "database", wizDbLabel(d), wizDbBlocked(d) ? "warn" : ""));
   $("#wizChips").replaceChildren(...chips);
-  $("#wizChips .chip-folder").title = d.cwd ? shortPath(d.cwd) : T("wiz.playground_sub");
+  $("#wizChips .chip-folder").title = d.cwd
+    ? shortPath(d.cwd)
+    : T("wiz.no_workspace_sub", { projects: shortPath(effectiveProjectsDir() || "~/Documents/Odesk") });
 }
 const syncWizTop = () => ($(".wiz-top").hidden = $(".wiz-mode").hidden && $("#wizAgentRow").hidden);
 /** The AI to start, offered when Settings → Interface → "Conversations from" lists several. */
@@ -7167,29 +7469,26 @@ function renderWizAgent(d) {
 function renderWizCwd(d) {
   const box = $("#wizCwds");
   box.innerHTML = "";
-  // analyze / scaffold need a real folder: no playground for them.
   const task = isTaskMode();
   $("#wizCwdHint").textContent = T(task ? "wiz.cwd_hint_task" : "wiz.cwd_hint");
-  const options = task ? [] : [{ v: "", b: T("wiz.playground"), s: T("wiz.playground_sub") }];
-  // Few and small: the first message and its documents must stay in view without scrolling.
-  // odev's playground is the first option already: not again among the recent folders.
-  if (d.cwd && d.cwd === state.playground) d.cwd = "";
-  for (const f of recentFolders(6)
-    .filter((f) => f !== state.playground)
-    .slice(0, 5))
-    options.push({ v: f, b: baseName(f), s: shortPath(f) });
+  const projectsLabel = shortPath(effectiveProjectsDir() || "~/Documents/Odesk");
+  const options = task
+    ? []
+    : [{ v: "", b: T("wiz.no_workspace"), s: T("wiz.no_workspace_sub", { projects: projectsLabel }) }];
+  if (d.cwd && isStandaloneCwd(d.cwd)) d.cwd = "";
+  for (const f of recentFolders(6).slice(0, 5)) options.push({ v: f, b: baseName(f), s: shortPath(f) });
   if (d.cwd && !options.some((o) => o.v === d.cwd)) options.push({ v: d.cwd, b: baseName(d.cwd), s: shortPath(d.cwd) });
   for (const o of options) {
     const c = el("button", "choice");
     c.role = "radio";
     c.setAttribute("aria-checked", o.v === d.cwd);
     c.append(el("b", "", o.b));
-    c.title = o.v ? `${o.s}` : o.s;
+    c.title = o.s;
     c.onclick = () => {
       setWizCwd(d, o.v);
+      d.newWsOpen = false;
       d.taskUrlOpen = false;
       wiz.dirty = true;
-      if (wiz.panel === "folder") wiz.panel = "";
       renderWizard();
       renderTabs();
     };
@@ -7204,7 +7503,18 @@ function renderWizCwd(d) {
     });
     box.append(c);
   }
-  // "Choose another folder…" sits at the end of the row instead of under it.
+  if (!task) {
+    const create = el("button", "choice other", T("wiz.new_ws"));
+    create.setAttribute("aria-expanded", String(!!d.newWsOpen));
+    create.classList.toggle("active", !!d.newWsOpen);
+    create.onclick = () => {
+      d.newWsOpen = !d.newWsOpen;
+      d.taskUrlOpen = false;
+      renderWizard();
+      if (d.newWsOpen) $("#wizNewWsName").focus();
+    };
+    box.append(create);
+  }
   const other = el("button", "choice other", T("wiz.other_folder"));
   other.onclick = () => $("#wizPickCwd").click();
   box.append(other);
@@ -7214,12 +7524,42 @@ function renderWizCwd(d) {
     byUrl.classList.toggle("active", !!d.taskUrlOpen);
     byUrl.onclick = () => {
       d.taskUrlOpen = !d.taskUrlOpen;
+      d.newWsOpen = false;
       renderWizard();
       if (d.taskUrlOpen) $("#taskDbUrl").focus();
     };
     box.append(byUrl);
   }
+  $("#wizNewWsPanel").hidden = task || !d.newWsOpen;
+  $("#wizNewWsHint").textContent = T("wiz.new_ws_hint", { projects: projectsLabel });
 }
+async function createNewWorkspaceFromWiz() {
+  const d = wiz.draft;
+  const input = $("#wizNewWsName");
+  const name = input.value.trim();
+  if (!d || !name) return;
+  try {
+    const path = await invoke("create_conv_folder", {
+      projectsDir: state.prefs.projectsDir || null,
+      name,
+    });
+    input.value = "";
+    d.newWsOpen = false;
+    setWizCwd(d, path);
+    wiz.dirty = true;
+    renderWizard();
+    renderTabs();
+  } catch (e) {
+    toast(String(e), true);
+  }
+}
+$("#wizNewWsCreate").onclick = () => createNewWorkspaceFromWiz();
+$("#wizNewWsName").onkeydown = (e) => {
+  if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) {
+    e.preventDefault();
+    createNewWorkspaceFromWiz();
+  }
+};
 function renderWizAccess(d) {
   // Same grid of pills as Working folder, with multi-select (dashed accent border when active).
   renderDirChoices($("#wizOtherDirs"), {
@@ -7283,8 +7623,13 @@ $$("#feedSize button").forEach((b) => (b.onclick = () => ((wiz.draft.feed.size =
 $("#wizNext").onclick = async () => {
   const draft = wiz.draft;
   if (await wizBlocked(draft)) return;
-  const preScan = wizPreScan(draft);
   const mode = wiz.mode;
+  if (mode === "conv" && !draft.cwd) {
+    const created = await ensureConvCwd("");
+    if (!created) return;
+    draft.cwd = created;
+  }
+  const preScan = wizPreScan(draft);
   wiz.open = false;
   wiz.active = false;
   wiz.dirty = false;
@@ -7660,6 +8005,32 @@ $("#prefDocs").onchange = (e) => {
   if (e.target.checked) openSetup();
 };
 $$("#prefDensity button").forEach((b) => (b.onclick = () => setPref("density", b.dataset.val)));
+function renderProjectsDirSetting() {
+  const elDir = $("#prefProjectsDir");
+  if (!elDir) return;
+  const cur = effectiveProjectsDir();
+  elDir.textContent = cur ? shortPath(cur) : "";
+  elDir.title = cur;
+  $("#prefProjectsReset").hidden = !state.prefs.projectsDir;
+}
+$("#prefProjectsPick").onclick = async () => {
+  const picked = await dialog
+    .open({ directory: true, defaultPath: effectiveProjectsDir() || undefined })
+    .catch(() => null);
+  if (!picked || typeof picked !== "string") return;
+  const r = await workdirRisk(picked);
+  if (r?.risky) return toast(riskMessage(r), true);
+  setPref("projectsDir", picked);
+  renderProjectsDirSetting();
+  renderList();
+  if (wizVisible()) renderWizard();
+};
+$("#prefProjectsReset").onclick = () => {
+  setPref("projectsDir", "");
+  renderProjectsDirSetting();
+  renderList();
+  if (wizVisible()) renderWizard();
+};
 $$("#prefStart button").forEach((b) => (b.onclick = () => setPref("startOn", b.dataset.val)));
 $$("#prefLabel button").forEach((b) => (b.onclick = () => setPref("label", b.dataset.val)));
 $$("#prefOpenAs button").forEach((b) => (b.onclick = () => setPref("openAs", b.dataset.val)));
@@ -8158,7 +8529,7 @@ function syncConvBar() {
   const inBar = !!state.prefs.headIcons && document.body.classList.contains("tabs-mode");
   if (inBar) {
     $("#convBarPills").append($("#status"), $("#yoloPill"));
-    $("#convBarActions").append($("#dirsBtn"), $("#instrBtn"), $("#quickPush"), $("#gitBtn"));
+    $("#convBarActions").append($("#dirsBtn"), $("#instrBtn"), $("#quickPush"), $("#filesBtn"), $("#gitBtn"));
     const cwd = currentCwd();
     const cwdEl = $("#convCwd");
     const cmd = state.current && state.terms.get(state.current.key)?.launchCmd;
@@ -8169,7 +8540,7 @@ function syncConvBar() {
     const ttlWrap = $(".chat-head .ttl-wrap");
     if (ttlWrap) ttlWrap.after($("#status"), $("#yoloPill"), $("#dirsBtn"), $("#instrBtn"));
     const addFile = $("#addFileBtn");
-    if (addFile) addFile.after($("#quickPush"), $("#gitBtn"));
+    if (addFile) addFile.after($("#quickPush"), $("#filesBtn"), $("#gitBtn"));
   }
   bar.hidden = !inBar || !state.current || wiz.active;
 }

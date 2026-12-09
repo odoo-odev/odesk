@@ -137,6 +137,30 @@ pub(crate) fn is_desk_config_path(path: &str) -> bool {
     touches_desk_config(&target, &home, &config_home)
 }
 
+fn is_gvfs_path(target: &Path) -> bool {
+    target.components().any(|c| c.as_os_str() == "gvfs")
+}
+
+fn is_cloud_drive_root(target: &Path) -> bool {
+    let name = target
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let parent = target
+        .parent()
+        .and_then(|p| p.file_name())
+        .and_then(|s| s.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let is_drive_leaf = matches!(
+        name.as_str(),
+        "my drive" | "mon drive" | "shared drives" | "drives partagés" | "drive partagés"
+    );
+    let under_gdrive = parent.starts_with("googledrive") || parent == "google drive";
+    (is_drive_leaf && under_gdrive) || name.starts_with("googledrive-") || name == "google drive"
+}
+
 fn risk_reason(
     target: &Path,
     home: &Path,
@@ -150,6 +174,10 @@ fn risk_reason(
         Some("home")
     } else if touches_desk_config(target, home, config_home) {
         Some("desk_config")
+    } else if is_gvfs_path(target) {
+        Some("gvfs")
+    } else if is_cloud_drive_root(target) {
+        Some("cloud_root")
     } else if home_root_folders(home, config_home)
         .iter()
         .any(|d| d == target)
@@ -202,6 +230,103 @@ pub fn check_workdir(path: String) -> WorkdirCheck {
         .unwrap_or_else(|| home.join(".config"));
     let cwd = std::env::current_dir().unwrap_or_else(|_| home.clone());
     check(&path, &home, &config_home, &cwd)
+}
+
+/// Default root folder where Odesk creates new workspaces and standalone conversation folders:
+/// `<Documents>/Odesk` (a subfolder of Documents, so accepted by odev and visible in Files/Finder).
+pub(crate) fn default_projects_path() -> PathBuf {
+    let home = dirs::home_dir().unwrap_or_default();
+    let docs = dirs::document_dir()
+        .filter(|d| d != &home && d.starts_with(&home))
+        .unwrap_or_else(|| home.join("Documents"));
+    docs.join("Odesk")
+}
+
+#[tauri::command]
+pub fn default_projects_dir() -> String {
+    default_projects_path().display().to_string()
+}
+
+fn safe_folder_name(raw: &str) -> String {
+    let cleaned: String = raw
+        .trim()
+        .chars()
+        .map(|c| {
+            if matches!(
+                c,
+                '/' | '\\' | '\0' | ':' | '*' | '?' | '"' | '<' | '>' | '|'
+            ) {
+                '-'
+            } else {
+                c
+            }
+        })
+        .collect();
+    cleaned
+        .trim_matches(|c| c == '.' || c == ' ' || c == '-')
+        .to_string()
+}
+
+fn create_unique_dir(parent: &Path, base_name: &str) -> Result<PathBuf, String> {
+    fs::create_dir_all(parent).map_err(|e| format!("Cannot create {}: {e}", parent.display()))?;
+    let mut n = 1;
+    loop {
+        let name = if n == 1 {
+            base_name.to_string()
+        } else {
+            format!("{base_name}-{n}")
+        };
+        let candidate = parent.join(name);
+        if !candidate.exists() {
+            fs::create_dir(&candidate)
+                .map_err(|e| format!("Cannot create {}: {e}", candidate.display()))?;
+            return Ok(resolve(&candidate));
+        }
+        n += 1;
+    }
+}
+
+/// Create a folder for a new conversation:
+/// - with `name`: `<projects_dir>/<name>` (reused if it already exists)
+/// - without `name`: `<projects_dir>/_conversations/<YYYY-MM-DD-HHMMSS>` (isolated per conversation)
+#[tauri::command]
+pub fn create_conv_folder(
+    projects_dir: Option<String>,
+    name: Option<String>,
+) -> Result<String, String> {
+    let home = dirs::home_dir().unwrap_or_default();
+    let base = match projects_dir
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(custom) => resolve(&expand_tilde(custom, &home)),
+        None => resolve(&default_projects_path()),
+    };
+    let target = match name
+        .as_deref()
+        .map(safe_folder_name)
+        .filter(|s| !s.is_empty())
+    {
+        Some(folder) => {
+            let dir = base.join(folder);
+            fs::create_dir_all(&dir)
+                .map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;
+            resolve(&dir)
+        }
+        None => {
+            let stamp = chrono::Local::now().format("%Y-%m-%d-%H%M%S").to_string();
+            create_unique_dir(&base.join("_conversations"), &stamp)?
+        }
+    };
+    let chk = check_workdir(target.display().to_string());
+    if chk.risky {
+        return Err(format!(
+            "Projects folder produces an unsupported path ({})",
+            chk.reason.unwrap_or_default()
+        ));
+    }
+    Ok(target.display().to_string())
 }
 
 #[cfg(test)]
@@ -367,5 +492,31 @@ mod tests {
         fs::remove_file(h.0.join(".config/user-dirs.dirs")).unwrap();
         assert_eq!(reason(&h.check("~/Documents")), None);
         assert_eq!(reason(&h.check("~")), Some("home"));
+    }
+
+    #[test]
+    fn gvfs_and_cloud_drive_roots_are_risky() {
+        let h = FakeHome::new(false);
+        assert_eq!(
+            reason(&h.check("/run/user/1000/gvfs/google-drive:host=odoo.com")),
+            Some("gvfs")
+        );
+        assert_eq!(
+            reason(&h.check("~/Library/CloudStorage/GoogleDrive-a@b.com/My Drive")),
+            Some("cloud_root")
+        );
+        assert_eq!(
+            reason(&h.check("~/Library/CloudStorage/GoogleDrive-a@b.com/My Drive/Acme")),
+            None
+        );
+    }
+
+    #[test]
+    fn safe_folder_names_strip_path_separators() {
+        assert_eq!(
+            safe_folder_name("  Acme / Billing: v2  "),
+            "Acme - Billing- v2"
+        );
+        assert_eq!(safe_folder_name("..."), "");
     }
 }

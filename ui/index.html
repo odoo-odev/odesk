@@ -270,6 +270,10 @@
             <span class="bi" data-icon="file"></span><span data-i18n="head.addfile">File</span>
           </button>
           <button class="btn sm primary" id="quickPush" hidden title="Push (Ctrl+Alt+P)" data-i18n-title="git.quick_push"></button>
+          <button class="btn sm" id="filesBtn" disabled aria-haspopup="dialog" title="Workspace files" data-i18n-title="files.tip">
+            <span class="bi" data-icon="folder"></span><span class="lbl" data-i18n="files.btn">Files</span>
+            <span class="count" id="filesCount" hidden></span>
+          </button>
           <button
             class="btn sm"
             id="gitBtn"
@@ -371,10 +375,17 @@
                     <!-- The working folder: a conversation's, or where odev analyze / scaffold run. -->
                     <div class="wiz-folder" id="wizFolder">
                       <div class="lbl-row">
-                        <div class="lbl" data-i18n="wiz.step_cwd">Working folder</div>
+                        <div class="lbl" data-i18n="wiz.step_cwd">Workspace</div>
                         <span class="hint" id="wizCwdHint"></span>
                       </div>
                       <div class="choices" id="wizCwds"></div>
+                      <div class="task-url-panel" id="wizNewWsPanel" hidden>
+                        <div class="row">
+                          <input class="input" id="wizNewWsName" type="text" autocomplete="off" data-i18n-placeholder="wiz.new_ws_ph" />
+                          <button class="btn sm primary" id="wizNewWsCreate" type="button" data-i18n="wiz.new_ws_create">Create</button>
+                        </div>
+                        <p class="hint" id="wizNewWsHint"></p>
+                      </div>
                       <div class="task-url-panel" id="taskUrlPanel" hidden>
                         <div class="row">
                           <input
@@ -572,6 +583,49 @@
           </div>
 
           <!-- Source control of the open conversation's repositories: docked on the right -->
+          <aside class="git-panel files-panel" id="filesPanel" aria-labelledby="filesTitle" hidden>
+            <div
+              class="git-resizer"
+              id="filesResizer"
+              role="separator"
+              aria-orientation="vertical"
+              title="Resize"
+              data-i18n-title="git.resize"
+            ></div>
+            <header class="git-head">
+              <h3 id="filesTitle" data-i18n="files.title">Files</h3>
+              <button class="icon-btn sm" id="filesAdd" data-icon="plus" title="Add files" data-i18n-title="files.add"></button>
+              <button
+                class="icon-btn sm"
+                id="filesReveal"
+                data-icon="folder"
+                title="Open in file manager"
+                data-i18n-title="files.reveal"
+              ></button>
+              <button
+                class="icon-btn sm"
+                id="filesHidden"
+                data-icon="eye"
+                title="Show hidden files"
+                data-i18n-title="files.hidden"
+              ></button>
+              <button class="icon-btn sm" id="filesRefresh" data-icon="refresh" title="Refresh" data-i18n-title="git.refresh"></button>
+              <button class="icon-btn sm" id="filesClose" data-icon="close" title="Close" data-i18n-title="set.close"></button>
+            </header>
+            <div class="files-bar">
+              <div class="files-crumbs" id="filesCrumbs"></div>
+            </div>
+            <div class="files-body" id="filesBody">
+              <div class="files-preview" id="filesPreview" hidden>
+                <div class="files-preview-bar">
+                  <span class="mono" id="filesPreviewName"></span>
+                  <button class="icon-btn sm" id="filesPreviewClose" data-icon="close" title="Close" data-i18n-title="set.close"></button>
+                </div>
+                <img id="filesPreviewImg" alt="" />
+              </div>
+              <ul class="files-list" id="filesList"></ul>
+            </div>
+          </aside>
           <aside class="git-panel" id="gitPanel" aria-labelledby="gitTitle" hidden>
             <div
               class="git-resizer"
@@ -992,6 +1046,19 @@
 
             <h4 class="set-sec-h" data-i18n="ui.sec_convs">Conversations &amp; notifications</h4>
             <div class="card">
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.projects_dir">Projects folder</div>
+                  <div class="f-sub" data-i18n="ui.projects_dir_sub">
+                    Where new workspaces and standalone conversations are stored. Can be inside a synced cloud drive.
+                  </div>
+                </div>
+                <div class="row">
+                  <span class="mono hint" id="prefProjectsDir"></span>
+                  <button type="button" class="btn sm" id="prefProjectsPick" data-i18n="ui.projects_pick">Choose…</button>
+                  <button type="button" class="btn sm" id="prefProjectsReset" hidden data-i18n="ui.projects_reset">Reset</button>
+                </div>
+              </div>
               <div class="field">
                 <div>
                   <div class="f-lbl" data-i18n="ui.agents">Conversations from</div>
