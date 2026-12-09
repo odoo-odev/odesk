@@ -21,7 +21,13 @@ const SYNC_EXCLUDES: &[&str] = &[
     "__pycache__/**",
     ".venv/**",
     ".DS_Store",
+    ".env",
+    ".env.*",
+    "*.pem",
+    "*.key",
 ];
+const MAX_SYNC_FILES: u64 = 200;
+const MAX_SYNC_BYTES: u64 = 250 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -281,6 +287,39 @@ pub async fn gdrive_list_folders(
     .map_err(|e| e.to_string())?
 }
 
+#[derive(Deserialize)]
+struct RcloneSize {
+    #[serde(default)]
+    count: u64,
+    #[serde(default)]
+    bytes: u64,
+}
+
+fn check_drive_folder_size(remote: &str, folder_id: &str) -> Result<(), String> {
+    let mut args = vec![
+        "size".into(),
+        "--json".into(),
+        format!("{remote}:"),
+        "--drive-root-folder-id".into(),
+        folder_id.into(),
+    ];
+    args.extend(exclude_args());
+    let Ok(raw) = run_rclone(&args) else {
+        return Ok(());
+    };
+    let Ok(sz) = serde_json::from_str::<RcloneSize>(&raw) else {
+        return Ok(());
+    };
+    if sz.count > MAX_SYNC_FILES || sz.bytes > MAX_SYNC_BYTES {
+        let mb = sz.bytes / (1024 * 1024);
+        return Err(format!(
+            "This folder is too large ({} files, {} MB). Pick a more specific project sub-folder instead.",
+            sz.count, mb
+        ));
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn gdrive_link_workspace(
     projects_dir: Option<String>,
@@ -298,6 +337,7 @@ pub async fn gdrive_link_workspace(
         .unwrap_or_else(|| format!("drive-{}", &folder_id[..folder_id.len().min(8)]));
     let remote = remote.trim().trim_end_matches(':').to_string();
     tauri::async_runtime::spawn_blocking(move || {
+        check_drive_folder_size(&remote, &folder_id)?;
         let path = workdir::create_conv_folder(projects_dir, Some(ws_name.clone()))?;
         let mut args = vec![
             "copy".into(),

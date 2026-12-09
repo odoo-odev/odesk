@@ -270,6 +270,7 @@ const PREF_DEFAULTS = {
   browserDev: "", // for links to services on this computer (localhost); empty: same as browser
   pickDir: "~", // where the folder picker opens
   projectsDir: "", // empty: <Documents>/Odesk (for new workspaces & standalone conversations)
+  driveRemote: "", // empty: auto-pick odoo remote or first Drive remote in rclone.conf
   agents: { claude: true, copilot: true, agy: true, opencode: true },
   launchers: [],
   notify: "claude", // "claude" (its own signals), "guess" (also a pause after output), "off"
@@ -6070,6 +6071,12 @@ async function refreshWizDriveStatus(autoBrowse = false) {
   renderWizDrivePanel();
   if (autoBrowse && gdrive.status?.remotes?.length) browseDriveFolder(null, []);
 }
+function activeDriveRemote() {
+  const remotes = gdrive.status?.remotes || [];
+  if (!remotes.length) return "";
+  if (state.prefs.driveRemote && remotes.includes(state.prefs.driveRemote)) return state.prefs.driveRemote;
+  return remotes.find((r) => /odoo/i.test(r)) || remotes[0];
+}
 function renderWizDrivePanel() {
   const st = gdrive.status;
   if (!st) return;
@@ -6082,10 +6089,6 @@ function renderWizDrivePanel() {
     $("#wizDriveOAuthRow").hidden = !st.rcloneAvailable;
     return;
   }
-  const sel = $("#wizDriveRemote");
-  const prev = sel.value;
-  sel.replaceChildren(...st.remotes.map((r) => el("option", "", r)));
-  if (prev && st.remotes.includes(prev)) sel.value = prev;
   $$("#wizDriveScope button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.scope === gdrive.scope)));
 }
 const isDriveUrlInput = (s) => /drive\.google\.com\/|\/folders\//.test(s || "");
@@ -6104,7 +6107,9 @@ function renderDriveBrowser() {
     crumbs.append(b);
   });
   const cur = gdrive.crumbs.at(-1);
-  if (cur) {
+  // Never allow selecting the root of a Shared Drive directly (must pick a project sub-folder).
+  const isSharedDriveRoot = gdrive.scope === "shared_drives" && gdrive.crumbs.length === 1;
+  if (cur && !isSharedDriveRoot) {
     const useCur = el("button", "btn xs primary", T("drive.use_current", { name: cur.name }));
     useCur.type = "button";
     useCur.onclick = () => syncDriveFolder(cur.id, cur.name);
@@ -6118,6 +6123,7 @@ function renderDriveBrowser() {
     ul.replaceChildren(el("li", "hint", T("drive.no_folders")));
     return;
   }
+  const atSharedDrivesList = gdrive.scope === "shared_drives" && gdrive.crumbs.length === 0;
   ul.replaceChildren(
     ...shown.map((f) => {
       const li = el("li", "drive-item");
@@ -6125,10 +6131,13 @@ function renderDriveBrowser() {
       open.type = "button";
       open.append(icon("folder"), el("span", "file-name", f.name));
       open.onclick = () => browseDriveFolder(f.id, [...gdrive.crumbs, f]);
-      const pick = el("button", "btn xs", T("drive.pick"));
-      pick.type = "button";
-      pick.onclick = () => syncDriveFolder(f.id, f.name);
-      li.append(open, pick);
+      li.append(open);
+      if (!atSharedDrivesList) {
+        const pick = el("button", "btn xs", T("drive.pick"));
+        pick.type = "button";
+        pick.onclick = () => syncDriveFolder(f.id, f.name);
+        li.append(pick);
+      }
       return li;
     }),
   );
@@ -6136,7 +6145,7 @@ function renderDriveBrowser() {
 async function syncDriveFolder(folderInput, name = null) {
   const d = wiz.draft;
   if (!d || gdrive.busy) return;
-  const remote = $("#wizDriveRemote").value;
+  const remote = activeDriveRemote();
   if (!remote || !folderInput) return setWizDriveStatus(T("drive.need_fields"), true);
   gdrive.busy = true;
   setWizDriveStatus(T("drive.syncing"));
@@ -6162,7 +6171,7 @@ async function syncDriveFolder(folderInput, name = null) {
   }
 }
 async function browseDriveFolder(parentId, nextCrumbs) {
-  const remote = $("#wizDriveRemote").value;
+  const remote = activeDriveRemote();
   if (!remote) return;
   setWizDriveStatus(T("drive.loading"));
   try {
@@ -6176,10 +6185,24 @@ async function browseDriveFolder(parentId, nextCrumbs) {
 }
 function renderDriveSettings() {
   const elRemotes = $("#prefDriveRemotes");
-  if (!elRemotes) return;
+  const sel = $("#prefDriveDefault");
+  if (!elRemotes || !sel) return;
   const remotes = gdrive.status?.remotes || [];
-  elRemotes.textContent = remotes.length ? remotes.join(", ") : T("drive.none_connected");
+  const multi = remotes.length > 1;
+  sel.hidden = !multi;
+  elRemotes.hidden = multi;
+  if (multi) {
+    const active = activeDriveRemote();
+    sel.replaceChildren(...remotes.map((r) => el("option", "", r)));
+    sel.value = active;
+  } else {
+    elRemotes.textContent = remotes.length ? remotes[0] : T("drive.none_connected");
+  }
 }
+$("#prefDriveDefault").onchange = (e) => {
+  setPref("driveRemote", e.target.value);
+  if (wiz.draft?.driveOpen) browseDriveFolder(null, []);
+};
 $("#prefDriveAdd").onclick = async () => {
   if (gdrive.busy) return;
   const name = window.prompt(T("drive.remote_prompt"), "odoo-gdrive");
@@ -6222,7 +6245,6 @@ $("#wizDriveConnect").onclick = async () => {
     gdrive.busy = false;
   }
 };
-$("#wizDriveRemote").onchange = () => browseDriveFolder(null, []);
 $$("#wizDriveScope button").forEach((b) => {
   b.onclick = () => {
     gdrive.scope = b.dataset.scope;
@@ -7912,7 +7934,7 @@ $("#wizNext").onclick = async () => {
   const mode = wiz.mode;
   // If the user pasted a Google Drive URL in the filter box and clicked Start directly, sync it first.
   if (mode === "conv" && !draft.cwd && draft.driveOpen && isDriveUrlInput($("#wizDriveFilter").value.trim())) {
-    const remote = $("#wizDriveRemote").value;
+    const remote = activeDriveRemote();
     const folderInput = $("#wizDriveFilter").value.trim();
     setWizDriveStatus(T("drive.syncing"));
     try {
