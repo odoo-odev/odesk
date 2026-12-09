@@ -29,7 +29,8 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   autres dossiers et la base ; chacune ouvre son panneau en dessous. Ctrl+Entrée démarre de n'importe où (le
   raccourci est écrit sur Démarrer), avec « Le saviez-vous ? » en dessous.
 - **Espaces de travail & Google Drive** : un espace de travail regroupe fichiers, consignes et mémoire par client ou
-  sujet dans un dossier local, avec un panneau **Fichiers** à côté de la conversation (glisser-déposer, icônes en
+  sujet dans un dossier local, avec un panneau **Fichiers** à côté de la conversation (tous ses dossiers, ceux ajoutés
+  et ceux du projet compris, via « Tous les dossiers » ; glisser-déposer, icônes en
   couleur par type de fichier, clic pour ouvrir : aperçu des images dans Odesk, les autres fichiers dans leur
   application habituelle ; clic droit ou bouton ⋮ pour le menu). Un espace de travail peut être lié à un dossier **Google Drive** (en collant son lien ou en
   parcourant Mon Drive / Drives partagés / Partagés avec moi) pour récupérer, envoyer ou synchroniser ses fichiers
@@ -115,7 +116,8 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   (`@AGENTS.md`), Claude Code ne lisant pas `AGENTS.md` de lui-même.
 - **Skills** (activation + PR distante), édition d'`odev.cfg` et de `~/.agents/` (`AGENTS.md`, arborescence et fichiers
   référencés, y compris ceux que cite un fichier référencé, historique git local).
-- **Réseau du sandbox** : questions d'odev (réponse proposée : « Cette conversation », ou « Une fois » dans les
+- **Réseau du sandbox** : filtre réseau à activer dans Réglages → Domaines autorisés (`ai.net_filter` d'`odev.cfg` :
+  Désactivé, Observer seulement ou Activé ; Linux seulement, journalisé, désactiver demande confirmation) ; questions d'odev (réponse proposée : « Cette conversation », ou « Une fois » dans les
   réglages ; « Partout » ajoute le domaine à la liste commune), historique (par domaine ou chronologique) et règles ; domaines autorisés
   par profil (`ai.net_allow_<profil>` d'`odev.cfg`) à ajouter ou retirer dans les réglages, chaque changement
   journalisé. La liste commune (`ai.net_allow`) marque les domaines par défaut d'odev-plugin-ai
