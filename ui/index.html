@@ -588,6 +588,64 @@
                         🔒 The API key (or password) is asked in the terminal: Odesk never sees or stores it.
                       </p>
                     </section>
+                    <section class="wiz-step" data-step="demo" hidden>
+                      <p class="hint" data-i18n="demo.hint">
+                        Describe the demo in your own words: the AI prepares an Odoo database with believable data, plays the flows and
+                        gives you a video with a voice-over and subtitles. You can then ask for changes.
+                      </p>
+                      <div class="form-grid">
+                        <label for="demoTitle"><span data-i18n="demo.title">Title</span> *</label>
+                        <input class="input" id="demoTitle" data-i18n-placeholder="demo.title_ph" />
+                        <label for="demoAudience" data-i18n="demo.audience">For whom</label>
+                        <input class="input" id="demoAudience" data-i18n-placeholder="demo.audience_ph" />
+                        <label for="demoApps" data-i18n="demo.apps">Apps and products</label>
+                        <textarea class="input" id="demoApps" rows="2" data-i18n-placeholder="demo.apps_ph"></textarea>
+                        <label for="demoFlows"><span data-i18n="demo.flows">What to show</span> *</label>
+                        <textarea class="input" id="demoFlows" rows="4" data-i18n-placeholder="demo.flows_ph"></textarea>
+                        <span class="form-lbl" data-i18n="demo.lang">Language</span>
+                        <div>
+                          <div class="seg" id="demoLang" role="radiogroup" aria-label="Language" data-i18n-aria="demo.lang">
+                            <button role="radio" data-val="fr">Français</button><button role="radio" data-val="en">English</button>
+                          </div>
+                        </div>
+                        <span class="form-lbl" data-i18n="demo.voice">Voice</span>
+                        <div>
+                          <div class="seg" id="demoVoice" role="radiogroup" aria-label="Voice" data-i18n-aria="demo.voice">
+                            <button role="radio" data-val="natural" data-i18n="demo.voice_natural">Natural</button
+                            ><button role="radio" data-val="robotic" data-i18n="demo.voice_robotic">Robotic</button
+                            ><button role="radio" data-val="none" data-i18n="demo.voice_none">None</button>
+                          </div>
+                          <p class="hint" id="demoVoiceState" hidden>
+                            <span id="demoVoiceMsg"></span>
+                            <button class="btn xs" id="demoVoiceGet" data-i18n="demo.voice_get">Download it</button>
+                          </p>
+                        </div>
+                        <span class="form-lbl" data-i18n="demo.outputs">Files</span>
+                        <div class="agent-pick" id="demoOutputs">
+                          <label
+                            ><input type="checkbox" data-out="subtitled" />
+                            <span data-i18n="demo.out_subtitled">Video with subtitles</span></label
+                          >
+                          <label
+                            ><input type="checkbox" data-out="clean" />
+                            <span data-i18n="demo.out_clean">Video without subtitles</span></label
+                          >
+                          <label
+                            ><input type="checkbox" data-out="srt" /> <span data-i18n="demo.out_srt">Subtitles file (.srt)</span></label
+                          >
+                          <label
+                            ><input type="checkbox" data-out="voice" /> <span data-i18n="demo.out_voice">Voice alone (.wav)</span></label
+                          >
+                          <label
+                            ><input type="checkbox" data-out="cards" />
+                            <span data-i18n="demo.out_cards">Title and summary screens</span></label
+                          >
+                        </div>
+                      </div>
+                      <p class="hint" id="demoTools" hidden data-i18n="demo.no_ffmpeg">
+                        ffmpeg is missing on this computer: the video cannot be made without it.
+                      </p>
+                    </section>
                   </div>
                   <div class="wiz-sec" id="wizSecrets" aria-live="polite" hidden></div>
                   <footer class="wiz-foot">
@@ -1479,6 +1537,25 @@
                   </div>
                 </div>
                 <input type="checkbox" class="switch" id="prefFeeder" aria-label="Demo databases" data-i18n-aria="ui.feeder" />
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.demo">Demo videos</div>
+                  <div class="f-sub" data-i18n="ui.demo_sub">
+                    Adds “Demo video” to New conversation: describe a demo, get a video with a voice-over and subtitles.
+                  </div>
+                </div>
+                <input type="checkbox" class="switch" id="prefDemo" aria-label="Demo videos" data-i18n-aria="ui.demo" />
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.demo_voice">Natural voice for demo videos</div>
+                  <div class="f-sub" id="demoVoiceSub"></div>
+                </div>
+                <div class="row">
+                  <button class="btn sm" id="demoGetFr" data-i18n="ui.demo_get_fr">Download French</button>
+                  <button class="btn sm" id="demoGetEn" data-i18n="ui.demo_get_en">Download English</button>
+                </div>
               </div>
               <div class="field">
                 <div>

@@ -134,6 +134,7 @@ const ICONS = {
   contrast: '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/>',
   sliders: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
   settings: '<path d="M20 7h-9M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
+  film: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>',
   sparkles: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15v4M17 17h4"/>',
   file: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h6"/>',
   check: '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
@@ -268,6 +269,7 @@ const PREF_DEFAULTS = {
   theme: "system",
   lang: "en",
   feeder: false, // "Demo database" (odoo-feeder) in New conversation
+  demo: true, // "Demo video" in New conversation
   docs: false, // the setup assistant also clones odoo/documentation
   density: "comfortable",
   startOn: "last",
@@ -742,6 +744,7 @@ function applyTheme() {
   });
   applyBrand();
   $("#prefFeeder").checked = !!state.prefs.feeder;
+  $("#prefDemo").checked = !!state.prefs.demo;
   $("#prefDocs").checked = $("#setupDocs").checked = !!state.prefs.docs;
   mdTheme();
 }
@@ -10892,7 +10895,7 @@ async function applyConvDirs(dirs) {
 // database fed by odoo-feeder, after which a conversation opens on it. It opens on a
 // conversation, then on the mode last started. The Odoo database or version, if any, is
 // simply said in the first message.
-const WIZ_STEPS = { conv: ["cwd"], feed: ["feed"], analyze: ["task"], scaffold: ["task"] };
+const WIZ_STEPS = { conv: ["cwd"], feed: ["feed"], demo: ["demo"], analyze: ["task"], scaffold: ["task"] };
 // panel: the chip of a conversation whose settings are open under the message (folder, dirs, db).
 const wiz = { mode: "conv", step: 0, panel: "", draft: null, targets: null, open: false, active: false, dirty: false };
 const wizStep = () => WIZ_STEPS[wiz.mode][wiz.step];
@@ -11413,6 +11416,7 @@ function initWizDraft(cwd) {
       template: "",
       ...(state.prefs.lastFeed || {}),
     },
+    demo: demoDraft(),
   };
   if (typeof cwd === "string" && cwd && !isStandaloneCwd(cwd)) {
     wiz.mode = "conv";
@@ -11460,12 +11464,19 @@ function openWizard(cwd, mode = "conv") {
  * Interface, the task ones when the installed odev reads a pasted task. */
 function wizModesOn() {
   const tc = state.taskCommands || {};
-  return { conv: true, analyze: !!tc.analyze, scaffold: !!tc.scaffold, feed: !!state.prefs.feeder };
+  return {
+    conv: true,
+    analyze: !!tc.analyze,
+    scaffold: !!tc.scaffold,
+    feed: !!state.prefs.feeder,
+    demo: !!state.prefs.demo,
+  };
 }
 const WIZ_MODE_MENU = [
   ["analyze", "wiz.mode_analyze", "file"],
   ["scaffold", "wiz.mode_scaffold", "code"],
   ["feed", "wiz.mode_feed", "sparkles"],
+  ["demo", "wiz.mode_demo", "film"],
 ];
 /** The ▾ of "+": the other ways to start, then the windows. */
 function showNewMenu(anchor) {
@@ -11780,14 +11791,14 @@ function renderWizard() {
   $("#wizNext").disabled = wiz.mode === "conv" && (wizDbBlocked(d) || wizSecretsBlocked(d));
   $("#wizCancel").hidden = state.terms.size === 0;
   // For a conversation the workspace is a chip's panel (dashed "New workspace" when empty); a task always shows it.
-  $("#wizFolder").hidden = step === "feed" || (step === "cwd" && wiz.panel !== "folder");
+  $("#wizFolder").hidden = step === "feed" || step === "demo" || (step === "cwd" && wiz.panel !== "folder");
   $("#wizDirsPanel").hidden = wiz.panel !== "dirs";
   if (step !== "cwd") $("#wizSecrets").hidden = true;
-  if (step === "feed") {
+  if (step === "feed" || step === "demo") {
     $("#wizAgentRow").hidden = true;
     syncWizTop();
     $("#wizYoloBox").hidden = true;
-    return renderWizFeed(d);
+    return step === "feed" ? renderWizFeed(d) : renderWizDemo(d);
   }
   if (step === "task") {
     $("#wizYoloBox").hidden = true;
@@ -12162,6 +12173,7 @@ $("#wizNext").onclick = async () => {
   if (mode === "analyze" || mode === "scaffold") return launchWizTask(mode, draft);
   if (mode === "conv" && draft.db) auditDbChoice(draft);
   if (mode === "feed") return launchWizFeed(draft);
+  if (mode === "demo") return launchWizDemo(draft);
   savePrefs();
   if (draft.files.length) await stageWizFiles(draft);
   draft.preScan = preScan;
@@ -12175,6 +12187,7 @@ async function wizBlocked(draft) {
     return (updateWizRisk(), true);
   if (wiz.mode === "conv" && wizSecretsBlocked(draft)) return (updateWizRisk(), true);
   if (wiz.mode === "feed" && feedMissing(draft.feed)) return true;
+  if (wiz.mode === "demo" && demoMissing(draft.demo)) return true;
   if (isTaskMode() && !draft.cwd) return (updateWizRisk(), true);
   return false;
 }
@@ -12248,6 +12261,117 @@ function launchWizFeed(draft) {
   state.prefs.lastFeed = keep;
   savePrefs();
   return runFeeder(draft.feed);
+}
+
+// ------------------------------------------------------------------ demo video
+// The AI follows a kit shipped inside Odesk (src-tauri/demo: instructions and the renderer) and
+// speaks with the natural voice downloaded from here. Both are in one folder handed to the
+// conversation; the answers of the form are its first message.
+const DEMO_FIELDS = [
+  ["demoTitle", "title"],
+  ["demoAudience", "audience"],
+  ["demoApps", "apps"],
+  ["demoFlows", "flows"],
+];
+const DEMO_VOICE = { natural: "piper", robotic: "espeak", none: "none" };
+const demoMissing = (m) => !m.title.trim() || !m.flows.trim();
+function demoDraft() {
+  const last = state.prefs.lastDemo || {};
+  return {
+    title: "",
+    audience: "",
+    apps: "",
+    flows: "",
+    lang: last.lang || (state.prefs.lang === "fr" ? "fr" : "en"),
+    voice: last.voice || "natural",
+    outputs: last.outputs || ["subtitled", "clean", "srt", "cards"],
+  };
+}
+/** What this computer has for demo videos (natural voices, ffmpeg); asked again after a download. */
+async function refreshDemoStatus() {
+  state.demoStatus = await invoke("demo_status").catch(() => null);
+  if (wizVisible() && wizStep() === "demo") renderWizard();
+  renderDemoSettings();
+}
+const demoVoiceReady = (lang) => !!state.demoStatus?.piper && !!state.demoStatus.voices.includes(lang);
+function renderWizDemo(d) {
+  const m = d.demo;
+  for (const [id, key] of DEMO_FIELDS) $(`#${id}`).value = m[key];
+  $$("#demoLang button").forEach((b) => b.setAttribute("aria-checked", b.dataset.val === m.lang));
+  $$("#demoVoice button").forEach((b) => b.setAttribute("aria-checked", b.dataset.val === m.voice));
+  $$("#demoOutputs input").forEach((i) => (i.checked = m.outputs.includes(i.dataset.out)));
+  if (state.demoStatus === undefined) {
+    state.demoStatus = null;
+    refreshDemoStatus();
+  }
+  const st = state.demoStatus;
+  const missing = !!st && m.voice === "natural" && !demoVoiceReady(m.lang);
+  $("#demoVoiceState").hidden = !missing;
+  if (missing) $("#demoVoiceMsg").textContent = T("demo.voice_missing");
+  $("#demoTools").hidden = !st || st.ffmpeg;
+  $("#wizNext").disabled = demoMissing(m);
+}
+for (const [id, key] of DEMO_FIELDS)
+  $(`#${id}`).oninput = (e) => {
+    wiz.draft.demo[key] = e.target.value;
+    $("#wizNext").disabled = demoMissing(wiz.draft.demo);
+  };
+$$("#demoLang button").forEach((b) => (b.onclick = () => ((wiz.draft.demo.lang = b.dataset.val), renderWizard())));
+$$("#demoVoice button").forEach((b) => (b.onclick = () => ((wiz.draft.demo.voice = b.dataset.val), renderWizard())));
+$$("#demoOutputs input").forEach(
+  (i) =>
+    (i.onchange = () => {
+      const m = wiz.draft.demo;
+      m.outputs = [...$$("#demoOutputs input")].filter((c) => c.checked).map((c) => c.dataset.out);
+      renderWizard();
+    }),
+);
+$("#demoVoiceGet").onclick = () => getDemoVoice(wiz.draft.demo.lang);
+
+/** Download the natural voice of `lang` in a task terminal, once the user agreed to the download. */
+async function getDemoVoice(lang) {
+  if (!window.confirm(T("demo.voice_confirm", { lang: T(`demo.lang_${lang}`) }))) return;
+  const command = await call("demo_voice_command", { lang }).catch(() => null);
+  if (!command) return;
+  runTask(T("demo.voice_task", { lang: T(`demo.lang_${lang}`) }), command, () => refreshDemoStatus());
+}
+function renderDemoSettings() {
+  const ready = ["fr", "en"].filter(demoVoiceReady).map((l) => T(`demo.lang_${l}`));
+  $("#demoVoiceSub").textContent = ready.length
+    ? T("ui.demo_voice_ready", { langs: ready.join(", ") })
+    : T("ui.demo_voice_none");
+  $("#demoGetFr").hidden = demoVoiceReady("fr");
+  $("#demoGetEn").hidden = demoVoiceReady("en");
+}
+$("#demoGetFr").onclick = () => getDemoVoice("fr");
+$("#demoGetEn").onclick = () => getDemoVoice("en");
+
+async function launchWizDemo(draft) {
+  const m = draft.demo;
+  state.prefs.lastDemo = { lang: m.lang, voice: m.voice, outputs: m.outputs };
+  savePrefs();
+  const kit = await call("demo_prepare").catch(() => null);
+  if (!kit) return;
+  const name = T("demo.folder", { title: m.title.trim() });
+  const cwd = await call("create_conv_folder", { projectsDir: state.prefs.projectsDir || null, name }).catch(() => "");
+  if (!cwd) return;
+  const prompt = T("demo.prompt", {
+    skill: kit.skill,
+    title: m.title.trim(),
+    audience: m.audience.trim() || "—",
+    apps: m.apps.trim() || "—",
+    flows: m.flows.trim(),
+    lang: m.lang,
+    voice: DEMO_VOICE[m.voice],
+    outputs: m.outputs.join(", ") || "subtitled",
+  });
+  state.current = {
+    key: `new-${Date.now()}`,
+    session: null,
+    task: null,
+    draft: { cwd, dirs: [kit.root], model: "", yolo: false, cli: "", db: "", version: "", prompt, files: [] },
+  };
+  await launch();
 }
 
 // ------------------------------------------------------------------ documents of a new conversation
@@ -12475,7 +12599,7 @@ const TABS = [
 ];
 /** What a settings tab loads as it opens: only the awaited ones hold the opening up. */
 const TAB_LOAD = {
-  ui: () => void (syncPrefControls(), loadAiOptions()),
+  ui: () => void (syncPrefControls(), loadAiOptions(), refreshDemoStatus()),
   term: () => (syncPrefControls(), void loadGhosttyThemes()),
   chat: () => syncPrefControls(),
   profiles: () => loadProfilesEditor(),
@@ -12548,6 +12672,7 @@ $$(".overlay").forEach((o) => o.addEventListener("click", (e) => e.target === o 
 $$("#prefTheme button").forEach((b) => (b.onclick = () => setPref("theme", b.dataset.val)));
 $$("#prefLang button").forEach((b) => (b.onclick = () => setPref("lang", b.dataset.val)));
 $("#prefFeeder").onchange = (e) => setPref("feeder", e.target.checked);
+$("#prefDemo").onchange = (e) => setPref("demo", e.target.checked);
 // Ticked later ("forgotten" at setup): the assistant shows the documentation step to run.
 $("#prefDocs").onchange = (e) => {
   setPref("docs", e.target.checked);
