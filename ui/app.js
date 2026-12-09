@@ -6874,7 +6874,7 @@ function initWizDraft(cwd) {
   }
   wiz.mode = "conv";
   wiz.step = 0;
-  wiz.panel = "folder";
+  wiz.panel = "";
   wiz.dirty = false;
   resetWizScan();
   wiz.draft = {
@@ -7266,8 +7266,8 @@ function renderWizard() {
   renderWizNextLabel();
   $("#wizNext").disabled = wiz.mode === "conv" && (wizDbBlocked(d) || wizSecretsBlocked(d));
   $("#wizCancel").hidden = state.terms.size === 0;
-  // Workspace selection stays visible by default in conv mode (and always in task mode).
-  $("#wizFolder").hidden = step === "feed";
+  // For a conversation the workspace is a chip's panel (dashed "New workspace" when empty); a task always shows it.
+  $("#wizFolder").hidden = step === "feed" || (step === "cwd" && wiz.panel !== "folder");
   $("#wizDirsPanel").hidden = wiz.panel !== "dirs";
   if (step !== "cwd") $("#wizSecrets").hidden = true;
   if (step === "feed") {
@@ -7422,11 +7422,18 @@ function wizDbLabel(d) {
 /** The conversation's settings in one line under the message: each chip says the current choice
  * and opens its panel below. */
 function renderWizChips(d) {
+  const folder = d.cwd ? baseName(d.cwd) : T("wiz.chip_new_workspace");
   const n = d.dirs.length;
   const dirs = T(n ? `wiz.chip_dirs_${n === 1 ? "one" : "other"}` : "wiz.chip_add_dirs", { n });
-  const chips = [wizChip("dirs", "folder-plus", dirs, d.dirs.length ? "" : "quiet")];
+  const chips = [
+    wizChip("folder", "folder", folder, d.cwd ? "" : "quiet"),
+    wizChip("dirs", "folder-plus", dirs, d.dirs.length ? "" : "quiet"),
+  ];
   if (wizDbOffered(d)) chips.push(wizChip("db", "database", wizDbLabel(d), wizDbBlocked(d) ? "warn" : ""));
   $("#wizChips").replaceChildren(...chips);
+  $("#wizChips .chip-folder").title = d.cwd
+    ? shortPath(d.cwd)
+    : T("wiz.no_workspace_sub", { projects: shortPath(effectiveProjectsDir() || "~/Documents/Odesk") });
 }
 const syncWizTop = () => ($(".wiz-top").hidden = $(".wiz-mode").hidden && $("#wizAgentRow").hidden);
 /** The AI to start, offered when Settings → Interface → "Conversations from" lists several. */
@@ -7480,6 +7487,7 @@ function renderWizCwd(d) {
       d.newWsOpen = false;
       d.taskUrlOpen = false;
       wiz.dirty = true;
+      if (wiz.panel === "folder") wiz.panel = "";
       renderWizard();
       renderTabs();
     };
