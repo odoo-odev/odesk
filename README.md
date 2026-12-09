@@ -29,8 +29,9 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   autres dossiers et la base ; chacune ouvre son panneau en dessous. Ctrl+Entrée démarre de n'importe où (le
   raccourci est écrit sur Démarrer), avec « Le saviez-vous ? » en dessous.
 - **Espaces de travail & Google Drive** : un espace de travail regroupe fichiers, consignes et mémoire par client ou
-  sujet dans un dossier local, avec un panneau **Fichiers** à côté de la conversation (glisser-déposer, aperçu des
-  images, menu au clic). Un espace de travail peut être lié à un dossier **Google Drive** (en collant son lien ou en
+  sujet dans un dossier local, avec un panneau **Fichiers** à côté de la conversation (glisser-déposer, icônes en
+  couleur par type de fichier, clic pour ouvrir : aperçu des images dans Odesk, les autres fichiers dans leur
+  application habituelle ; clic droit ou bouton ⋮ pour le menu). Un espace de travail peut être lié à un dossier **Google Drive** (en collant son lien ou en
   parcourant Mon Drive / Drives partagés / Partagés avec moi) pour récupérer, envoyer ou synchroniser ses fichiers
   explicitement depuis le panneau Fichiers (nécessite `rclone`, configurable dans Réglages → Interface).
 - **Profils** (Réglages → Profils, ou le `+` au bout des profils de la liste) : un profil regroupe les conversations de

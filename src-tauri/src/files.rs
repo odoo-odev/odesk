@@ -206,7 +206,7 @@ fn mime_and_kind(name: &str, is_dir: bool) -> (&'static str, &'static str) {
         "csv" => ("text/csv", "sheet"),
         "xls" | "xlsx" | "ods" => ("application/vnd.ms-excel", "sheet"),
         "doc" | "docx" | "odt" | "rtf" => ("application/msword", "doc"),
-        "ppt" | "pptx" | "odp" => ("application/vnd.ms-powerpoint", "doc"),
+        "ppt" | "pptx" | "odp" => ("application/vnd.ms-powerpoint", "slides"),
         "md" | "txt" | "log" => ("text/plain", "text"),
         "json" | "xml" | "yaml" | "yml" | "toml" | "html" | "css" | "js" | "ts" | "py" | "rs"
         | "sh" | "sql" => ("text/code", "code"),

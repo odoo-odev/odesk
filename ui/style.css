@@ -6259,11 +6259,33 @@ body.resizing-v .bp-body {
   font: inherit;
   font-size: 12.5px;
 }
-.file-row.kind-folder .file-main svg {
+.ftype {
+  font-size: 17px;
+  color: #8b8d98;
+}
+.ftype-folder {
   color: var(--accent);
 }
-.file-row.kind-image .file-main svg {
-  color: var(--ok, #2e9e62);
+.ftype-pdf {
+  color: #e5484d;
+}
+.ftype-sheet {
+  color: #30a46c;
+}
+.ftype-doc {
+  color: #3e63dd;
+}
+.ftype-slides {
+  color: #f76b15;
+}
+.ftype-image {
+  color: #8e4ec6;
+}
+.ftype-code {
+  color: #12a594;
+}
+.ftype-archive {
+  color: #ad7f00;
 }
 .file-name {
   flex: 1;
@@ -6277,15 +6299,13 @@ body.resizing-v .bp-body {
   color: var(--muted);
   flex: none;
 }
-.file-acts {
-  display: flex;
-  align-items: center;
-  gap: 2px;
+.file-more {
+  flex: none;
   opacity: 0;
   transition: opacity 0.12s;
 }
-.file-row:hover .file-acts,
-.file-row:focus-within .file-acts {
+.file-row:hover .file-more,
+.file-row:focus-within .file-more {
   opacity: 1;
 }
 .icon-btn.xs {

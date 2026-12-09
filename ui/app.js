@@ -171,6 +171,7 @@ const ICONS = {
   eye: '<path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7z"/><circle cx="12" cy="12" r="2.5"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   "arrow-up": '<path d="M12 20V5M6 11l6-6 6 6"/>',
+  more: '<circle cx="12" cy="5.5" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="18.5" r="1.3"/>',
   // agents
   claude: '<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9"/>',
   copilot:
@@ -5794,7 +5795,29 @@ async function openInEditor(dir) {
 // ------------------------------------------------------------------ workspace files panel
 const filesp = { dir: "", sub: "", showHidden: false, items: [], link: null, syncing: false, seq: 0, poll: 0 };
 const filesDockOpen = () => !$("#filesPanel").hidden;
-const FILE_KIND_ICON = { folder: "folder", image: "image", code: "code" };
+// A solid page, coloured by kind (CSS .ftype-*), with a white glyph telling the kind apart.
+const FILE_PAGE =
+  '<path d="M14 2.5H6.5a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V8z" fill="currentColor" stroke="none"/>' +
+  '<path d="M14 2.5V8h5.5" stroke="#fff" stroke-opacity=".6" stroke-width="1.3"/>';
+const FILE_LINES = '<path d="M8 12.5h8M8 15.5h8M8 18.5h5"/>';
+const FILE_GLYPH = {
+  sheet: '<rect x="7.5" y="11.5" width="9" height="7.5" rx=".6"/><path d="M7.5 15.2h9M11.5 11.5V19"/>',
+  slides: '<rect x="7.5" y="12" width="9" height="6" rx=".6"/>',
+  code: '<path d="M10 12.5l-2.3 2.8 2.3 2.8M14 12.5l2.3 2.8-2.3 2.8"/>',
+  archive: '<path d="M12 4v1.5M12 7.5V9M12 11v1.5"/><rect x="10.3" y="14" width="3.4" height="4.5" rx=".6"/>',
+  image: '<circle cx="9.6" cy="12.6" r="1.2"/><path d="M7.5 19l3.3-3.3 2 2 2.2-2.7 1.5 4"/>',
+};
+const FILE_FOLDER =
+  '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="currentColor" stroke="none"/>';
+/** The coloured icon of a file of the files panel, by its kind (folder, pdf, sheet, doc, …). */
+function fileTypeIcon(kind) {
+  const glyph = FILE_GLYPH[kind] || FILE_LINES;
+  const svg = svgIcon("file");
+  svg.innerHTML = kind === "folder" ? FILE_FOLDER : `${FILE_PAGE}<g stroke="#fff" stroke-width="1.5">${glyph}</g>`;
+  const e = el("span", `ic ftype ftype-${kind}`);
+  e.append(svg);
+  return e;
+}
 function formatFileSize(bytes) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -5880,20 +5903,27 @@ async function deleteWorkspaceItem(item) {
     toast(String(err), true);
   }
 }
-function showWorkspaceFileMenu(item, anchor) {
+/** Open a folder of the panel, preview an image in Odesk, or open any other file in its usual app. */
+function openWorkspaceItem(item) {
+  if (item.isDir) {
+    filesp.sub = item.relPath;
+    closeFilePreview();
+    return refreshFilesPanel();
+  }
+  if (item.kind === "image") return previewWorkspaceImage(item);
+  openWorkspaceFileExternally(item);
+}
+function openWorkspaceFileExternally(item) {
+  invoke("open_workspace_file", { dir: filesp.dir, relPath: item.relPath }).catch((e) => toast(String(e), true));
+}
+/** The menu of a row: from its ⋮ button (`anchor`) or a right click (`x`, `y`). */
+function showWorkspaceFileMenu(item, anchor, x, y) {
+  const file = !item.isDir;
   showMenu(
     [
-      [T("files.mention"), "", () => mentionWorkspaceFile(item.relPath), "paperclip"],
+      file && [T("files.mention"), "", () => mentionWorkspaceFile(item.relPath), "paperclip"],
       item.kind === "image" && [T("files.preview"), "", () => previewWorkspaceImage(item), "image"],
-      [
-        T("files.open"),
-        "",
-        () =>
-          invoke("open_workspace_file", { dir: filesp.dir, relPath: item.relPath }).catch((e) =>
-            toast(String(e), true),
-          ),
-        "external",
-      ],
+      file && [T("files.open"), "", () => openWorkspaceFileExternally(item), "external"],
       [
         T("files.reveal"),
         "",
@@ -5904,6 +5934,8 @@ function showWorkspaceFileMenu(item, anchor) {
       [T("files.delete"), "", () => deleteWorkspaceItem(item), "trash"],
     ],
     anchor,
+    x,
+    y,
   );
 }
 function fileRowEl(item) {
@@ -5911,49 +5943,25 @@ function fileRowEl(item) {
   const main = el("button", "file-main");
   main.type = "button";
   main.title = `${item.name} (${item.mime})`;
-  const ic = icon(FILE_KIND_ICON[item.kind] || "file");
   const name = el("span", "file-name", item.name);
   const meta = el("span", "file-meta", item.isDir ? "" : formatFileSize(item.size));
-  main.append(ic, name, meta);
-  main.onclick = (e) => {
-    if (item.isDir) {
-      filesp.sub = item.relPath;
-      closeFilePreview();
-      refreshFilesPanel();
-    } else {
-      e.stopPropagation();
-      showWorkspaceFileMenu(item, main);
-    }
-  };
-  const acts = el("span", "file-acts");
-  if (!item.isDir) {
-    const mention = el("button", "icon-btn xs", "@");
-    mention.type = "button";
-    mention.title = T("files.mention");
-    mention.onclick = (e) => {
-      e.stopPropagation();
-      mentionWorkspaceFile(item.relPath);
-    };
-    acts.append(mention);
-  }
-  const reveal = el("button", "icon-btn xs");
-  reveal.type = "button";
-  reveal.append(icon("folder"));
-  reveal.title = T("files.reveal");
-  reveal.onclick = (e) => {
+  main.append(fileTypeIcon(item.kind), name, meta);
+  main.onclick = () => openWorkspaceItem(item);
+  li.oncontextmenu = (e) => {
+    e.preventDefault();
     e.stopPropagation();
-    invoke("reveal_path", { path: item.path }).catch((err) => toast(String(err), true));
+    showWorkspaceFileMenu(item, null, e.clientX, e.clientY);
   };
-  const del = el("button", "icon-btn xs");
-  del.type = "button";
-  del.append(icon("trash"));
-  del.title = T("files.delete");
-  del.onclick = (e) => {
+  const more = el("button", "icon-btn xs file-more");
+  more.type = "button";
+  more.append(icon("more"));
+  more.title = T("files.more");
+  more.setAttribute("aria-haspopup", "menu");
+  more.onclick = (e) => {
     e.stopPropagation();
-    deleteWorkspaceItem(item);
+    showWorkspaceFileMenu(item, more);
   };
-  acts.append(reveal, del);
-  li.append(main, acts);
+  li.append(main, more);
   return li;
 }
 async function refreshFilesPanel(resetSub = false) {
