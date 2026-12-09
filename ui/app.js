@@ -7422,18 +7422,11 @@ function wizDbLabel(d) {
 /** The conversation's settings in one line under the message: each chip says the current choice
  * and opens its panel below. */
 function renderWizChips(d) {
-  const folder = d.cwd ? baseName(d.cwd) : T("wiz.no_workspace");
   const n = d.dirs.length;
   const dirs = T(n ? `wiz.chip_dirs_${n === 1 ? "one" : "other"}` : "wiz.chip_add_dirs", { n });
-  const chips = [
-    wizChip("folder", "folder", folder, d.cwd ? "" : "quiet"),
-    wizChip("dirs", "folder-plus", dirs, d.dirs.length ? "" : "quiet"),
-  ];
+  const chips = [wizChip("dirs", "folder-plus", dirs, d.dirs.length ? "" : "quiet")];
   if (wizDbOffered(d)) chips.push(wizChip("db", "database", wizDbLabel(d), wizDbBlocked(d) ? "warn" : ""));
   $("#wizChips").replaceChildren(...chips);
-  $("#wizChips .chip-folder").title = d.cwd
-    ? shortPath(d.cwd)
-    : T("wiz.no_workspace_sub", { projects: shortPath(effectiveProjectsDir() || "~/Documents/Odesk") });
 }
 const syncWizTop = () => ($(".wiz-top").hidden = $(".wiz-mode").hidden && $("#wizAgentRow").hidden);
 /** The AI to start, offered when Settings → Interface → "Conversations from" lists several. */
@@ -7472,11 +7465,9 @@ function renderWizCwd(d) {
   const task = isTaskMode();
   $("#wizCwdHint").textContent = T(task ? "wiz.cwd_hint_task" : "wiz.cwd_hint");
   const projectsLabel = shortPath(effectiveProjectsDir() || "~/Documents/Odesk");
-  const options = task
-    ? []
-    : [{ v: "", b: T("wiz.no_workspace"), s: T("wiz.no_workspace_sub", { projects: projectsLabel }) }];
+  const options = [];
   if (d.cwd && isStandaloneCwd(d.cwd)) d.cwd = "";
-  for (const f of recentFolders(6).slice(0, 5)) options.push({ v: f, b: baseName(f), s: shortPath(f) });
+  for (const f of recentFolders(6).slice(0, 6)) options.push({ v: f, b: baseName(f), s: shortPath(f) });
   if (d.cwd && !options.some((o) => o.v === d.cwd)) options.push({ v: d.cwd, b: baseName(d.cwd), s: shortPath(d.cwd) });
   for (const o of options) {
     const c = el("button", "choice");
@@ -7485,7 +7476,7 @@ function renderWizCwd(d) {
     c.append(el("b", "", o.b));
     c.title = o.s;
     c.onclick = () => {
-      setWizCwd(d, o.v);
+      setWizCwd(d, !task && o.v === d.cwd ? "" : o.v);
       d.newWsOpen = false;
       d.taskUrlOpen = false;
       wiz.dirty = true;

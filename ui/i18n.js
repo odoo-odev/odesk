@@ -481,7 +481,7 @@ const I18N = {
     "wiz.title": "New conversation",
     "wiz.step_cwd": "Workspace",
     "wiz.cwd_hint":
-      "Pick a project to group conversations and share files & memory, or leave empty for an isolated folder.",
+      "Optional — pick a workspace to share files and memory across conversations (click again to clear).",
     "wiz.cwd_required": "Pick a workspace first: odev runs the task in it.",
     "wiz.cwd_hint_task":
       "odev runs in this folder: the client's repository for an analysis, where the module is written for a scaffold.",
@@ -1748,7 +1748,7 @@ const I18N = {
     "wiz.title": "Nouvelle conversation",
     "wiz.step_cwd": "Espace de travail",
     "wiz.cwd_hint":
-      "Choisissez un projet pour regrouper les discussions, fichiers et mémoire, ou laissez vide pour un dossier isolé.",
+      "Facultatif — choisissez un espace pour partager fichiers et mémoire entre discussions (recliquez pour retirer).",
     "wiz.cwd_required": "Choisissez d'abord un espace de travail : odev y lance la tâche.",
     "wiz.cwd_hint_task":
       "odev s'exécute dans ce dossier : le dépôt du client pour une analyse, l'endroit où le module est écrit pour un scaffold.",
