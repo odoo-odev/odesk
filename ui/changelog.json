@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.28.0",
+    "date": "2026-12-09",
+    "items": [
+      {
+        "en": "Workspaces: pick or create a workspace in New conversation to keep files, instructions and memory together per client or topic; leaving it empty starts an isolated conversation automatically (stored in your configurable Projects folder) instead of sharing one common folder",
+        "fr": "Espaces de travail : choisissez ou créez un espace dans Nouvelle conversation pour regrouper fichiers, consignes et mémoire par client ou sujet ; laisser vide démarre automatiquement une conversation isolée (dans votre dossier Projets configurable) au lieu d'un dossier commun"
+      },
+      {
+        "en": "Files panel: a new Files button opens a file browser beside the conversation, with drag and drop, image previews, and a click menu to mention a file in the conversation, open it, or show it in your file manager",
+        "fr": "Panneau Fichiers : un nouveau bouton Fichiers ouvre un explorateur à côté de la conversation, avec glisser-déposer, aperçu des images et menu au clic pour taguer un fichier dans la discussion, l'ouvrir ou l'afficher dans vos fichiers"
+      },
+      {
+        "en": "Returning to an open conversation tab now keeps your scroll position instead of jumping back to the top",
+        "fr": "Revenir sur un onglet de conversation ouvert conserve maintenant votre position de défilement au lieu de remonter tout en haut"
+      }
+    ]
+  },
+  {
     "version": "0.27.2",
     "date": "2026-12-08",
     "items": [
