@@ -118,6 +118,16 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   construire, et n'écrit rien avant votre accord. Une tâche copiée depuis le navigateur est écrite par d'autres : odev la
   donne à l'IA comme un fichier à lire, pas comme vos instructions, et pendant ces sessions GitHub est en lecture seule et
   chaque commande demande votre accord.
+- **Vidéo de démo** (flèche ▾ à côté de `+` → Vidéo de démo ; désactivable dans Réglages → Interface → Outils Odoo) :
+  décrire la démo avec ses mots (titre, public, applications et produits, ce qu'il faut montrer, langue, voix,
+  fichiers voulus). L'IA prépare une base Odoo avec des données crédibles, écrit un scénario modifiable
+  (`demo/demo.yaml`), le vérifie puis enregistre la vidéo : curseur visible, éléments mis en évidence, écrans de titre
+  et de résumé, voix off et sous-titres. Fichiers dans `demo/out/` : vidéo sous-titrée, vidéo sans sous-titres,
+  sous-titres `.srt`, voix seule `.wav`, au choix ; on demande ensuite des changements en langage courant (« plus
+  lent », « en anglais », « sans sous-titres ») et elle refait la vidéo. **Voix naturelle** (Piper, hors ligne) : à
+  télécharger une fois par langue, français ou anglais (~90 Mo, chaque fichier vérifié), depuis Réglages → Interface →
+  Outils Odoo ou depuis le formulaire ; sans elle, voix robotique (espeak-ng, ou celle de macOS), sinon sous-titres
+  seuls. Nécessite `ffmpeg`. Le panneau Fichiers reconnaît vidéos, sons et sous-titres.
 - **Terminal intégré** qui lance `odev ai`, donc le sandbox bwrap / seatbelt d'odev ; dossiers ajoutés par conversation (le **+** du panneau Fichiers : le dossier principal, verrouillé, puis ceux ajoutés ; un clic droit ou le **⋯** d'un dossier ajouté le retire, ou ouvre la page de son dépôt (GitHub, Forgejo…) ; le bouton **Dossiers** en donne le nombre) ; une nouvelle conversation, l'analyse et le scaffold d'une tâche acceptent des documents (PDF,
   captures…), copiés hors du dossier de travail (pas de risque de les commiter) et ouverts à l'agent (`-d`), gardés avec
   la conversation (une relance les rouvre) et supprimés après 30 jours sans usage. Une description copiée depuis Odoo est signalée dans l'assistant, avec le n° de la tâche quand le
@@ -308,6 +318,7 @@ ou `xattr -dr com.apple.quarantine "/Applications/Odesk.app"`.
 | Liens Google Drive          | `~/.config/odev-desk/drive-links.json` (dossiers Google Drive liés à des dossiers locaux, synchronisés via `rclone`, et état des fichiers Drive à la dernière synchronisation)                                                                            |
 | Documents joints            | `~/.local/share/odesk/attachments/<horodatage>/` (joints à une conversation ou une tâche ; supprimés après 30 jours)                                                                                                                                      |
 | Images collées              | `~/.local/share/odesk/clipboard/<conversation>/` (l'image collée, lisible par l'IA 30 secondes ; dossier supprimé après 30 jours)                                                                                                                         |
+| Vidéos de démo              | `~/.local/share/odesk-demo/` (macOS : `~/Library/Application Support/odesk-demo/`) : consignes de l'IA, enregistreur et voix naturelle                                                                                                                    |
 | Instructions globales       | `~/.agents/` (dépôt git local pour `AGENTS.md` et ses fichiers ; sauvegarde de migration dans `~/.config/odev-desk/claude-md-history/`)                                                                                                                   |
 | Commandes autorisées        | `~/.config/odev-desk/trusted-commands.json` (modèles de lanceur, d'éditeur, de dossier, de navigateur acceptés)                                                                                                                                           |
 | Journal de sécurité         | `~/.config/odev-desk/audit.jsonl` (réponses réseau, pushs, analyses de secrets ; réglages > Journal ; tourne à 2 Mo)                                                                                                                                      |
