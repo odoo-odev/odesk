@@ -248,7 +248,7 @@ const OLD_DEFAULT_LAUNCHERS = [
   "odev ai [--resume {id}] [-d {dirs}] [--model {model}] [{db}] [-V {version}] [{prompt}]",
 ];
 const PREF_DEFAULTS = {
-  group: "date",
+  group: "folder",
   sort: "recent",
   path: "repo",
   sideWidth: 290,
