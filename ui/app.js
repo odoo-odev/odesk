@@ -3117,11 +3117,14 @@ function acknowledgeTerm(t) {
 }
 
 function focusTerm(t) {
-  t.fit.fit();
+  // Restore scroll before fit(): WebKitGTK resets viewportY to 0 while hidden, so fitting first
+  // would snapshot savedLine = 0 and schedule a rAF that scrolls the terminal back to the top.
   if (t.scrollLine == null) t.term.scrollToBottom();
-  else t.term.scrollToLine(t.scrollLine);
+  else t.term.scrollToLine(Math.min(t.scrollLine, t.term.buffer.active.baseY));
+  t.fit.fit();
   t.term.refresh(0, t.term.rows - 1);
-  t.term.focus();
+  if (t.term.textarea) t.term.textarea.focus({ preventScroll: true });
+  else t.term.focus();
 }
 
 /** Shown from a tab, Ctrl+Tab or elsewhere: the list follows, as VS Code's explorer does. */
@@ -6967,7 +6970,13 @@ function focusWizard() {
   wiz.active = true;
   applyBrand();
   renderProfileBadge();
-  for (const t of state.terms.values()) t.el.hidden = true;
+  for (const t of state.terms.values()) {
+    if (!t.el.hidden) {
+      const buf = t.term.buffer.active;
+      t.scrollLine = buf.viewportY >= buf.baseY - 1 ? null : buf.viewportY;
+    }
+    t.el.hidden = true;
+  }
   $("#empty").hidden = false;
   $("#termSecGate").hidden = true;
   renderWizard();
