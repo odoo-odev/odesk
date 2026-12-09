@@ -8871,7 +8871,7 @@ function syncConvBar() {
   const inBar = !!state.prefs.headIcons && document.body.classList.contains("tabs-mode");
   if (inBar) {
     $("#convBarPills").append($("#status"), $("#yoloPill"));
-    $("#convBarActions").append($("#dirsBtn"), $("#instrBtn"), $("#quickPush"), $("#filesBtn"), $("#gitBtn"));
+    $("#convBarActions").append($("#dirsBtn"), $("#instrBtn"), $("#filesBtn"), $("#gitBtn"), $("#quickPush"));
     const cwd = currentCwd();
     const cwdEl = $("#convCwd");
     const cmd = state.current && state.terms.get(state.current.key)?.launchCmd;
@@ -8882,7 +8882,7 @@ function syncConvBar() {
     const ttlWrap = $(".chat-head .ttl-wrap");
     if (ttlWrap) ttlWrap.after($("#status"), $("#yoloPill"), $("#dirsBtn"), $("#instrBtn"));
     const addFile = $("#addFileBtn");
-    if (addFile) addFile.after($("#quickPush"), $("#filesBtn"), $("#gitBtn"));
+    if (addFile) addFile.after($("#filesBtn"), $("#gitBtn"), $("#quickPush"));
   }
   bar.hidden = !inBar || !state.current || wiz.active;
 }
