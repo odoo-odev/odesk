@@ -6060,11 +6060,20 @@ $("#filesResizer").addEventListener("pointerdown", (e) => {
 
 // ------------------------------------------------------------------ Google Drive workspace sync
 const gdrive = { status: null, busy: false, scope: "my_drive", crumbs: [], folders: [] };
-function setWizDriveStatus(msg, isErr = false) {
+function setWizDriveStatus(msg, { isErr = false, busy = false } = {}) {
   const elMsg = $("#wizDriveStatus");
-  elMsg.textContent = msg || "";
+  elMsg.replaceChildren();
   elMsg.hidden = !msg;
   elMsg.classList.toggle("warn-text", isErr);
+  elMsg.classList.toggle("is-busy", busy);
+  if (!msg) return;
+  if (busy) elMsg.append(el("span", "drive-spin"));
+  elMsg.append(el("span", "", msg));
+}
+function setDriveBusy(busy) {
+  gdrive.busy = busy;
+  $("#wizDriveBrowser")?.classList.toggle("is-busy", busy);
+  $$("#wizDrivePanel button").forEach((b) => (b.disabled = busy));
 }
 async function refreshWizDriveStatus(autoBrowse = false) {
   gdrive.status = await invoke("gdrive_status").catch(() => ({ rcloneAvailable: false, remotes: [] }));
@@ -6146,9 +6155,9 @@ async function syncDriveFolder(folderInput, name = null) {
   const d = wiz.draft;
   if (!d || gdrive.busy) return;
   const remote = activeDriveRemote();
-  if (!remote || !folderInput) return setWizDriveStatus(T("drive.need_fields"), true);
-  gdrive.busy = true;
-  setWizDriveStatus(T("drive.syncing"));
+  if (!remote || !folderInput) return setWizDriveStatus(T("drive.need_fields"), { isErr: true });
+  setDriveBusy(true);
+  setWizDriveStatus(name ? T("drive.syncing_name", { name }) : T("drive.syncing"), { busy: true });
   try {
     const res = await invoke("gdrive_link_workspace", {
       projectsDir: state.prefs.projectsDir || null,
@@ -6165,22 +6174,25 @@ async function syncDriveFolder(folderInput, name = null) {
     renderTabs();
     toast(T("drive.synced", { name: res.link.name }));
   } catch (e) {
-    setWizDriveStatus(String(e), true);
+    setWizDriveStatus(String(e), { isErr: true });
   } finally {
-    gdrive.busy = false;
+    setDriveBusy(false);
   }
 }
 async function browseDriveFolder(parentId, nextCrumbs) {
   const remote = activeDriveRemote();
   if (!remote) return;
-  setWizDriveStatus(T("drive.loading"));
+  setDriveBusy(true);
+  setWizDriveStatus(T("drive.loading"), { busy: true });
   try {
     gdrive.folders = await invoke("gdrive_list_folders", { remote, scope: gdrive.scope, parentId });
     gdrive.crumbs = nextCrumbs;
     renderDriveBrowser();
     setWizDriveStatus("");
   } catch (e) {
-    setWizDriveStatus(String(e), true);
+    setWizDriveStatus(String(e), { isErr: true });
+  } finally {
+    setDriveBusy(false);
   }
 }
 function renderDriveSettings() {
@@ -6227,8 +6239,8 @@ $("#prefDriveAdd").onclick = async () => {
 };
 $("#wizDriveConnect").onclick = async () => {
   if (gdrive.busy) return;
-  gdrive.busy = true;
-  setWizDriveStatus(T("drive.connecting"));
+  setDriveBusy(true);
+  setWizDriveStatus(T("drive.connecting"), { busy: true });
   const count = (gdrive.status?.remotes || []).length;
   const remote = count ? `odesk-gdrive-${count + 1}` : "odesk-gdrive";
   try {
@@ -6240,9 +6252,9 @@ $("#wizDriveConnect").onclick = async () => {
     setWizDriveStatus("");
     renderWizDrivePanel();
   } catch (e) {
-    setWizDriveStatus(String(e), true);
+    setWizDriveStatus(String(e), { isErr: true });
   } finally {
-    gdrive.busy = false;
+    setDriveBusy(false);
   }
 };
 $$("#wizDriveScope button").forEach((b) => {
@@ -7936,7 +7948,7 @@ $("#wizNext").onclick = async () => {
   if (mode === "conv" && !draft.cwd && draft.driveOpen && isDriveUrlInput($("#wizDriveFilter").value.trim())) {
     const remote = activeDriveRemote();
     const folderInput = $("#wizDriveFilter").value.trim();
-    setWizDriveStatus(T("drive.syncing"));
+    setWizDriveStatus(T("drive.syncing"), { busy: true });
     try {
       const res = await invoke("gdrive_link_workspace", {
         projectsDir: state.prefs.projectsDir || null,
@@ -7948,7 +7960,7 @@ $("#wizNext").onclick = async () => {
       draft.driveOpen = false;
       setWizDriveStatus("");
     } catch (e) {
-      setWizDriveStatus(String(e), true);
+      setWizDriveStatus(String(e), { isErr: true });
       return;
     }
   }

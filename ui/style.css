@@ -6372,3 +6372,35 @@ body.resizing-v .bp-body {
 .drive-item:hover {
   background: var(--hover);
 }
+.drive-browser.is-busy .drive-list {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.drive-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0;
+  padding: 6px 8px;
+  border-radius: 5px;
+  font-size: 12px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--fg);
+}
+.drive-status.warn-text {
+  background: color-mix(in srgb, var(--warn, #b45309) 12%, transparent);
+}
+.drive-spin {
+  width: 13px;
+  height: 13px;
+  border: 2px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  flex: none;
+  animation: drive-rot 0.7s linear infinite;
+}
+@keyframes drive-rot {
+  to {
+    transform: rotate(360deg);
+  }
+}
