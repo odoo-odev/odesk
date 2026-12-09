@@ -5793,7 +5793,19 @@ async function openInEditor(dir) {
 }
 
 // ------------------------------------------------------------------ workspace files panel
-const filesp = { dir: "", sub: "", showHidden: false, items: [], link: null, syncing: false, seq: 0, poll: 0 };
+// `roots`: the conversation's folders, its own first; `dir` the one shown ("" lists them all).
+const filesp = {
+  dir: "",
+  main: "",
+  roots: [],
+  sub: "",
+  showHidden: false,
+  items: [],
+  link: null,
+  syncing: false,
+  seq: 0,
+  poll: 0,
+};
 const filesDockOpen = () => !$("#filesPanel").hidden;
 // A solid page, coloured by kind (CSS .ftype-*), with a white glyph telling the kind apart.
 const FILE_PAGE =
@@ -5851,9 +5863,27 @@ function closeFilePreview() {
   $("#filesPreview").hidden = true;
   $("#filesPreviewImg").src = "";
 }
+function filesCrumb(label, title, onclick) {
+  const b = el("button", "crumb", label);
+  b.type = "button";
+  if (title) b.title = title;
+  b.onclick = onclick;
+  return b;
+}
 function renderFilesCrumbs() {
   const box = $("#filesCrumbs");
   box.replaceChildren();
+  if (filesp.roots.length > 1) {
+    const all = () => {
+      filesp.dir = "";
+      filesp.sub = "";
+      closeFilePreview();
+      refreshFilesPanel();
+    };
+    box.append(filesCrumb(T("files.roots", { n: filesp.roots.length }), "", all));
+    if (!filesp.dir) return;
+    box.append(el("span", "crumb-sep", "/"));
+  }
   const rootBtn = el("button", "crumb", baseName(filesp.dir) || T("files.root"));
   rootBtn.type = "button";
   rootBtn.title = filesp.dir;
@@ -5877,11 +5907,13 @@ function renderFilesCrumbs() {
     box.append(b);
   }
 }
-function mentionWorkspaceFile(relPath) {
+/** Mention a file: by its path in the conversation's own folder, by its full path in another one. */
+function mentionWorkspaceFile(item) {
   const cur = state.current;
   const t = cur && state.terms.get(cur.key);
   if (!t?.alive) return toast(T("file.not_running"), true);
-  invoke("pty_write", { id: safeKey(t.respawnKey || cur.key), data: `@${relPath} ` }).catch(() => {});
+  const ref = filesp.dir === filesp.main ? item.relPath : item.path;
+  invoke("pty_write", { id: safeKey(t.respawnKey || cur.key), data: `@${ref} ` }).catch(() => {});
   t.term.focus();
 }
 async function previewWorkspaceImage(item) {
@@ -5921,7 +5953,7 @@ function showWorkspaceFileMenu(item, anchor, x, y) {
   const file = !item.isDir;
   showMenu(
     [
-      file && [T("files.mention"), "", () => mentionWorkspaceFile(item.relPath), "paperclip"],
+      file && [T("files.mention"), "", () => mentionWorkspaceFile(item), "paperclip"],
       item.kind === "image" && [T("files.preview"), "", () => previewWorkspaceImage(item), "image"],
       file && [T("files.open"), "", () => openWorkspaceFileExternally(item), "external"],
       [
@@ -5964,20 +5996,61 @@ function fileRowEl(item) {
   li.append(main, more);
   return li;
 }
-async function refreshFilesPanel(resetSub = false) {
-  if (!filesDockOpen()) return;
-  const dir = (await conversationDir()) || "";
-  if (resetSub && dir !== filesp.dir) {
+/** One row per folder of the conversation, when it has several. */
+function fileRootRowEl(root) {
+  const li = el("li", "file-row kind-folder");
+  const main = el("button", "file-main");
+  main.type = "button";
+  main.title = root;
+  main.append(
+    fileTypeIcon("folder"),
+    el("span", "file-name", baseName(root)),
+    el("span", "file-meta", shortPath(root)),
+  );
+  main.onclick = () => {
+    filesp.dir = root;
+    filesp.sub = "";
+    refreshFilesPanel();
+  };
+  li.oncontextmenu = (e) => {
+    e.preventDefault();
+    const reveal = () => invoke("reveal_path", { path: root }).catch((err) => toast(String(err), true));
+    showMenu([[T("files.reveal"), "", reveal, "folder"]], null, e.clientX, e.clientY);
+  };
+  li.append(main);
+  return li;
+}
+/** The conversation's folders: its own (where the agent really is), then its extra ones. */
+async function filesRoots() {
+  const main = (await conversationDir()) || "";
+  const own = curCwd();
+  const extra = convFolders().filter((d) => d !== own);
+  return { main, roots: [...new Set([main, ...extra].filter(Boolean))] };
+}
+/** Follow the open conversation: back to its own folder when it changed or a folder left it. */
+function syncFilesRoot(main, roots, resetSub) {
+  const moved = main !== filesp.main;
+  filesp.main = main;
+  filesp.roots = roots;
+  if ((resetSub && moved) || (filesp.dir && !roots.includes(filesp.dir)) || (!filesp.dir && roots.length < 2)) {
+    filesp.dir = main;
     filesp.sub = "";
     closeFilePreview();
   }
-  filesp.dir = dir;
+}
+async function refreshFilesPanel(resetSub = false) {
+  if (!filesDockOpen()) return;
+  const { main, roots } = await filesRoots();
+  syncFilesRoot(main, roots, resetSub);
+  const dir = filesp.dir;
   renderFilesCrumbs();
   refreshFilesDriveBar(dir);
   const list = $("#filesList");
   if (!dir) {
-    filesp.items = [];
-    list.replaceChildren(el("li", "hint files-empty", T("files.no_dir")));
+    filesp.items = roots.length > 1 ? roots : [];
+    list.replaceChildren(
+      ...(filesp.items.length ? roots.map(fileRootRowEl) : [el("li", "hint files-empty", T("files.no_dir"))]),
+    );
     return updateFilesButton();
   }
   const seq = ++filesp.seq;

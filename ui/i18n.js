@@ -622,6 +622,7 @@ const I18N = {
     "files.more": "More actions",
     "files.empty": "No files yet. Drop files here or click + to add some.",
     "files.no_dir": "No folder for this conversation.",
+    "files.roots": "All folders ({n})",
     "drive.btn": "Google Drive…",
     "drive.badge": "Google Drive",
     "drive.setup_oauth":
@@ -1941,6 +1942,7 @@ const I18N = {
     "files.more": "Plus d'actions",
     "files.empty": "Aucun fichier pour l'instant. Glissez des fichiers ici ou cliquez sur +.",
     "files.no_dir": "Aucun dossier pour cette conversation.",
+    "files.roots": "Tous les dossiers ({n})",
     "drive.btn": "Google Drive…",
     "drive.badge": "Google Drive",
     "drive.setup_oauth":
