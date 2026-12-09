@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.28.1",
+    "date": "2026-12-09",
+    "items": [
+      {
+        "en": "Files panel: each file has a coloured icon for its type (PDF red, spreadsheet green, document blue…); a click opens it (images in Odesk, other files in their usual app), and a right click or the ⋮ button shows its menu",
+        "fr": "Panneau Fichiers : chaque fichier a une icône en couleur selon son type (PDF rouge, tableur vert, document bleu…) ; un clic l'ouvre (les images dans Odesk, les autres fichiers dans leur application habituelle), et un clic droit ou le bouton ⋮ affiche son menu"
+      },
+      {
+        "en": "The Push button now sits after the Git button",
+        "fr": "Le bouton Push est maintenant placé après le bouton Git"
+      }
+    ]
+  },
+  {
     "version": "0.28.0",
     "date": "2026-12-09",
     "items": [
