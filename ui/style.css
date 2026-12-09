@@ -6293,3 +6293,18 @@ body.resizing-v .bp-body {
   height: 22px;
   font-size: 11px;
 }
+.files-panel.drop-over {
+  outline: 2px dashed var(--accent);
+  outline-offset: -4px;
+  background: color-mix(in srgb, var(--accent) 6%, var(--panel));
+}
+.wiz-warn {
+  margin: 0 0 8px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--warn, #b45309);
+  background: color-mix(in srgb, var(--warn, #b45309) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warn, #b45309) 28%, transparent);
+}

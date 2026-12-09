@@ -5865,6 +5865,41 @@ async function previewWorkspaceImage(item) {
     toast(String(e), true);
   }
 }
+async function deleteWorkspaceItem(item) {
+  if (!window.confirm(T("files.delete_confirm", { name: item.name }))) return;
+  try {
+    await invoke("delete_workspace_file", { dir: filesp.dir, relPath: item.relPath });
+    refreshFilesPanel();
+  } catch (err) {
+    toast(String(err), true);
+  }
+}
+function showWorkspaceFileMenu(item, anchor) {
+  showMenu(
+    [
+      [T("files.mention"), "", () => mentionWorkspaceFile(item.relPath), "paperclip"],
+      item.kind === "image" && [T("files.preview"), "", () => previewWorkspaceImage(item), "image"],
+      [
+        T("files.open"),
+        "",
+        () =>
+          invoke("open_workspace_file", { dir: filesp.dir, relPath: item.relPath }).catch((e) =>
+            toast(String(e), true),
+          ),
+        "external",
+      ],
+      [
+        T("files.reveal"),
+        "",
+        () => invoke("reveal_path", { path: item.path }).catch((e) => toast(String(e), true)),
+        "folder",
+      ],
+      "-",
+      [T("files.delete"), "", () => deleteWorkspaceItem(item), "trash"],
+    ],
+    anchor,
+  );
+}
 function fileRowEl(item) {
   const li = el("li", `file-row kind-${item.kind}`);
   const main = el("button", "file-main");
@@ -5874,15 +5909,14 @@ function fileRowEl(item) {
   const name = el("span", "file-name", item.name);
   const meta = el("span", "file-meta", item.isDir ? "" : formatFileSize(item.size));
   main.append(ic, name, meta);
-  main.onclick = () => {
+  main.onclick = (e) => {
     if (item.isDir) {
       filesp.sub = item.relPath;
       closeFilePreview();
       refreshFilesPanel();
-    } else if (item.kind === "image") {
-      previewWorkspaceImage(item);
     } else {
-      invoke("open_workspace_file", { dir: filesp.dir, relPath: item.relPath }).catch((e) => toast(String(e), true));
+      e.stopPropagation();
+      showWorkspaceFileMenu(item, main);
     }
   };
   const acts = el("span", "file-acts");
@@ -5894,17 +5928,7 @@ function fileRowEl(item) {
       e.stopPropagation();
       mentionWorkspaceFile(item.relPath);
     };
-    const open = el("button", "icon-btn xs");
-    open.type = "button";
-    open.append(icon("external"));
-    open.title = T("files.open");
-    open.onclick = (e) => {
-      e.stopPropagation();
-      invoke("open_workspace_file", { dir: filesp.dir, relPath: item.relPath }).catch((err) =>
-        toast(String(err), true),
-      );
-    };
-    acts.append(mention, open);
+    acts.append(mention);
   }
   const reveal = el("button", "icon-btn xs");
   reveal.type = "button";
@@ -5918,15 +5942,9 @@ function fileRowEl(item) {
   del.type = "button";
   del.append(icon("trash"));
   del.title = T("files.delete");
-  del.onclick = async (e) => {
+  del.onclick = (e) => {
     e.stopPropagation();
-    if (!window.confirm(T("files.delete_confirm", { name: item.name }))) return;
-    try {
-      await invoke("delete_workspace_file", { dir: filesp.dir, relPath: item.relPath });
-      refreshFilesPanel();
-    } catch (err) {
-      toast(String(err), true);
-    }
+    deleteWorkspaceItem(item);
   };
   acts.append(reveal, del);
   li.append(main, acts);
@@ -5981,15 +5999,35 @@ $("#filesReveal").onclick = () => {
   const path = filesp.sub ? `${filesp.dir}/${filesp.sub}` : filesp.dir;
   invoke("reveal_path", { path }).catch((e) => toast(String(e), true));
 };
+async function addFilesToFilesPanel(paths) {
+  if (!filesp.dir || !paths?.length) return;
+  const target = filesp.sub ? `${filesp.dir}/${filesp.sub}` : filesp.dir;
+  let added = 0;
+  for (const src of paths) {
+    try {
+      await invoke("add_file", { src, dir: target });
+      added += 1;
+    } catch (e) {
+      toast(String(e), true);
+    }
+  }
+  if (added) {
+    refreshFilesPanel();
+    toast(T("file.added", { n: added, dir: shortPath(target) }));
+  }
+}
+function isOverFilesPanel(pos) {
+  if (!filesDockOpen() || !pos) return false;
+  const r = $("#filesPanel").getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  const x = pos.x / dpr;
+  const y = pos.y / dpr;
+  return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+}
 $("#filesAdd").onclick = async () => {
   const picked = await dialog.open({ multiple: true, directory: false }).catch(() => null);
-  if (!picked || !filesp.dir) return;
-  const target = filesp.sub ? `${filesp.dir}/${filesp.sub}` : filesp.dir;
-  const list = Array.isArray(picked) ? picked : [picked];
-  for (const src of list) {
-    await invoke("add_file", { src, dir: target }).catch((e) => toast(String(e), true));
-  }
-  refreshFilesPanel();
+  if (!picked) return;
+  await addFilesToFilesPanel(Array.isArray(picked) ? picked : [picked]);
 };
 $("#filesResizer").addEventListener("pointerdown", (e) => {
   const r = e.currentTarget;
@@ -6608,12 +6646,18 @@ $("#addFileBtn").onclick = async () => {
   const picked = await dialog.open({ multiple: true, directory: false }).catch(() => null);
   if (picked) addFiles(Array.isArray(picked) ? picked : [picked]);
 };
-// Files dropped on the window go to the open conversation, as with the button.
+// Files dropped on the window go to the Files panel (when dropped there), New conversation, or the open conversation.
 try {
   window.__TAURI__.webview?.getCurrentWebview().onDragDropEvent((e) => {
-    if (e.payload.type !== "drop") return;
-    // In the New conversation tab, dropped files become its documents.
-    if (wizVisible() && (wiz.mode === "conv" || isTaskMode())) addWizPaths(e.payload.paths);
+    const type = e.payload.type;
+    if (type === "enter" || type === "over") {
+      $("#filesPanel").classList.toggle("drop-over", isOverFilesPanel(e.payload.position));
+      return;
+    }
+    $("#filesPanel").classList.remove("drop-over");
+    if (type !== "drop") return;
+    if (isOverFilesPanel(e.payload.position)) addFilesToFilesPanel(e.payload.paths);
+    else if (wizVisible() && (wiz.mode === "conv" || isTaskMode())) addWizPaths(e.payload.paths);
     else addFiles(e.payload.paths);
   });
 } catch {

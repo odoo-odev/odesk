@@ -214,7 +214,8 @@ const I18N = {
     "ui.label_title": "Title",
     "ui.label_sub": "Its title, or the folder it works in.",
     "ui.label": "Conversation name in the list",
-    "dirs.hint": "The AI can read and change the files in them, as in its working folder.",
+    "dirs.hint":
+      "⚠ The AI can read and modify everything inside these folders (same access as the workspace). Only add folders related to this topic — never mix clients.",
     "side.show_tip": "Show the list (Ctrl+B)",
     "side.show": "Show the list",
     "side.hide_tip": "Hide the list (Ctrl+B)",
@@ -301,7 +302,7 @@ const I18N = {
     "head.rename_aria": "Rename the conversation",
     "head.dirs": "Folders",
     "list.group_more": "Show {n} more ({total} left)",
-    "wiz.other_folder": "Other…",
+    "wiz.other_folder": "Browse folder…",
     "wiz.mode_analyze": "Analyze a task",
     "wiz.mode_scaffold": "Write the module",
     "task.step_copy": "In your browser, open the task and copy its description (select it, then Ctrl+C).",
@@ -481,7 +482,7 @@ const I18N = {
     "wiz.title": "New conversation",
     "wiz.step_cwd": "Workspace",
     "wiz.cwd_hint":
-      "Optional — pick a workspace to share files and memory across conversations (click again to clear).",
+      "A workspace is a dedicated folder for a client or topic: all conversations in it share the same files, instructions and memory. Leave empty for an isolated conversation.",
     "wiz.cwd_required": "Pick a workspace first: odev runs the task in it.",
     "wiz.cwd_hint_task":
       "odev runs in this folder: the client's repository for an analysis, where the module is written for a scaffold.",
@@ -614,6 +615,7 @@ const I18N = {
     "files.reveal": "Show in file manager",
     "files.hidden": "Show hidden files",
     "files.open": "Open file",
+    "files.preview": "Preview image",
     "files.mention": "Mention in conversation (@)",
     "files.delete": "Delete",
     "files.delete_confirm": "Delete “{name}”?",
@@ -1492,7 +1494,8 @@ const I18N = {
     "ui.label_title": "Titre",
     "ui.label_sub": "Leur titre, ou le dossier où elles travaillent.",
     "ui.label": "Nom des conversations dans la liste",
-    "dirs.hint": "L'IA peut y lire et modifier les fichiers, comme dans son dossier de travail.",
+    "dirs.hint":
+      "⚠ L'IA peut lire et modifier tout le contenu de ces dossiers (comme dans l'espace principal). N'ajoutez que des dossiers liés à ce sujet, sans mélanger de clients.",
     "side.show_tip": "Afficher la liste (Ctrl+B)",
     "side.show": "Afficher la liste",
     "side.hide_tip": "Masquer la liste (Ctrl+B)",
@@ -1576,7 +1579,7 @@ const I18N = {
     "head.rename_aria": "Renommer la conversation",
     "head.dirs": "Dossiers",
     "list.group_more": "Afficher {n} de plus ({total} restantes)",
-    "wiz.other_folder": "Autre…",
+    "wiz.other_folder": "Parcourir…",
     "wiz.mode_analyze": "Analyser une tâche",
     "wiz.mode_scaffold": "Écrire le module",
     "task.step_copy": "Dans votre navigateur, ouvrez la tâche et copiez sa description (sélection puis Ctrl+C).",
@@ -1749,7 +1752,7 @@ const I18N = {
     "wiz.title": "Nouvelle conversation",
     "wiz.step_cwd": "Espace de travail",
     "wiz.cwd_hint":
-      "Facultatif — choisissez un espace pour partager fichiers et mémoire entre discussions (recliquez pour retirer).",
+      "Un espace regroupe les discussions d'un même client ou sujet : elles partagent leurs fichiers, consignes et mémoire. Laissez vide pour une discussion isolée.",
     "wiz.cwd_required": "Choisissez d'abord un espace de travail : odev y lance la tâche.",
     "wiz.cwd_hint_task":
       "odev s'exécute dans ce dossier : le dépôt du client pour une analyse, l'endroit où le module est écrit pour un scaffold.",
@@ -1881,7 +1884,8 @@ const I18N = {
     "files.reveal": "Afficher dans les fichiers",
     "files.hidden": "Afficher les fichiers cachés",
     "files.open": "Ouvrir le fichier",
-    "files.mention": "Mentionner dans la conversation (@)",
+    "files.preview": "Aperçu de l'image",
+    "files.mention": "Taguer dans la discussion (@)",
     "files.delete": "Supprimer",
     "files.delete_confirm": "Supprimer « {name} » ?",
     "files.empty": "Aucun fichier pour l'instant. Glissez des fichiers ici ou cliquez sur +.",
