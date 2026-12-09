@@ -6292,16 +6292,39 @@ async function refreshFilesDriveBar(dir) {
   if (!link) return;
   $("#filesDriveMeta").textContent = link.lastSync ? rel(link.lastSync) : "";
 }
+/**
+ * Before a Push: the files someone changed on Drive since the last sync, which the Push would
+ * overwrite. Asks whether to upload the others; null when the user cancels.
+ */
+async function drivePushSkips() {
+  $("#filesDriveMeta").textContent = T("drive.checking");
+  const conflicts = await invoke("gdrive_push_conflicts", { dir: filesp.dir });
+  if (!conflicts.length) return [];
+  const list = conflicts.map((c) => (c.deleted ? `${c.path}  ${T("drive.conflict_deleted")}` : c.path)).join("\n");
+  const ok = await askUser(T("drive.conflict_text", { n: conflicts.length }), {
+    title: T("drive.conflict_title"),
+    ok: T("drive.conflict_ok"),
+    cancel: T("confirm.cancel"),
+    cmd: list,
+    note: T("drive.conflict_note"),
+  });
+  return ok ? conflicts.map((c) => c.path) : null;
+}
 async function runFilesDriveSync(mode) {
   if (!filesp.dir || !filesp.link || filesp.syncing) return;
   filesp.syncing = true;
-  $("#filesDriveMeta").textContent = T("drive.syncing");
   try {
-    const res = await invoke("gdrive_sync", { dir: filesp.dir, mode });
+    const skip = mode === "push" ? await drivePushSkips() : [];
+    if (!skip) {
+      $("#filesDriveMeta").textContent = filesp.link?.lastSync ? rel(filesp.link.lastSync) : "";
+      return;
+    }
+    $("#filesDriveMeta").textContent = T("drive.syncing");
+    const res = await invoke("gdrive_sync", { dir: filesp.dir, mode, skip });
     filesp.link = res.link;
     $("#filesDriveMeta").textContent = rel(res.link.lastSync);
     refreshFilesPanel();
-    toast(T(`drive.done_${mode}`));
+    toast(skip.length ? T("drive.done_push_skipped", { n: skip.length }) : T(`drive.done_${mode}`));
   } catch (e) {
     toast(String(e), true);
     $("#filesDriveMeta").textContent = filesp.link?.lastSync ? rel(filesp.link.lastSync) : "";

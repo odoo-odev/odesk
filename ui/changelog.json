@@ -8,6 +8,10 @@
         "fr": "Panneau Fichiers : chaque fichier a une icône en couleur selon son type (PDF rouge, tableur vert, document bleu…) ; un clic l'ouvre (les images dans Odesk, les autres fichiers dans leur application habituelle), et un clic droit ou le bouton ⋮ affiche son menu"
       },
       {
+        "en": "Google Drive: before a Push, Odesk checks whether someone changed files on Google Drive since your last sync, lists them and leaves them as they are instead of overwriting their changes",
+        "fr": "Google Drive : avant un envoi (Push), Odesk vérifie si quelqu'un a modifié des fichiers sur Google Drive depuis votre dernière synchronisation, les liste et les laisse tels quels au lieu d'écraser ses changements"
+      },
+      {
         "en": "The Push button now sits after the Git button",
         "fr": "Le bouton Push est maintenant placé après le bouton Git"
       }

@@ -662,6 +662,15 @@ const I18N = {
     "drive.done_pull": "Pulled latest files from Google Drive.",
     "drive.done_push": "Pushed files to Google Drive.",
     "drive.done_bisync": "Workspace synced with Google Drive.",
+    "drive.checking": "Checking Google Drive for changes…",
+    "drive.conflict_title": "Changed on Google Drive meanwhile",
+    "drive.conflict_text":
+      "{n} file(s) were changed on Google Drive by someone else since your last sync. Pushing your copy would erase their changes, so these files will be left as they are on Google Drive.",
+    "drive.conflict_note":
+      "To get their version, use ↓ Pull: it replaces your copy of these files. To keep parts of both, compare them in Google Drive first.",
+    "drive.conflict_ok": "Push the other files",
+    "drive.conflict_deleted": "(deleted on Google Drive)",
+    "drive.done_push_skipped": "Pushed files to Google Drive, except {n} changed there meanwhile.",
     "ui.sec_layout": "Tabs & list",
     "ui.sec_browsers": "Browsers",
     "ui.sec_odoo": "Odoo tools",
@@ -1973,6 +1982,15 @@ const I18N = {
     "drive.done_pull": "Fichiers récupérés depuis Google Drive.",
     "drive.done_push": "Fichiers envoyés vers Google Drive.",
     "drive.done_bisync": "Espace synchronisé avec Google Drive.",
+    "drive.checking": "Recherche de changements sur Google Drive…",
+    "drive.conflict_title": "Modifié sur Google Drive entre-temps",
+    "drive.conflict_text":
+      "{n} fichier(s) ont été modifiés sur Google Drive par quelqu'un d'autre depuis votre dernière synchronisation. Envoyer votre copie effacerait ses changements : ces fichiers seront laissés tels qu'ils sont sur Google Drive.",
+    "drive.conflict_note":
+      "Pour récupérer leur version, utilisez ↓ Pull : elle remplace votre copie de ces fichiers. Pour garder une partie des deux, comparez-les d'abord dans Google Drive.",
+    "drive.conflict_ok": "Envoyer les autres fichiers",
+    "drive.conflict_deleted": "(supprimé sur Google Drive)",
+    "drive.done_push_skipped": "Fichiers envoyés sur Google Drive, sauf {n} modifiés là-bas entre-temps.",
     "ui.sec_layout": "Onglets et liste",
     "ui.sec_browsers": "Navigateurs",
     "ui.sec_odoo": "Outils Odoo",

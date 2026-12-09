@@ -33,7 +33,9 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   couleur par type de fichier, clic pour ouvrir : aperçu des images dans Odesk, les autres fichiers dans leur
   application habituelle ; clic droit ou bouton ⋮ pour le menu). Un espace de travail peut être lié à un dossier **Google Drive** (en collant son lien ou en
   parcourant Mon Drive / Drives partagés / Partagés avec moi) pour récupérer, envoyer ou synchroniser ses fichiers
-  explicitement depuis le panneau Fichiers (nécessite `rclone`, configurable dans Réglages → Interface).
+  explicitement depuis le panneau Fichiers (nécessite `rclone`, configurable dans Réglages → Interface). Avant un
+  envoi (Push), Odesk vérifie que personne n'a modifié les fichiers sur Google Drive depuis la dernière
+  synchronisation : ceux qui l'ont été sont listés et laissés tels quels au lieu d'être écrasés.
 - **Profils** (Réglages → Profils, ou le `+` au bout des profils de la liste) : un profil regroupe les conversations de
   certains dossiers (travail, perso…), avec sa couleur, son onglet dans la liste et ses réglages ; ses dossiers se
   choisissent avec le sélecteur, la commande, le navigateur, le prompt de commit et les motifs sont sous « Avancé ».
@@ -202,18 +204,18 @@ ou `xattr -dr com.apple.quarantine "/Applications/Odesk.app"`.
 
 ## Fichiers utilisés
 
-| Quoi                       | Où                                                                                                                                      |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Conversations              | `~/.claude/projects/*/*.jsonl` (lecture seule)                                                                                          |
-| Réglages par conversation  | `~/.config/odev-desk/conversations.json`                                                                                                |
-| Réglages projets & groupes | `~/.config/odev-desk/projects.json` (dossiers supplémentaires, lanceurs, agent et yolo par projet/groupe ; hors sandbox)                |
-| Prix des tokens            | `~/.config/odev-desk/prices.json` (estimation du coût d'une conversation ; réglages > Avancé)                                           |
-| Profils par dossiers       | `~/.config/odev-desk/profiles.json`                                                                                                     |
-| Liens Google Drive         | `~/.config/odev-desk/drive-links.json` (dossiers Google Drive liés à des espaces de travail locaux, synchronisés via `rclone`)          |
-| Documents joints           | `~/.local/share/odesk/attachments/<horodatage>/` (joints à une conversation ou une tâche ; supprimés après 30 jours)                    |
-| Instructions globales      | `~/.agents/` (dépôt git local pour `AGENTS.md` et ses fichiers ; sauvegarde de migration dans `~/.config/odev-desk/claude-md-history/`) |
-| Commandes autorisées       | `~/.config/odev-desk/trusted-commands.json` (modèles de lanceur, d'éditeur, de dossier, de navigateur acceptés)                         |
-| Journal de sécurité        | `~/.config/odev-desk/audit.jsonl` (réponses réseau, pushs, analyses de secrets ; réglages > Journal ; tourne à 2 Mo)                    |
-| Config odev                | `~/.config/odev/odev.cfg` (copie `odev.cfg.odev-desk.bak` au premier enregistrement)                                                    |
-| Configuration odev faite   | `~/.config/odev-desk/odev-setup.done` (créé quand `odev setup` aboutit depuis l'assistant ; avant, Odoo n'est pas téléchargé)           |
-| Skills                     | `<paths.repositories>/<dépôt>/skills/*/SKILL.md`, dépôts lus dans `[skills] repositories` (défaut : ps-ai-skills, bs-ai-skills)         |
+| Quoi                       | Où                                                                                                                                                                                       |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Conversations              | `~/.claude/projects/*/*.jsonl` (lecture seule)                                                                                                                                           |
+| Réglages par conversation  | `~/.config/odev-desk/conversations.json`                                                                                                                                                 |
+| Réglages projets & groupes | `~/.config/odev-desk/projects.json` (dossiers supplémentaires, lanceurs, agent et yolo par projet/groupe ; hors sandbox)                                                                 |
+| Prix des tokens            | `~/.config/odev-desk/prices.json` (estimation du coût d'une conversation ; réglages > Avancé)                                                                                            |
+| Profils par dossiers       | `~/.config/odev-desk/profiles.json`                                                                                                                                                      |
+| Liens Google Drive         | `~/.config/odev-desk/drive-links.json` (dossiers Google Drive liés à des espaces de travail locaux, synchronisés via `rclone`, et état des fichiers Drive à la dernière synchronisation) |
+| Documents joints           | `~/.local/share/odesk/attachments/<horodatage>/` (joints à une conversation ou une tâche ; supprimés après 30 jours)                                                                     |
+| Instructions globales      | `~/.agents/` (dépôt git local pour `AGENTS.md` et ses fichiers ; sauvegarde de migration dans `~/.config/odev-desk/claude-md-history/`)                                                  |
+| Commandes autorisées       | `~/.config/odev-desk/trusted-commands.json` (modèles de lanceur, d'éditeur, de dossier, de navigateur acceptés)                                                                          |
+| Journal de sécurité        | `~/.config/odev-desk/audit.jsonl` (réponses réseau, pushs, analyses de secrets ; réglages > Journal ; tourne à 2 Mo)                                                                     |
+| Config odev                | `~/.config/odev/odev.cfg` (copie `odev.cfg.odev-desk.bak` au premier enregistrement)                                                                                                     |
+| Configuration odev faite   | `~/.config/odev-desk/odev-setup.done` (créé quand `odev setup` aboutit depuis l'assistant ; avant, Odoo n'est pas téléchargé)                                                            |
+| Skills                     | `<paths.repositories>/<dépôt>/skills/*/SKILL.md`, dépôts lus dans `[skills] repositories` (défaut : ps-ai-skills, bs-ai-skills)                                                          |

@@ -39,6 +39,28 @@ pub struct DriveLink {
     pub last_sync: u64,
     #[serde(default)]
     pub bisync_init: bool,
+    /// What each Drive file was (md5, or size and date for a Google Doc) the last time this
+    /// workspace's copy was brought level with Drive: a Push compares Drive with it to find
+    /// the files someone else changed meanwhile.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub remote_state: BTreeMap<String, String>,
+}
+
+/// A file a Push would overwrite on Drive although someone changed it there since the last sync.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DriveConflict {
+    pub path: String,
+    /// Removed from Drive: a Push would bring it back.
+    pub deleted: bool,
+}
+
+/// One file of an `rclone lsjson` listing.
+#[derive(Debug, Clone, PartialEq)]
+struct Entry {
+    md5: Option<String>,
+    stamp: String,
+    mtime: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -163,6 +185,94 @@ fn run_rclone(args: &[String]) -> Result<String, String> {
     } else {
         stdout.trim().to_string()
     })
+}
+
+/// The files of `target` (a local folder, or `remote:` with its `extra` args), by path.
+fn list_entries(target: &str, extra: &[String]) -> Result<BTreeMap<String, Entry>, String> {
+    let mut args: Vec<String> = [
+        "lsjson",
+        "-R",
+        "--files-only",
+        "--hash",
+        "--hash-type",
+        "md5",
+    ]
+    .map(String::from)
+    .to_vec();
+    args.push(target.into());
+    args.extend_from_slice(extra);
+    args.extend(exclude_args());
+    parse_entries(&run_rclone(&args)?)
+}
+
+fn parse_entries(raw: &str) -> Result<BTreeMap<String, Entry>, String> {
+    let items: Vec<serde_json::Value> =
+        serde_json::from_str(raw).map_err(|e| format!("Invalid rclone output: {e}"))?;
+    let mut out = BTreeMap::new();
+    for it in items {
+        let Some(path) = it["Path"].as_str() else {
+            continue;
+        };
+        let md5 = it["Hashes"]["md5"]
+            .as_str()
+            .filter(|h| !h.is_empty())
+            .map(str::to_string);
+        let modtime = it["ModTime"].as_str().unwrap_or_default();
+        let stamp = md5
+            .clone()
+            .unwrap_or_else(|| format!("{}@{modtime}", it["Size"]));
+        let mtime = chrono::DateTime::parse_from_rfc3339(modtime)
+            .map(|d| d.timestamp())
+            .unwrap_or(0);
+        out.insert(path.to_string(), Entry { md5, stamp, mtime });
+    }
+    Ok(out)
+}
+
+/// The Drive files that changed or went away since `link` last saw them, that a Push would
+/// overwrite with a different local copy. Without a recorded state (a link made by an older
+/// version), a file counts as changed when Drive dates it after the last sync.
+fn push_conflicts(
+    link: &DriveLink,
+    local: &BTreeMap<String, Entry>,
+    remote: &BTreeMap<String, Entry>,
+) -> Vec<DriveConflict> {
+    let mut out = Vec::new();
+    for (path, mine) in local {
+        let theirs = remote.get(path);
+        let changed = match (link.remote_state.get(path), theirs) {
+            (Some(seen), Some(now)) => *seen != now.stamp,
+            (Some(_), None) => true,
+            // New on Drive, or a link from before the state was recorded: judged by its date.
+            (None, Some(now)) if link.remote_state.is_empty() => now.mtime > link.last_sync as i64,
+            (None, Some(_)) => true,
+            (None, None) => false,
+        };
+        let same = matches!((theirs, &mine.md5), (Some(t), Some(m)) if t.md5.as_ref() == Some(m));
+        if changed && !same {
+            out.push(DriveConflict {
+                path: path.clone(),
+                deleted: theirs.is_none(),
+            });
+        }
+    }
+    out
+}
+
+/// An rclone filter matching exactly `path` from the folder's root.
+fn exact_filter(path: &str) -> String {
+    let mut out = String::from("/");
+    for c in path.chars() {
+        if matches!(c, '\\' | '*' | '?' | '[' | ']' | '{' | '}') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
+fn drive_args(link: &DriveLink) -> Vec<String> {
+    vec!["--drive-root-folder-id".into(), link.folder_id.clone()]
 }
 
 fn exclude_args() -> Vec<String> {
@@ -349,14 +459,16 @@ pub async fn gdrive_link_workspace(
         args.extend(exclude_args());
         run_rclone(&args)?;
         let url = format!("https://drive.google.com/drive/folders/{folder_id}");
-        let link = DriveLink {
+        let mut link = DriveLink {
             remote,
             folder_id,
             name: ws_name,
             url,
             last_sync: now_secs(),
             bisync_init: false,
+            remote_state: BTreeMap::new(),
         };
+        record_remote_state(&mut link, None);
         let mut links = load_links();
         links.insert(path.clone(), link.clone());
         save_links(&links)?;
@@ -384,16 +496,58 @@ pub fn gdrive_unlink(dir: String) -> Result<(), String> {
     save_links(&links)
 }
 
-#[tauri::command]
-pub async fn gdrive_sync(dir: String, mode: String) -> Result<DriveSyncResult, String> {
+/// What Drive holds now becomes what this workspace last saw there. After a Push, only the
+/// files it uploaded (`pushed`): the ones it left alone are still unseen changes.
+fn record_remote_state(link: &mut DriveLink, pushed: Option<&dyn Fn(&str) -> bool>) {
+    let Ok(now) = list_entries(&format!("{}:", link.remote), &drive_args(link)) else {
+        return;
+    };
+    match pushed {
+        None => link.remote_state = now.into_iter().map(|(p, e)| (p, e.stamp)).collect(),
+        Some(pushed) => {
+            for (path, e) in now {
+                if pushed(&path) {
+                    link.remote_state.insert(path, e.stamp);
+                }
+            }
+        }
+    }
+}
+
+fn linked(dir: String) -> Result<(String, BTreeMap<String, DriveLink>, DriveLink), String> {
     let canonical = fs::canonicalize(&dir)
         .map(|p| p.display().to_string())
         .unwrap_or(dir);
-    let mut links = load_links();
-    let mut link = links
+    let links = load_links();
+    let link = links
         .get(&canonical)
         .cloned()
         .ok_or("This workspace is not linked to Google Drive.")?;
+    Ok((canonical, links, link))
+}
+
+/// The files a Push would overwrite on Drive although someone changed them there meanwhile.
+#[tauri::command]
+pub async fn gdrive_push_conflicts(dir: String) -> Result<Vec<DriveConflict>, String> {
+    let (canonical, _, link) = linked(dir)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let local = list_entries(&canonical, &[])?;
+        let remote = list_entries(&format!("{}:", link.remote), &drive_args(&link))?;
+        Ok(push_conflicts(&link, &local, &remote))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Pull, Push or Sync a linked workspace. `skip`: files a Push leaves as they are on Drive.
+#[tauri::command]
+pub async fn gdrive_sync(
+    dir: String,
+    mode: String,
+    skip: Option<Vec<String>>,
+) -> Result<DriveSyncResult, String> {
+    let (canonical, mut links, mut link) = linked(dir)?;
+    let skip = skip.unwrap_or_default();
     tauri::async_runtime::spawn_blocking(move || {
         let remote_spec = format!("{}:", link.remote);
         let mut args = match mode.as_str() {
@@ -408,11 +562,23 @@ pub async fn gdrive_sync(dir: String, mode: String) -> Result<DriveSyncResult, S
             }
             _ => return Err(format!("Unknown sync mode: {mode}")),
         };
-        args.push("--drive-root-folder-id".into());
-        args.push(link.folder_id.clone());
+        args.extend(drive_args(&link));
+        if mode == "push" {
+            for path in &skip {
+                args.push("--exclude".into());
+                args.push(exact_filter(path));
+            }
+        }
         args.extend(exclude_args());
         let summary = run_rclone(&args)?;
         link.last_sync = now_secs();
+        if mode == "push" {
+            let local = list_entries(&canonical, &[]).unwrap_or_default();
+            let pushed = |p: &str| local.contains_key(p) && !skip.iter().any(|s| s == p);
+            record_remote_state(&mut link, Some(&pushed));
+        } else {
+            record_remote_state(&mut link, None);
+        }
         if mode == "bisync" {
             link.bisync_init = true;
         }
@@ -450,5 +616,96 @@ mod tests {
         );
         assert_eq!(extract_folder_id("short"), None);
         assert_eq!(extract_folder_id(""), None);
+    }
+
+    fn entry(md5: Option<&str>, mtime: i64) -> Entry {
+        Entry {
+            md5: md5.map(str::to_string),
+            stamp: md5.map_or_else(|| format!("-1@{mtime}"), str::to_string),
+            mtime,
+        }
+    }
+
+    fn files(list: &[(&str, Entry)]) -> BTreeMap<String, Entry> {
+        list.iter()
+            .map(|(p, e)| (p.to_string(), e.clone()))
+            .collect()
+    }
+
+    fn link(state: &[(&str, &str)], last_sync: u64) -> DriveLink {
+        DriveLink {
+            remote: "gd".into(),
+            folder_id: "id".into(),
+            name: "ws".into(),
+            url: String::new(),
+            last_sync,
+            bisync_init: false,
+            remote_state: state
+                .iter()
+                .map(|(p, s)| (p.to_string(), s.to_string()))
+                .collect(),
+        }
+    }
+
+    fn paths(conflicts: Vec<DriveConflict>) -> Vec<(String, bool)> {
+        conflicts.into_iter().map(|c| (c.path, c.deleted)).collect()
+    }
+
+    #[test]
+    fn push_holds_back_files_changed_on_drive_since_the_last_sync() {
+        let l = link(&[("a", "A0"), ("b", "B0"), ("gone", "G0")], 100);
+        let local = files(&[
+            ("a", entry(Some("A1"), 0)),    // edited here, untouched on Drive
+            ("b", entry(Some("B0"), 0)),    // untouched here, edited on Drive
+            ("gone", entry(Some("G0"), 0)), // removed from Drive
+            ("new", entry(Some("N1"), 0)),  // added on both sides
+            ("same", entry(Some("S"), 0)),  // edited on Drive the same way
+            ("mine", entry(Some("M"), 0)),  // only here
+        ]);
+        let remote = files(&[
+            ("a", entry(Some("A0"), 0)),
+            ("b", entry(Some("B1"), 0)),
+            ("new", entry(Some("N2"), 0)),
+            ("same", entry(Some("S"), 0)),
+        ]);
+        assert_eq!(
+            paths(push_conflicts(&l, &local, &remote)),
+            vec![
+                ("b".into(), false),
+                ("gone".into(), true),
+                ("new".into(), false)
+            ]
+        );
+    }
+
+    #[test]
+    fn push_without_recorded_state_judges_by_date() {
+        let l = link(&[], 100);
+        let local = files(&[
+            ("old", entry(Some("1"), 0)),
+            ("recent", entry(Some("1"), 0)),
+        ]);
+        let remote = files(&[("old", entry(Some("2"), 50)), ("recent", entry(None, 150))]);
+        assert_eq!(
+            paths(push_conflicts(&l, &local, &remote)),
+            vec![("recent".into(), false)]
+        );
+    }
+
+    #[test]
+    fn exact_filter_escapes_glob_characters() {
+        assert_eq!(exact_filter("sub/b [1].txt"), "/sub/b \\[1\\].txt");
+        assert_eq!(exact_filter("a*{x}?"), "/a\\*\\{x\\}\\?");
+    }
+
+    #[test]
+    fn parses_lsjson_with_and_without_md5() {
+        let raw = r#"[{"Path":"a.txt","Size":2,"ModTime":"1970-01-01T00:01:40Z","Hashes":{"md5":"ab"}},
+                      {"Path":"Doc","Size":-1,"ModTime":"1970-01-01T00:02:30Z"}]"#;
+        let got = parse_entries(raw).unwrap();
+        assert_eq!(got["a.txt"], entry(Some("ab"), 100));
+        assert_eq!(got["Doc"].md5, None);
+        assert_eq!(got["Doc"].stamp, "-1@1970-01-01T00:02:30Z");
+        assert_eq!(got["Doc"].mtime, 150);
     }
 }
