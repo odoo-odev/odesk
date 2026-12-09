@@ -9,6 +9,7 @@ mod chat;
 mod chat_mods;
 mod clip;
 mod config;
+mod demo;
 mod elsewhere;
 mod favicon;
 mod feeder;
@@ -368,6 +369,9 @@ pub fn run() {
             updates::update_status,
             updates::update_command,
             feeder::feeder_command,
+            demo::demo_status,
+            demo::demo_prepare,
+            demo::demo_voice_command,
             targets::list_odoo_targets,
             workdir::check_workdir,
             workdir::default_projects_dir,
