@@ -6756,6 +6756,12 @@ body.resizing-v .bp-body {
 .ftype-archive {
   color: #ad7f00;
 }
+.ftype-video {
+  color: #d6409f;
+}
+.ftype-audio {
+  color: #0090ff;
+}
 .file-name {
   flex: 1;
   min-width: 0;

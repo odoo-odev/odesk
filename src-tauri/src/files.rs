@@ -202,6 +202,45 @@ pub struct WorkspaceFile {
     pub kind: String,
 }
 
+/// (extensions, mime, kind) of the files the panel tells apart; any other is "other".
+const KINDS: &[(&[&str], &str, &str)] = &[
+    (&["png"], "image/png", "image"),
+    (&["jpg", "jpeg"], "image/jpeg", "image"),
+    (&["gif"], "image/gif", "image"),
+    (&["webp"], "image/webp", "image"),
+    (&["svg"], "image/svg+xml", "image"),
+    (&["bmp"], "image/bmp", "image"),
+    (&["pdf"], "application/pdf", "pdf"),
+    (&["csv"], "text/csv", "sheet"),
+    (&["xls", "xlsx", "ods"], "application/vnd.ms-excel", "sheet"),
+    (&["doc", "docx", "odt", "rtf"], "application/msword", "doc"),
+    (
+        &["ppt", "pptx", "odp"],
+        "application/vnd.ms-powerpoint",
+        "slides",
+    ),
+    (&["md", "txt", "log", "srt", "vtt"], "text/plain", "text"),
+    (
+        &[
+            "json", "xml", "yaml", "yml", "toml", "html", "css", "js", "ts", "py", "rs", "sh",
+            "sql",
+        ],
+        "text/code",
+        "code",
+    ),
+    (
+        &["zip", "tar", "gz", "tgz", "7z", "rar"],
+        "application/zip",
+        "archive",
+    ),
+    (&["mp4", "m4v"], "video/mp4", "video"),
+    (&["webm"], "video/webm", "video"),
+    (&["mov"], "video/quicktime", "video"),
+    (&["wav"], "audio/wav", "audio"),
+    (&["mp3"], "audio/mpeg", "audio"),
+    (&["m4a", "aac"], "audio/aac", "audio"),
+];
+
 fn mime_and_kind(name: &str, is_dir: bool) -> (&'static str, &'static str) {
     if is_dir {
         return ("inode/directory", "folder");
@@ -211,24 +250,12 @@ fn mime_and_kind(name: &str, is_dir: bool) -> (&'static str, &'static str) {
         .and_then(|e| e.to_str())
         .unwrap_or_default()
         .to_ascii_lowercase();
-    match ext.as_str() {
-        "png" => ("image/png", "image"),
-        "jpg" | "jpeg" => ("image/jpeg", "image"),
-        "gif" => ("image/gif", "image"),
-        "webp" => ("image/webp", "image"),
-        "svg" => ("image/svg+xml", "image"),
-        "bmp" => ("image/bmp", "image"),
-        "pdf" => ("application/pdf", "pdf"),
-        "csv" => ("text/csv", "sheet"),
-        "xls" | "xlsx" | "ods" => ("application/vnd.ms-excel", "sheet"),
-        "doc" | "docx" | "odt" | "rtf" => ("application/msword", "doc"),
-        "ppt" | "pptx" | "odp" => ("application/vnd.ms-powerpoint", "slides"),
-        "md" | "txt" | "log" => ("text/plain", "text"),
-        "json" | "xml" | "yaml" | "yml" | "toml" | "html" | "css" | "js" | "ts" | "py" | "rs"
-        | "sh" | "sql" => ("text/code", "code"),
-        "zip" | "tar" | "gz" | "tgz" | "7z" | "rar" => ("application/zip", "archive"),
-        _ => ("application/octet-stream", "other"),
-    }
+    KINDS
+        .iter()
+        .find(|(exts, ..)| exts.contains(&ext.as_str()))
+        .map_or(("application/octet-stream", "other"), |&(_, mime, kind)| {
+            (mime, kind)
+        })
 }
 
 fn confined_path(dir: &str, rel: Option<&str>) -> Result<(PathBuf, PathBuf), String> {
@@ -442,6 +469,16 @@ pub fn delete_workspace_file(dir: String, rel_path: String) -> Result<(), String
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn demo_video_files_have_their_kind() {
+        assert_eq!(mime_and_kind("demo.mp4", false), ("video/mp4", "video"));
+        assert_eq!(mime_and_kind("voice.WAV", false), ("audio/wav", "audio"));
+        assert_eq!(mime_and_kind("demo.srt", false).1, "text");
+        assert_eq!(mime_and_kind("a.JPEG", false), ("image/jpeg", "image"));
+        assert_eq!(mime_and_kind("Makefile", false).1, "other");
+        assert_eq!(mime_and_kind("x", true).1, "folder");
+    }
 
     #[test]
     fn git_log_goes_to_the_git_folder() {

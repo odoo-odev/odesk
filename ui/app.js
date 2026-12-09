@@ -9591,6 +9591,8 @@ const FILE_GLYPH = {
   code: '<path d="M10 12.5l-2.3 2.8 2.3 2.8M14 12.5l2.3 2.8-2.3 2.8"/>',
   archive: '<path d="M12 4v1.5M12 7.5V9M12 11v1.5"/><rect x="10.3" y="14" width="3.4" height="4.5" rx=".6"/>',
   image: '<circle cx="9.6" cy="12.6" r="1.2"/><path d="M7.5 19l3.3-3.3 2 2 2.2-2.7 1.5 4"/>',
+  video: '<path d="M10 12.2v5.6l4.6-2.8z" fill="#fff"/>',
+  audio: '<path d="M10.5 18.5v-6l5-1.2v6"/><circle cx="9.5" cy="18.5" r="1.1"/><circle cx="14.5" cy="17.3" r="1.1"/>',
 };
 const FILE_FOLDER =
   '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="currentColor" stroke="none"/>';
