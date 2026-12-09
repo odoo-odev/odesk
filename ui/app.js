@@ -2418,12 +2418,14 @@ function syncPrefControls() {
   });
   $("#activeOnly")?.setAttribute("aria-pressed", String(!!state.prefs.activeOnly));
   renderProjectsDirSetting();
+  refreshWizDriveStatus();
   if (state.defaultProjectsDir === undefined) {
     state.defaultProjectsDir = "";
     invoke("default_projects_dir")
       .then((p) => {
         state.defaultProjectsDir = p || "";
         renderProjectsDirSetting();
+        refreshWizDriveStatus();
         renderList();
       })
       .catch(() => {});
@@ -5789,7 +5791,7 @@ async function openInEditor(dir) {
 }
 
 // ------------------------------------------------------------------ workspace files panel
-const filesp = { dir: "", sub: "", showHidden: false, items: [], seq: 0, poll: 0 };
+const filesp = { dir: "", sub: "", showHidden: false, items: [], link: null, syncing: false, seq: 0, poll: 0 };
 const filesDockOpen = () => !$("#filesPanel").hidden;
 const FILE_KIND_ICON = { folder: "folder", image: "image", code: "code" };
 function formatFileSize(bytes) {
@@ -5962,6 +5964,7 @@ async function refreshFilesPanel(resetSub = false) {
   }
   filesp.dir = dir;
   renderFilesCrumbs();
+  refreshFilesDriveBar(dir);
   const list = $("#filesList");
   if (!dir) {
     filesp.items = [];
@@ -6053,6 +6056,212 @@ $("#filesResizer").addEventListener("pointerdown", (e) => {
     { once: true },
   );
 });
+
+// ------------------------------------------------------------------ Google Drive workspace sync
+const gdrive = { status: null, busy: false, crumbs: [], folders: [] };
+function setWizDriveStatus(msg, isErr = false) {
+  const elMsg = $("#wizDriveStatus");
+  elMsg.textContent = msg || "";
+  elMsg.hidden = !msg;
+  elMsg.classList.toggle("warn-text", isErr);
+}
+async function refreshWizDriveStatus() {
+  gdrive.status = await invoke("gdrive_status").catch(() => ({ rcloneAvailable: false, remotes: [] }));
+  renderWizDrivePanel();
+}
+function renderWizDrivePanel() {
+  const st = gdrive.status;
+  if (!st) return;
+  const hasRemotes = st.remotes && st.remotes.length > 0;
+  $("#wizDriveSetup").hidden = hasRemotes;
+  $("#wizDriveReady").hidden = !hasRemotes;
+  renderDriveSettings();
+  if (!hasRemotes) {
+    $("#wizDriveSetupMsg").textContent = T(st.rcloneAvailable ? "drive.setup_oauth" : "drive.no_rclone");
+    $("#wizDriveOAuthRow").hidden = !st.rcloneAvailable;
+    return;
+  }
+  const sel = $("#wizDriveRemote");
+  const prev = sel.value;
+  sel.replaceChildren(...st.remotes.map((r) => el("option", "", r)));
+  if (prev && st.remotes.includes(prev)) sel.value = prev;
+}
+function renderDriveBrowser() {
+  const crumbs = $("#wizDriveCrumbs");
+  crumbs.replaceChildren();
+  const root = el("button", "crumb", T("drive.my_drive"));
+  root.type = "button";
+  root.onclick = () => browseDriveFolder(null, []);
+  crumbs.append(root);
+  gdrive.crumbs.forEach((c, idx) => {
+    crumbs.append(el("span", "crumb-sep", "/"));
+    const b = el("button", "crumb", c.name);
+    b.type = "button";
+    b.onclick = () => browseDriveFolder(c.id, gdrive.crumbs.slice(0, idx + 1));
+    crumbs.append(b);
+  });
+  const cur = gdrive.crumbs.at(-1);
+  if (cur) {
+    const useCur = el("button", "btn xs primary", T("drive.use_current", { name: cur.name }));
+    useCur.type = "button";
+    useCur.onclick = () => selectAndSyncDriveFolder(cur.id, cur.name);
+    crumbs.append(useCur);
+  }
+  const ul = $("#wizDriveList");
+  if (!gdrive.folders.length) {
+    ul.replaceChildren(el("li", "hint", T("drive.no_folders")));
+    return;
+  }
+  ul.replaceChildren(
+    ...gdrive.folders.map((f) => {
+      const li = el("li", "drive-item");
+      const open = el("button", "file-main");
+      open.type = "button";
+      open.append(icon("folder"), el("span", "file-name", f.name));
+      open.onclick = () => browseDriveFolder(f.id, [...gdrive.crumbs, f]);
+      const pick = el("button", "btn xs", T("drive.pick"));
+      pick.type = "button";
+      pick.onclick = () => selectAndSyncDriveFolder(f.id, f.name);
+      li.append(open, pick);
+      return li;
+    }),
+  );
+}
+function selectAndSyncDriveFolder(id, name) {
+  $("#wizDriveUrl").value = `https://drive.google.com/drive/folders/${id}`;
+  $("#wizDriveWsName").value = name;
+  $("#wizDriveBrowser").hidden = true;
+  $("#wizDriveSync").click();
+}
+async function browseDriveFolder(parentId, nextCrumbs) {
+  const remote = $("#wizDriveRemote").value;
+  if (!remote) return;
+  $("#wizDriveBrowser").hidden = false;
+  setWizDriveStatus(T("drive.loading"));
+  try {
+    gdrive.folders = await invoke("gdrive_list_folders", { remote, parentId });
+    gdrive.crumbs = nextCrumbs;
+    renderDriveBrowser();
+    setWizDriveStatus("");
+  } catch (e) {
+    setWizDriveStatus(String(e), true);
+  }
+}
+function renderDriveSettings() {
+  const elRemotes = $("#prefDriveRemotes");
+  if (!elRemotes) return;
+  const remotes = gdrive.status?.remotes || [];
+  elRemotes.textContent = remotes.length ? remotes.join(", ") : T("drive.none_connected");
+}
+$("#prefDriveAdd").onclick = async () => {
+  if (gdrive.busy) return;
+  const name = window.prompt(T("drive.remote_prompt"), "odoo-gdrive");
+  if (!name?.trim()) return;
+  const clientId = window.prompt(T("drive.client_id_prompt"), "") || "";
+  const clientSecret = clientId.trim() ? window.prompt(T("drive.client_sec_prompt"), "") || "" : "";
+  gdrive.busy = true;
+  toast(T("drive.connecting"));
+  try {
+    gdrive.status = await invoke("gdrive_connect", {
+      remote: name.trim(),
+      clientId: clientId.trim() || null,
+      clientSecret: clientSecret.trim() || null,
+    });
+    renderWizDrivePanel();
+    toast(T("drive.connected", { name: name.trim() }));
+  } catch (e) {
+    toast(String(e), true);
+  } finally {
+    gdrive.busy = false;
+  }
+};
+$("#wizDriveConnect").onclick = async () => {
+  if (gdrive.busy) return;
+  gdrive.busy = true;
+  setWizDriveStatus(T("drive.connecting"));
+  const count = (gdrive.status?.remotes || []).length;
+  const remote = count ? `odesk-gdrive-${count + 1}` : "odesk-gdrive";
+  try {
+    gdrive.status = await invoke("gdrive_connect", {
+      remote,
+      clientId: $("#wizDriveClientId").value.trim() || null,
+      clientSecret: $("#wizDriveClientSec").value.trim() || null,
+    });
+    setWizDriveStatus("");
+    renderWizDrivePanel();
+  } catch (e) {
+    setWizDriveStatus(String(e), true);
+  } finally {
+    gdrive.busy = false;
+  }
+};
+$("#wizDriveBrowse").onclick = () => browseDriveFolder(null, []);
+$("#wizDriveSync").onclick = async () => {
+  const d = wiz.draft;
+  if (!d || gdrive.busy) return;
+  const remote = $("#wizDriveRemote").value;
+  const folderInput = $("#wizDriveUrl").value.trim();
+  const name = $("#wizDriveWsName").value.trim();
+  if (!folderInput) return setWizDriveStatus(T("drive.need_fields"), true);
+  gdrive.busy = true;
+  setWizDriveStatus(T("drive.syncing"));
+  try {
+    const res = await invoke("gdrive_link_workspace", {
+      projectsDir: state.prefs.projectsDir || null,
+      remote,
+      folderInput,
+      name: name || null,
+    });
+    d.driveOpen = false;
+    setWizDriveStatus("");
+    setWizCwd(d, res.path);
+    wiz.dirty = true;
+    renderWizard();
+    renderTabs();
+    toast(T("drive.synced", { name: res.link.name }));
+  } catch (e) {
+    setWizDriveStatus(String(e), true);
+  } finally {
+    gdrive.busy = false;
+  }
+};
+async function refreshFilesDriveBar(dir) {
+  const bar = $("#filesDriveBar");
+  if (!bar) return;
+  if (!dir) {
+    filesp.link = null;
+    bar.hidden = true;
+    return;
+  }
+  const link = await invoke("gdrive_get_link", { dir }).catch(() => null);
+  filesp.link = link;
+  bar.hidden = !link;
+  if (!link) return;
+  $("#filesDriveMeta").textContent = link.lastSync ? rel(link.lastSync) : "";
+}
+async function runFilesDriveSync(mode) {
+  if (!filesp.dir || !filesp.link || filesp.syncing) return;
+  filesp.syncing = true;
+  $("#filesDriveMeta").textContent = T("drive.syncing");
+  try {
+    const res = await invoke("gdrive_sync", { dir: filesp.dir, mode });
+    filesp.link = res.link;
+    $("#filesDriveMeta").textContent = rel(res.link.lastSync);
+    refreshFilesPanel();
+    toast(T(`drive.done_${mode}`));
+  } catch (e) {
+    toast(String(e), true);
+    $("#filesDriveMeta").textContent = filesp.link?.lastSync ? rel(filesp.link.lastSync) : "";
+  } finally {
+    filesp.syncing = false;
+  }
+}
+$("#filesDrivePull").onclick = () => runFilesDriveSync("pull");
+$("#filesDrivePush").onclick = () => runFilesDriveSync("push");
+$("#filesDriveBisync").onclick = () => runFilesDriveSync("bisync");
+$("#filesDriveOpen").onclick = () => {
+  if (filesp.link?.url) invoke("open_url", { url: filesp.link.url }).catch(() => {});
+};
 $("#gitBtn").onclick = () => (dockOpen() ? setDock(false) : openGitPanel());
 $("#gitClose").onclick = () => setDock(false);
 let gitWatchTimer = 0;
@@ -6914,6 +7123,7 @@ function initWizDraft(cwd) {
       .then((p) => {
         state.defaultProjectsDir = p || "";
         renderProjectsDirSetting();
+        refreshWizDriveStatus();
         if (wizVisible()) renderWizard();
         renderList();
       })
@@ -7561,11 +7771,22 @@ function renderWizCwd(d) {
     create.classList.toggle("active", !!d.newWsOpen);
     create.onclick = () => {
       d.newWsOpen = !d.newWsOpen;
+      d.driveOpen = false;
       d.taskUrlOpen = false;
       renderWizard();
       if (d.newWsOpen) $("#wizNewWsName").focus();
     };
-    box.append(create);
+    const drive = el("button", "choice other", T("drive.btn"));
+    drive.setAttribute("aria-expanded", String(!!d.driveOpen));
+    drive.classList.toggle("active", !!d.driveOpen);
+    drive.onclick = () => {
+      d.driveOpen = !d.driveOpen;
+      d.newWsOpen = false;
+      d.taskUrlOpen = false;
+      renderWizard();
+      if (d.driveOpen) refreshWizDriveStatus();
+    };
+    box.append(create, drive);
   }
   const other = el("button", "choice other", T("wiz.other_folder"));
   other.onclick = () => $("#wizPickCwd").click();
@@ -7577,12 +7798,14 @@ function renderWizCwd(d) {
     byUrl.onclick = () => {
       d.taskUrlOpen = !d.taskUrlOpen;
       d.newWsOpen = false;
+      d.driveOpen = false;
       renderWizard();
       if (d.taskUrlOpen) $("#taskDbUrl").focus();
     };
     box.append(byUrl);
   }
   $("#wizNewWsPanel").hidden = task || !d.newWsOpen;
+  $("#wizDrivePanel").hidden = task || !d.driveOpen;
   $("#wizNewWsHint").textContent = T("wiz.new_ws_hint", { projects: projectsLabel });
 }
 async function createNewWorkspaceFromWiz() {
@@ -7676,6 +7899,27 @@ $("#wizNext").onclick = async () => {
   const draft = wiz.draft;
   if (await wizBlocked(draft)) return;
   const mode = wiz.mode;
+  // If the user picked/pasted a Google Drive folder and clicked Start directly, sync it first.
+  if (mode === "conv" && !draft.cwd && draft.driveOpen && $("#wizDriveUrl").value.trim()) {
+    const remote = $("#wizDriveRemote").value;
+    const folderInput = $("#wizDriveUrl").value.trim();
+    const name = $("#wizDriveWsName").value.trim();
+    setWizDriveStatus(T("drive.syncing"));
+    try {
+      const res = await invoke("gdrive_link_workspace", {
+        projectsDir: state.prefs.projectsDir || null,
+        remote,
+        folderInput,
+        name: name || null,
+      });
+      draft.cwd = res.path;
+      draft.driveOpen = false;
+      setWizDriveStatus("");
+    } catch (e) {
+      setWizDriveStatus(String(e), true);
+      return;
+    }
+  }
   if (mode === "conv" && !draft.cwd) {
     const created = await ensureConvCwd("");
     if (!created) return;
@@ -8074,12 +8318,14 @@ $("#prefProjectsPick").onclick = async () => {
   if (r?.risky) return toast(riskMessage(r), true);
   setPref("projectsDir", picked);
   renderProjectsDirSetting();
+  refreshWizDriveStatus();
   renderList();
   if (wizVisible()) renderWizard();
 };
 $("#prefProjectsReset").onclick = () => {
   setPref("projectsDir", "");
   renderProjectsDirSetting();
+  refreshWizDriveStatus();
   renderList();
   if (wizVisible()) renderWizard();
 };

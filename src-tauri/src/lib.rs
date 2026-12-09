@@ -6,6 +6,7 @@ mod audit;
 mod config;
 mod feeder;
 mod files;
+mod gdrive;
 mod git;
 mod github;
 mod instructions;
@@ -344,6 +345,13 @@ pub fn run() {
             files::read_file_preview,
             files::open_workspace_file,
             files::delete_workspace_file,
+            gdrive::gdrive_status,
+            gdrive::gdrive_connect,
+            gdrive::gdrive_list_folders,
+            gdrive::gdrive_link_workspace,
+            gdrive::gdrive_get_link,
+            gdrive::gdrive_unlink,
+            gdrive::gdrive_sync,
             odev::task_commands,
             odev::hosted_db_info,
             odev::odev_release_notes,

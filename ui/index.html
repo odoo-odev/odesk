@@ -386,6 +386,62 @@
                         </div>
                         <p class="hint" id="wizNewWsHint"></p>
                       </div>
+                      <div class="task-url-panel wiz-drive-panel" id="wizDrivePanel" hidden>
+                        <div id="wizDriveSetup" hidden>
+                          <p class="hint" id="wizDriveSetupMsg"></p>
+                          <div class="row" id="wizDriveOAuthRow">
+                            <input
+                              class="input"
+                              id="wizDriveClientId"
+                              type="text"
+                              autocomplete="off"
+                              spellcheck="false"
+                              data-i18n-placeholder="drive.client_id_ph"
+                            />
+                            <input
+                              class="input"
+                              id="wizDriveClientSec"
+                              type="password"
+                              autocomplete="off"
+                              data-i18n-placeholder="drive.client_sec_ph"
+                            />
+                            <button class="btn sm primary" id="wizDriveConnect" type="button" data-i18n="drive.connect">
+                              Connect Google Drive
+                            </button>
+                          </div>
+                        </div>
+                        <div id="wizDriveReady" hidden>
+                          <div class="row">
+                            <select class="input auto" id="wizDriveRemote" aria-label="Remote"></select>
+                            <input
+                              class="input"
+                              id="wizDriveUrl"
+                              type="text"
+                              autocomplete="off"
+                              spellcheck="false"
+                              data-i18n-placeholder="drive.url_ph"
+                            />
+                          </div>
+                          <div class="row">
+                            <input
+                              class="input"
+                              id="wizDriveWsName"
+                              type="text"
+                              autocomplete="off"
+                              data-i18n-placeholder="drive.ws_name_ph"
+                            />
+                            <button class="btn sm" id="wizDriveBrowse" type="button" data-i18n="drive.browse">Browse…</button>
+                            <button class="btn sm primary" id="wizDriveSync" type="button" data-i18n="drive.sync_select">
+                              Sync &amp; select
+                            </button>
+                          </div>
+                          <div class="drive-browser" id="wizDriveBrowser" hidden>
+                            <div class="files-crumbs" id="wizDriveCrumbs"></div>
+                            <ul class="drive-list" id="wizDriveList"></ul>
+                          </div>
+                        </div>
+                        <p class="hint" id="wizDriveStatus" aria-live="polite" hidden></p>
+                      </div>
                       <div class="task-url-panel" id="taskUrlPanel" hidden>
                         <div class="row">
                           <input
@@ -613,6 +669,25 @@
               <button class="icon-btn sm" id="filesRefresh" data-icon="refresh" title="Refresh" data-i18n-title="git.refresh"></button>
               <button class="icon-btn sm" id="filesClose" data-icon="close" title="Close" data-i18n-title="set.close"></button>
             </header>
+            <div class="files-drive-bar" id="filesDriveBar" hidden>
+              <div class="files-drive-info">
+                <span class="files-drive-badge" data-i18n="drive.badge">Google Drive</span>
+                <span class="hint" id="filesDriveMeta"></span>
+              </div>
+              <div class="files-drive-acts">
+                <button class="btn xs" id="filesDrivePull" type="button" data-i18n="drive.pull">↓ Pull</button>
+                <button class="btn xs" id="filesDrivePush" type="button" data-i18n="drive.push">↑ Push</button>
+                <button class="btn xs primary" id="filesDriveBisync" type="button" data-i18n="drive.sync">⇄ Sync</button>
+                <button
+                  class="icon-btn xs"
+                  id="filesDriveOpen"
+                  type="button"
+                  data-icon="external"
+                  title="Open in Google Drive"
+                  data-i18n-title="drive.open_web"
+                ></button>
+              </div>
+            </div>
             <div class="files-bar">
               <div class="files-crumbs" id="filesCrumbs"></div>
             </div>
@@ -1058,6 +1133,18 @@
                   <span class="mono hint" id="prefProjectsDir"></span>
                   <button type="button" class="btn sm" id="prefProjectsPick" data-i18n="ui.projects_pick">Choose…</button>
                   <button type="button" class="btn sm" id="prefProjectsReset" hidden data-i18n="ui.projects_reset">Reset</button>
+                </div>
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="drive.settings_lbl">Google Drive accounts</div>
+                  <div class="f-sub" data-i18n="drive.settings_sub">
+                    Connected rclone Drive remotes used to sync Google Drive folders into workspaces.
+                  </div>
+                </div>
+                <div class="row">
+                  <span class="mono hint" id="prefDriveRemotes"></span>
+                  <button type="button" class="btn sm" id="prefDriveAdd" data-i18n="drive.add_account">+ Account</button>
                 </div>
               </div>
               <div class="field">
