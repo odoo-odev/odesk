@@ -28,6 +28,11 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
 - **Nouvelle conversation** : le message d'abord (le curseur y attend), puis une ligne de pastilles pour le dossier, les
   autres dossiers et la base ; chacune ouvre son panneau en dessous. Ctrl+Entrée démarre de n'importe où (le
   raccourci est écrit sur Démarrer), avec « Le saviez-vous ? » en dessous.
+- **Espaces de travail & Google Drive** : un espace de travail regroupe fichiers, consignes et mémoire par client ou
+  sujet dans un dossier local, avec un panneau **Fichiers** à côté de la conversation (glisser-déposer, aperçu des
+  images, menu au clic). Un espace de travail peut être lié à un dossier **Google Drive** (en collant son lien ou en
+  parcourant Mon Drive / Drives partagés / Partagés avec moi) pour récupérer, envoyer ou synchroniser ses fichiers
+  explicitement depuis le panneau Fichiers (nécessite `rclone`, configurable dans Réglages → Interface).
 - **Profils** (Réglages → Profils, ou le `+` au bout des profils de la liste) : un profil regroupe les conversations de
   certains dossiers (travail, perso…), avec sa couleur, son onglet dans la liste et ses réglages ; ses dossiers se
   choisissent avec le sélecteur, la commande, le navigateur, le prompt de commit et les motifs sont sous « Avancé ».
@@ -203,6 +208,7 @@ ou `xattr -dr com.apple.quarantine "/Applications/Odesk.app"`.
 | Réglages projets & groupes | `~/.config/odev-desk/projects.json` (dossiers supplémentaires, lanceurs, agent et yolo par projet/groupe ; hors sandbox)                |
 | Prix des tokens            | `~/.config/odev-desk/prices.json` (estimation du coût d'une conversation ; réglages > Avancé)                                           |
 | Profils par dossiers       | `~/.config/odev-desk/profiles.json`                                                                                                     |
+| Liens Google Drive         | `~/.config/odev-desk/drive-links.json` (dossiers Google Drive liés à des espaces de travail locaux, synchronisés via `rclone`)          |
 | Documents joints           | `~/.local/share/odesk/attachments/<horodatage>/` (joints à une conversation ou une tâche ; supprimés après 30 jours)                    |
 | Instructions globales      | `~/.agents/` (dépôt git local pour `AGENTS.md` et ses fichiers ; sauvegarde de migration dans `~/.config/odev-desk/claude-md-history/`) |
 | Commandes autorisées       | `~/.config/odev-desk/trusted-commands.json` (modèles de lanceur, d'éditeur, de dossier, de navigateur acceptés)                         |

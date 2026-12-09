@@ -8,6 +8,10 @@
         "fr": "Espaces de travail : choisissez ou créez un espace dans Nouvelle conversation pour regrouper fichiers, consignes et mémoire par client ou sujet ; laisser vide démarre automatiquement une conversation isolée (dans votre dossier Projets configurable) au lieu d'un dossier commun"
       },
       {
+        "en": "Google Drive sync: link a workspace to a Google Drive folder (by pasting its link or browsing My Drive, Shared drives, and Shared with me) and pull, push, or sync files from the Files panel",
+        "fr": "Synchronisation Google Drive : liez un espace de travail à un dossier Google Drive (en collant son lien ou en parcourant Mon Drive, les Drives partagés et Partagés avec moi) puis récupérez, envoyez ou synchronisez les fichiers depuis le panneau Fichiers"
+      },
+      {
         "en": "Files panel: a new Files button opens a file browser beside the conversation, with drag and drop, image previews, and a click menu to mention a file in the conversation, open it, or show it in your file manager",
         "fr": "Panneau Fichiers : un nouveau bouton Fichiers ouvre un explorateur à côté de la conversation, avec glisser-déposer, aperçu des images et menu au clic pour taguer un fichier dans la discussion, l'ouvrir ou l'afficher dans vos fichiers"
       },
