@@ -225,33 +225,44 @@ pub async fn gdrive_connect(
 
 #[derive(Deserialize)]
 struct RcloneEntry {
-    #[serde(rename = "ID", default)]
+    #[serde(rename = "ID", alias = "id", default)]
     id: String,
-    #[serde(rename = "Name", default)]
+    #[serde(rename = "Name", alias = "name", default)]
     name: String,
 }
 
 #[tauri::command]
 pub async fn gdrive_list_folders(
     remote: String,
+    scope: Option<String>,
     parent_id: Option<String>,
 ) -> Result<Vec<DriveFolder>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let mut args = vec![
-            "lsjson".into(),
-            "--dirs-only".into(),
-            "--no-modtime".into(),
-            "--no-mimetype".into(),
-            format!("{}:", remote.trim_end_matches(':')),
-        ];
-        if let Some(pid) = parent_id
+        let remote_spec = format!("{}:", remote.trim_end_matches(':'));
+        let pid = parent_id
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
-        {
-            args.push("--drive-root-folder-id".into());
-            args.push(pid.into());
-        }
+            .map(str::to_string);
+        let scope = scope.as_deref().unwrap_or("my_drive");
+        let args = if pid.is_none() && scope == "shared_drives" {
+            vec!["backend".into(), "drives".into(), remote_spec]
+        } else {
+            let mut a = vec![
+                "lsjson".into(),
+                "--dirs-only".into(),
+                "--no-modtime".into(),
+                "--no-mimetype".into(),
+                remote_spec,
+            ];
+            if let Some(id) = pid {
+                a.push("--drive-root-folder-id".into());
+                a.push(id);
+            } else if scope == "shared_with_me" {
+                a.push("--drive-shared-with-me".into());
+            }
+            a
+        };
         let raw = run_rclone(&args)?;
         let entries: Vec<RcloneEntry> =
             serde_json::from_str(&raw).map_err(|e| format!("Invalid rclone output: {e}"))?;

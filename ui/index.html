@@ -413,29 +413,44 @@
                         <div id="wizDriveReady" hidden>
                           <div class="row">
                             <select class="input auto" id="wizDriveRemote" aria-label="Remote"></select>
-                            <input
-                              class="input"
-                              id="wizDriveUrl"
-                              type="text"
-                              autocomplete="off"
-                              spellcheck="false"
-                              data-i18n-placeholder="drive.url_ph"
-                            />
+                            <div class="seg" id="wizDriveScope" role="tablist">
+                              <button type="button" role="tab" data-scope="my_drive" aria-selected="true" data-i18n="drive.my_drive">
+                                My Drive
+                              </button>
+                              <button
+                                type="button"
+                                role="tab"
+                                data-scope="shared_drives"
+                                aria-selected="false"
+                                data-i18n="drive.shared_drives"
+                              >
+                                Shared drives
+                              </button>
+                              <button
+                                type="button"
+                                role="tab"
+                                data-scope="shared_with_me"
+                                aria-selected="false"
+                                data-i18n="drive.shared_with_me"
+                              >
+                                Shared with me
+                              </button>
+                            </div>
                           </div>
                           <div class="row">
                             <input
                               class="input"
-                              id="wizDriveWsName"
+                              id="wizDriveFilter"
                               type="text"
                               autocomplete="off"
-                              data-i18n-placeholder="drive.ws_name_ph"
+                              spellcheck="false"
+                              data-i18n-placeholder="drive.filter_ph"
                             />
-                            <button class="btn sm" id="wizDriveBrowse" type="button" data-i18n="drive.browse">Browse…</button>
-                            <button class="btn sm primary" id="wizDriveSync" type="button" data-i18n="drive.sync_select">
+                            <button class="btn sm primary" id="wizDriveSyncUrl" type="button" hidden data-i18n="drive.sync_select">
                               Sync &amp; select
                             </button>
                           </div>
-                          <div class="drive-browser" id="wizDriveBrowser" hidden>
+                          <div class="drive-browser" id="wizDriveBrowser">
                             <div class="files-crumbs" id="wizDriveCrumbs"></div>
                             <ul class="drive-list" id="wizDriveList"></ul>
                           </div>

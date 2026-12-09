@@ -6058,16 +6058,17 @@ $("#filesResizer").addEventListener("pointerdown", (e) => {
 });
 
 // ------------------------------------------------------------------ Google Drive workspace sync
-const gdrive = { status: null, busy: false, crumbs: [], folders: [] };
+const gdrive = { status: null, busy: false, scope: "my_drive", crumbs: [], folders: [] };
 function setWizDriveStatus(msg, isErr = false) {
   const elMsg = $("#wizDriveStatus");
   elMsg.textContent = msg || "";
   elMsg.hidden = !msg;
   elMsg.classList.toggle("warn-text", isErr);
 }
-async function refreshWizDriveStatus() {
+async function refreshWizDriveStatus(autoBrowse = false) {
   gdrive.status = await invoke("gdrive_status").catch(() => ({ rcloneAvailable: false, remotes: [] }));
   renderWizDrivePanel();
+  if (autoBrowse && gdrive.status?.remotes?.length) browseDriveFolder(null, []);
 }
 function renderWizDrivePanel() {
   const st = gdrive.status;
@@ -6085,11 +6086,13 @@ function renderWizDrivePanel() {
   const prev = sel.value;
   sel.replaceChildren(...st.remotes.map((r) => el("option", "", r)));
   if (prev && st.remotes.includes(prev)) sel.value = prev;
+  $$("#wizDriveScope button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.scope === gdrive.scope)));
 }
+const isDriveUrlInput = (s) => /drive\.google\.com\/|\/folders\//.test(s || "");
 function renderDriveBrowser() {
   const crumbs = $("#wizDriveCrumbs");
   crumbs.replaceChildren();
-  const root = el("button", "crumb", T("drive.my_drive"));
+  const root = el("button", "crumb", T(`drive.${gdrive.scope}`));
   root.type = "button";
   root.onclick = () => browseDriveFolder(null, []);
   crumbs.append(root);
@@ -6104,16 +6107,19 @@ function renderDriveBrowser() {
   if (cur) {
     const useCur = el("button", "btn xs primary", T("drive.use_current", { name: cur.name }));
     useCur.type = "button";
-    useCur.onclick = () => selectAndSyncDriveFolder(cur.id, cur.name);
+    useCur.onclick = () => syncDriveFolder(cur.id, cur.name);
     crumbs.append(useCur);
   }
   const ul = $("#wizDriveList");
-  if (!gdrive.folders.length) {
+  const q = ($("#wizDriveFilter").value || "").trim().toLowerCase();
+  const shown =
+    q && !isDriveUrlInput(q) ? gdrive.folders.filter((f) => f.name.toLowerCase().includes(q)) : gdrive.folders;
+  if (!shown.length) {
     ul.replaceChildren(el("li", "hint", T("drive.no_folders")));
     return;
   }
   ul.replaceChildren(
-    ...gdrive.folders.map((f) => {
+    ...shown.map((f) => {
       const li = el("li", "drive-item");
       const open = el("button", "file-main");
       open.type = "button";
@@ -6121,25 +6127,46 @@ function renderDriveBrowser() {
       open.onclick = () => browseDriveFolder(f.id, [...gdrive.crumbs, f]);
       const pick = el("button", "btn xs", T("drive.pick"));
       pick.type = "button";
-      pick.onclick = () => selectAndSyncDriveFolder(f.id, f.name);
+      pick.onclick = () => syncDriveFolder(f.id, f.name);
       li.append(open, pick);
       return li;
     }),
   );
 }
-function selectAndSyncDriveFolder(id, name) {
-  $("#wizDriveUrl").value = `https://drive.google.com/drive/folders/${id}`;
-  $("#wizDriveWsName").value = name;
-  $("#wizDriveBrowser").hidden = true;
-  $("#wizDriveSync").click();
+async function syncDriveFolder(folderInput, name = null) {
+  const d = wiz.draft;
+  if (!d || gdrive.busy) return;
+  const remote = $("#wizDriveRemote").value;
+  if (!remote || !folderInput) return setWizDriveStatus(T("drive.need_fields"), true);
+  gdrive.busy = true;
+  setWizDriveStatus(T("drive.syncing"));
+  try {
+    const res = await invoke("gdrive_link_workspace", {
+      projectsDir: state.prefs.projectsDir || null,
+      remote,
+      folderInput,
+      name: name || null,
+    });
+    d.driveOpen = false;
+    setWizDriveStatus("");
+    setWizCwd(d, res.path);
+    wiz.dirty = true;
+    if (wiz.panel === "folder") wiz.panel = "";
+    renderWizard();
+    renderTabs();
+    toast(T("drive.synced", { name: res.link.name }));
+  } catch (e) {
+    setWizDriveStatus(String(e), true);
+  } finally {
+    gdrive.busy = false;
+  }
 }
 async function browseDriveFolder(parentId, nextCrumbs) {
   const remote = $("#wizDriveRemote").value;
   if (!remote) return;
-  $("#wizDriveBrowser").hidden = false;
   setWizDriveStatus(T("drive.loading"));
   try {
-    gdrive.folders = await invoke("gdrive_list_folders", { remote, parentId });
+    gdrive.folders = await invoke("gdrive_list_folders", { remote, scope: gdrive.scope, parentId });
     gdrive.crumbs = nextCrumbs;
     renderDriveBrowser();
     setWizDriveStatus("");
@@ -6195,36 +6222,20 @@ $("#wizDriveConnect").onclick = async () => {
     gdrive.busy = false;
   }
 };
-$("#wizDriveBrowse").onclick = () => browseDriveFolder(null, []);
-$("#wizDriveSync").onclick = async () => {
-  const d = wiz.draft;
-  if (!d || gdrive.busy) return;
-  const remote = $("#wizDriveRemote").value;
-  const folderInput = $("#wizDriveUrl").value.trim();
-  const name = $("#wizDriveWsName").value.trim();
-  if (!folderInput) return setWizDriveStatus(T("drive.need_fields"), true);
-  gdrive.busy = true;
-  setWizDriveStatus(T("drive.syncing"));
-  try {
-    const res = await invoke("gdrive_link_workspace", {
-      projectsDir: state.prefs.projectsDir || null,
-      remote,
-      folderInput,
-      name: name || null,
-    });
-    d.driveOpen = false;
-    setWizDriveStatus("");
-    setWizCwd(d, res.path);
-    wiz.dirty = true;
-    renderWizard();
-    renderTabs();
-    toast(T("drive.synced", { name: res.link.name }));
-  } catch (e) {
-    setWizDriveStatus(String(e), true);
-  } finally {
-    gdrive.busy = false;
-  }
+$("#wizDriveRemote").onchange = () => browseDriveFolder(null, []);
+$$("#wizDriveScope button").forEach((b) => {
+  b.onclick = () => {
+    gdrive.scope = b.dataset.scope;
+    renderWizDrivePanel();
+    browseDriveFolder(null, []);
+  };
+});
+$("#wizDriveFilter").oninput = () => {
+  const val = $("#wizDriveFilter").value.trim();
+  $("#wizDriveSyncUrl").hidden = !isDriveUrlInput(val);
+  renderDriveBrowser();
 };
+$("#wizDriveSyncUrl").onclick = () => syncDriveFolder($("#wizDriveFilter").value.trim(), null);
 async function refreshFilesDriveBar(dir) {
   const bar = $("#filesDriveBar");
   if (!bar) return;
@@ -7784,7 +7795,7 @@ function renderWizCwd(d) {
       d.newWsOpen = false;
       d.taskUrlOpen = false;
       renderWizard();
-      if (d.driveOpen) refreshWizDriveStatus();
+      if (d.driveOpen) refreshWizDriveStatus(true);
     };
     box.append(create, drive);
   }
@@ -7899,18 +7910,17 @@ $("#wizNext").onclick = async () => {
   const draft = wiz.draft;
   if (await wizBlocked(draft)) return;
   const mode = wiz.mode;
-  // If the user picked/pasted a Google Drive folder and clicked Start directly, sync it first.
-  if (mode === "conv" && !draft.cwd && draft.driveOpen && $("#wizDriveUrl").value.trim()) {
+  // If the user pasted a Google Drive URL in the filter box and clicked Start directly, sync it first.
+  if (mode === "conv" && !draft.cwd && draft.driveOpen && isDriveUrlInput($("#wizDriveFilter").value.trim())) {
     const remote = $("#wizDriveRemote").value;
-    const folderInput = $("#wizDriveUrl").value.trim();
-    const name = $("#wizDriveWsName").value.trim();
+    const folderInput = $("#wizDriveFilter").value.trim();
     setWizDriveStatus(T("drive.syncing"));
     try {
       const res = await invoke("gdrive_link_workspace", {
         projectsDir: state.prefs.projectsDir || null,
         remote,
         folderInput,
-        name: name || null,
+        name: null,
       });
       draft.cwd = res.path;
       draft.driveOpen = false;
