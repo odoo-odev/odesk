@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.29.0",
+    "date": "2026-12-09",
+    "items": [
+      {
+        "en": "Network filter: turn it on in Settings → Allowed domains so the AI only reaches the allowed sites and asks you before any other one (or just watch which sites it uses); Linux only",
+        "fr": "Filtre réseau : activez-le dans Réglages → Domaines autorisés pour que l'IA ne joigne que les sites autorisés et vous demande avant tout autre (ou observez seulement les sites qu'elle utilise) ; Linux seulement"
+      },
+      {
+        "en": "Files panel: when a conversation has several folders (added ones or its project's), \"All folders\" lists them all and opens any of them",
+        "fr": "Panneau Fichiers : quand une conversation a plusieurs dossiers (ajoutés ou ceux de son projet), « Tous les dossiers » les liste et permet d'ouvrir chacun"
+      }
+    ]
+  },
+  {
     "version": "0.28.1",
     "date": "2026-12-09",
     "items": [
