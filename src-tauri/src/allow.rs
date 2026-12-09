@@ -234,6 +234,31 @@ pub fn net_allow_remove(profile: String, host: String) -> Result<(), String> {
     Ok(())
 }
 
+/// odev's `ai.net_filter`: whether the sandbox reaches the internet only through odev's proxy.
+const FILTER_KEY: &str = "net_filter";
+const FILTER_MODES: &[&str] = &["off", "audit", "on"];
+
+/// The current mode, `off` when unset (odev's default) or unknown.
+#[tauri::command]
+pub fn net_filter_get() -> String {
+    cfg_get(SECTION, FILTER_KEY)
+        .map(|v| v.trim().to_lowercase())
+        .filter(|v| FILTER_MODES.contains(&v.as_str()))
+        .unwrap_or_else(|| "off".into())
+}
+
+/// Set the mode, journaled: it decides what the sandbox may reach.
+#[tauri::command]
+pub fn net_filter_set(mode: String) -> Result<(), String> {
+    if !FILTER_MODES.contains(&mode.as_str()) {
+        return Err(format!("Unknown network filter mode: {mode}"));
+    }
+    let before = net_filter_get();
+    set_odev_cfg(SECTION.into(), FILTER_KEY.into(), mode.clone())?;
+    audit::record("net.filter", json!({"mode": mode, "before": before}));
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

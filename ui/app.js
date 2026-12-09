@@ -11438,8 +11438,38 @@ function domainCard(list) {
   card.append(row);
   return card;
 }
+// ------------------------------------------------------------------ network filter (ai.net_filter)
+/** The filter's control: its mode, and why it does nothing here (macOS, a plugin without it). */
+async function renderNetFilter(supported) {
+  const select = $("#netFilter");
+  const mode = await invoke("net_filter_get").catch(() => "off");
+  select.value = mode;
+  select.dataset.mode = mode;
+  select.disabled = IS_MAC || !supported;
+  const hint = $("#netFilterHint");
+  hint.textContent = IS_MAC ? T("dom.filter_mac") : !supported ? T("dom.filter_old") : T(`dom.filter_hint_${mode}`);
+  hint.hidden = false;
+}
+$("#netFilter").onchange = async (e) => {
+  const select = e.target;
+  const mode = select.value;
+  // Turning the filter off lets the AI reach any site: asked first.
+  if (select.dataset.mode === "on" && mode !== "on" && !window.confirm(T("dom.filter_off_confirm"))) {
+    select.value = select.dataset.mode;
+    return;
+  }
+  try {
+    await invoke("net_filter_set", { mode });
+    toast(T("dom.filter_saved", { mode: T(`dom.filter_${mode}`) }));
+  } catch (err) {
+    toast(String(err), true);
+  }
+  renderNetFilter(true);
+};
 async function renderDomains() {
   const [lists, defaults] = await Promise.all([call("net_allow_list"), invoke("net_allow_defaults").catch(() => [])]);
+  // The defaults file came with the network proxy: without it the plugin has no filter.
+  renderNetFilter(defaults.length > 0);
   $("#domLists").replaceChildren(
     ...lists.map((list) => (list.profile ? domainCard(list) : sharedDomainCard(list, defaults))),
   );
