@@ -458,12 +458,13 @@ fn root_pid(state: &PtyState, id: &str) -> Option<u32> {
     lock(state).get(id)?.child.process_id()
 }
 
-/// Working folder of the agent running under `root`: the folder odev ai actually gave
-/// it, which may differ from the one the conversation was first recorded in (odev falls
-/// back to its playground for a home or personal folder).
-fn agent_cwd(root: u32) -> Option<String> {
-    let table = process_table();
-    let order = descendants(root, &table);
+/// Process id of the AI agent running under `root`, if one has started yet.
+///
+/// Matches only known agent binaries (shallowest first), so setup helpers like
+/// ephemeral `postgres` (whose cwd is `/tmp/odev-ai-pgdata-*`) or child processes
+/// are never mistaken for the agent before it starts.
+fn agent_pid(root: u32, table: &[(u32, u32, String)]) -> Option<u32> {
+    let order = descendants(root, table);
     let name = |pid: u32| {
         table
             .iter()
@@ -480,13 +481,18 @@ fn agent_cwd(root: u32) -> Option<String> {
         "opencode",
         "node",
     ];
-    let agent = order
-        .iter()
-        .rev()
-        .find(|p| AGENTS.iter().any(|a| name(**p).contains(a)));
-    agent
-        .or(order.last().filter(|p| **p != root))
-        .and_then(|p| process_cwd(*p))
+    order
+        .into_iter()
+        .find(|p| *p != root && AGENTS.iter().any(|a| name(*p).contains(a)))
+}
+
+/// Working folder of the agent running under `root`: the folder odev ai actually gave
+/// it, which may differ from the one the conversation was first recorded in (odev falls
+/// back to its playground for a home or personal folder).
+fn agent_cwd(root: u32) -> Option<String> {
+    let table = process_table();
+    agent_pid(root, &table)
+        .and_then(process_cwd)
         .filter(|d| std::path::Path::new(d).is_dir())
 }
 
@@ -733,6 +739,25 @@ mod tests {
         let table = [p(1, 0), p(10, 1), p(11, 1), p(20, 10), p(30, 99)];
         assert_eq!(descendants(1, &table), vec![1, 10, 11, 20]);
         assert_eq!(descendants(30, &table), vec![30]);
+    }
+
+    #[test]
+    fn agent_pid_ignores_setup_helpers_and_picks_shallowest_agent() {
+        let p = |pid, ppid, comm: &str| (pid, ppid, comm.to_string());
+        // While odev ai is still bootstrapping ephemeral PostgreSQL, no agent runs yet.
+        let booting = [p(1, 0, "zsh"), p(10, 1, "python3"), p(20, 10, "postgres")];
+        assert_eq!(agent_pid(1, &booting), None);
+
+        // Once the agent runs, prefer it over any child node/helper process it spawns.
+        let running = [
+            p(1, 0, "zsh"),
+            p(10, 1, "python3"),
+            p(20, 10, "postgres"),
+            p(21, 10, "bwrap"),
+            p(30, 21, "agy"),
+            p(40, 30, "node"),
+        ];
+        assert_eq!(agent_pid(1, &running), Some(30));
     }
 
     #[test]
