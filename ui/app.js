@@ -11466,7 +11466,7 @@ function domainCard(list) {
 /** The filter's control: its mode, and why it does nothing here (macOS, a plugin without it). */
 async function renderNetFilter(supported) {
   const select = $("#netFilter");
-  const mode = await invoke("net_filter_get").catch(() => "off");
+  const mode = await invoke("net_filter_get").catch(() => "on");
   select.value = mode;
   select.dataset.mode = mode;
   select.disabled = IS_MAC || !supported;

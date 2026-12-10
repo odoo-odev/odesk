@@ -22,6 +22,10 @@
       {
         "en": "Terminal: the AI can copy text to your clipboard only right after you selected it or typed in the terminal",
         "fr": "Terminal : l'IA ne peut copier du texte dans votre presse-papiers que juste après que vous l'avez sélectionné ou avez tapé dans le terminal"
+      },
+      {
+        "en": "Network filter: on by default, the AI only reaches the allowed sites and asks you before any other",
+        "fr": "Filtre réseau : activé par défaut, l'IA ne joint que les sites autorisés et vous demande avant tout autre"
       }
     ]
   },

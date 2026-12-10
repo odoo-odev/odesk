@@ -238,13 +238,13 @@ pub fn net_allow_remove(profile: String, host: String) -> Result<(), String> {
 const FILTER_KEY: &str = "net_filter";
 const FILTER_MODES: &[&str] = &["off", "audit", "on"];
 
-/// The current mode, `off` when unset (odev's default) or unknown.
+/// The current mode, `on` when unset (odev's default) or unknown.
 #[tauri::command]
 pub fn net_filter_get() -> String {
     cfg_get(SECTION, FILTER_KEY)
         .map(|v| v.trim().to_lowercase())
         .filter(|v| FILTER_MODES.contains(&v.as_str()))
-        .unwrap_or_else(|| "off".into())
+        .unwrap_or_else(|| "on".into())
 }
 
 /// Set the mode, journaled: it decides what the sandbox may reach.
