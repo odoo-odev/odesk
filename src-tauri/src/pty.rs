@@ -194,9 +194,21 @@ fn spawn(
     Ok(dir.unwrap_or_default())
 }
 
-/// `odev ai` started in yolo mode, as the app writes it (`-y`).
+/// An odev command started without asking before each action: `-y`/`--yolo`, or `-H`/`--headless`
+/// (odev ai then runs in yolo mode too), alone or among grouped short flags (`-fy`), for any
+/// command. The page only ever writes `ai … -y`; anything else it sends is checked as well.
 fn asks_yolo(args: &[String]) -> bool {
-    args.first().is_some_and(|a| a == "ai") && args.iter().any(|a| a == "-y" || a == "--yolo")
+    args.iter().take_while(|a| *a != "--").any(|a| {
+        let long = |name: &str| {
+            a.strip_prefix(name)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('='))
+        };
+        let short = a
+            .strip_prefix('-')
+            .filter(|f| !f.starts_with('-') && f.chars().all(|c| c.is_ascii_alphabetic()))
+            .is_some_and(|f| f.contains(['y', 'H']));
+        long("--yolo") || long("--headless") || short
+    })
 }
 
 /// Start `odev <args>` in a new terminal named `id`; output arrives as
@@ -761,12 +773,21 @@ mod tests {
     }
 
     #[test]
-    fn yolo_is_spotted_in_odev_ai_only() {
+    fn yolo_is_spotted_in_any_form() {
         let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         assert!(asks_yolo(&args(&["ai", "-f", "-y"])));
         assert!(asks_yolo(&args(&["ai", "--yolo"])));
         assert!(!asks_yolo(&args(&["ai", "-f", "--resume", "x"])));
-        assert!(!asks_yolo(&args(&["update", "-y"])));
+        assert!(asks_yolo(&args(&["update", "-y"])));
+        assert!(asks_yolo(&args(&["ai", "-fy"])));
+        assert!(asks_yolo(&args(&["ai", "-H"])));
+        assert!(asks_yolo(&args(&["ai", "--headless"])));
+        assert!(asks_yolo(&args(&["analysis", "--yolo=1"])));
+        assert!(!asks_yolo(&args(&["ai", "-f", "--", "-y"])));
+        assert!(!asks_yolo(&args(&[
+            "ai", "--model", "sonnet", "-d", "/my-yard"
+        ])));
+        assert!(!asks_yolo(&args(&["history"])));
     }
 
     #[test]
