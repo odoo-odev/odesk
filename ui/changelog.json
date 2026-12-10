@@ -24,6 +24,10 @@
         "fr": "Terminal : l'IA ne peut copier du texte dans votre presse-papiers que juste après que vous l'avez sélectionné ou avez tapé dans le terminal"
       },
       {
+        "en": "Terminal: the AI no longer reads your clipboard itself; a picture you paste (Ctrl+V) is handed to it, and nothing else",
+        "fr": "Terminal : l'IA ne lit plus votre presse-papiers elle-même ; une image que vous collez (Ctrl+V) lui est transmise, et rien d'autre"
+      },
+      {
         "en": "Network filter: on by default, the AI only reaches the allowed sites and asks you before any other",
         "fr": "Filtre réseau : activé par défaut, l'IA ne joint que les sites autorisés et vous demande avant tout autre"
       }

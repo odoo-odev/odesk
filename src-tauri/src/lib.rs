@@ -3,6 +3,7 @@ mod agents_dir;
 mod allow;
 mod attachments;
 mod audit;
+mod clip;
 mod config;
 mod feeder;
 mod files;
@@ -291,6 +292,8 @@ pub fn run() {
             system::copy_text,
             system::paste_text,
             system::clip_image_file,
+            clip::clip_folder,
+            clip::clip_stage,
             task_copy::task_copy,
             git::conversation_worktrees,
             git::generate_commit_message,

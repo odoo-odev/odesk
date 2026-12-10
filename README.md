@@ -53,7 +53,8 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   navigateur le donne (Chrome), et odev la lit sans appui sur Entrée.
   Une image copiée se colle dans le terminal (Ctrl+V ou clic droit → Coller) : une capture, et aussi une image
   copiée dans Fichiers ou la visionneuse d'images, que l'agent reçoit comme image et non comme un chemin qu'il ne
-  peut pas ouvrir (Linux).
+  peut pas ouvrir (Linux). L'IA ne lit jamais le presse-papiers elle-même : Odesk lui passe l'image que vous collez, et
+  rien d'autre (il faut un odev-plugin-ai qui connaît `--clipboard`).
   Les liens (Ctrl+clic dans le terminal, services en écoute) s'ouvrent dans le navigateur choisi (Réglages →
   Interface, ou par profil) ; ceux vers cet ordinateur (`localhost`, un Odoo lancé par l'IA…) peuvent aller dans un
   autre, **Navigateur des liens de test** (un Chromium pour les tests, Chrome pour le reste).
@@ -220,6 +221,7 @@ ou `xattr -dr com.apple.quarantine "/Applications/Odesk.app"`.
 | Profils par dossiers       | `~/.config/odev-desk/profiles.json`                                                                                                                                                      |
 | Liens Google Drive         | `~/.config/odev-desk/drive-links.json` (dossiers Google Drive liés à des espaces de travail locaux, synchronisés via `rclone`, et état des fichiers Drive à la dernière synchronisation) |
 | Documents joints           | `~/.local/share/odesk/attachments/<horodatage>/` (joints à une conversation ou une tâche ; supprimés après 30 jours)                                                                     |
+| Images collées             | `~/.local/share/odesk/clipboard/<conversation>/` (l'image collée, lisible par l'IA 30 secondes ; dossier supprimé après 30 jours)                                                        |
 | Instructions globales      | `~/.agents/` (dépôt git local pour `AGENTS.md` et ses fichiers ; sauvegarde de migration dans `~/.config/odev-desk/claude-md-history/`)                                                  |
 | Commandes autorisées       | `~/.config/odev-desk/trusted-commands.json` (modèles de lanceur, d'éditeur, de dossier, de navigateur acceptés)                                                                          |
 | Journal de sécurité        | `~/.config/odev-desk/audit.jsonl` (réponses réseau, pushs, analyses de secrets ; réglages > Journal ; tourne à 2 Mo)                                                                     |

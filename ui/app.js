@@ -241,8 +241,9 @@ async function pickProjectWindow() {
 }
 /** How a conversation is started. [segments] are dropped when a {value} in them is empty. */
 const DEFAULT_LAUNCHER =
-  "odev ai -f [--cli {cli}] [--resume {id}] [-d {dirs}] [--model {model}] [{yolo}] [{db}] [{keep}] [-V {version}] [{prompt}]";
+  "odev ai -f [--cli {cli}] [--resume {id}] [-d {dirs}] [--clipboard {clip}] [--model {model}] [{yolo}] [{db}] [{keep}] [-V {version}] [{prompt}]";
 const OLD_DEFAULT_LAUNCHERS = [
+  "odev ai -f [--cli {cli}] [--resume {id}] [-d {dirs}] [--model {model}] [{yolo}] [{db}] [{keep}] [-V {version}] [{prompt}]",
   "odev ai [--cli {cli}] [--resume {id}] [-d {dirs}] [--model {model}] [{yolo}] [{db}] [{keep}] [-V {version}] [{prompt}]",
   "odev ai [--cli {cli}] [--resume {id}] [-d {dirs}] [--model {model}] [{yolo}] [{db}] [-V {version}] [{prompt}]",
   "odev ai [--cli {cli}] [--resume {id}] [-d {dirs}] [--model {model}] [{db}] [-V {version}] [{prompt}]",
@@ -2595,6 +2596,7 @@ function launchVals(cur) {
     // another agent (or odev's favorite_cli) would otherwise resume it with the wrong one.
     cli: cur.session ? cliFlag(cur.session.agent || "claude") : cur.draft.cli ? cliFlag(cur.draft.cli) : "",
     dirs: cur.draft.dirs.join(","),
+    clip: cur.clipDir || "",
     model: cur.draft.model || "",
     yolo: cur.draft.yolo ? "-y" : "",
     db: fresh ? cur.draft.db || "" : "",
@@ -2614,6 +2616,7 @@ function argsFor(cur, { force = true } = {}) {
   if (!cur.session && cur.draft.cli) args.push("--cli", cliFlag(cur.draft.cli));
   if (cur.session) args.push("--resume", cur.session.id);
   if (cur.draft.dirs.length) args.push("-d", cur.draft.dirs.join(","));
+  if (cur.clipDir) args.push("--clipboard", cur.clipDir);
   if (cur.draft.model) args.push("--model", cur.draft.model);
   if (cur.draft.yolo) args.push("-y");
   // New conversations only: `odev ai [database] [-V version] [prompt]`.
@@ -3400,8 +3403,11 @@ async function ensureTerm(key, onExit) {
     if (e.button === 1) t.midClick = { at: Date.now(), data: null };
   });
   // An image (a screenshot): Ctrl+V, for Claude Code to read it from the clipboard.
-  const sendImageKey = () => {
-    if (!t.exited) invoke("pty_write", { id: safeKey(t.respawnKey || key), data: "\x16" }).catch(() => {});
+  // In the sandbox, the agent reads the image Odesk saved in the conversation's clipboard folder.
+  const sendImageKey = async () => {
+    if (t.exited) return;
+    if (t.clipDir) await invoke("clip_stage", { folder: t.clipDir }).catch(() => false);
+    invoke("pty_write", { id: safeKey(t.respawnKey || key), data: "\x16" }).catch(() => {});
   };
   // A copied image file comes as its path, which the agent cannot open: Odesk puts the image
   // itself on the clipboard (clip_image_file) and hands it over as Ctrl+V.
@@ -3575,6 +3581,8 @@ async function spawnPrepared(key, cur, t) {
   const extra = cur.session ? projectDirsFor(cwd).filter((d) => !cur.draft.dirs.includes(d)) : [];
   const dirs = extra.length ? [...cur.draft.dirs, ...(await safeDirs(extra))] : cur.draft.dirs;
   const run = { ...cur, draft: { ...cur.draft, dirs, yolo } };
+  // Where a pasted image reaches the agent, which cannot read the clipboard (see clip.rs).
+  run.clipDir = t.clipDir = await invoke("clip_folder", { key: safeKey(key) }).catch(() => null);
   const folders = [cwd, ...dirs];
   const preScan = cur.draft?.preScan;
   const preMatched = preScan && wizScanSig(preScan.paths) === wizScanSig(folders);
