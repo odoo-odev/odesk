@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.29.1",
+    "date": "2026-12-10",
+    "items": [
+      {
+        "en": "Files panel: a new conversation no longer briefly shows a temporary system folder instead of its own",
+        "fr": "Panneau Fichiers : une nouvelle conversation n'affiche plus brièvement un dossier système temporaire au lieu du sien"
+      },
+      {
+        "en": "Tabs: a profile label no longer touches the corner of the active tab next to it",
+        "fr": "Onglets : l'étiquette d'un profil ne touche plus le coin de l'onglet actif voisin"
+      }
+    ]
+  },
+  {
     "version": "0.29.0",
     "date": "2026-12-09",
     "items": [
