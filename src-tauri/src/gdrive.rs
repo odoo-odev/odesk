@@ -25,6 +25,19 @@ const SYNC_EXCLUDES: &[&str] = &[
     ".env.*",
     "*.pem",
     "*.key",
+    // The agents' own folders and settings: neither shared nor brought in from the Drive.
+    ".agents/**",
+    ".gemini/**",
+    ".copilot/**",
+    ".opencode/**",
+    ".mcp.json",
+    // Private keys and credentials saved under other names.
+    "id_rsa*",
+    "id_ecdsa*",
+    "id_ed25519*",
+    "*.p12",
+    "*.pfx",
+    "*credentials*.json",
 ];
 const MAX_SYNC_FILES: u64 = 200;
 const MAX_SYNC_BYTES: u64 = 250 * 1024 * 1024;
@@ -140,6 +153,23 @@ pub(crate) fn extract_folder_id(input: &str) -> Option<String> {
         && s.chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
     valid_raw.then(|| s.to_string())
+}
+
+/// A remote name as rclone allows it: letters, digits, `_ - . + @` and spaces, not starting with
+/// `-` or a space. Anything else (`:local:`, a path, a leading `-`) would make rclone read
+/// another backend or an option.
+fn checked_remote(remote: &str) -> Result<String, String> {
+    let name = remote.trim().trim_end_matches(':');
+    let valid = !name.is_empty()
+        && !name.starts_with('-')
+        && name
+            .chars()
+            .all(|c| c.is_alphanumeric() || "_-.+@ ".contains(c));
+    if valid {
+        Ok(name.to_string())
+    } else {
+        Err("Invalid remote name".into())
+    }
 }
 
 fn drive_remotes() -> (bool, Vec<String>) {
@@ -299,14 +329,7 @@ pub async fn gdrive_connect(
     client_id: Option<String>,
     client_secret: Option<String>,
 ) -> Result<DriveStatus, String> {
-    let name = remote.trim().to_string();
-    if name.is_empty()
-        || !name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-    {
-        return Err("Invalid remote name".into());
-    }
+    let name = checked_remote(&remote)?;
     tauri::async_runtime::spawn_blocking(move || {
         let mut args = vec![
             "config".into(),
@@ -354,7 +377,7 @@ pub async fn gdrive_list_folders(
     parent_id: Option<String>,
 ) -> Result<Vec<DriveFolder>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let remote_spec = format!("{}:", remote.trim_end_matches(':'));
+        let remote_spec = format!("{}:", checked_remote(&remote)?);
         let pid = parent_id
             .as_deref()
             .map(str::trim)
@@ -445,7 +468,7 @@ pub async fn gdrive_link_workspace(
         .filter(|s| !s.is_empty())
         .map(str::to_string)
         .unwrap_or_else(|| format!("drive-{}", &folder_id[..folder_id.len().min(8)]));
-    let remote = remote.trim().trim_end_matches(':').to_string();
+    let remote = checked_remote(&remote)?;
     tauri::async_runtime::spawn_blocking(move || {
         check_drive_folder_size(&remote, &folder_id)?;
         let path = workdir::create_conv_folder(projects_dir, Some(ws_name.clone()))?;
@@ -549,7 +572,7 @@ pub async fn gdrive_sync(
     let (canonical, mut links, mut link) = linked(dir)?;
     let skip = skip.unwrap_or_default();
     tauri::async_runtime::spawn_blocking(move || {
-        let remote_spec = format!("{}:", link.remote);
+        let remote_spec = format!("{}:", checked_remote(&link.remote)?);
         let mut args = match mode.as_str() {
             "pull" => vec!["copy".into(), remote_spec, canonical.clone()],
             "push" => vec!["copy".into(), canonical.clone(), remote_spec],
@@ -593,6 +616,15 @@ pub async fn gdrive_sync(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_remote_is_a_name_never_a_backend_or_an_option() {
+        assert_eq!(checked_remote(" gdrive: ").unwrap(), "gdrive");
+        assert_eq!(checked_remote("my drive.2").unwrap(), "my drive.2");
+        for bad in ["", ":local:", "-vv", "a/b", "x:/etc", "a\nb"] {
+            assert!(checked_remote(bad).is_err(), "{bad}");
+        }
+    }
 
     #[test]
     fn parses_drive_folder_urls_and_ids() {
