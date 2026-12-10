@@ -30,6 +30,7 @@ const COMMAND_KEYS: &[&str] = &[
     "diff.external",
     "sequence.editor",
     "gpg.program",
+    "gpg.ssh.defaultkeycommand",
     "credential.helper",
     "uploadpack.packobjectshook",
     "web.browser",
@@ -43,6 +44,9 @@ const COMMAND_SUFFIXES: &[(&str, &[&str])] = &[
     ("remote.", &[".uploadpack", ".receivepack", ".vcs"]),
     ("credential.", &[".helper"]),
     ("gpg.", &[".program"]),
+    ("difftool.", &[".cmd"]),
+    ("mergetool.", &[".cmd"]),
+    ("man.", &[".cmd"]),
 ];
 
 /// git-lfs' own filter, as `git lfs install --local` writes it.
@@ -126,6 +130,9 @@ mod tests {
         assert!(runs_command("remote.origin.uploadpack", "evil"));
         assert!(runs_command("credential.https://x.helper", "evil"));
         assert!(runs_command("pager.log", "evil"));
+        assert!(runs_command("gpg.ssh.defaultkeycommand", "evil"));
+        assert!(runs_command("difftool.x.cmd", "evil"));
+        assert!(runs_command("mergetool.x.cmd", "evil"));
         assert!(!runs_command("core.bare", "false"));
         assert!(!runs_command("remote.origin.url", "git@github.com:o/r"));
         assert!(!runs_command("user.name", "Me"));

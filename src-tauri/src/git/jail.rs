@@ -194,7 +194,12 @@ fn repository_roots(git: &Path, dir: &Path) -> Vec<PathBuf> {
         roots.push(dir.to_path_buf());
     }
     let mut kept: Vec<PathBuf> = Vec::new();
-    for root in roots.into_iter().filter_map(|r| r.canonicalize().ok()) {
+    let home = home().and_then(|h| h.canonicalize().ok());
+    let roots = roots
+        .into_iter()
+        .filter_map(|r| r.canonicalize().ok())
+        .filter(|r| mountable(r, home.as_deref()));
+    for root in roots {
         if !kept.iter().any(|k| root.starts_with(k)) {
             kept.retain(|k| !k.starts_with(&root));
             kept.push(root);
@@ -205,6 +210,14 @@ fn repository_roots(git: &Path, dir: &Path) -> Vec<PathBuf> {
         .unwrap_or_else(|e| e.into_inner())
         .insert(dir.to_path_buf(), (Instant::now(), kept.clone()));
     kept
+}
+
+/// Whether `root`, named by the repository, may be mounted writable for its hooks: a `.git`
+/// file or `commondir` the agent wrote may name any folder, so never the home or one of its
+/// parents, nor Odesk's own settings.
+fn mountable(root: &Path, home: Option<&Path>) -> bool {
+    let above_home = home.is_none_or(|h| h.starts_with(root));
+    !above_home && !crate::workdir::is_desk_config_path(&root.to_string_lossy())
 }
 
 /// The PATH folders under the home, with the virtualenv each belongs to (its `python`
@@ -257,6 +270,28 @@ pub(super) fn available() -> bool {
     })
 }
 
+/// Whether this bwrap (0.8+) can keep the jail from creating user namespaces.
+#[cfg(target_os = "linux")]
+fn can_disable_userns() -> bool {
+    static OK: OnceLock<bool> = OnceLock::new();
+    *OK.get_or_init(|| {
+        Command::new("bwrap")
+            .args([
+                "--unshare-user",
+                "--disable-userns",
+                "--ro-bind",
+                "/",
+                "/",
+                "true",
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    })
+}
+
 #[cfg(target_os = "linux")]
 fn confine(
     git: &Path,
@@ -267,7 +302,16 @@ fn confine(
 ) -> Option<Line> {
     let home = home()?;
     let s = |p: &Path| p.to_string_lossy().into_owned();
-    let mut a: Vec<String> = vec!["--die-with-parent".into(), "--unshare-all".into()];
+    // A session of its own: a hook cannot push keys into the terminal it was started from.
+    let mut a: Vec<String> = vec![
+        "--die-with-parent".into(),
+        "--new-session".into(),
+        "--unshare-all".into(),
+    ];
+    if can_disable_userns() {
+        // Nor become root of a namespace of its own (nftables, mounts... behind many exploits).
+        a.extend(["--unshare-user".into(), "--disable-userns".into()]);
+    }
     if access.write {
         // pre-commit installs a hook's environment the first time it runs.
         a.push("--share-net".into());
@@ -425,5 +469,29 @@ mod tests {
         let args = line.expect("a home to confine in").args;
         let at = args.iter().position(|a| a == "--chdir").unwrap();
         assert_eq!(args[at + 1], real.to_string_lossy());
+    }
+
+    #[test]
+    fn the_home_is_never_mounted_for_a_hook() {
+        let home = Path::new("/home/someone");
+        assert!(!mountable(home, Some(home)));
+        assert!(!mountable(Path::new("/home"), Some(home)));
+        assert!(!mountable(Path::new("/"), Some(home)));
+        assert!(mountable(Path::new("/home/someone/src/repo"), Some(home)));
+        assert!(!mountable(Path::new("/home/someone/src/repo"), None));
+    }
+
+    /// A repository whose `.git` file names the home: a commit must not get it writable.
+    #[test]
+    fn a_git_file_pointing_at_the_home_is_dropped() {
+        let Some(home) = home().and_then(|h| h.canonicalize().ok()) else {
+            return;
+        };
+        let repo = env::temp_dir().join(format!("odesk-jail-gitfile-{}", std::process::id()));
+        std::fs::create_dir_all(&repo).unwrap();
+        std::fs::write(repo.join(".git"), format!("gitdir: {}\n", home.display())).unwrap();
+        let roots = repository_roots(Path::new("git"), &repo);
+        let _ = std::fs::remove_dir_all(&repo);
+        assert!(!roots.iter().any(|r| home.starts_with(r)), "{roots:?}");
     }
 }

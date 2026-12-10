@@ -6,7 +6,7 @@
 //! `core.hooksPath`), and optionally whether a Copier-managed `.copier-answers.yml` is behind
 //! its upstream template tag (cached for one hour).
 
-use super::exec::{git, Opts};
+use super::exec::{confined, git, Opts, WRITE_TIMEOUT};
 use super::{checked_dir, nested, repo_root, root_of, GitRun};
 use crate::system::strip_ansi;
 use serde::Serialize;
@@ -14,7 +14,6 @@ use std::collections::HashMap;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -303,30 +302,20 @@ pub async fn git_hooks_status(
     .map_err(|e| e.to_string())?
 }
 
-/// Run `pre-commit install` or `lefthook install` in `repo` on the host.
+/// Run `pre-commit install` or `lefthook install` in `repo`, confined like a commit's hooks:
+/// both read the repository's configuration, which the agent can write.
 #[tauri::command]
 pub async fn git_hooks_install(repo: String, tool: String) -> Result<GitRun, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let root = root_of(&repo)?;
-        let mut cmd = match tool.as_str() {
-            "pre-commit" => {
-                let mut c = Command::new("pre-commit");
-                // Ignore global core.hooksPath so pre-commit installs cleanly into the repo.
-                c.arg("install").env("GIT_CONFIG", "/dev/null");
-                c
-            }
-            "lefthook" => {
-                let mut c = Command::new("lefthook");
-                c.arg("install");
-                c
-            }
+        let (program, args): (&str, &[&str]) = match tool.as_str() {
+            // Ignore global core.hooksPath so pre-commit installs cleanly into the repo.
+            "pre-commit" => ("env", &["GIT_CONFIG=/dev/null", "pre-commit", "install"]),
+            "lefthook" => ("lefthook", &["install"]),
             other => return Err(format!("Unsupported hook tool: {other}")),
         };
-        let out = cmd
-            .current_dir(&root)
-            .output()
-            .map_err(|e| format!("Cannot run {tool}: {e}"))?;
-        let mut combined = String::from_utf8_lossy(&out.stdout).into_owned();
+        let out = confined(Path::new(program), &root, args, &Opts::write(WRITE_TIMEOUT));
+        let mut combined = out.stdout_text();
         let err = String::from_utf8_lossy(&out.stderr);
         if !err.trim().is_empty() {
             if !combined.is_empty() && !combined.ends_with('\n') {
@@ -335,7 +324,7 @@ pub async fn git_hooks_install(repo: String, tool: String) -> Result<GitRun, Str
             combined.push_str(err.trim());
         }
         Ok(GitRun {
-            ok: out.status.success(),
+            ok: out.ok(),
             output: strip_ansi(&combined).trim().to_string(),
         })
     })
