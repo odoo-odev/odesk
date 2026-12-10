@@ -32,7 +32,8 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   sujet dans un dossier local, avec un panneau **Fichiers** à côté de la conversation (tous ses dossiers, ceux ajoutés
   et ceux du projet compris, via « Tous les dossiers » ; glisser-déposer, icônes en
   couleur par type de fichier, clic pour ouvrir : aperçu des images dans Odesk, les autres fichiers dans leur
-  application habituelle ; clic droit ou bouton ⋮ pour le menu). Un espace de travail peut être lié à un dossier **Google Drive** (en collant son lien ou en
+  application habituelle, sauf ceux qui pourraient lancer un programme (script, raccourci, installeur, page web), montrés
+  dans leur dossier ; clic droit ou bouton ⋮ pour le menu). Un espace de travail peut être lié à un dossier **Google Drive** (en collant son lien ou en
   parcourant Mon Drive / Drives partagés / Partagés avec moi) pour récupérer, envoyer ou synchroniser ses fichiers
   explicitement depuis le panneau Fichiers (nécessite `rclone`, configurable dans Réglages → Interface). Avant un
   envoi (Push), Odesk vérifie que personne n'a modifié les fichiers sur Google Drive depuis la dernière
@@ -135,12 +136,16 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   dans un terminal ; relancer Odesk ensuite.
 - **Tokens d'une conversation** Claude, sommés depuis son transcript (lecture seule) et affichés dans la barre
   d'état avec un coût estimé « ≈ » ; la table de prix se règle dans Avancé.
+- **Dossiers refusés** : ni le dossier personnel, ni un de ses dossiers principaux (Documents, Téléchargements… y compris
+  sous macOS), ni un dossier système (`/`, `/etc`…), ni un dossier de clés ou de réglages (`~/.ssh`, `~/.aws`,
+  `~/.config/odev`…) ne sont ouverts à l'agent, comme dossier de travail ou dossier ajouté : l'assistant dit pourquoi.
 - **Vérification de la configuration** et assistant de première installation, jusqu'à l'extension PostgreSQL
   pgvector sans laquelle odev ne peut créer aucune base (installée par dnf, apt, pacman ou zypper ; sous macOS,
   voir <https://github.com/pgvector/pgvector#installation>).
 - **Commandes lancées** : la page n'envoie jamais une ligne de commande. Une commande écrite par Odesk (correctif,
   mise à jour, script git) n'est lancée que si Odesk l'a préparée ; une commande réglée par l'utilisateur
-  (lanceur, éditeur, gestionnaire de fichiers, navigateur) est un modèle dont Odesk remplit et protège les valeurs,
+  (lanceur, éditeur, gestionnaire de fichiers, navigateur, analyse de secrets) est un modèle dont Odesk remplit et
+  protège les valeurs,
   lancé une fois accepté dans une fenêtre du système (« Nouvelle commande »). Retirer une ligne de
   `trusted-commands.json` la fait redemander.
 
