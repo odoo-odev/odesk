@@ -18,6 +18,10 @@
       {
         "en": "Git: a commit's checks can no longer get write access to your personal folder, and installing them runs in the same protected space",
         "fr": "Git : les vérifications d'un commit ne peuvent plus écrire dans votre dossier personnel, et leur installation se fait dans le même espace protégé"
+      },
+      {
+        "en": "Terminal: the AI can copy text to your clipboard only right after you selected it or typed in the terminal",
+        "fr": "Terminal : l'IA ne peut copier du texte dans votre presse-papiers que juste après que vous l'avez sélectionné ou avez tapé dans le terminal"
       }
     ]
   },

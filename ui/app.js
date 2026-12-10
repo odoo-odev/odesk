@@ -3368,6 +3368,9 @@ function createTerminal(parent) {
   return { term, fit, box };
 }
 
+/** How long after the user's last key or click in a terminal its program may copy (OSC 52). */
+const OSC52_GRACE_MS = 5000;
+
 /** One copied picture's path or file:// URI (see clip_image_file). */
 const IMAGE_PATH = /^(file:\/\/)?\/[^\n]*\.(png|jpe?g|gif|webp|bmp)$/i;
 
@@ -3488,9 +3491,19 @@ async function ensureTerm(key, onExit) {
   term.parser.registerOscHandler(11, answerColor(11, "background"));
   // Copy asked by the program (OSC 52 "c;<base64>"): Claude Code copies a selection this way.
   // The webview may refuse a copy that no click started: the system clipboard tool then does it.
+  // Only right after the user acted in this terminal (a selection, /copy): the AI writing the
+  // clipboard on its own would put there what the user pastes next, a command among others.
+  for (const type of ["keydown", "mousedown", "mouseup"]) {
+    box.addEventListener(type, () => (t.actedAt = Date.now()), true);
+  }
   term.parser.registerOscHandler(52, (data) => {
     const b64 = data.slice(data.indexOf(";") + 1);
     if (!b64 || b64 === "?") return true;
+    if (Date.now() - (t.actedAt || 0) > OSC52_GRACE_MS) {
+      if (Date.now() - (t.copyRefusedAt || 0) > OSC52_GRACE_MS) toast(T("term.copy_refused"), true);
+      t.copyRefusedAt = Date.now();
+      return true;
+    }
     let text;
     try {
       text = new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));

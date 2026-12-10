@@ -422,6 +422,7 @@ const I18N = {
     "link.open_test": "Open in the test browser",
     "link.copy": "Copy link",
     "term.paste": "Paste",
+    "term.copy_refused": "The AI tried to copy text on its own: not copied. Select the text yourself to copy it.",
     "term.run": "Run in a terminal",
     "term.run_ok": "Run",
     "term.run_confirm": "Run this command on your computer, in a new terminal in “{where}”?",
@@ -1764,6 +1765,8 @@ const I18N = {
     "link.open_test": "Ouvrir dans le navigateur de test",
     "link.copy": "Copier le lien",
     "term.paste": "Coller",
+    "term.copy_refused":
+      "L'IA a voulu copier du texte d'elle-même : rien n'a été copié. Sélectionnez le texte vous-même pour le copier.",
     "term.run": "Exécuter dans un terminal",
     "term.run_ok": "Exécuter",
     "term.run_confirm": "Exécuter cette commande sur votre ordinateur, dans un nouveau terminal dans « {where} » ?",
