@@ -67,6 +67,7 @@ pub fn add_file(src: String, dir: String) -> Result<String, String> {
     if !src.is_file() {
         return Err(format!("{} n'est pas un fichier", src.display()));
     }
+    refuse_desk_config(&dir)?;
     ensure_dir(&dir)?;
     let name = mention_safe(&src.file_name().unwrap_or_default().to_string_lossy());
     let dest = free_path(&dir, &name, Some(&src));
@@ -78,6 +79,14 @@ pub fn add_file(src: String, dir: String) -> Result<String, String> {
         .unwrap_or_default()
         .to_string_lossy()
         .into_owned())
+}
+
+/// Odesk's own settings are never a conversation's folder: a file written there could change them.
+fn refuse_desk_config(dir: &Path) -> Result<(), String> {
+    if crate::workdir::is_desk_config_path(&dir.to_string_lossy()) {
+        return Err(format!("{} contient les réglages d'Odesk", dir.display()));
+    }
+    Ok(())
 }
 
 /// The folder a new conversation will start in may not exist yet (odev's playground is
@@ -98,6 +107,7 @@ fn ensure_dir(dir: &Path) -> Result<(), String> {
 #[tauri::command]
 pub fn write_file(dir: String, name: String, data: Vec<u8>) -> Result<String, String> {
     let dir = PathBuf::from(dir);
+    refuse_desk_config(&dir)?;
     ensure_dir(&dir)?;
     let dest = free_path(&dir, &mention_safe(&name), None);
     fs::write(&dest, data).map_err(|e| format!("Écriture impossible : {e}"))?;
@@ -125,7 +135,12 @@ fn git_dir(repo: &Path) -> Option<PathBuf> {
     }
     let text = fs::read_to_string(&dot).ok()?;
     let dir = text.strip_prefix("gitdir:")?.trim();
-    Some(repo.join(dir))
+    // The `.git` file is the agent's to write: follow it only to a git folder, never to
+    // Odesk's settings.
+    let dir = repo.join(dir).canonicalize().ok()?;
+    let real =
+        dir.join("HEAD").is_file() && !crate::workdir::is_desk_config_path(&dir.to_string_lossy());
+    real.then_some(dir)
 }
 
 fn is_symlink(p: &Path) -> bool {
@@ -322,9 +337,78 @@ pub fn read_file_preview(dir: String, rel_path: String) -> Result<String, String
     Ok(format!("data:{mime};base64,{}", encode_base64(&bytes)))
 }
 
+/// Extensions a double click would run rather than show (scripts, launchers, installers, local
+/// pages): the agent wrote the file, so it is shown in its folder instead.
+const LAUNCHABLE: &[&str] = &[
+    "app",
+    "appimage",
+    "applescript",
+    "bash",
+    "bat",
+    "cmd",
+    "com",
+    "command",
+    "deb",
+    "desktop",
+    "dmg",
+    "exe",
+    "flatpakref",
+    "htm",
+    "html",
+    "jar",
+    "js",
+    "msi",
+    "pkg",
+    "pl",
+    "ps1",
+    "py",
+    "rb",
+    "rpm",
+    "run",
+    "scpt",
+    "sh",
+    "shtml",
+    "terminal",
+    "tool",
+    "url",
+    "vbs",
+    "webloc",
+    "workflow",
+    "xhtml",
+    "zsh",
+];
+
+/// Whether opening `path` in its usual app could run something: a launchable extension, a
+/// folder (a macOS `.app` bundle is one), or an executable file that is no known document (a
+/// document copied from a USB key or a Windows disk is often marked executable too).
+fn is_launchable(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default();
+    let ext = Path::new(name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let Ok(meta) = fs::metadata(path) else {
+        return true;
+    };
+    let document = !matches!(mime_and_kind(name, false).1, "other" | "code");
+    meta.is_dir()
+        || LAUNCHABLE.contains(&ext.as_str())
+        || (meta.permissions().mode() & 0o111 != 0 && !document)
+}
+
+/// Open a file of the conversation's folder in its usual app; one that could run a program is
+/// shown in the file manager instead, and `true` says so.
 #[tauri::command]
-pub fn open_workspace_file(dir: String, rel_path: String) -> Result<(), String> {
+pub fn open_workspace_file(dir: String, rel_path: String) -> Result<bool, String> {
     let (_root, target) = confined_path(&dir, Some(&rel_path))?;
+    if is_launchable(&target) {
+        return crate::system::reveal_path(target.to_string_lossy().into_owned()).map(|()| true);
+    }
     let prog = if cfg!(target_os = "macos") {
         "open"
     } else {
@@ -336,7 +420,7 @@ pub fn open_workspace_file(dir: String, rel_path: String) -> Result<(), String> 
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map(|_| ())
+        .map(|_| false)
         .map_err(|e| format!("{prog}: {e}"))
 }
 
@@ -364,6 +448,7 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
         let (repo, wt, other) = (root.join("repo"), root.join("wt"), root.join("other"));
         fs::create_dir_all(repo.join(".git/worktrees/wt")).unwrap();
+        fs::write(repo.join(".git/worktrees/wt/HEAD"), "ref: refs/heads/wt\n").unwrap();
         fs::create_dir_all(&wt).unwrap();
         fs::create_dir_all(&other).unwrap();
         fs::write(
@@ -379,6 +464,10 @@ mod tests {
         assert_eq!(p, repo.join(".git/worktrees/wt/odesk/commit-error.log"));
 
         assert!(write_git_log_in(&other, "git_push", "x").is_err());
+        // A `.git` file naming a folder that is no git folder is not followed.
+        fs::write(other.join(".git"), format!("gitdir: {}\n", root.display())).unwrap();
+        assert!(write_git_log_in(&other, "git_push", "x").is_err());
+        assert!(!root.join("odesk").exists());
         assert!(write_git_log_in(&repo, "git_fetch", "x").is_err());
         #[cfg(unix)]
         {
@@ -387,6 +476,30 @@ mod tests {
             assert!(write_git_log_in(&repo, "git_commit", "x").is_err());
             assert!(!other.join("stolen").exists());
         }
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_file_that_could_run_is_not_opened() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = std::env::temp_dir().join(format!("odev-desk-launch-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let files = [
+            ("devis.pdf", 0o755),
+            ("run.desktop", 0o644),
+            ("tool", 0o755),
+            ("notes.txt", 0o644),
+        ];
+        for (name, mode) in files {
+            fs::write(root.join(name), "x").unwrap();
+            fs::set_permissions(root.join(name), fs::Permissions::from_mode(mode)).unwrap();
+        }
+        assert!(!is_launchable(&root.join("devis.pdf")));
+        assert!(is_launchable(&root.join("run.desktop")));
+        assert!(is_launchable(&root.join("tool")));
+        assert!(!is_launchable(&root.join("notes.txt")));
+        assert!(is_launchable(&root));
         let _ = fs::remove_dir_all(&root);
     }
 

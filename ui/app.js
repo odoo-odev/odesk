@@ -5945,8 +5945,11 @@ function openWorkspaceItem(item) {
   if (item.kind === "image") return previewWorkspaceImage(item);
   openWorkspaceFileExternally(item);
 }
+/** A file that could run a program (a script, a launcher…) is shown in its folder instead: the agent wrote it. */
 function openWorkspaceFileExternally(item) {
-  invoke("open_workspace_file", { dir: filesp.dir, relPath: item.relPath }).catch((e) => toast(String(e), true));
+  invoke("open_workspace_file", { dir: filesp.dir, relPath: item.relPath })
+    .then((revealed) => revealed && toast(T("files.revealed_instead")))
+    .catch((e) => toast(String(e), true));
 }
 /** The menu of a row: from its ⋮ button (`anchor`) or a right click (`x`, `y`). */
 function showWorkspaceFileMenu(item, anchor, x, y) {

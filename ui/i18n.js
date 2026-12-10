@@ -615,6 +615,7 @@ const I18N = {
     "files.reveal": "Show in file manager",
     "files.hidden": "Show hidden files",
     "files.open": "Open file",
+    "files.revealed_instead": "This file could start a program: Odesk shows it in its folder instead of opening it.",
     "files.preview": "Preview image",
     "files.mention": "Mention in conversation (@)",
     "files.delete": "Delete",
@@ -1950,6 +1951,8 @@ const I18N = {
     "files.reveal": "Afficher dans les fichiers",
     "files.hidden": "Afficher les fichiers cachés",
     "files.open": "Ouvrir le fichier",
+    "files.revealed_instead":
+      "Ce fichier pourrait lancer un programme : Odesk l'affiche dans son dossier au lieu de l'ouvrir.",
     "files.preview": "Aperçu de l'image",
     "files.mention": "Taguer dans la discussion (@)",
     "files.delete": "Supprimer",
