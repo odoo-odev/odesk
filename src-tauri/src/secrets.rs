@@ -60,25 +60,49 @@ fn bare(status: &str) -> ScanReport {
     }
 }
 
-/// Build the shell command to run for secret scanning.
+/// The shell commands to run for secret scanning, each with the folders it covers.
 /// When `template` is empty, uses `odev ai-scan --format json {dirs} 2>/dev/null`.
-/// Custom templates may use `{dirs}` (all folders) or `{dir}` (first folder); if neither is
+/// Custom templates may use `{dirs}` (all folders) or `{dir}` (one folder: the command then
+/// runs once per folder, so none is reported scanned without being so); if neither is
 /// present, the quoted folders are appended.
-fn build_command(template: Option<&str>, dirs: &[String]) -> String {
+fn build_commands(template: Option<&str>, dirs: &[String]) -> Vec<(String, Vec<String>)> {
     let quoted: Vec<String> = dirs.iter().map(|d| shell_quote(d)).collect();
     let all = quoted.join(" ");
     let tpl = template.map(str::trim).filter(|s| !s.is_empty());
     match tpl {
-        None => format!("odev ai-scan --format json {all} 2>/dev/null"),
-        Some(t) => {
-            if t.contains("{dirs}") || t.contains("{dir}") {
-                let first = quoted.first().map(String::as_str).unwrap_or("");
-                t.replace("{dirs}", &all).replace("{dir}", first)
-            } else {
-                format!("{t} {all}")
-            }
-        }
+        None => vec![(
+            format!("odev ai-scan --format json {all} 2>/dev/null"),
+            dirs.to_vec(),
+        )],
+        Some(t) if t.contains("{dirs}") => vec![(t.replace("{dirs}", &all), dirs.to_vec())],
+        Some(t) if t.contains("{dir}") => dirs
+            .iter()
+            .zip(&quoted)
+            .map(|(dir, q)| (t.replace("{dir}", q), vec![dir.clone()]))
+            .collect(),
+        Some(t) => vec![(format!("{t} {all}"), dirs.to_vec())],
     }
+}
+
+/// One report out of those of each command: findings win, then a clean scan only when every
+/// command was clean, else the first other outcome (error, unavailable...).
+fn merge(reports: Vec<ScanReport>) -> ScanReport {
+    let status = if reports.iter().any(|r| r.status == "findings") {
+        "findings".to_string()
+    } else {
+        reports
+            .iter()
+            .map(|r| r.status.clone())
+            .find(|s| s != "clean")
+            .unwrap_or_else(|| "clean".into())
+    };
+    let mut merged = bare(&status);
+    for r in reports {
+        merged.scanned.extend(r.scanned);
+        merged.findings.extend(r.findings);
+        merged.failed.extend(r.failed);
+    }
+    merged
 }
 
 /// The report in odev's output: a JSON line, possibly after log lines, or a raw gitleaks JSON
@@ -165,8 +189,12 @@ fn secrets_scan_sync(paths: Vec<String>, command: Option<String>) -> Result<Scan
     if dirs.is_empty() {
         return Err("no folder to scan".into());
     }
-    let cmd = build_command(command.as_deref(), &dirs);
-    let report = parse(&run_with(&cmd, TIMEOUT), &dirs);
+    let report = merge(
+        build_commands(command.as_deref(), &dirs)
+            .into_iter()
+            .map(|(cmd, covered)| parse(&run_with(&cmd, TIMEOUT), &covered))
+            .collect(),
+    );
     audit::record(
         "secrets.scan",
         json!({
@@ -179,11 +207,19 @@ fn secrets_scan_sync(paths: Vec<String>, command: Option<String>) -> Result<Scan
     Ok(report)
 }
 
+/// A custom command comes from the page: like any command the user configured, it runs only
+/// once allowed in a native dialog (see [`crate::trust`]).
 #[tauri::command]
 pub async fn secrets_scan(
+    app: tauri::AppHandle,
     paths: Vec<String>,
     command: Option<String>,
+    lang: Option<String>,
 ) -> Result<ScanReport, String> {
+    let command = command.filter(|c| !c.trim().is_empty());
+    if let Some(template) = &command {
+        crate::trust::allowed_async(app, "scanner", template.clone(), lang).await?;
+    }
     tauri::async_runtime::spawn_blocking(move || secrets_scan_sync(paths, command))
         .await
         .map_err(|e| e.to_string())?
@@ -252,17 +288,30 @@ mod tests {
     #[test]
     fn parses_raw_gitleaks_json_and_builds_custom_command() {
         let dirs = vec!["/tmp/a".to_string(), "/tmp/b".to_string()];
+        let one = |cmd: &str, covered: &[String]| vec![(cmd.to_string(), covered.to_vec())];
         assert_eq!(
-            build_command(None, &dirs),
-            "odev ai-scan --format json '/tmp/a' '/tmp/b' 2>/dev/null"
+            build_commands(None, &dirs),
+            one(
+                "odev ai-scan --format json '/tmp/a' '/tmp/b' 2>/dev/null",
+                &dirs
+            )
         );
         assert_eq!(
-            build_command(Some("gitleaks detect --source {dir}"), &dirs),
-            "gitleaks detect --source '/tmp/a'"
+            build_commands(Some("gitleaks detect --source {dir}"), &dirs),
+            vec![
+                (
+                    "gitleaks detect --source '/tmp/a'".to_string(),
+                    vec!["/tmp/a".to_string()]
+                ),
+                (
+                    "gitleaks detect --source '/tmp/b'".to_string(),
+                    vec!["/tmp/b".to_string()]
+                ),
+            ]
         );
         assert_eq!(
-            build_command(Some("odev ai-scan --format json {dirs}"), &dirs),
-            "odev ai-scan --format json '/tmp/a' '/tmp/b'"
+            build_commands(Some("odev ai-scan --format json {dirs}"), &dirs),
+            one("odev ai-scan --format json '/tmp/a' '/tmp/b'", &dirs)
         );
         let raw = "[{\"RuleID\":\"generic-api-key\",\"File\":\"/tmp/a/x.js\",\"StartLine\":12}]";
         let r = parse(&out(1, raw), &dirs);
@@ -273,5 +322,21 @@ mod tests {
         let clean = parse(&out(0, "[]"), &dirs);
         assert_eq!(clean.status, "clean");
         assert_eq!(clean.scanned, dirs);
+    }
+
+    #[test]
+    fn a_folder_left_unscanned_is_never_clean() {
+        let a = parse(&out(0, "[]"), &["/a".to_string()]);
+        let b = parse(&out(2, "Traceback…"), &["/b".to_string()]);
+        let r = merge(vec![a, b]);
+        assert_eq!(r.status, "error");
+        assert_eq!(r.scanned, vec!["/a".to_string()]);
+        let leak = "[{\"RuleID\":\"k\",\"File\":\"/b/x\",\"StartLine\":1}]";
+        let found = merge(vec![
+            parse(&out(0, "[]"), &["/a".to_string()]),
+            parse(&out(1, leak), &["/b".to_string()]),
+        ]);
+        assert_eq!(found.status, "findings");
+        assert_eq!(found.scanned.len(), 2);
     }
 }

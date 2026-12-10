@@ -133,6 +133,8 @@ fn purpose(kind: &str, fr: bool) -> &'static str {
         ("folder", false) => "open a folder",
         ("browser", true) => "ouvrir un lien",
         ("browser", false) => "open a link",
+        ("scanner", true) => "chercher des secrets dans les dossiers d'une conversation",
+        ("scanner", false) => "look for secrets in a conversation's folders",
         (_, true) => "lancer une commande",
         (_, false) => "run a command",
     }
@@ -174,6 +176,24 @@ fn ask(app: &tauri::AppHandle, kind: &str, template: &str, lang: &str) -> bool {
         .blocking_show()
 }
 
+/// Whether the user allowed `template` (asked once, in a native dialog). Blocks while the
+/// dialog is open: call it off the main thread.
+fn allow(app: &tauri::AppHandle, kind: &str, template: &str, lang: &str) -> Result<(), String> {
+    // One dialog at a time: scans started together would otherwise each ask for the same line.
+    static ASKING: Mutex<()> = Mutex::new(());
+    if template.is_empty() {
+        return Err("The command is empty.".into());
+    }
+    let _one = ASKING.lock().unwrap_or_else(|e| e.into_inner());
+    if !trusted().contains(template) {
+        if !ask(app, kind, template, lang) {
+            return Err("Command not allowed.".into());
+        }
+        remember(template)?;
+    }
+    Ok(())
+}
+
 /// The command line of `template` filled with `vals`, once the user allowed the template
 /// (asked once, in a native dialog). Blocks while the dialog is open: call it off the main thread.
 pub(crate) fn approved(
@@ -184,16 +204,22 @@ pub(crate) fn approved(
     lang: &str,
 ) -> Result<String, String> {
     let template = template.trim();
-    if template.is_empty() {
-        return Err("The command is empty.".into());
-    }
-    if !trusted().contains(template) {
-        if !ask(app, kind, template, lang) {
-            return Err("Command not allowed.".into());
-        }
-        remember(template)?;
-    }
+    allow(app, kind, template, lang)?;
     Ok(render(template, vals))
+}
+
+/// Ask for `template` off the main thread, for a caller that fills it in itself (several
+/// folders for one placeholder): the values must still be quoted there.
+pub(crate) async fn allowed_async(
+    app: tauri::AppHandle,
+    kind: &'static str,
+    template: String,
+    lang: Option<String>,
+) -> Result<(), String> {
+    let lang = lang.unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || allow(&app, kind, template.trim(), &lang))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Ask for `template` off the main thread, as [`approved`] blocks on its dialog.

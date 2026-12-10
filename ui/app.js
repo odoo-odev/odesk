@@ -7609,7 +7609,7 @@ function scheduleWizScan(d, risky) {
   wizScan.report = null;
   wizScan.allow = false;
   renderWizSecrets();
-  invoke("secrets_scan", { paths, command: (state.prefs.scanCmd || "").trim() || null })
+  invoke("secrets_scan", { paths, command: (state.prefs.scanCmd || "").trim() || null, lang: getLang() })
     .catch(() => ({ status: "error", scanned: [], findings: [], failed: [] }))
     .then((report) => {
       if (seq !== wizScan.seq || !wiz.draft) return;
@@ -10695,7 +10695,11 @@ async function runSecretScan(key, paths, { useCache = false } = {}) {
   renderSecrets();
   let report;
   try {
-    report = await invoke("secrets_scan", { paths, command: (state.prefs.scanCmd || "").trim() || null });
+    report = await invoke("secrets_scan", {
+      paths,
+      command: (state.prefs.scanCmd || "").trim() || null,
+      lang: getLang(),
+    });
   } catch {
     report = { status: "error", scanned: [], findings: [], failed: [] };
   }
