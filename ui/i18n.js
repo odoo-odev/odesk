@@ -502,6 +502,9 @@ const I18N = {
     "wiz.close": "Close",
     "risk.title": "⚠ This folder cannot be used as a workspace",
     "risk.home": "{path} is your home folder: the agent would get read/write access to all your personal files.",
+    "risk.system": "{path} is a system folder: the agent would get read/write access to files your computer needs.",
+    "risk.secrets":
+      "{path} holds keys, passwords or settings (SSH, cloud accounts, odev): an agent must never get them.",
     "risk.user_dir":
       "{path} is one of your personal top-level folders (Documents, Downloads, Desktop…): the agent would get read/write access to all of it.",
     "risk.odev_home":
@@ -1839,6 +1842,10 @@ const I18N = {
     "wiz.close": "Fermer",
     "risk.title": "⚠ Ce dossier ne peut pas servir d'espace de travail",
     "risk.home": "{path} est votre dossier personnel : l'agent aurait accès en lecture/écriture à tous vos fichiers.",
+    "risk.system":
+      "{path} est un dossier système : l'agent aurait accès en lecture/écriture à des fichiers dont votre ordinateur a besoin.",
+    "risk.secrets":
+      "{path} contient des clés, des mots de passe ou des réglages (SSH, comptes cloud, odev) : un agent ne doit jamais y accéder.",
     "risk.user_dir":
       "{path} est un de vos dossiers personnels de premier niveau (Documents, Téléchargements, Bureau…) : l'agent aurait accès en lecture/écriture à tout son contenu.",
     "risk.odev_home":

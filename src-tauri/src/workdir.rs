@@ -2,8 +2,8 @@
 //!
 //! Mirrors `_resolve_sandbox_dirs` and `home_root_folders` of odev-plugin-ai
 //! (common/mixins.py): the home directory itself, one of its XDG user folders
-//! (Documents, Downloads...) and odev's own home make the run fall back silently to
-//! `<odev home>/playground`.
+//! (Documents, Downloads...), a system folder, a folder of keys and odev's own home make
+//! the run fall back silently to `<odev home>/playground`.
 
 use serde::Serialize;
 use std::fs;
@@ -12,7 +12,8 @@ use std::path::{Component, Path, PathBuf};
 #[derive(Serialize, Debug, PartialEq)]
 pub struct WorkdirCheck {
     pub(crate) risky: bool,
-    /// `"home"`, `"user_dir"`, `"odev_home"` or `"desk_config"`, `None` when not risky.
+    /// `"home"`, `"system"`, `"secrets"`, `"user_dir"`, `"odev_home"`, `"desk_config"`, `"gvfs"` or
+    /// `"cloud_root"`, `None` when not risky.
     pub(crate) reason: Option<String>,
     pub(crate) resolved: String,
     playground: String,
@@ -77,10 +78,72 @@ fn user_dir_value(line: &str) -> Option<&str> {
     valid_key.then_some(value)
 }
 
+/// The personal folders' usual names, for a home without `user-dirs.dirs` (macOS, WSL, a
+/// minimal Linux): there they are not named anywhere, but still hold the user's files.
+const USUAL_USER_DIRS: &[&str] = &[
+    "Desktop",
+    "Documents",
+    "Downloads",
+    "Library",
+    "Movies",
+    "Music",
+    "Pictures",
+    "Public",
+    "Templates",
+    "Videos",
+];
+
+/// System folders, never a workspace (exact paths: a project below `/opt` or `/srv` is fine).
+const SYSTEM_DIRS: &[&str] = &[
+    "/",
+    "/Applications",
+    "/Library",
+    "/System",
+    "/Users",
+    "/Volumes",
+    "/bin",
+    "/boot",
+    "/etc",
+    "/home",
+    "/lib",
+    "/opt",
+    "/private",
+    "/root",
+    "/sbin",
+    "/srv",
+    "/usr",
+    "/var",
+];
+
+/// Folders of the home holding keys, tokens or odev's own settings: never handed to an agent,
+/// nor anything inside them.
+const SECRET_DIRS: &[&str] = &[
+    ".aws",
+    ".config/gh",
+    ".config/odev",
+    ".docker",
+    ".gnupg",
+    ".kube",
+    ".password-store",
+    ".ssh",
+];
+
+/// Settings folders of the home, too broad as a whole (their subfolders are each checked).
+const SETTINGS_ROOTS: &[&str] = &[".config", ".local", ".local/share"];
+
+fn is_system_dir(target: &Path) -> bool {
+    SYSTEM_DIRS.iter().any(|d| target == Path::new(d))
+}
+
+fn holds_secrets(target: &Path, home: &Path) -> bool {
+    SECRET_DIRS.iter().any(|d| target.starts_with(home.join(d)))
+        || SETTINGS_ROOTS.iter().any(|d| target == home.join(d))
+}
+
 /// XDG user folders sitting directly under `home` (which is already resolved).
 fn home_root_folders(home: &Path, config_home: &Path) -> Vec<PathBuf> {
     let Ok(text) = fs::read_to_string(config_home.join("user-dirs.dirs")) else {
-        return vec![];
+        return USUAL_USER_DIRS.iter().map(|d| home.join(d)).collect();
     };
     let home_str = home.display().to_string();
     text.lines()
@@ -172,8 +235,12 @@ fn risk_reason(
         None
     } else if target == home {
         Some("home")
+    } else if is_system_dir(target) {
+        Some("system")
     } else if touches_desk_config(target, home, config_home) {
         Some("desk_config")
+    } else if holds_secrets(target, home) {
+        Some("secrets")
     } else if is_gvfs_path(target) {
         Some("gvfs")
     } else if is_cloud_drive_root(target) {
@@ -487,11 +554,25 @@ mod tests {
     }
 
     #[test]
-    fn missing_config_guards_only_home() {
+    fn missing_config_guards_the_usual_names() {
         let h = FakeHome::new(false);
         fs::remove_file(h.0.join(".config/user-dirs.dirs")).unwrap();
-        assert_eq!(reason(&h.check("~/Documents")), None);
+        assert_eq!(reason(&h.check("~/Documents")), Some("user_dir"));
+        assert_eq!(reason(&h.check("~/Downloads")), Some("user_dir"));
+        assert_eq!(reason(&h.check("~/Documents/project")), None);
+        assert_eq!(reason(&h.check("~/Téléchargements")), None);
         assert_eq!(reason(&h.check("~")), Some("home"));
+    }
+
+    #[test]
+    fn system_and_secret_folders_are_risky() {
+        let h = FakeHome::new(false);
+        assert_eq!(reason(&h.check("/")), Some("system"));
+        assert_eq!(reason(&h.check("/etc")), Some("system"));
+        assert_eq!(reason(&h.check("~/.ssh")), Some("secrets"));
+        assert_eq!(reason(&h.check("~/.config/odev/plugins")), Some("secrets"));
+        assert_eq!(reason(&h.check("~/.local/share/odesk-demo")), None);
+        assert_eq!(reason(&h.check("~/Documents/project")), None);
     }
 
     #[test]
