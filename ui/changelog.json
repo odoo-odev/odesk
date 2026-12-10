@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.29.2",
+    "date": "2026-12-10",
+    "items": [
+      {
+        "en": "Files panel: a file that could start a program (script, shortcut, installer, web page) is shown in its folder instead of being opened",
+        "fr": "Panneau Fichiers : un fichier qui pourrait lancer un programme (script, raccourci, installeur, page web) est montré dans son dossier au lieu d'être ouvert"
+      },
+      {
+        "en": "Secret scan: a custom scan command is asked for once, like the other commands you set, and runs on every folder",
+        "fr": "Détection de secrets : une commande d'analyse personnalisée est demandée une fois, comme les autres commandes réglées, et analyse chaque dossier"
+      },
+      {
+        "en": "Folders: system folders, folders of keys (~/.ssh, ~/.aws…) and, on macOS, Documents or Downloads are refused as a workspace",
+        "fr": "Dossiers : les dossiers système, les dossiers de clés (~/.ssh, ~/.aws…) et, sous macOS, Documents ou Téléchargements sont refusés comme dossier de travail"
+      },
+      {
+        "en": "Git: a commit's checks can no longer get write access to your personal folder, and installing them runs in the same protected space",
+        "fr": "Git : les vérifications d'un commit ne peuvent plus écrire dans votre dossier personnel, et leur installation se fait dans le même espace protégé"
+      }
+    ]
+  },
+  {
     "version": "0.29.1",
     "date": "2026-12-10",
     "items": [
