@@ -152,18 +152,40 @@ pub fn read_odev_cfg() -> Result<Vec<CfgSection>, String> {
         .collect())
 }
 
+/// Refuse an edit that would write more than the one `key = value` line asked for: a line break
+/// would start a section of its own ([security] among them), a `=` or `:` in the key another key.
+fn cfg_edit_allowed(section: &str, key: &str, value: &str) -> Result<(), String> {
+    let broken = |s: &str| s.contains(['\n', '\r', '\0']);
+    let section_name = section.trim();
+    if HIDDEN_SECTIONS
+        .iter()
+        .any(|h| h.eq_ignore_ascii_case(section_name))
+    {
+        return Err(format!("Section [{section_name}] cannot be edited here."));
+    }
+    if section_name.is_empty()
+        || key.trim().is_empty()
+        || broken(section)
+        || broken(key)
+        || broken(value)
+        || section.contains(['[', ']'])
+        || key.contains(['=', ':', '[', ']'])
+    {
+        return Err("This setting cannot be saved: its name or value has characters odev.cfg does not allow.".into());
+    }
+    Ok(())
+}
+
 /// Change one value in place, keeping every other line, comment and order intact.
 /// A backup of the original file is kept once, as `odev.cfg.odev-desk.bak`.
 #[tauri::command]
 pub fn set_odev_cfg(section: String, key: String, value: String) -> Result<(), String> {
-    if HIDDEN_SECTIONS.contains(&section.as_str()) {
-        return Err(format!("Section [{section}] cannot be edited here."));
-    }
+    cfg_edit_allowed(&section, &key, &value)?;
     let path = odev_cfg_path();
     let text = fs::read_to_string(&path).unwrap_or_default();
     let backup = path.with_extension("cfg.odev-desk.bak");
     if !backup.exists() && !text.is_empty() {
-        fs::write(&backup, &text).map_err(|e| e.to_string())?;
+        write_private(&backup, &text)?;
     }
 
     let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
@@ -584,6 +606,18 @@ mod agents_md_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_odev_cfg_edit_writes_one_line_only() {
+        assert!(cfg_edit_allowed("ai", "net_filter", "on").is_ok());
+        assert!(cfg_edit_allowed("security", "encryption_key", "x").is_err());
+        assert!(cfg_edit_allowed(" Security ", "k", "x").is_err());
+        assert!(cfg_edit_allowed("ai", "k", "x\n[security]\nencryption_key = y").is_err());
+        assert!(cfg_edit_allowed("ai", "k = v\r", "x").is_err());
+        assert!(cfg_edit_allowed("ai]\n[security", "k", "x").is_err());
+        assert!(cfg_edit_allowed("ai", "k=v", "x").is_err());
+        assert!(cfg_edit_allowed("ai", "", "x").is_err());
+    }
 
     #[test]
     fn atomic_write_replaces_and_keeps_the_mode() {
