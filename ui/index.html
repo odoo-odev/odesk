@@ -268,7 +268,14 @@
           >
             <span class="bi" data-icon="file"></span><span data-i18n="head.addfile">File</span>
           </button>
-          <button class="btn sm" id="filesBtn" disabled aria-haspopup="dialog" title="Workspace files" data-i18n-title="files.tip">
+          <button
+            class="btn sm"
+            id="filesBtn"
+            disabled
+            aria-haspopup="dialog"
+            title="Files of the conversation's folder"
+            data-i18n-title="files.tip"
+          >
             <span class="bi" data-icon="file"></span><span class="lbl" data-i18n="files.btn">Files</span>
             <span class="count" id="filesCount" hidden></span>
           </button>
@@ -374,7 +381,7 @@
                     <!-- The working folder: a conversation's, or where odev analyze / scaffold run. -->
                     <div class="wiz-folder" id="wizFolder">
                       <div class="lbl-row">
-                        <div class="lbl" data-i18n="wiz.step_cwd">Workspace</div>
+                        <div class="lbl" data-i18n="wiz.step_cwd">Folder</div>
                         <span class="hint" id="wizCwdHint"></span>
                       </div>
                       <div class="choices" id="wizCwds"></div>
@@ -478,8 +485,8 @@
                           <div class="lbl" data-i18n="wiz.dirs">Additional folders (optional)</div>
                         </div>
                         <p class="wiz-warn" data-i18n="dirs.hint">
-                          The AI can read and change everything in these folders, just like in the workspace. Only add folders related to
-                          this topic.
+                          The AI can read and change everything in these folders, just like in the conversation's folder. Only add folders
+                          related to this topic.
                         </p>
                         <div class="choices" id="wizOtherDirs"></div>
                         <div id="wizDirRisk" class="stack"></div>
@@ -1028,7 +1035,7 @@
               <span class="ico" data-icon="contrast"></span><span data-i18n="nav.ui">Interface</span>
             </button>
             <button role="tab" data-tab="profiles">
-              <span class="ico" data-icon="grid"></span><span data-i18n="nav.profiles">Profiles</span>
+              <span class="ico" data-icon="grid"></span><span data-i18n="nav.profiles">Spaces</span>
             </button>
             <button role="tab" data-tab="term">
               <span class="ico" data-icon="terminal"></span><span data-i18n="nav.term">Terminal</span>
@@ -1140,7 +1147,7 @@
                 <div>
                   <div class="f-lbl" data-i18n="ui.projects_dir">Projects folder</div>
                   <div class="f-sub" data-i18n="ui.projects_dir_sub">
-                    Where new workspaces and standalone conversations are stored. Can be inside a synced cloud drive.
+                    Where new folders and standalone conversations are stored. Can be inside a synced cloud drive.
                   </div>
                 </div>
                 <div class="row">
@@ -1153,7 +1160,7 @@
                 <div>
                   <div class="f-lbl" data-i18n="drive.settings_lbl">Google Drive accounts</div>
                   <div class="f-sub" data-i18n="drive.settings_sub">
-                    Connected rclone Drive remotes used to sync Google Drive folders into workspaces.
+                    Connected rclone Drive remotes used to sync Google Drive folders into local folders.
                   </div>
                 </div>
                 <div class="row">
@@ -1250,7 +1257,7 @@
                   <div class="f-sub" data-i18n="ui.tab_group_sub">The tabs gathered behind a chip that folds them, as in Chrome.</div>
                 </div>
                 <select class="input auto" data-pref="tabGroup" aria-label="Tab groups" data-i18n-aria="ui.tab_group">
-                  <option value="profile" data-i18n="ui.tab_group_profile">By profile</option>
+                  <option value="profile" data-i18n="ui.tab_group_profile">By space</option>
                   <option value="folder" data-i18n="ui.tab_group_folder">By folder</option>
                   <option value="none" data-i18n="ui.tab_group_none">None</option>
                 </select>
@@ -1367,7 +1374,7 @@
                   <div class="f-lbl" data-i18n="ui.browser">Browser</div>
                   <div class="f-sub" data-i18n="ui.browser_sub">
                     Command used to open links from the terminal and the services. Leave empty for the system default (can be overridden per
-                    profile).
+                    space).
                   </div>
                 </div>
                 <input
@@ -1425,13 +1432,13 @@
           <section class="pane" id="pane-profiles" hidden>
             <div class="pane-head row between">
               <div>
-                <h3 data-i18n="profiles.title">Profiles</h3>
+                <h3 data-i18n="profiles.title">Spaces</h3>
                 <p class="sub mono">~/.config/odev-desk/profiles.json</p>
               </div>
-              <button class="btn sm" id="profileAdd" type="button" data-i18n="profiles.add">+ Add profile</button>
+              <button class="btn sm" id="profileAdd" type="button" data-i18n="profiles.add">+ Add a space</button>
             </div>
             <p class="hint" data-i18n="profiles.hint">
-              A profile gathers the conversations of some folders, for example your work and your personal projects.
+              A space gathers the conversations of some folders: your work, your personal projects, a client.
             </p>
             <div class="prof-list" id="profilesList"></div>
             <div class="risk" id="profilesError" role="alert" hidden></div>
@@ -1853,7 +1860,7 @@
             <div class="pane-head">
               <h3 data-i18n="dom.title">Allowed domains</h3>
               <p class="sub" data-i18n="dom.sub">
-                Hosts the sandbox of a profile reaches without asking (ai.net_allow_&lt;profile&gt; in odev.cfg). Applied by the next
+                Hosts the sandbox of a space reaches without asking (ai.net_allow_&lt;space&gt; in odev.cfg). Applied by the next
                 conversation; every change is written to the journal.
               </p>
             </div>
