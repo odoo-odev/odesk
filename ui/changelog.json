@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.32.1",
+    "date": "2026-12-12",
+    "items": [
+      {
+        "en": "Tabs: a folded group's label no longer slips under the tab next to it",
+        "fr": "Onglets : l'étiquette d'un groupe replié ne passe plus sous l'onglet voisin"
+      }
+    ]
+  },
+  {
     "version": "0.32.0",
     "date": "2026-12-12",
     "items": [
