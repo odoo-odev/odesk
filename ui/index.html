@@ -185,6 +185,7 @@
 
       <main class="chat">
         <div class="upd-banner" id="updBanner" role="status" hidden></div>
+        <div class="upd-banner" id="taskBanner" role="status" hidden></div>
         <div class="chat-head" data-tauri-drag-region>
           <button
             class="icon-btn"
@@ -1424,6 +1425,16 @@
                   </div>
                 </div>
                 <input type="checkbox" class="switch" id="prefDocs" aria-label="Odoo documentation" data-i18n-aria="ui.docs" />
+              </div>
+              <div class="field" id="bookmarkletField" hidden>
+                <div>
+                  <div class="f-lbl" data-i18n="ui.bookmarklet">Odoo tasks in one click</div>
+                  <div class="f-sub" data-i18n="ui.bookmarklet_sub">
+                    A button for your browser's bookmarks bar: on an Odoo task, click it, come back to Odesk and choose to analyze the task
+                    or write the module.
+                  </div>
+                </div>
+                <button class="btn sm" id="bookmarkletInstall" type="button" data-i18n="ui.bookmarklet_btn">Add to my browser…</button>
               </div>
             </div>
             <p class="hint" data-i18n="ui.hint">Grouping and sorting are set at the top of the conversation list.</p>

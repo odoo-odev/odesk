@@ -3,6 +3,8 @@
 //! folder. Without its flag, the app offers nothing of the feature and refuses to run it.
 //!
 //! - yolo mode (`odev ai -y`): the app offers no yolo anywhere, and starts nothing with -y.
+//! - the browser button for Odoo tasks (`--bookmarklet`, see [`crate::bookmarklet`]): no
+//!   setting to install it, no banner, and the `odesk://task` link is ignored.
 
 use std::fs;
 use std::io::ErrorKind;
@@ -19,7 +21,12 @@ const YOLO: Gate = Gate {
     file: "yolo-authorized",
 };
 
-const GATES: [Gate; 1] = [YOLO];
+const BOOKMARKLET: Gate = Gate {
+    option: "--bookmarklet",
+    file: "bookmarklet-authorized",
+};
+
+const GATES: [Gate; 2] = [YOLO, BOOKMARKLET];
 
 fn flag(gate: &Gate) -> PathBuf {
     dirs::home_dir()
@@ -32,6 +39,11 @@ fn flag(gate: &Gate) -> PathBuf {
 #[tauri::command]
 pub fn yolo_authorized() -> bool {
     flag(&YOLO).exists()
+}
+
+#[tauri::command]
+pub fn bookmarklet_authorized() -> bool {
+    flag(&BOOKMARKLET).exists()
 }
 
 /// `odesk --<gate> on|off|status`, handled before any window opens: true when the command line

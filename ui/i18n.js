@@ -151,6 +151,35 @@ const I18N = {
     "ui.docs": "Odoo documentation",
     "ui.docs_sub":
       "Download odoo/documentation next to the code, to write or check docs. Ticking it opens the setup assistant.",
+    "ui.bookmarklet": "Odoo tasks in one click",
+    "ui.bookmarklet_sub":
+      "A button for your browser's bookmarks bar: on an Odoo task, click it, come back to Odesk and choose to analyze the task or write the module.",
+    "ui.bookmarklet_btn": "Add to my browser…",
+    "bm.name": "To Odesk",
+    "bm.not_task": "Odesk: open an Odoo task first (its page, with the description), then click again.",
+    "bm.copied": "Task copied for Odesk: Odesk opens and offers to analyze it or write the module.",
+    "bm.failed": "Odesk: the browser refused to copy the task. Click the button again.",
+    "bm.task_line": "Task:",
+    "bm.hidden_one":
+      "One hidden passage of the description (invisible text, which could give the AI orders) was left out.",
+    "bm.hidden_other":
+      "{n} hidden passages of the description (invisible text, which could give the AI orders) were left out.",
+    "bm.page_title": "Add the “To Odesk” button to your browser",
+    "bm.page_lead": "Once it is in your bookmarks bar, one click on an Odoo task sends it to Odesk.",
+    "bm.step_bar": "Show the bookmarks bar if it is hidden: press {keys}.",
+    "bm.step_drag":
+      "Drag the purple “To Odesk” button of the picture onto your bookmarks bar, keeping the mouse button pressed.",
+    "bm.step_use": "On an Odoo task, click “To Odesk”: Odesk opens and offers to analyze the task or write the module.",
+    "bm.drag_tip": "Drag me onto the bookmarks bar",
+    "bm.manual": "Dragging does not work?",
+    "bm.manual_how": "Add any bookmark ({keys}), edit it, name it “To Odesk” and paste this text as its address:",
+    "bm.svg_bar": "Bookmarks bar",
+    "bm.svg_drag": "Drag it up to the bar",
+    "bm.ready": "Task {id} copied from Odoo:",
+    "bm.ready_db": "Task {id} copied from Odoo, client database {db}:",
+    "bm.ready_noid": "Task copied from Odoo:",
+    "bm.dismiss": "Not now",
+    "bm.step_allow": "The first time, the browser asks to open Odesk: tick “Always allow”, then confirm.",
     "setup.docs": "Also download the Odoo documentation",
     "setup.docs_hint": "To write or check docs. Can be done later from Settings → Interface.",
     "term.custom": "Your colours",
@@ -1510,6 +1539,38 @@ const I18N = {
     "ui.docs": "Documentation Odoo",
     "ui.docs_sub":
       "Télécharge odoo/documentation à côté du code, pour écrire ou vérifier la doc. Cocher ouvre l'assistant d'installation.",
+    "ui.bookmarklet": "Tâches Odoo en un clic",
+    "ui.bookmarklet_sub":
+      "Un bouton pour la barre de favoris de votre navigateur : sur une tâche Odoo, cliquez dessus, revenez dans Odesk et choisissez d'analyser la tâche ou d'écrire le module.",
+    "ui.bookmarklet_btn": "Ajouter à mon navigateur…",
+    "bm.name": "Vers Odesk",
+    "bm.not_task": "Odesk : ouvrez d'abord une tâche Odoo (sa page, avec la description), puis cliquez à nouveau.",
+    "bm.copied": "Tâche copiée pour Odesk : Odesk s'ouvre et propose de l'analyser ou d'écrire le module.",
+    "bm.failed": "Odesk : le navigateur a refusé de copier la tâche. Cliquez à nouveau sur le bouton.",
+    "bm.task_line": "Tâche :",
+    "bm.hidden_one":
+      "Un passage caché de la description (du texte invisible, qui pourrait donner des ordres à l'IA) n'a pas été copié.",
+    "bm.hidden_other":
+      "{n} passages cachés de la description (du texte invisible, qui pourrait donner des ordres à l'IA) n'ont pas été copiés.",
+    "bm.page_title": "Ajouter le bouton « Vers Odesk » à votre navigateur",
+    "bm.page_lead": "Une fois dans votre barre de favoris, un clic sur une tâche Odoo l'envoie à Odesk.",
+    "bm.step_bar": "Affichez la barre de favoris si elle est cachée : appuyez sur {keys}.",
+    "bm.step_drag":
+      "Faites glisser le bouton violet « Vers Odesk » de l'image sur votre barre de favoris, en gardant le bouton de la souris enfoncé.",
+    "bm.step_use":
+      "Sur une tâche Odoo, cliquez sur « Vers Odesk » : Odesk s'ouvre et propose d'analyser la tâche ou d'écrire le module.",
+    "bm.drag_tip": "Glissez-moi sur la barre de favoris",
+    "bm.manual": "Le glisser ne marche pas ?",
+    "bm.manual_how":
+      "Ajoutez un favori quelconque ({keys}), modifiez-le, nommez-le « Vers Odesk » et collez ce texte comme adresse :",
+    "bm.svg_bar": "Barre de favoris",
+    "bm.svg_drag": "Glissez-le jusqu'à la barre",
+    "bm.ready": "Tâche {id} copiée depuis Odoo :",
+    "bm.ready_db": "Tâche {id} copiée depuis Odoo, base du client {db} :",
+    "bm.ready_noid": "Tâche copiée depuis Odoo :",
+    "bm.dismiss": "Plus tard",
+    "bm.step_allow":
+      "La première fois, le navigateur demande d'ouvrir Odesk : cochez « Toujours autoriser », puis confirmez.",
     "setup.docs": "Télécharger aussi la documentation Odoo",
     "setup.docs_hint": "Pour écrire ou vérifier la doc. Possible plus tard depuis Réglages → Interface.",
     "term.custom": "Vos couleurs",

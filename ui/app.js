@@ -851,6 +851,12 @@ async function refreshYoloOk() {
   state.yoloOk = !!(await invoke("yolo_authorized").catch(() => was));
   return state.yoloOk !== was;
 }
+/** The same for the browser button for Odoo tasks (`odesk --bookmarklet on|off`). */
+async function refreshBookmarkletOk() {
+  const was = state.bookmarkletOk;
+  state.bookmarkletOk = !!(await invoke("bookmarklet_authorized").catch(() => was));
+  return state.bookmarkletOk !== was;
+}
 const isClaude = (s) => !s?.agent || s.agent === "claude";
 const byTitle = (a, b) => a.title.localeCompare(b.title, "fr", { sensitivity: "base" });
 
@@ -7159,20 +7165,24 @@ async function runOdevTask(title, args, after, cwd = "", opts = {}) {
 function taskIdOf(value) {
   const v = (value || "").trim();
   if (/^\d+$/.test(v)) return v;
-  return v.match(/(?:[?#&]id=|\/(?:tasks?|my-tasks|project\.task)\/)(\d+)/)?.[1] || "";
+  // The last one: on a sub-task the url names its parent first (…/tasks/1/project.task/2).
+  return [...v.matchAll(/(?:[?#&]id=|\/(?:tasks?|my-tasks|project\.task)\/)(\d+)/g)].pop()?.[1] || "";
 }
 // What the clipboard holds, asked when the task step shows and when the window comes back: a
 // description copied out of Odoo is read by odev at once (no Enter in the terminal), and the
 // browser may name its task (Chrome does, Firefox does not).
 // One check at a time: focus comes and goes in bursts, and checks run together answered apart.
+// Also run with the wizard closed: a copy made with the browser button is offered (offerTaskCopy).
 let taskCopy = null;
 let taskCopyBusy = false;
 async function checkTaskCopy() {
-  if (!wizVisible() || !isTaskMode() || taskCopyBusy) return;
+  const modes = wizModesOn();
+  if (taskCopyBusy || !(modes.analyze || modes.scaffold)) return;
   taskCopyBusy = true;
   taskCopy = await call("task_copy").catch(() => null);
   taskCopyBusy = false;
-  renderTaskCopy();
+  if (wizVisible() && isTaskMode()) renderTaskCopy();
+  offerTaskCopy();
 }
 function renderTaskCopy() {
   const el = $("#taskCopy");
@@ -7202,6 +7212,233 @@ $("#taskComment").oninput = (e) => {
   wiz.draft.taskComment = e.target.value;
   renderWizTask(wiz.draft);
 };
+
+// ------------------------------------------------------------------ browser button (bookmarklet)
+// A bookmark dragged to the browser's bar: on an Odoo task it copies the task as Odoo's editor
+// does (odev then reads it at once), with a mark giving its id, the click and the client's
+// database when the task names one (task_copy.rs). The database is read with a synchronous
+// request: the copy has to stay within the click, which an awaited one would outlast.
+// Back in Odesk, that copy is offered once: analyze the task or write the module.
+
+/** Runs in the Odoo page, from its source made one line: no line comment in it. `M`: its texts. */
+function odeskTaskCopy(M) {
+  const say = (msg) => {
+    const box = document.createElement("div");
+    box.textContent = msg;
+    box.style.cssText =
+      "position:fixed;z-index:2147483647;top:16px;right:16px;max-width:380px;padding:12px 16px;border-radius:8px;" +
+      "background:#1f2937;color:#fff;font:14px/1.45 system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.3)";
+    document.body.appendChild(box);
+    setTimeout(() => box.remove(), 6000);
+  };
+  const field = document.querySelector('.o_form_view [name="description"]');
+  if (!field) return say(M.notTask);
+  const body = field.querySelector(".odoo-editor-editable, .o_readonly, .note-editable") || field;
+  const rgba = (css) => (css.match(/[\d.]+/g) || []).map(Number).concat(1).slice(0, 4);
+  const backdrop = (node) => {
+    for (let at = node; at && at.nodeType === 1; at = at.parentElement) {
+      const bg = rgba(getComputedStyle(at).backgroundColor);
+      if (bg[3] > 0.5) return bg;
+    }
+    return [255, 255, 255, 1];
+  };
+  const unseen = (node) => {
+    const st = getComputedStyle(node);
+    if (st.display === "none" || st.visibility === "hidden" || Number(st.opacity) < 0.1) return true;
+    const box = node.getBoundingClientRect();
+    if (st.overflow !== "visible" && (box.width < 2 || box.height < 2) && node.textContent.trim()) return true;
+    const ownText = [...node.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+    if (!ownText) return false;
+    if (parseFloat(st.fontSize) < 4) return true;
+    const ink = rgba(st.color);
+    const bg = backdrop(node);
+    return ink[3] < 0.1 || Math.abs(ink[0] - bg[0]) + Math.abs(ink[1] - bg[1]) + Math.abs(ink[2] - bg[2]) < 40;
+  };
+  const shown = body.cloneNode(true);
+  const copies = [...shown.querySelectorAll("*")];
+  let hidden = 0;
+  [...body.querySelectorAll("*")].forEach((node, i) => {
+    if (shown.contains(copies[i]) && unseen(node)) {
+      copies[i].remove();
+      hidden += 1;
+    }
+  });
+  const notes = document.createTreeWalker(shown, NodeFilter.SHOW_COMMENT);
+  const comments = [];
+  while (notes.nextNode()) comments.push(notes.currentNode);
+  comments.forEach((c) => c.remove());
+  const nameField = document.querySelector('.o_form_view [name="name"]');
+  const title = (nameField?.querySelector("textarea, input")?.value || nameField?.innerText || "").trim();
+  const url = location.href;
+  const onOdooCom = /(^|\.)odoo\.com$/.test(location.hostname);
+  const otherModel = /[#&?]model=/.test(url) && !/[#&?]model=project\.task(&|$)/.test(url);
+  const found = [...url.matchAll(/(?:[?#&]id=|\/(?:tasks?|my-tasks|project\.task)\/)(\d+)/g)].pop();
+  const id = onOdooCom && !otherModel && found ? found[1] : "";
+  let db = "";
+  if (id) {
+    try {
+      const rq = new XMLHttpRequest();
+      rq.open("POST", "/web/dataset/call_kw/project.task/read", false);
+      rq.setRequestHeader("Content-Type", "application/json");
+      const args = [[+id], ["saas_database_url"]];
+      rq.send(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          method: "call",
+          params: { model: "project.task", method: "read", args, kwargs: {} },
+        }),
+      );
+      const dbUrl = JSON.parse(rq.responseText).result?.[0]?.saas_database_url;
+      if (dbUrl) db = new URL(dbUrl).hostname;
+    } catch {
+      db = "";
+    }
+  }
+  const box = document.createElement("div");
+  if (title) box.appendChild(document.createElement("h1")).textContent = title;
+  box.appendChild(document.createElement("div")).innerHTML = shown.innerHTML;
+  const line = box.appendChild(document.createElement("p"));
+  line.append(M.task + " ");
+  const link = line.appendChild(document.createElement("a"));
+  link.href = link.textContent = url;
+  const html = box.innerHTML;
+  const plain = shown.textContent
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  const text = [title, plain, M.task + " " + url].filter(Boolean).join("\n\n");
+  const onCopy = (e) => {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    e.clipboardData.setData("text/html", html);
+    e.clipboardData.setData("text/plain", text);
+    e.clipboardData.setData("application/vnd.odoo.odoo-editor", html);
+    e.clipboardData.setData("text/x-odesk-task", "odesk-task:" + id + ":" + Date.now() + (db ? ":" + db : "") + ";");
+  };
+  window.addEventListener("copy", onCopy, true);
+  const copied = document.execCommand("copy");
+  window.removeEventListener("copy", onCopy, true);
+  const dropped = hidden ? " " + (hidden === 1 ? M.hiddenOne : M.hiddenOther.replace("{n}", hidden)) : "";
+  say(copied ? M.copied + dropped : M.failed);
+  if (copied) location.href = "odesk://task";
+}
+function bookmarkletHref() {
+  const M = {
+    notTask: T("bm.not_task"),
+    copied: T("bm.copied"),
+    failed: T("bm.failed"),
+    task: T("bm.task_line"),
+    hiddenOne: T("bm.hidden_one"),
+    hiddenOther: T("bm.hidden_other"),
+  };
+  const src = odeskTaskCopy.toString().replace(/\n\s*/g, " ");
+  return `javascript:${encodeURIComponent(`(${src})(${JSON.stringify(M)});void 0`)}`;
+}
+const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+/** The picture of the page: a browser, its bookmarks bar, an arrow from the button up to it. The
+ * button itself is the real bookmark, laid over the picture (`.bm`): the one to drag. */
+function bookmarkletPicture(href) {
+  const name = escHtml(T("bm.name"));
+  const drag = escHtml(T("bm.svg_drag"));
+  return `<div class="shot"><svg viewBox="0 0 640 300" role="img" aria-label="${drag}" xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="tip" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+<path d="M0 0L10 5L0 10z" fill="#1a73e8"/></marker></defs>
+<rect x="1" y="1" width="638" height="298" rx="12" fill="#fff" stroke="#c9ced6"/>
+<path d="M1 13a12 12 0 0 1 12-12h614a12 12 0 0 1 12 12v33H1z" fill="#e8eaed"/>
+<rect x="16" y="12" width="170" height="34" rx="8" fill="#fff"/>
+<rect x="30" y="25" width="110" height="8" rx="4" fill="#dadce0"/>
+<circle cx="584" cy="25" r="6" fill="#bdc1c6"/><circle cx="604" cy="25" r="6" fill="#bdc1c6"/>
+<circle cx="624" cy="25" r="6" fill="#bdc1c6"/>
+<rect x="16" y="56" width="608" height="30" rx="15" fill="#f1f3f4"/>
+<text x="38" y="76" font-family="system-ui,sans-serif" font-size="13" fill="#5f6368">www.odoo.com/odoo/project/…/tasks/…</text>
+<rect x="16" y="101" width="70" height="20" rx="10" fill="#e8eaed"/>
+<rect x="94" y="101" width="56" height="20" rx="10" fill="#e8eaed"/>
+<rect x="162" y="98" width="128" height="26" rx="13" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="226" y="115" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" font-weight="600" fill="#1a73e8">${name}</text>
+<text x="302" y="115" font-family="system-ui,sans-serif" font-size="12" fill="#5f6368">← ${escHtml(T("bm.svg_bar"))}</text>
+<line x1="1" y1="132" x2="639" y2="132" stroke="#dadce0"/>
+<rect x="40" y="160" width="220" height="10" rx="5" fill="#eceef1"/><rect x="40" y="182" width="180" height="10" rx="5" fill="#eceef1"/>
+<rect x="40" y="204" width="200" height="10" rx="5" fill="#eceef1"/>
+<path d="M410 214C400 168 300 176 236 134" fill="none" stroke="#1a73e8" stroke-width="2.5" stroke-dasharray="7 5" marker-end="url(#tip)"/>
+<text x="435" y="284" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" fill="#1a73e8">${drag}</text>
+</svg><a class="bm" href="${href}" title="${escHtml(T("bm.drag_tip"))}">${name}</a></div>`;
+}
+const BOOKMARKLET_CSS = `body{margin:0;background:#f6f7f9;color:#1f2328;font:16px/1.55 system-ui,sans-serif}
+main{max-width:720px;margin:40px auto;padding:0 24px}h1{font-size:1.6rem;margin:0 0 8px}.lead{color:#57606a;margin:0}
+.shot{position:relative;margin:24px 0}.shot svg{display:block;width:100%;height:auto}ol{padding-left:22px}li{margin:14px 0}
+.bm{position:absolute;left:56.25%;top:73.33%;width:23.44%;height:12.67%;display:flex;align-items:center;
+justify-content:center;border-radius:999px;background:#714b67;color:#fff;font-weight:600;text-decoration:none;
+font-size:clamp(12px,2.2vw,15px);cursor:grab;box-shadow:0 2px 8px rgba(113,75,103,.45)}.bm:hover{background:#5e3d55}
+details{margin-top:32px;color:#57606a}summary{cursor:pointer}textarea{box-sizing:border-box;width:100%;margin-top:8px;
+font:12px/1.4 monospace}`;
+/** The install page, opened in the browser: the button can only be dragged to its bar from there. */
+function bookmarkletPage() {
+  const t = (key, vars) => escHtml(T(key, vars));
+  const href = escHtml(bookmarkletHref());
+  const keys = (letter) => (IS_MAC ? `⌘ ⇧ ${letter}` : `Ctrl + Shift + ${letter}`);
+  return `<!DOCTYPE html>
+<html lang="${escHtml(getLang())}"><head><meta charset="utf-8"><title>${t("bm.page_title")}</title>
+<style>${BOOKMARKLET_CSS}</style></head><body><main>
+<h1>${t("bm.page_title")}</h1><p class="lead">${t("bm.page_lead")}</p>
+${bookmarkletPicture(href)}
+<ol><li>${t("bm.step_bar", { keys: keys("B") })}</li>
+<li>${t("bm.step_drag")}</li>
+<li>${t("bm.step_use")} ${t("bm.step_allow")}</li></ol>
+<details><summary>${t("bm.manual")}</summary><p>${t("bm.manual_how", { keys: IS_MAC ? "⌘ D" : "Ctrl + D" })}</p>
+<textarea readonly rows="5">${href}</textarea></details>
+</main></body></html>`;
+}
+$("#bookmarkletInstall").onclick = () => {
+  const browser = browserForUrl("https://www.odoo.com/");
+  call("open_bookmarklet_page", { html: bookmarkletPage(), browser, lang: getLang() }).catch(() => {});
+};
+const BOOKMARKLET_SEEN = "odesk.bookmarkletSeen";
+/** A task copied with the browser button, offered once per click: in the open task wizard its id
+ * fills the empty field, elsewhere a banner offers the ways to start that odev knows. */
+/** The empty fields of the draft filled from the copied task: its id, and its database, whose
+ * field is shown but not checked: checking asks Odoo's support, which stays the user's click. */
+function fillFromTaskCopy(d) {
+  if (!d || !taskCopy) return;
+  const { task, db } = taskCopy;
+  if (task && !d.taskId?.trim()) d.taskId = task;
+  if (db && hasHostedInfo() && !d.taskDbUrl?.trim()) {
+    d.taskDbUrl = db;
+    d.taskUrlOpen = true;
+    d.newWsOpen = false;
+    d.driveOpen = false;
+    resetTaskDb(d);
+  }
+  renderWizard();
+}
+function offerTaskCopy() {
+  if (!state.bookmarkletOk) return;
+  const stamp = taskCopy?.stamp;
+  if (!stamp || localStorage.getItem(BOOKMARKLET_SEEN) === stamp) return;
+  localStorage.setItem(BOOKMARKLET_SEEN, stamp);
+  const id = taskCopy.task || "";
+  if (wizVisible() && isTaskMode()) {
+    $("#taskBanner").hidden = true;
+    fillFromTaskCopy(wiz.draft);
+    return;
+  }
+  const bar = $("#taskBanner");
+  const modes = ["analyze", "scaffold"].filter((m) => wizModesOn()[m]);
+  const buttons = modes.map((mode, i) => {
+    const btn = el("button", i ? "btn sm" : "btn sm primary", T(`wiz.mode_${mode}`));
+    btn.onclick = () => {
+      bar.hidden = true;
+      openWizard(undefined, mode);
+      fillFromTaskCopy(wiz.draft);
+    };
+    return btn;
+  });
+  const close = el("button", "btn sm", T("bm.dismiss"));
+  close.onclick = () => (bar.hidden = true);
+  const db = taskCopy.db || "";
+  const text = id ? T(db ? "bm.ready_db" : "bm.ready", { id, db }) : T("bm.ready_noid");
+  bar.replaceChildren(el("span", "upd-ic", "✓"), el("span", "upd-txt", text), ...buttons, close);
+  bar.hidden = false;
+}
 
 function initWizDraft(cwd) {
   loadWizTargets();
@@ -8387,7 +8624,8 @@ const TAB_LOAD = {
 };
 async function openTab(tab) {
   $("#overlay").hidden = false;
-  if (await refreshYoloOk()) syncPrefControls();
+  const gatesChanged = [await refreshYoloOk(), await refreshBookmarkletOk()].some(Boolean);
+  if (gatesChanged) syncPrefControls();
   // The editors' full screen is kept between openings (and launches); other tabs never use it.
   setMdFull((tab === "claude" || tab === "skills") && !!state.prefs.mdFull);
   $("#mdLayout").classList.toggle("no-hist", state.prefs.mdHist === false);
@@ -8905,6 +9143,8 @@ function renderLaunchers() {
   $("#prefYolo").checked = !!state.prefs.allowYolo;
   // Not even shown until the command line authorized yolo.
   $("#advYoloCard").hidden = !state.yoloOk;
+  // The browser button too, until `odesk --bookmarklet on`.
+  $("#bookmarkletField").hidden = !state.bookmarkletOk;
   renderLaunchPreview();
 }
 function renderLaunchPreview() {
@@ -12017,6 +12257,9 @@ window.addEventListener("unhandledrejection", (e) =>
   invoke("yolo_authorized")
     .then((ok) => (state.yoloOk = !!ok))
     .catch(() => {});
+  invoke("bookmarklet_authorized")
+    .then((ok) => (state.bookmarkletOk = !!ok))
+    .catch(() => {});
   invoke("installed_agents")
     .then((list) => {
       state.installedAgents = list;
@@ -12024,7 +12267,11 @@ window.addEventListener("unhandledrejection", (e) =>
     })
     .catch(() => {});
   invoke("task_commands")
-    .then((tc) => (state.taskCommands = tc))
+    .then((tc) => {
+      state.taskCommands = tc;
+      // A task copied with the browser button while Odesk was closed (or that the link started).
+      checkTaskCopy();
+    })
     .catch(() => {});
   await loadPage(true);
   if (!state.current) {
@@ -12050,6 +12297,8 @@ window.addEventListener("unhandledrejection", (e) =>
   };
   listen("sessions-changed", refreshSoon);
   listen("net-event", onNetEvent);
+  // odesk://task, opened by the browser button: the task is on the clipboard (bookmarklet.rs).
+  listen("task-link", () => checkTaskCopy());
   window.addEventListener("focus", () => {
     checkTaskCopy();
     const t = state.terms.get(state.current?.key);

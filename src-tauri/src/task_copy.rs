@@ -3,11 +3,17 @@
 //! Odoo's html editor files what it copies under its own type, which the browser carries in a
 //! custom-data flavour next to the HTML; Chromium also gives the page it was copied on, so the
 //! task's number. Only those flavours are read: never the description itself, which odev reads.
+//!
+//! Odesk's browser button (see [`crate::bookmarklet`]) adds its own mark to the copy,
+//! `odesk-task:<id>:<stamp>[:<database>];`: the stamp tells one click from the next, so a copy is
+//! offered once, the id comes along in any browser, Firefox included, and so does the host of the
+//! client's database when the task names one. The database only fills a field the user checks.
 
 use crate::system::CLIP_TIMEOUT;
 use serde::Serialize;
 
 const ODOO_MARK: &[u8] = b"vnd.odoo.odoo-editor";
+const ODESK_MARK: &[u8] = b"odesk-task:";
 const CUSTOM_DATA: [&str; 2] = [
     "chromium/x-web-custom-data",
     "application/x-moz-custom-clipdata",
@@ -19,8 +25,55 @@ const SOURCE_URL: [&str; 2] = ["chromium/x-source-url", "text/x-moz-url-priv"];
 pub struct TaskCopy {
     /// Copied in an Odoo editor: odev reads it at once, with no Enter to press.
     odoo: bool,
-    /// The odoo.com task it was copied from, when the browser says (Chromium).
+    /// The odoo.com task it was copied from, when the browser or Odesk's button says.
     task: Option<String>,
+    /// Copied with Odesk's browser button: the stamp of that click.
+    stamp: Option<String>,
+    /// The host of the client's database (acme.odoo.com), when the button found it on the task.
+    db: Option<String>,
+}
+
+/// What Odesk's mark carries: the task id (empty off odoo.com), the click's stamp, the database.
+#[derive(PartialEq, Debug)]
+struct Mark {
+    id: String,
+    stamp: String,
+    db: Option<String>,
+}
+
+/// A host name, and only that: it ends up in a field of the wizard, then in `odev info`.
+fn is_host(s: &str) -> bool {
+    s.len() <= 253
+        && s.contains('.')
+        && s.split('.').all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        })
+}
+
+/// Odesk's mark, when the copy carries it. A database that is not a plain host is dropped.
+fn odesk_mark(raw: &[u8]) -> Option<Mark> {
+    let text = ascii(raw);
+    let at = text
+        .windows(ODESK_MARK.len())
+        .position(|w| w == ODESK_MARK)?;
+    let rest = &text[at + ODESK_MARK.len()..];
+    let end = rest.iter().position(|b| *b == b';')?;
+    let (id, rest) = std::str::from_utf8(&rest[..end]).ok()?.split_once(':')?;
+    let (stamp, db) = rest
+        .split_once(':')
+        .map_or((rest, None), |(s, d)| (s, Some(d)));
+    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    (digits(id) && !stamp.is_empty() && digits(stamp)).then(|| Mark {
+        id: id.to_string(),
+        stamp: stamp.to_string(),
+        db: db.filter(|d| is_host(d)).map(str::to_string),
+    })
 }
 
 /// One clipboard flavour, read through GTK inside Odesk. Not with wl-paste: on GNOME it opens a
@@ -74,7 +127,8 @@ fn leading_id(s: &str) -> Option<String> {
 }
 
 /// The task id of an odoo.com task url (`/odoo/project/549/tasks/123`, `/my-tasks/123`,
-/// `/web#id=123&model=project.task`), None for any other page.
+/// `/web#id=123&model=project.task`), None for any other page. On a sub-task the url names its
+/// parent first (`/tasks/1/project.task/2`): the last id is the open one.
 pub fn task_id(url: &str) -> Option<String> {
     let rest = url.split_once("://")?.1;
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
@@ -83,13 +137,13 @@ pub fn task_id(url: &str) -> Option<String> {
         return None;
     }
     let after = &rest[end..];
-    for marker in ["/tasks/", "/task/", "/my-tasks/", "/project.task/"] {
-        if let Some(id) = after
-            .match_indices(marker)
-            .find_map(|(i, m)| leading_id(&after[i + m.len()..]))
-        {
-            return Some(id);
-        }
+    let last = ["/tasks/", "/task/", "/my-tasks/", "/project.task/"]
+        .iter()
+        .flat_map(|marker| after.match_indices(marker))
+        .filter_map(|(i, m)| Some((i, leading_id(&after[i + m.len()..])?)))
+        .max_by_key(|(i, _)| *i);
+    if let Some((_, id)) = last {
+        return Some(id);
     }
     if !after.contains("model=project.task") {
         return None;
@@ -102,17 +156,30 @@ pub fn task_id(url: &str) -> Option<String> {
 }
 
 fn read_task_copy(app: &tauri::AppHandle) -> TaskCopy {
-    let odoo = CUSTOM_DATA
+    let Some(custom) = CUSTOM_DATA
         .iter()
-        .any(|m| flavour(app, m).is_some_and(|raw| has_odoo_mark(&raw)));
-    if !odoo {
+        .filter_map(|m| flavour(app, m))
+        .find(|raw| has_odoo_mark(raw))
+    else {
         return TaskCopy::default();
-    }
+    };
+    let mark = odesk_mark(&custom);
     let task = SOURCE_URL
         .iter()
         .find_map(|m| flavour(app, m).as_deref().and_then(source_url))
-        .and_then(|url| task_id(&url));
-    TaskCopy { odoo, task }
+        .and_then(|url| task_id(&url))
+        .or_else(|| {
+            mark.as_ref()
+                .map(|m| m.id.clone())
+                .filter(|id| !id.is_empty())
+        });
+    let (stamp, db) = mark.map_or((None, None), |m| (Some(m.stamp), m.db));
+    TaskCopy {
+        odoo: true,
+        task,
+        stamp,
+        db,
+    }
 }
 
 /// What the clipboard says about a task copied out of Odoo (see [`TaskCopy`]). Async: GTK answers
@@ -148,6 +215,46 @@ mod tests {
     }
 
     #[test]
+    fn odesk_mark_in_custom_data() {
+        let mut chromium = vec![0x40, 0, 0, 0, 2, 0, 0, 0];
+        chromium.extend(utf16le("text/x-odesk-task"));
+        chromium.extend([0x1c, 0, 0, 0]);
+        chromium.extend(utf16le("odesk-task:6763413:1733790000000;"));
+        let mark = |id: &str, stamp: &str, db: Option<&str>| {
+            Some(Mark {
+                id: id.into(),
+                stamp: stamp.into(),
+                db: db.map(Into::into),
+            })
+        };
+        assert_eq!(
+            odesk_mark(&chromium),
+            mark("6763413", "1733790000000", None)
+        );
+        assert_eq!(odesk_mark(b"odesk-task::42;"), mark("", "42", None));
+        assert_eq!(
+            odesk_mark(b"odesk-task:7:42:cykero.odoo.com;"),
+            mark("7", "42", Some("cykero.odoo.com"))
+        );
+        assert_eq!(
+            odesk_mark(b"odesk-task:7:42:x.odoo.com/../evil;"),
+            mark("7", "42", None)
+        );
+        assert_eq!(
+            odesk_mark(b"odesk-task:7:42:-bad.com;"),
+            mark("7", "42", None)
+        );
+        assert_eq!(
+            odesk_mark(b"odesk-task:7:42:localhost;"),
+            mark("7", "42", None)
+        );
+        assert_eq!(odesk_mark(b"odesk-task:12:;"), None);
+        assert_eq!(odesk_mark(b"odesk-task:1a:2;"), None);
+        assert_eq!(odesk_mark(b"odesk-task:12:34"), None);
+        assert_eq!(odesk_mark(&utf16le("text/x-odesk-task")), None);
+    }
+
+    #[test]
     fn source_url_first_line_only() {
         assert_eq!(
             source_url(b"https://www.odoo.com/odoo/project/549/tasks/6763413\nThe task").as_deref(),
@@ -178,6 +285,11 @@ mod tests {
         assert_eq!(
             id("https://www.odoo.com/web#id=99&model=project.task&view_type=form").as_deref(),
             Some("99")
+        );
+        assert_eq!(
+            id("https://www.odoo.com/odoo/project/549/tasks/6537289/project.task/6802167")
+                .as_deref(),
+            Some("6802167")
         );
         assert_eq!(id("https://www.odoo.com"), None);
         assert_eq!(id("https://www.odoo.com/odoo/project/549"), None);

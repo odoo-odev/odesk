@@ -3,6 +3,7 @@ mod agents_dir;
 mod allow;
 mod attachments;
 mod audit;
+mod bookmarklet;
 mod clip;
 mod config;
 mod feeder;
@@ -203,6 +204,12 @@ pub fn run() {
     add_local_bin_to_path();
     wsl::set_display_scale();
     tauri::Builder::default()
+        // First, as its docs ask: a second launch (an odesk:// link included) only brings the
+        // running Odesk forward, and hands it the link.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            bookmarklet::bring_forward(app)
+        }))
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         // Window size, position and maximised state, restored at the next launch.
@@ -229,6 +236,7 @@ pub fn run() {
             attachments::prune();
             watch::start(app.handle());
             netguard::start(app.handle());
+            bookmarklet::setup_links(app);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -260,6 +268,7 @@ pub fn run() {
             git::git_status,
             agents::installed_agents,
             gates::yolo_authorized,
+            gates::bookmarklet_authorized,
             mcp::read_project_mcp,
             mcp::save_project_mcp,
             github::github_cli_available,
@@ -291,6 +300,7 @@ pub fn run() {
             git::hooks::git_hooks_status,
             git::hooks::git_hooks_install,
             system::open_url,
+            bookmarklet::open_bookmarklet_page,
             system::copy_text,
             system::paste_text,
             system::clip_image_file,

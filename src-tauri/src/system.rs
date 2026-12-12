@@ -386,6 +386,22 @@ pub async fn open_url(
     browser: Option<String>,
     lang: Option<String>,
 ) -> Result<(), String> {
+    let lower = url.to_ascii_lowercase();
+    if !(lower.starts_with("https://") || lower.starts_with("http://"))
+        || url.chars().any(char::is_whitespace)
+    {
+        return Err(format!("Not a web link: {url}"));
+    }
+    open_in_browser(app, url, browser, lang).await
+}
+
+/// Open `url`, already checked by the caller, as [`open_url`] does.
+pub(crate) async fn open_in_browser(
+    app: tauri::AppHandle,
+    url: String,
+    browser: Option<String>,
+    lang: Option<String>,
+) -> Result<(), String> {
     let custom = browser.as_deref().map(str::trim).filter(|s| !s.is_empty());
     if let Some(template) = custom {
         let vals = std::collections::HashMap::new();
@@ -395,12 +411,6 @@ pub async fn open_url(
 }
 
 fn open_url_with(url: String, browser: Option<String>) -> Result<(), String> {
-    let lower = url.to_ascii_lowercase();
-    if !(lower.starts_with("https://") || lower.starts_with("http://"))
-        || url.chars().any(char::is_whitespace)
-    {
-        return Err(format!("Not a web link: {url}"));
-    }
     let custom = browser.as_deref().map(str::trim).filter(|s| !s.is_empty());
     if let Some(cmd_str) = custom {
         let parts = split_browser_cmd(cmd_str);
