@@ -2521,6 +2521,8 @@ function applySideWidth() {
 }
 $("#resizer").addEventListener("pointerdown", (e) => {
   const r = e.currentTarget;
+  // Without it, WebKitGTK starts selecting the list's text as the pointer moves.
+  e.preventDefault();
   r.setPointerCapture(e.pointerId);
   document.body.classList.add("resizing");
   const move = (ev) => {
@@ -4702,6 +4704,7 @@ function setDock(open) {
 }
 $("#gitResizer").addEventListener("pointerdown", (e) => {
   const r = e.currentTarget;
+  e.preventDefault();
   r.setPointerCapture(e.pointerId);
   document.body.classList.add("resizing");
   const move = (ev) => {
@@ -5782,6 +5785,7 @@ $("#bpNew").onclick = () => openBpTerm(curCwd());
 $("#bpHide").onclick = hideBp;
 $("#bpResizer").addEventListener("pointerdown", (e) => {
   const r = e.currentTarget;
+  e.preventDefault();
   r.setPointerCapture(e.pointerId);
   document.body.classList.add("resizing-v");
   const bottom = $("#bpanel").getBoundingClientRect().bottom;
@@ -6154,6 +6158,7 @@ $("#filesAdd").onclick = async () => {
 };
 $("#filesResizer").addEventListener("pointerdown", (e) => {
   const r = e.currentTarget;
+  e.preventDefault();
   r.setPointerCapture(e.pointerId);
   const startX = e.clientX;
   const startW = state.prefs.gitWidth || GIT_W;

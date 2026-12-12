@@ -511,6 +511,7 @@ body.resizing .resizer {
 body.resizing {
   cursor: col-resize;
   user-select: none;
+  -webkit-user-select: none;
 }
 body.resizing .terms {
   pointer-events: none;
@@ -5177,6 +5178,7 @@ body.resizing-v .bp-resizer {
 body.resizing-v {
   cursor: row-resize;
   user-select: none;
+  -webkit-user-select: none;
 }
 body.resizing-v .terms,
 body.resizing-v .bp-body {
