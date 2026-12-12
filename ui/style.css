@@ -3522,6 +3522,8 @@ body.tabs-mode .chat-head .ttl-wrap:has(.ttl-edit:not([hidden])) {
 .tab-group:not(.has-tabs) {
   /* as tall as an open group, its chip centred the same way: folding it no longer moves it */
   align-self: stretch;
+  /* only its chip, which cannot shrink: a shrunk group let its chip run under the next tab */
+  flex: none;
 }
 .tab-group + .tab-group,
 .tab-group + .tab,
