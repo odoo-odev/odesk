@@ -190,6 +190,10 @@ const I18N = {
     "adv.channel_saved": "Update channel: {channel}",
     "wiz.yolo": "Yolo mode",
     "wiz.yolo_sub": "The AI runs every command without asking first (odev ai -y). Still inside the sandbox.",
+    "wiz.net": "Network filter",
+    "wiz.net_sub":
+      "On, the AI reaches only the usual websites (its own, GitHub, Python and JavaScript packages) and asks you before any other. Off, it reaches any website without asking, and could send there what it reads. For this conversation only: the default is in Settings → Allowed domains.",
+    "wiz.net_off": "any website, unasked",
     "head.yolo_tip": "Commands run without asking (odev ai -y)",
     "nav.term": "Terminal",
     "term.title": "Terminal",
@@ -1542,6 +1546,10 @@ const I18N = {
     "adv.channel_saved": "Canal de mise à jour : {channel}",
     "wiz.yolo": "Mode yolo",
     "wiz.yolo_sub": "L'IA lance chaque commande sans demander d'abord (odev ai -y). Toujours dans le sandbox.",
+    "wiz.net": "Filtre réseau",
+    "wiz.net_sub":
+      "Activé, l'IA n'accède qu'aux sites habituels (le sien, GitHub, les paquets Python et JavaScript) et te demande avant tout autre. Désactivé, elle accède à n'importe quel site sans demander, et pourrait y envoyer ce qu'elle lit. Pour cette conversation seulement : le réglage par défaut est dans Réglages → Domaines autorisés.",
+    "wiz.net_off": "tous les sites, sans demander",
     "head.yolo_tip": "Les commandes s'exécutent sans demander (odev ai -y)",
     "nav.term": "Terminal",
     "term.title": "Terminal",

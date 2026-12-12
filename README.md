@@ -119,7 +119,10 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
 - **Skills** (activation + PR distante), édition d'`odev.cfg` et de `~/.agents/` (`AGENTS.md`, arborescence et fichiers
   référencés, y compris ceux que cite un fichier référencé, historique git local).
 - **Réseau du sandbox** : filtre réseau, activé par défaut, réglable dans Réglages → Domaines autorisés (`ai.net_filter`
-  d'`odev.cfg` : Désactivé, Observer seulement ou Activé ; Linux seulement, journalisé, désactiver demande confirmation) ; questions d'odev (réponse proposée : « Cette conversation », ou « Une fois » dans les
+  d'`odev.cfg` : Désactivé, Observer seulement ou Activé ; Linux seulement, journalisé, désactiver demande confirmation), ou
+  pour une seule conversation avec la case **Filtre réseau** de Nouvelle conversation (`--net-filter`, avec un
+  odev-plugin-ai qui la connaît) ; avant d'utiliser le token GitHub d'une autre organisation que celle du dossier, odev
+  le demande (« L'agent veut utiliser ton accès GitHub à l'organisation … », pour une fois ou cette conversation) ; questions d'odev (réponse proposée : « Cette conversation », ou « Une fois » dans les
   réglages ; « Partout » ajoute le domaine à la liste commune), historique (par domaine ou chronologique) et règles ; domaines autorisés
   par profil (`ai.net_allow_<profil>` d'`odev.cfg`) à ajouter ou retirer dans les réglages, chaque changement
   journalisé. La liste commune (`ai.net_allow`) marque les domaines par défaut d'odev-plugin-ai

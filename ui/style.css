@@ -6427,3 +6427,9 @@ body.resizing-v .bp-body {
     transform: rotate(360deg);
   }
 }
+
+/* New conversation: the network filter switched off for this conversation */
+.yolo-inline.warn,
+.yolo-inline.warn:hover {
+  color: var(--warn);
+}

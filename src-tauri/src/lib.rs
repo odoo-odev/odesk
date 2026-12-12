@@ -378,6 +378,7 @@ pub fn run() {
             allow::net_allow_add,
             allow::net_allow_remove,
             allow::net_filter_get,
+            allow::net_filter_option,
             allow::net_filter_set,
             netguard::net_answer,
             netguard::net_grant,

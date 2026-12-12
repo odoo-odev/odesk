@@ -247,6 +247,18 @@ pub fn net_filter_get() -> String {
         .unwrap_or_else(|| "on".into())
 }
 
+/// The plugin file that declares `--net-filter`, the filter of one conversation.
+const NET_FILTER_OPTION_FILE: &str = ".config/odev/plugins/odev_plugin_ai/common/mixins.py";
+
+/// Whether the installed plugin can set the filter of one conversation (`--net-filter`): only
+/// then is the choice offered when a conversation is created. Linux only, as the filter.
+#[tauri::command]
+pub fn net_filter_option() -> bool {
+    cfg!(target_os = "linux")
+        && fs::read_to_string(crate::config::home().join(NET_FILTER_OPTION_FILE))
+            .is_ok_and(|src| src.contains("\"--net-filter\""))
+}
+
 /// Set the mode, journaled: it decides what the sandbox may reach.
 #[tauri::command]
 pub fn net_filter_set(mode: String) -> Result<(), String> {

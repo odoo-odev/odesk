@@ -4,6 +4,10 @@
     "date": "2026-12-10",
     "items": [
       {
+        "en": "New conversation: a Network filter box turns the filter on or off for this conversation only",
+        "fr": "Nouvelle conversation : une case Filtre réseau active ou désactive le filtre pour cette conversation seulement"
+      },
+      {
         "en": "Network filter: the AI asks before using your GitHub access to another organisation than its folder's",
         "fr": "Filtre réseau : l'IA demande avant d'utiliser ton accès GitHub à une autre organisation que celle de son dossier"
       },

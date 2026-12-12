@@ -241,8 +241,9 @@ async function pickProjectWindow() {
 }
 /** How a conversation is started. [segments] are dropped when a {value} in them is empty. */
 const DEFAULT_LAUNCHER =
-  "odev ai -f [--cli {cli}] [--resume {id}] [-d {dirs}] [--clipboard {clip}] [--model {model}] [{yolo}] [{db}] [{keep}] [-V {version}] [{prompt}]";
+  "odev ai -f [--cli {cli}] [--resume {id}] [-d {dirs}] [--clipboard {clip}] [--net-filter {net}] [--model {model}] [{yolo}] [{db}] [{keep}] [-V {version}] [{prompt}]";
 const OLD_DEFAULT_LAUNCHERS = [
+  "odev ai -f [--cli {cli}] [--resume {id}] [-d {dirs}] [--clipboard {clip}] [--model {model}] [{yolo}] [{db}] [{keep}] [-V {version}] [{prompt}]",
   "odev ai -f [--cli {cli}] [--resume {id}] [-d {dirs}] [--model {model}] [{yolo}] [{db}] [{keep}] [-V {version}] [{prompt}]",
   "odev ai [--cli {cli}] [--resume {id}] [-d {dirs}] [--model {model}] [{yolo}] [{db}] [{keep}] [-V {version}] [{prompt}]",
   "odev ai [--cli {cli}] [--resume {id}] [-d {dirs}] [--model {model}] [{yolo}] [{db}] [-V {version}] [{prompt}]",
@@ -2551,7 +2552,7 @@ $("#resizer").onkeydown = (e) => {
 
 // ------------------------------------------------------------------ conversations & terminals
 function settingsFor(id) {
-  return { dirs: [], model: "", yolo: false, ...(state.settings[id] || {}) };
+  return { dirs: [], model: "", yolo: false, net: "", ...(state.settings[id] || {}) };
 }
 
 /** Launcher template for a folder: folder override, group override, profile default, else global default.
@@ -2597,6 +2598,7 @@ function launchVals(cur) {
     cli: cur.session ? cliFlag(cur.session.agent || "claude") : cur.draft.cli ? cliFlag(cur.draft.cli) : "",
     dirs: cur.draft.dirs.join(","),
     clip: cur.clipDir || "",
+    net: cur.draft.net || "",
     model: cur.draft.model || "",
     yolo: cur.draft.yolo ? "-y" : "",
     db: fresh ? cur.draft.db || "" : "",
@@ -2617,6 +2619,8 @@ function argsFor(cur, { force = true } = {}) {
   if (cur.session) args.push("--resume", cur.session.id);
   if (cur.draft.dirs.length) args.push("-d", cur.draft.dirs.join(","));
   if (cur.clipDir) args.push("--clipboard", cur.clipDir);
+  // The filter chosen for this conversation (New conversation), else odev's setting.
+  if (cur.draft.net) args.push("--net-filter", cur.draft.net);
   if (cur.draft.model) args.push("--model", cur.draft.model);
   if (cur.draft.yolo) args.push("-y");
   // New conversations only: `odev ai [database] [-V version] [prompt]`.
@@ -3868,7 +3872,7 @@ function adoptNewSessions() {
     // An analysis or scaffold is now a conversation: out of "Tasks", into its folder's group.
     if (p.task) state.tasks = state.tasks.filter((x) => x.key !== p.key);
     // Event names keep the original key: the PTY was spawned under it.
-    const kept = { dirs: p.draft.dirs, model: p.draft.model, yolo: !!p.draft.yolo };
+    const kept = { dirs: p.draft.dirs, model: p.draft.model, yolo: !!p.draft.yolo, net: p.draft.net || "" };
     invoke("set_conv_settings", { id: match.id, settings: kept }).catch(() => {});
     state.settings[match.id] = kept;
     // Shown or not, its PTY stays under the original key: closing it must still kill it.
@@ -7062,7 +7066,7 @@ $("#popApply").onclick = async () => {
   $("#dirsPop").hidden = true;
   cur.draft.dirs = [...popDirs.dirs];
   if (cur.session) {
-    const s = { dirs: cur.draft.dirs, model: cur.draft.model, yolo: !!cur.draft.yolo };
+    const s = { dirs: cur.draft.dirs, model: cur.draft.model, yolo: !!cur.draft.yolo, net: cur.draft.net || "" };
     await call("set_conv_settings", { id: cur.session.id, settings: s });
     state.settings[cur.session.id] = s;
     await relaunch();
@@ -7284,6 +7288,7 @@ $("#taskComment").oninput = (e) => {
 
 function initWizDraft(cwd) {
   loadWizTargets();
+  loadWizNetFilter();
   // Global "+ New conversation" starts with no workspace selected (so a new client never
   // accidentally lands in the previous client's folder). Explicit "+" on a workspace pre-fills it.
   if (cwd === undefined) cwd = PROJECT || "";
@@ -7318,6 +7323,7 @@ function initWizDraft(cwd) {
     dirs: [],
     model: "",
     yolo: false,
+    net: "",
     cli: "",
     db: "",
     keepDb: false,
@@ -7739,7 +7745,28 @@ function renderWizard() {
   const yoloShown = (state.yoloOk && state.prefs.allowYolo) || yoloFor(d.cwd);
   $("#wizYoloBox").hidden = !yoloShown;
   $("#wizYolo").checked = yoloShown && !!d.yolo;
+  renderWizNet(d);
   updateWizRisk();
+}
+
+// ------------------------------------------------------------------ network filter of a new conversation
+// Odev's setting (Settings → Network) by default; the switch sets it for this conversation only,
+// with a plugin that knows --net-filter and a launcher that passes it.
+async function loadWizNetFilter() {
+  const [option, mode] = await Promise.all([
+    invoke("net_filter_option").catch(() => false),
+    invoke("net_filter_get").catch(() => "on"),
+  ]);
+  Object.assign(state, { netOption: option, netMode: mode });
+  if (wizVisible()) renderWizard();
+}
+function renderWizNet(d) {
+  const shown = !!state.netOption && launcherFor(d.cwd).includes("{net}");
+  const on = (d.net || state.netMode || "on") !== "off";
+  $("#wizNetBox").hidden = !shown;
+  $("#wizNet").checked = on;
+  $("#wizNetOff").hidden = !shown || on;
+  $("#wizNetBox").classList.toggle("warn", shown && !on);
 }
 
 // ------------------------------------------------------------------ database of a new conversation
@@ -8059,6 +8086,16 @@ $("#wizPrompt").oninput = (e) => {
 $("#wizYolo").onchange = (e) => {
   wiz.draft.yolo = e.target.checked;
   wiz.dirty = true;
+};
+$("#wizNet").onchange = (e) => {
+  // Off lets the AI reach any site: asked first, as in Settings.
+  if (!e.target.checked && !window.confirm(T("dom.filter_off_confirm"))) {
+    e.target.checked = true;
+    return;
+  }
+  wiz.draft.net = e.target.checked ? "on" : "off";
+  wiz.dirty = true;
+  renderWizNet(wiz.draft);
 };
 for (const [id, key] of [
   ["feedUrl", "url"],
