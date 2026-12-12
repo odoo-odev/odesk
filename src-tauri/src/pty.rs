@@ -247,7 +247,7 @@ pub fn pty_spawn(
 
 /// The quoted `odev <args>` line, refusing yolo where it is not authorized.
 fn odev_line(args: &[String]) -> Result<String, String> {
-    if asks_yolo(args) && !crate::yolo::yolo_authorized() {
+    if asks_yolo(args) && !crate::gates::yolo_authorized() {
         return Err("Yolo mode is not authorized on this computer (odesk --yolo on).".into());
     }
     Ok(std::iter::once("odev".to_string())
@@ -333,7 +333,7 @@ pub async fn pty_spawn_template(
     rows: u16,
 ) -> Result<String, String> {
     let yolo = vals.get("yolo").is_some_and(|v| !v.is_empty());
-    if yolo && !crate::yolo::yolo_authorized() {
+    if yolo && !crate::gates::yolo_authorized() {
         return Err("Yolo mode is not authorized on this computer (odesk --yolo on).".into());
     }
     let line = crate::trust::approved_async(app.clone(), "launcher", template, vals, lang).await?;

@@ -7,6 +7,7 @@ mod clip;
 mod config;
 mod feeder;
 mod files;
+mod gates;
 mod gdrive;
 mod git;
 mod github;
@@ -34,11 +35,10 @@ mod windows;
 mod wkhtmltopdf;
 mod workdir;
 mod wsl;
-mod yolo;
 
 /// Command-line options that do their work and exit instead of opening the app.
 pub fn command_line() -> bool {
-    yolo::handle_cli()
+    gates::handle_cli()
 }
 
 /// `dir` put in front of the PATH `path`, unless it is already one of its entries.
@@ -259,7 +259,7 @@ pub fn run() {
             git::git_refused,
             git::git_status,
             agents::installed_agents,
-            yolo::yolo_authorized,
+            gates::yolo_authorized,
             mcp::read_project_mcp,
             mcp::save_project_mcp,
             github::github_cli_available,
