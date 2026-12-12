@@ -28,7 +28,8 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   par-dessus le terminal, le temps de changer de conversation (désactivable au survol dans Réglages → Interface → Ouvrir
   la liste au survol).
 - **Nouvelle conversation** : le message d'abord (le curseur y attend), puis une ligne de pastilles pour le dossier, les
-  autres dossiers et la base ; chacune ouvre son panneau en dessous. Ctrl+Entrée démarre de n'importe où (le
+  autres dossiers et la base ; chacune ouvre son panneau en dessous. Le dossier propose les derniers utilisés et ceux
+  des profils (sans `*`), même avant leur première conversation. Ctrl+Entrée démarre de n'importe où (le
   raccourci est écrit sur Démarrer), avec « Le saviez-vous ? » en dessous.
 - **Espaces de travail & Google Drive** : un espace de travail regroupe fichiers, consignes et mémoire par client ou
   sujet dans un dossier local, avec un panneau **Fichiers** à côté de la conversation (tous ses dossiers, ceux ajoutés

@@ -2713,6 +2713,11 @@ function globPrefix(pat, target) {
   return !!target.length && globSegment(pat[0], target[0]) && globPrefix(pat.slice(1), target.slice(1));
 }
 
+/** The folders the profiles name outright (no wildcard), where their conversations can start. */
+function profileFolders() {
+  const roots = state.profiles.flatMap((p) => p.roots || []).map((r) => r.trim().replace(/\/+$/, ""));
+  return [...new Set(roots.filter((r) => r.startsWith("/") && !/[*?]/.test(r)))];
+}
 function profileForCwd(cwd) {
   const target = normalizeProfilePath(cwd);
   if (!target || !state.profiles.length) return null;
@@ -7981,6 +7986,9 @@ function renderWizCwd(d) {
   const options = [];
   if (d.cwd && isStandaloneCwd(d.cwd)) d.cwd = "";
   for (const f of recentFolders(6).slice(0, 6)) options.push({ v: f, b: baseName(f), s: shortPath(f) });
+  // A profile's own folders too: the one made for a client is offered before its first conversation.
+  for (const f of profileFolders())
+    if (!options.some((o) => o.v === f)) options.push({ v: f, b: baseName(f), s: shortPath(f) });
   if (d.cwd && !options.some((o) => o.v === d.cwd)) options.push({ v: d.cwd, b: baseName(d.cwd), s: shortPath(d.cwd) });
   for (const o of options) {
     const c = el("button", "choice");
