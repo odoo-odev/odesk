@@ -1,5 +1,31 @@
 [
   {
+    "version": "0.31.1",
+    "date": "2026-12-12",
+    "items": [
+      {
+        "en": "Spaces: profiles and groups are now one thing, the space (Work, Personal, a client…). A conversation goes by itself to the space of its folder, with its colour and settings; your groups became spaces",
+        "fr": "Espaces : profils et groupes ne font plus qu'un, l'espace (Travail, Perso, un client…). Une conversation va d'elle-même dans l'espace de son dossier, avec sa couleur et ses réglages ; vos groupes sont devenus des espaces"
+      },
+      {
+        "en": "Right-click on a folder or a conversation → Put in the space: the folder and its conversations move there, or to a new space",
+        "fr": "Clic droit sur un dossier ou une conversation → Ranger dans l'espace : le dossier et ses conversations y passent, ou dans un nouvel espace"
+      },
+      {
+        "en": "Settings → Spaces: each space can choose the AI its conversations start with and other folders they can open",
+        "fr": "Réglages → Espaces : chaque espace peut choisir l'IA de départ de ses conversations et d'autres dossiers qu'elles peuvent ouvrir"
+      },
+      {
+        "en": "A conversation's working folder is now simply called its folder: New folder, No folder, Group by → Folder",
+        "fr": "Le dossier de travail d'une conversation s'appelle désormais simplement son dossier : Nouveau dossier, Sans dossier, Grouper par → Dossier"
+      },
+      {
+        "en": "Tabs: the New conversation tab is as tall as the others when no folder is chosen yet",
+        "fr": "Onglets : l'onglet Nouvelle conversation a la même hauteur que les autres tant qu'aucun dossier n'est choisi"
+      }
+    ]
+  },
+  {
     "version": "0.31.0",
     "date": "2026-12-12",
     "items": [
