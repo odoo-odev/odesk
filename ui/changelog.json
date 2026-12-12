@@ -1,5 +1,39 @@
 [
   {
+    "version": "0.31.0",
+    "date": "2026-12-12",
+    "items": [
+      {
+        "en": "Conversations: Delete in a conversation's menu takes it out of the list, for every AI, with Undo right after",
+        "fr": "Conversations : Supprimer, dans le menu d'une conversation, la retire de la liste, quelle que soit l'IA, avec Annuler juste après"
+      },
+      {
+        "en": "New conversation: the folders of your profiles are offered, even before their first conversation",
+        "fr": "Nouvelle conversation : les dossiers de vos profils sont proposés, même avant leur première conversation"
+      },
+      {
+        "en": "Settings → Skills: one block per repository, each with its branch to pick among all of them, then the skills you added yourself",
+        "fr": "Réglages → Skills : un bloc par dépôt, chacun avec sa branche à choisir parmi toutes, puis les skills que vous avez ajoutés vous-même"
+      },
+      {
+        "en": "Header: Folders, Instructions, Files and Git read in words, in three groups, with Push joined to Git",
+        "fr": "En-tête : Dossiers, Consignes, Fichiers et Git écrits en toutes lettres, en trois groupes, avec Push collé à Git"
+      },
+      {
+        "en": "Tabs: a group's tabs get as much room as the other tabs",
+        "fr": "Onglets : les onglets d'un groupe ont autant de place que les autres"
+      },
+      {
+        "en": "Bottom terminal: a shell's tab closes when the shell ends, and the panel with the last one",
+        "fr": "Terminal du bas : l'onglet d'un shell se ferme quand le shell se termine, et le panneau avec le dernier"
+      },
+      {
+        "en": "Conversation list: widening it no longer selects its text",
+        "fr": "Liste des conversations : l'élargir ne sélectionne plus son texte"
+      }
+    ]
+  },
+  {
     "version": "0.30.0",
     "date": "2026-12-12",
     "items": [
