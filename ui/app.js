@@ -1632,10 +1632,11 @@ function newTabEl() {
   const cwd = wiz.draft?.cwd || "";
   const newAccent = (cwd ? profileForCwd(cwd)?.accent : "") || activeProfileObj()?.accent || "";
   if (newAccent) tab.style.setProperty("--grp", newAccent);
-  if (state.prefs.tabPath && cwd) {
+  // No folder chosen yet: said too (a new one is made), or this tab alone would be a line shorter.
+  if (state.prefs.tabPath) {
     const label = el("span", "tab-lbl");
-    label.append(title, el("span", "tab-p", baseName(cwd)));
-    tab.title += `\n${shortPath(cwd)}`;
+    label.append(title, el("span", "tab-p", cwd ? baseName(cwd) : T("wiz.chip_new_workspace")));
+    if (cwd) tab.title += `\n${shortPath(cwd)}`;
     tab.classList.add("two-lines");
     tab.append(label);
   } else tab.append(title);
