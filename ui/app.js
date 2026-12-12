@@ -9077,21 +9077,31 @@ $("#hideSide").onclick = toggleSidebar;
 // ------------------------------------------------------------------ header (Settings → Interface → Icons in the header)
 // As in GNOME Console: + (and ▾ for more) on the left, the title in the middle, the overview of
 // the open conversations and the ☰ menu on the right; tabs get their own row underneath.
-// File and Quit move into ☰ (Restart is in the conversation's own menu, on its tab), Folders and
-// Git keep their button as an icon.
+// File and Quit move into ☰ (Restart is in the conversation's own menu, on its tab); the other
+// buttons go to the bar under the tabs, in their groups.
 // On Linux the header is the title bar too (client-side decorations, as GNOME apps): the system
 // one is turned off, the header drags the window (double-click maximises) and has its own ✕.
 // macOS keeps its own title bar and traffic lights, and so does WSL (state.wsl), whose window
 // sits among Windows ones. The first-run setup covers the header: the system title bar is back
 // while it is shown, or the window could be neither moved nor closed.
 const csdOk = () => /Linux/.test(navigator.userAgent) && !state.wsl;
+/** Between the groups of the conversation's buttons, in the bar under the tabs. */
+const HEAD_SEPS = [el("span", "head-sep"), el("span", "head-sep")];
 function syncConvBar() {
   const bar = $("#convBar");
   if (!bar) return;
   const inBar = !!state.prefs.headIcons && document.body.classList.contains("tabs-mode");
   if (inBar) {
     $("#convBarPills").append($("#status"), $("#yoloPill"));
-    $("#convBarActions").append($("#dirsBtn"), $("#instrBtn"), $("#filesBtn"), $("#gitBtn"), $("#quickPush"));
+    $("#convBarActions").append(
+      $("#dirsBtn"),
+      $("#instrBtn"),
+      HEAD_SEPS[0],
+      $("#filesBtn"),
+      HEAD_SEPS[1],
+      $("#gitBtn"),
+      $("#quickPush"),
+    );
     const cwd = currentCwd();
     const cwdEl = $("#convCwd");
     const cmd = state.current && state.terms.get(state.current.key)?.launchCmd;
@@ -9103,6 +9113,7 @@ function syncConvBar() {
     if (ttlWrap) ttlWrap.after($("#status"), $("#yoloPill"), $("#dirsBtn"), $("#instrBtn"));
     const addFile = $("#addFileBtn");
     if (addFile) addFile.after($("#filesBtn"), $("#gitBtn"), $("#quickPush"));
+    HEAD_SEPS.forEach((s) => s.remove());
   }
   bar.hidden = !inBar || !state.current || wiz.active;
 }

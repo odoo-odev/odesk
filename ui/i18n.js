@@ -1028,7 +1028,7 @@ const I18N = {
     "sc.help": "This list",
     "sc.close": "Close a dialog or a menu",
     // git
-    "git.btn": "⎇ Git",
+    "git.btn": "Git",
     "git.wt_label": "Worktree",
     "git.wt_used": "Used by this conversation",
     "git.wt_other": "Other worktrees of the repository",
@@ -2400,7 +2400,7 @@ const I18N = {
     "sc.settings": "Réglages",
     "sc.help": "Cette liste",
     "sc.close": "Fermer une fenêtre ou un menu",
-    "git.btn": "⎇ Git",
+    "git.btn": "Git",
     "git.wt_label": "Worktree",
     "git.wt_used": "Utilisés par cette conversation",
     "git.wt_other": "Autres worktrees du dépôt",

@@ -4385,19 +4385,29 @@ body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"]::after {
     var(--surface) var(--r)
   );
 }
-/* Folders and Git: their icon alone, the count stays */
-body.head-icons #dirsBtn .lbl,
-body.head-icons #gitBtn .lbl {
-  display: none;
+/* The conversation's buttons in three groups, each named in words: what the AI sees (Folders,
+   Instructions), its files, then Git with Push joined to it. */
+.chat-head .btn .lbl,
+.conv-bar .btn .lbl {
+  font-size: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+  color: inherit;
 }
-body.head-icons #dirsBtn,
-body.head-icons #gitBtn {
-  border-color: transparent;
-  background: none;
+.head-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--line);
 }
-body.head-icons #dirsBtn:hover:not(:disabled),
-body.head-icons #gitBtn:hover:not(:disabled) {
-  background: var(--surface-2);
+#gitBtn:has(+ #quickPush:not([hidden])) {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+#gitBtn + #quickPush {
+  margin-left: -5px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
 }
 #gitBtn .bi {
   display: inline-grid;
