@@ -2125,11 +2125,40 @@ function openConvMenu(s, anchorEl, x, y) {
       "-",
       state.terms.has(s.id) && [T("menu.restart"), "Ctrl+Shift+R", () => restartConv(s), "refresh"],
       state.terms.get(s.id)?.alive && [T("conv.stop"), "", () => closeTabKey(s.id), "stop", true],
+      [T("conv.delete"), "", () => deleteConv(s), "trash", true],
     ],
     anchorEl,
     x,
     y,
   );
+}
+/** Take a conversation out of the list, after asking; the toast that follows can bring it back. */
+async function deleteConv(s) {
+  const sure = await askUser(T("conv.delete_text", { title: s.title }), {
+    title: T("conv.delete_title"),
+    ok: T("conv.delete"),
+    cancel: T("conv.delete_cancel"),
+  });
+  if (!sure) return;
+  if (state.terms.has(s.id)) {
+    if (!(await mayStop(s.id))) return;
+    stopConv(s.id);
+  }
+  state.closedTabs = state.closedTabs.filter((x) => x.id !== s.id);
+  try {
+    await invoke("delete_session", { id: s.id });
+  } catch (e) {
+    toast(T("conv.delete_failed"), true, String(e));
+    return;
+  }
+  const undo = el("button", "toast-copy", T("conv.delete_undo"));
+  undo.onclick = async () => {
+    $("#toast").hidden = true;
+    await invoke("restore_session", { id: s.id }).catch((e) => toast(T("conv.delete_failed"), true, String(e)));
+    loadPage(true);
+  };
+  toast(T("conv.deleted", { title: s.title }), false, "", undo);
+  loadPage(true);
 }
 // ------------------------------------------------------------------ the user's groups
 /** A new group, named inline at once; with the conversation or the folder that started it. */

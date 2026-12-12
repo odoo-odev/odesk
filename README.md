@@ -13,6 +13,8 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
 
 - **Conversations** Claude, Copilot, Antigravity et OpenCode listées depuis leurs dossiers locaux, avec des onglets
   groupés par profil ou par dossier, style cerné ou raccordé comme Chrome (Réglages → Interface) (l'icône de l'IA respire quand le terminal travaille) ; un groupe replié montre son nombre d'onglets dans une pastille.
+  **Supprimer** (clic droit ou ⋮ sur une conversation) la retire de la liste, après confirmation, quelle que soit son
+  IA ; « Annuler » la fait revenir. Ses fichiers restent où l'IA les a écrits.
   La barre d'état indique la dernière activité de la conversation ouverte (« il y a 5 min », date exacte au survol).
   Une nouvelle conversation démarre avec l'IA choisie pour son dossier (Réglages du projet), sinon la dernière lancée
   dans son profil : Antigravity pour un profil perso, Claude pour le travail, par exemple.
@@ -219,6 +221,7 @@ ou `xattr -dr com.apple.quarantine "/Applications/Odesk.app"`.
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Conversations              | `~/.claude/projects/*/*.jsonl` (lecture seule)                                                                                                                                           |
 | Réglages par conversation  | `~/.config/odev-desk/conversations.json`                                                                                                                                                 |
+| Conversations supprimées   | `~/.config/odev-desk/deleted.json` (identifiants des conversations retirées de la liste ; leurs fichiers ne sont pas touchés)                                                            |
 | Réglages projets & groupes | `~/.config/odev-desk/projects.json` (dossiers supplémentaires, lanceurs, agent et yolo par projet/groupe ; hors sandbox)                                                                 |
 | Prix des tokens            | `~/.config/odev-desk/prices.json` (estimation du coût d'une conversation ; réglages > Avancé)                                                                                            |
 | Profils par dossiers       | `~/.config/odev-desk/profiles.json`                                                                                                                                                      |

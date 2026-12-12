@@ -10,7 +10,7 @@
 use crate::agents;
 use serde::Serialize;
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -389,6 +389,17 @@ impl Entry<'_> {
         }
     }
 
+    fn id(&self) -> &str {
+        match self {
+            Entry::Claude(f) => f
+                .path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default(),
+            Entry::Other(s) => &s.id,
+        }
+    }
+
     fn session(self, cache: &mut Cache) -> Session {
         match self {
             Entry::Claude(f) => summarize(f, cache),
@@ -459,6 +470,8 @@ fn list_sessions_sync(
             .filter(|s| query.as_deref().is_none_or(|q| matches(s, q)))
             .map(|s| Entry::Other(Box::new(s))),
     );
+    let deleted = load_deleted(&deleted_file());
+    entries.retain(|e| !deleted.contains(e.id()));
     // Stable: Claude's files keep their order among equal mtimes.
     entries.sort_by_key(|e| std::cmp::Reverse(e.mtime()));
     match (query, under) {
@@ -548,9 +561,60 @@ pub async fn rename_session(id: String, title: String) -> Result<(), String> {
     .map_err(|e| e.to_string())?
 }
 
+/// Conversations deleted from Odesk's list. Their files stay with the agent that wrote them
+/// (Antigravity and OpenCode keep theirs in a database of their own): Odesk stops listing them,
+/// and a deletion can be undone.
+fn deleted_file() -> PathBuf {
+    crate::config::desk_dir().join("deleted.json")
+}
+
+fn load_deleted(path: &Path) -> BTreeSet<String> {
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+fn mark_deleted(path: &Path, id: &str, deleted: bool) -> Result<(), String> {
+    let mut ids = load_deleted(path);
+    if deleted {
+        ids.insert(id.to_string());
+    } else {
+        ids.remove(id);
+    }
+    let text = serde_json::to_string_pretty(&ids).map_err(|e| e.to_string())?;
+    crate::config::write_atomic(path, &text, None)
+}
+
+/// Delete a conversation from the list, whatever its agent: see [`deleted_file`].
+#[tauri::command]
+pub fn delete_session(id: String) -> Result<(), String> {
+    mark_deleted(&deleted_file(), &id, true)
+}
+
+/// Undo [`delete_session`].
+#[tauri::command]
+pub fn restore_session(id: String) -> Result<(), String> {
+    mark_deleted(&deleted_file(), &id, false)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deleting_and_restoring_a_conversation() {
+        let path = std::env::temp_dir().join(format!("odesk-deleted-{}.json", std::process::id()));
+        let _ = fs::remove_file(&path);
+        assert!(load_deleted(&path).is_empty());
+        mark_deleted(&path, "abc", true).unwrap();
+        mark_deleted(&path, "def", true).unwrap();
+        mark_deleted(&path, "abc", false).unwrap();
+        assert_eq!(load_deleted(&path), BTreeSet::from(["def".to_string()]));
+        fs::write(&path, "not json").unwrap();
+        assert!(load_deleted(&path).is_empty());
+        let _ = fs::remove_file(&path);
+    }
 
     #[test]
     fn under_a_folder_means_it_or_below() {

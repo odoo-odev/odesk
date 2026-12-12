@@ -235,6 +235,8 @@ pub fn run() {
             sessions::list_sessions,
             watch::git_watch_repos,
             sessions::rename_session,
+            sessions::delete_session,
+            sessions::restore_session,
             search::search_sessions,
             search::export_session,
             search::save_markdown,
