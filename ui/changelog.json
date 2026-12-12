@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.32.0",
+    "date": "2026-12-12",
+    "items": [
+      {
+        "en": "\"Active\" in the conversation list shows every conversation open in a tab, even those not started yet after a restart; and a second restart no longer loses those tabs",
+        "fr": "« Actives » dans la liste des conversations montre toutes celles ouvertes dans un onglet, même pas encore démarrées après un redémarrage ; et un second redémarrage ne perd plus ces onglets"
+      },
+      {
+        "en": "Opening Odesk while it is already open brings its window forward instead of starting a second one",
+        "fr": "Ouvrir Odesk alors qu'il est déjà ouvert ramène sa fenêtre au lieu d'en lancer une seconde"
+      }
+    ]
+  },
+  {
     "version": "0.31.1",
     "date": "2026-12-12",
     "items": [
