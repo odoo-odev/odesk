@@ -3500,6 +3500,12 @@ body.tabs-mode .chat-head .ttl-wrap:has(.ttl-edit:not([hidden])) {
   min-width: 0;
   padding-bottom: 2px;
 }
+/* Sized as its tabs would be outside it (260px each, shrunk by their 226px of content), plus its
+   chip, which does not shrink: sized by its content instead, a group with few tabs got almost no
+   room and its tabs were crushed down to their icon, while the tabs outside it stayed wide. */
+.tab-group.has-tabs {
+  flex: 0 calc(var(--n) * 226 / (var(--n) * 262 + 70)) calc(var(--n) * 262px + 70px);
+}
 .tab-group:not(.has-tabs) {
   /* as tall as an open group, its chip centred the same way: folding it no longer moves it */
   align-self: stretch;

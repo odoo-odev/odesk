@@ -1605,6 +1605,7 @@ function renderTabs() {
     const shown = isFolded ? g.keys.filter((k) => !wiz.active && k === state.current?.key) : g.keys;
     const wrap = el("div", `tab-group${shown.length ? " has-tabs" : ""}`);
     if (g.accent) wrap.style.setProperty("--grp", g.accent);
+    wrap.style.setProperty("--n", shown.length);
     wrap.append(tabChip(g, isFolded), ...shown.map((key) => tabEl(key, g)));
     nodes.push(wrap);
   }
