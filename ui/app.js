@@ -11294,69 +11294,91 @@ $("#dykNext").onclick = nextTip;
 $("#dykCopy").onclick = () => copyText($("#dykCmd").textContent, T("dyk.copied"));
 
 // ------------------------------------------------------------------ skills
-let skillData = { repos: [], skills: [], branch: "" };
-function syncSkillBranch(branch) {
-  const sel = $("#skillBranch");
-  sel.innerHTML = "";
-  sel.add(new Option(T("skills.branch_default"), ""));
-  sel.add(new Option("beta", "beta"));
-  if (branch && branch !== "beta") sel.add(new Option(branch, branch));
-  sel.value = branch || "";
-}
+let skillData = { repos: [], skills: [], local: [] };
 async function loadSkills() {
   skillData = await call("list_skills");
-  syncSkillBranch(skillData.branch || "");
-  const sel = $("#repoFilter");
-  const keep = sel.value;
-  sel.innerHTML = "";
-  sel.add(new Option(T("skills.all"), ""));
-  for (const r of skillData.repos) sel.add(new Option(r.repo, r.repo));
-  sel.value = keep;
   const missing = skillData.repos.filter((r) => !r.cloned).map((r) => r.repo);
-  $("#repoInfo").textContent = missing.length
-    ? T("skills.missing", { repos: missing.join(", ") })
-    : T("skills.count", { n: skillData.skills.length, repos: skillData.repos.length });
+  $("#repoInfo").textContent = missing.length ? T("skills.missing", { repos: missing.join(", ") }) : "";
+  $("#repoInfo").hidden = !missing.length;
   renderSkills();
 }
+/** One block per repository, its branch beside its name, then the user's own skills. */
 function renderSkills() {
-  const f = $("#repoFilter").value;
   const box = $("#skills");
-  box.innerHTML = "";
-  for (const s of skillData.skills.filter((s) => !f || s.repo === f)) {
-    const d = el("div", "skill");
-    d.innerHTML = `<input type="checkbox" class="switch"><span><span class="n"></span><span class="repo"></span></span><button class="btn sm"></button><span class="s"></span>`;
-    const sw = $("input", d);
-    sw.checked = s.enabled;
-    sw.setAttribute("aria-label", T("skills.enable", { name: s.name }));
-    $("button", d).textContent = T("skills.propose");
-    $(".n", d).textContent = s.name;
-    $(".repo", d).textContent = s.repo.split("/")[1];
-    $(".s", d).textContent = s.description;
-    sw.onchange = async () => {
-      try {
-        await call("set_skill_enabled", { name: s.name, enabled: sw.checked });
-        s.enabled = sw.checked;
-        toast(T(s.enabled ? "skills.on" : "skills.off", { name: s.name }));
-      } catch {
-        sw.checked = s.enabled;
-      }
-    };
-    $("button", d).onclick = () => editSkill(s);
-    box.append(d);
+  box.replaceChildren();
+  for (const r of skillData.repos) {
+    const list = skillData.skills.filter((s) => s.repo === r.repo);
+    box.append(skillGroupHead(r.repo, list.length, r.cloned && r.branch_choice ? skillBranchSelect(r) : null));
+    for (const s of list) box.append(skillRow(s));
+  }
+  const local = skillData.local || [];
+  if (local.length) {
+    box.append(skillGroupHead(T("skills.local"), local.length, null));
+    for (const s of local) box.append(localSkillRow(s));
   }
 }
-$("#repoFilter").onchange = renderSkills;
-$("#skillBranch").onchange = async (e) => {
-  const sel = e.target;
-  sel.disabled = true;
-  try {
-    const branch = await call("set_skills_branch", { branch: sel.value });
-    toast(T("skills.branch_switched", { branch: branch || "main" }));
-    await loadSkills();
-  } finally {
-    sel.disabled = false;
-  }
-};
+function skillGroupHead(name, n, extra) {
+  const h = el("div", "skill-group");
+  h.append(el("b", "", name), el("span", "hint", T("skills.group_count", { n })));
+  if (extra) h.append(extra);
+  return h;
+}
+/** Every branch of the repository's remote, the one odev installs its skills from selected. */
+function skillBranchSelect(r) {
+  const sel = el("select", "input auto");
+  sel.setAttribute("aria-label", T("skills.branch_of", { repo: r.repo }));
+  sel.title = T("skills.branch_of", { repo: r.repo });
+  sel.add(new Option(T("skills.branch_default"), ""));
+  const names = r.branch && !r.branches.includes(r.branch) ? [...r.branches, r.branch] : r.branches;
+  for (const b of names) sel.add(new Option(b, b));
+  sel.value = r.branch;
+  sel.onchange = async () => {
+    sel.disabled = true;
+    try {
+      const branch = await call("set_skills_branch", { repo: r.repo, branch: sel.value });
+      toast(T("skills.branch_switched", { repo: r.repo, branch: branch || T("skills.branch_default") }));
+      await loadSkills();
+    } catch {
+      sel.value = r.branch;
+    } finally {
+      sel.disabled = false;
+    }
+  };
+  return sel;
+}
+function skillRow(s) {
+  const d = el("div", "skill");
+  d.innerHTML = `<input type="checkbox" class="switch"><span class="n"></span><button class="btn sm"></button><span class="s"></span>`;
+  const sw = $("input", d);
+  sw.checked = s.enabled;
+  sw.setAttribute("aria-label", T("skills.enable", { name: s.name }));
+  $("button", d).textContent = T("skills.propose");
+  $(".n", d).textContent = s.name;
+  $(".s", d).textContent = s.description;
+  sw.onchange = async () => {
+    try {
+      await call("set_skill_enabled", { name: s.name, enabled: sw.checked });
+      s.enabled = sw.checked;
+      toast(T(s.enabled ? "skills.on" : "skills.off", { name: s.name }));
+    } catch {
+      sw.checked = s.enabled;
+    }
+  };
+  $("button", d).onclick = () => editSkill(s);
+  return d;
+}
+/** A skill the user added to an agent's own folder: odev neither installs nor turns it off. */
+function localSkillRow(s) {
+  const d = el("div", "skill");
+  d.innerHTML = `<span></span><span><span class="n"></span><span class="repo"></span></span><button class="btn sm"></button><span class="s"></span>`;
+  $(".n", d).textContent = s.name;
+  $(".repo", d).textContent = s.agents.join(", ");
+  $(".s", d).textContent = s.description;
+  d.title = s.dir;
+  $("button", d).textContent = T("skills.open");
+  $("button", d).onclick = () => openFolder(s.dir);
+  return d;
+}
 let editing = null;
 async function editSkill(s) {
   editing = s;

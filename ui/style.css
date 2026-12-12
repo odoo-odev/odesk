@@ -1349,6 +1349,18 @@ body.starting #profileSwitch {
   border-radius: 8px;
   background: var(--surface);
 }
+.skill-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+.skill-group:first-child {
+  margin-top: 0;
+}
+.skill-group select {
+  margin-left: auto;
+}
 .skill .n {
   font: 0.84rem var(--f-mono);
 }

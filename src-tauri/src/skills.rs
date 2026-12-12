@@ -29,13 +29,83 @@ pub struct Repo {
     repo: String,
     cloned: bool,
     path: String,
+    /// The branch odev installs it from (`[skills] branch` or `branches`), empty for the default.
+    branch: String,
+    /// The branch its clone is on.
+    current: String,
+    /// Every branch of its remote, as last fetched.
+    branches: Vec<String>,
+    /// Whether its branch can be chosen: always the PS one, an extra one only with an odev
+    /// plugin that reads `[skills] branches` (it would go back to its default branch otherwise).
+    branch_choice: bool,
+}
+
+/// A skill the user put in an agent's own skills folder, not one odev installed there.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct LocalSkill {
+    name: String,
+    description: String,
+    dir: String,
+    /// The agents whose skills folder holds it.
+    agents: Vec<String>,
 }
 
 #[derive(Serialize)]
 pub struct SkillList {
     repos: Vec<Repo>,
     skills: Vec<Skill>,
-    branch: String,
+    local: Vec<LocalSkill>,
+}
+
+/// Each agent's own skills folder, under the home folder, as odev-plugin-ai's `SKILL_TARGETS`.
+const AGENT_SKILL_DIRS: &[(&str, &str)] = &[
+    (".claude/skills", "Claude"),
+    (".copilot/skills", "Copilot"),
+    (".config/opencode/skills", "OpenCode"),
+    (".gemini/antigravity-cli/skills", "Antigravity"),
+    (".gemini/antigravity/skills", "Antigravity"),
+];
+
+/// What odev puts in a skill it copied (Antigravity does not follow links), to know it as its own.
+const MANAGED_MARKER: &str = ".odev-skill-source";
+
+/// The skills of the agents' own folders under `home`, but those odev installed: a link into
+/// one of `managed` (odev's clones and worktrees) or a copy carrying its marker.
+fn local_skills_in(home: &Path, managed: &[PathBuf]) -> Vec<LocalSkill> {
+    let mut out: Vec<LocalSkill> = Vec::new();
+    for (rel, agent) in AGENT_SKILL_DIRS {
+        let Ok(entries) = fs::read_dir(home.join(rel)) else {
+            continue;
+        };
+        for e in entries.flatten() {
+            let path = e.path();
+            let Ok(real) = path.canonicalize() else {
+                continue;
+            };
+            if managed.iter().any(|m| real.starts_with(m)) || path.join(MANAGED_MARKER).exists() {
+                continue;
+            }
+            let Ok(text) = fs::read_to_string(path.join("SKILL.md")) else {
+                continue;
+            };
+            let dir = e.file_name().to_string_lossy().to_string();
+            let name = frontmatter(&text, "name").unwrap_or_else(|| dir.clone());
+            if let Some(known) = out.iter_mut().find(|s| s.name == name) {
+                if !known.agents.iter().any(|a| a == agent) {
+                    known.agents.push(agent.to_string());
+                }
+                continue;
+            }
+            out.push(LocalSkill {
+                description: frontmatter(&text, "description").unwrap_or_default(),
+                dir: path.display().to_string(),
+                agents: vec![agent.to_string()],
+                name,
+            });
+        }
+    }
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    out
 }
 
 pub(crate) fn repositories_root() -> PathBuf {
@@ -59,6 +129,58 @@ fn repos() -> Vec<String> {
         })
         .filter(|v: &Vec<String>| !v.is_empty())
         .unwrap_or_else(|| DEFAULT_REPOS.iter().map(|s| s.to_string()).collect())
+}
+
+/// `[skills] branches`: `organization/name:branch` pairs, for the extra repositories.
+fn branches_cfg() -> Vec<(String, String)> {
+    parse_branches(&cfg_get("skills", "branches").unwrap_or_default())
+}
+
+fn parse_branches(raw: &str) -> Vec<(String, String)> {
+    raw.split(',')
+        .filter_map(|item| item.split_once(':'))
+        .map(|(r, b)| (r.trim().to_string(), b.trim().to_string()))
+        .filter(|(r, b)| !r.is_empty() && !b.is_empty())
+        .collect()
+}
+
+/// The branch odev installs `repo` from, empty for its default one.
+fn branch_of(repo: &str) -> String {
+    if repo == DEFAULT_REPOS[0] {
+        return cfg_get("skills", "branch").unwrap_or_default();
+    }
+    branches_cfg()
+        .into_iter()
+        .find(|(r, _)| r == repo)
+        .map(|(_, b)| b)
+        .unwrap_or_default()
+}
+
+/// Whether the installed odev plugin reads `[skills] branches`.
+fn plugin_reads_branches() -> bool {
+    fs::read_to_string(crate::config::home().join(".config/odev/plugins/odev_plugin_ai/config.py"))
+        .is_ok_and(|src| src.contains("def branches("))
+}
+
+/// The branch `clone` is on and the branches of its remote, from what git already knows.
+fn clone_branches(clone: &Path) -> (String, Vec<String>) {
+    let current = read_git(clone, &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap_or_default();
+    let mut branches: Vec<String> = read_git(
+        clone,
+        &[
+            "for-each-ref",
+            "--format=%(refname:lstrip=3)",
+            "refs/remotes/origin",
+        ],
+    )
+    .unwrap_or_default()
+    .lines()
+    .map(str::trim)
+    .filter(|b| !b.is_empty() && *b != "HEAD")
+    .map(str::to_string)
+    .collect();
+    branches.sort();
+    (current.trim().to_string(), branches)
 }
 
 fn disabled() -> Vec<String> {
@@ -139,15 +261,31 @@ pub fn list_skills() -> SkillList {
     let mut out = SkillList {
         repos: vec![],
         skills: vec![],
-        branch: cfg_get("skills", "branch").unwrap_or_default(),
+        local: vec![],
     };
+    let extra_branches = plugin_reads_branches();
     let root = repositories_root();
+    let home = dirs::home_dir().unwrap_or_default();
+    let managed: Vec<PathBuf> = [root.clone(), crate::workdir::odev_home(&home)]
+        .iter()
+        .filter_map(|p| p.canonicalize().ok())
+        .collect();
+    out.local = local_skills_in(&home, &managed);
     for repo in repos() {
         let path = root.join(&repo);
+        let (current, branches) = if path.is_dir() {
+            clone_branches(&path)
+        } else {
+            Default::default()
+        };
         out.repos.push(Repo {
+            branch: branch_of(&repo),
+            branch_choice: repo == DEFAULT_REPOS[0] || extra_branches,
             repo: repo.clone(),
             cloned: path.is_dir(),
             path: path.display().to_string(),
+            current,
+            branches,
         });
         out.skills.extend(collect_skills_in(&path, &repo, &off));
     }
@@ -174,22 +312,51 @@ fn valid_branch(name: &str) -> bool {
                 .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/')))
 }
 
-/// Set `[skills] branch` in `odev.cfg` and switch the local `ps-ai-skills` clone in place so
-/// existing odev symlinks keep pointing to the same directory.
+/// Set the branch odev installs `repo`'s skills from (`[skills] branch` for the PS one,
+/// `branches` for the others) and switch its clone in place, so existing odev symlinks keep
+/// pointing to the same directory.
 #[tauri::command]
-pub async fn set_skills_branch(branch: String) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || set_skills_branch_sync(branch))
+pub async fn set_skills_branch(repo: String, branch: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || set_skills_branch_sync(repo, branch))
         .await
         .map_err(|e| e.to_string())?
 }
 
-fn set_skills_branch_sync(branch: String) -> Result<String, String> {
+/// `[skills] branches` with `repo` set to `branch`, or dropped for an empty one.
+fn with_branch(raw: &str, repo: &str, branch: &str) -> String {
+    let mut pairs: Vec<(String, String)> = parse_branches(raw)
+        .into_iter()
+        .filter(|(r, _)| r != repo)
+        .collect();
+    if !branch.is_empty() {
+        pairs.push((repo.to_string(), branch.to_string()));
+    }
+    pairs
+        .iter()
+        .map(|(r, b)| format!("{r}:{b}"))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+fn set_skills_branch_sync(repo: String, branch: String) -> Result<String, String> {
     let clean = branch.trim().to_string();
     if !valid_branch(&clean) {
         return Err(format!("Invalid branch name: {clean}"));
     }
-    set_odev_cfg("skills".into(), "branch".into(), clean.clone())?;
-    let clone = repositories_root().join(DEFAULT_REPOS[0]);
+    if !repos().contains(&repo) {
+        return Err(format!("Unknown skills repository: {repo}"));
+    }
+    if repo == DEFAULT_REPOS[0] {
+        set_odev_cfg("skills".into(), "branch".into(), clean.clone())?;
+    } else {
+        let raw = cfg_get("skills", "branches").unwrap_or_default();
+        set_odev_cfg(
+            "skills".into(),
+            "branches".into(),
+            with_branch(&raw, &repo, &clean),
+        )?;
+    }
+    let clone = repositories_root().join(&repo);
     if clone.is_dir() {
         remote_git(&clone, &["fetch", "origin"])?;
         let target = if clean.is_empty() {
@@ -312,6 +479,63 @@ fn propose_skill_pr_sync(
 #[cfg(test)]
 mod tests {
     use super::frontmatter;
+    use super::{parse_branches, with_branch};
+
+    #[test]
+    fn branches_of_the_extra_repositories() {
+        assert_eq!(
+            parse_branches(" a/b:beta, bad ,c/d: ,e/f:wip"),
+            vec![("a/b".into(), "beta".into()), ("e/f".into(), "wip".into())]
+        );
+        assert_eq!(
+            with_branch("a/b:beta,e/f:wip", "a/b", "main2"),
+            "e/f:wip,a/b:main2"
+        );
+        assert_eq!(with_branch("a/b:beta,e/f:wip", "a/b", ""), "e/f:wip");
+        assert_eq!(with_branch("", "a/b", "x"), "a/b:x");
+    }
+    use super::{local_skills_in, LocalSkill, MANAGED_MARKER};
+    use std::fs;
+
+    #[test]
+    fn local_skills_are_the_users_own() {
+        let root = std::env::temp_dir().join(format!("odesk-local-skills-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let (home, repos) = (root.join("home"), root.join("repos"));
+        let skill = |dir: &std::path::Path, text: &str| {
+            fs::create_dir_all(dir).unwrap();
+            fs::write(dir.join("SKILL.md"), text).unwrap();
+        };
+        skill(
+            &repos.join("ps-ai-skills/skills/odev"),
+            "---\nname: odev\n---\n",
+        );
+        let claude = home.join(".claude/skills");
+        fs::create_dir_all(&claude).unwrap();
+        std::os::unix::fs::symlink(repos.join("ps-ai-skills/skills/odev"), claude.join("odev"))
+            .unwrap();
+        skill(
+            &claude.join("mine"),
+            "---\nname: mine\ndescription: My own\n---\n",
+        );
+        fs::create_dir_all(claude.join("notes")).unwrap();
+        skill(&home.join(".copilot/skills/mine"), "---\nname: mine\n---\n");
+        let copied = home.join(".gemini/antigravity-cli/skills/odev");
+        skill(&copied, "---\nname: odev\n---\n");
+        fs::write(copied.join(MANAGED_MARKER), "1").unwrap();
+
+        let found = local_skills_in(&home, &[repos.canonicalize().unwrap()]);
+        assert_eq!(
+            found,
+            vec![LocalSkill {
+                name: "mine".into(),
+                description: "My own".into(),
+                dir: claude.join("mine").display().to_string(),
+                agents: vec!["Claude".into(), "Copilot".into()],
+            }]
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn reads_front_matter_values() {
