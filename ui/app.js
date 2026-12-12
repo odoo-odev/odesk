@@ -285,7 +285,7 @@ const PREF_DEFAULTS = {
   collapsed: {},
   foldedTabGroups: [], // tab groups folded behind their chip: a profile's id, or folder:<path>
   tabGroup: "profile", // the tab bar's groups: by space, by folder, or none
-  activeOnly: false, // show only running conversations in the sidebar list
+  activeOnly: false, // show only the conversations open in a tab in the sidebar list
   activeProfile: "", // selected space id in the sidebar switcher ("" = all)
   label: "title",
   openAs: "list", // running conversations: "list" (Active group) or "tabs" (above the terminal)
@@ -866,7 +866,7 @@ function groups() {
       (s) =>
         shown[s.agent || "claude"] !== false &&
         sessionMatchesProfile(s, activeProfile) &&
-        (!activeOnly || !!state.terms.get(s.id)?.alive),
+        (!activeOnly || state.terms.has(s.id)),
     )
     .sort(cmp);
   const out = [];
@@ -1147,9 +1147,7 @@ function renderList() {
   } else if (!state.loaded) {
     l.textContent = T("list.loading");
   } else if (state.prefs.activeOnly) {
-    const count = state.sessions.filter(
-      (s) => sessionMatchesProfile(s, activeProfile) && !!state.terms.get(s.id)?.alive,
-    ).length;
+    const count = state.sessions.filter((s) => sessionMatchesProfile(s, activeProfile) && state.terms.has(s.id)).length;
     l.textContent = count ? tn("list.count", count) : T("list.active_empty");
   } else if (activeProfile) {
     const count = state.sessions.filter((s) => sessionMatchesProfile(s, activeProfile)).length;
@@ -3098,7 +3096,8 @@ let openSetReady = false;
 function rememberOpenSet() {
   if (PROJECT || !openSetReady) return;
   const ids = [...state.terms.entries()]
-    .filter(([k, t]) => t.alive && !k.startsWith("task-") && !k.startsWith("new-"))
+    // A tab reopened at start waits for its click (deferred): it is still open, and kept.
+    .filter(([k, t]) => (t.alive || t.deferred) && !k.startsWith("task-") && !k.startsWith("new-"))
     .map(([k]) => k);
   if (JSON.stringify(ids) === JSON.stringify(state.prefs.openIds || [])) return;
   state.prefs.openIds = ids;
