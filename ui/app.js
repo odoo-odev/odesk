@@ -5775,10 +5775,10 @@ async function openBpTerm(dir, input = "") {
   term.onResize(({ cols, rows }) => invoke("pty_resize", { id: key, cols, rows }).catch(() => {}));
   t.un.push(await listen(`pty-data-${key}`, (e) => term.write(e.payload)));
   t.un.push(
+    // The shell ended (exit, Ctrl+D): its tab goes with it, as in a terminal app.
     await listen(`pty-exit-${key}`, () => {
       t.alive = false;
-      term.write(`\r\n\x1b[90m${T("term.task_ended")}\x1b[0m\r\n`);
-      renderBpTabs();
+      closeBpTerm(key);
     }),
   );
   showBp(key);
@@ -5807,7 +5807,9 @@ function closeBpTerm(key) {
   t.term.dispose();
   t.box.remove();
   bp.terms = bp.terms.filter((x) => x !== t);
-  if (bp.tab === key) showBp("out");
+  // The last shell closed: the panel goes too, rather than stay open on the output.
+  if (!bp.terms.length) hideBp();
+  else if (bp.tab === key) showBp(bp.terms.at(-1).key);
   else renderBpTabs();
 }
 $("#bpNew").onclick = () => openBpTerm(curCwd());
