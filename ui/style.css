@@ -3665,14 +3665,6 @@ body.tabs-mode .chat-head .ttl-wrap:has(.ttl-edit:not([hidden])) {
   color: var(--fg);
 }
 
-/* the user's own groups */
-.group .gl-edit {
-  flex: 1;
-  min-width: 0;
-  font: inherit;
-  padding: 1px 4px;
-}
-
 /* each AI's icon in its own colour, selected or not (list, tabs, New conversation) */
 .conv .t .ag.a-claude,
 .tab .tab-ic.a-claude,
@@ -4636,27 +4628,6 @@ body.csd .win-resize {
 .group.space.tinted {
   box-shadow: inset 3px 0 0 var(--grp);
 }
-.swatches {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.swatches .swatch {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  border: 1px solid var(--line);
-  cursor: pointer;
-  padding: 0;
-}
-.swatches .swatch.none {
-  background: linear-gradient(135deg, transparent 45%, var(--muted) 45% 55%, transparent 55%), var(--surface);
-}
-.swatches .swatch[aria-checked="true"] {
-  outline: 2px solid var(--fg);
-  outline-offset: 2px;
-}
-
 /* command palette (Ctrl+P) */
 .palette-back {
   position: fixed;

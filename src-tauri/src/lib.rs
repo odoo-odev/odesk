@@ -310,6 +310,7 @@ pub fn run() {
             projects::get_projects_config,
             projects::save_projects_config,
             projects::audit_folders,
+            projects::spaces_from_groups,
             projects::remove_audited_folder,
             config::read_odev_cfg,
             config::set_odev_cfg,

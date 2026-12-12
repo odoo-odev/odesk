@@ -1,9 +1,9 @@
-//! Root-directory profiles stored in `~/.config/odev-desk/profiles.json`.
+//! Spaces (called profiles in the code and in `~/.config/odev-desk/profiles.json`).
 //!
-//! Each profile binds a set of root folders (e.g. `~/odoo`, `~/perso`) to workspace
-//! defaults: launcher template, accent colour, Odoo UI toggle, commit prompt, browser and
-//! yolo mode. A conversation's profile is resolved from its working directory by longest
-//! matching root.
+//! Each space binds a set of root folders (e.g. `~/odoo`, `~/perso`) to the defaults of the
+//! conversations working there: accent colour, AI, extra folders, launcher template, Odoo UI
+//! toggle, commit prompt, browser and yolo mode. A conversation's space is resolved from its
+//! working directory by longest matching root.
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -44,6 +44,12 @@ pub struct Profile {
     /// line authorized yolo (`odesk --yolo on`); the app offers the switch only then.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub yolo: bool,
+    /// The AI its new conversations start with (`"claude"`, `"copilot"`…), when not their folder's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+    /// Other folders every conversation of the space can open, on top of its own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dirs: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -53,11 +59,11 @@ enum ProfilesFile {
     Wrapped { profiles: Vec<Profile> },
 }
 
-fn profiles_file() -> PathBuf {
+pub(crate) fn profiles_file() -> PathBuf {
     crate::config::desk_dir().join("profiles.json")
 }
 
-fn slugify(name: &str) -> String {
+pub(crate) fn slugify(name: &str) -> String {
     let mut slug = String::new();
     let mut prev_dash = false;
     for ch in name.chars() {
@@ -110,6 +116,19 @@ fn normalize_profile(mut profile: Profile) -> Result<Profile, String> {
     profile.accent = clean_opt(profile.accent);
     profile.commit_prompt = clean_opt(profile.commit_prompt);
     profile.browser = clean_opt(profile.browser);
+    profile.agent = clean_opt(profile.agent);
+    let mut dirs: Vec<String> = Vec::new();
+    for dir in clean_vec(profile.dirs) {
+        if crate::workdir::is_desk_config_path(&dir) {
+            return Err(format!(
+                "Cannot expose Odesk configuration directory to an agent: {dir}"
+            ));
+        }
+        if !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
+    }
+    profile.dirs = dirs;
     Ok(profile)
 }
 
@@ -201,7 +220,7 @@ pub(crate) fn resolve_profile_in(profiles: &[Profile], cwd: &str) -> Option<Prof
     resolve_in(profiles, cwd, home.as_deref())
 }
 
-fn read_profiles_at(path: &Path) -> Result<Vec<Profile>, String> {
+pub(crate) fn read_profiles_at(path: &Path) -> Result<Vec<Profile>, String> {
     let text = match fs::read_to_string(path) {
         Ok(s) => s,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -238,7 +257,10 @@ fn upsert_profile_at(path: &Path, profile: Profile) -> Result<Profile, String> {
     Ok(normalized)
 }
 
-fn replace_profiles_at(path: &Path, profiles: Vec<Profile>) -> Result<Vec<Profile>, String> {
+pub(crate) fn replace_profiles_at(
+    path: &Path,
+    profiles: Vec<Profile>,
+) -> Result<Vec<Profile>, String> {
     let mut seen = HashSet::new();
     let mut normalized = Vec::with_capacity(profiles.len());
     for profile in profiles {
@@ -248,8 +270,30 @@ fn replace_profiles_at(path: &Path, profiles: Vec<Profile>) -> Result<Vec<Profil
         }
         normalized.push(p);
     }
+    let before = read_profiles_at(path).unwrap_or_default();
     write_profiles_at(path, &normalized)?;
+    let dirs_of = |list: &[Profile]| -> Vec<(String, Vec<String>)> {
+        list.iter()
+            .map(|p| (p.id.clone(), p.dirs.clone()))
+            .collect()
+    };
+    if dirs_of(&before) != dirs_of(&normalized) {
+        crate::audit::record(
+            "dirs.space",
+            serde_json::json!({ "spaces": normalized.iter().filter(|p| !p.dirs.is_empty()).count() }),
+        );
+    }
     Ok(normalized)
+}
+
+/// Take `dir` out of the extra folders of space `id` (Settings → Folders, the audit's ✕).
+pub(crate) fn remove_profile_dir(id: &str, dir: &str) -> Result<(), String> {
+    let path = profiles_file();
+    let mut all = read_profiles_at(&path)?;
+    if let Some(p) = all.iter_mut().find(|p| p.id == id) {
+        p.dirs.retain(|d| d != dir);
+    }
+    write_profiles_at(&path, &all)
 }
 
 fn delete_profile_at(path: &Path, id: &str) -> Result<bool, String> {
@@ -316,6 +360,8 @@ mod tests {
             commit_prompt: None,
             browser: None,
             yolo: false,
+            agent: None,
+            dirs: Vec::new(),
         }
     }
 
@@ -416,6 +462,16 @@ mod tests {
         let dup_list = vec![sample("a", "A", &[]), sample("a", "A2", &[])];
         let dup = replace_profiles_at(&file, dup_list);
         assert!(dup.is_err());
+
+        let mut with_dirs = sample("odoo", "Odoo", &["~/odoo"]);
+        with_dirs.dirs = vec![" /tmp/a ".into(), "/tmp/a".into(), String::new()];
+        with_dirs.agent = Some(" copilot ".into());
+        let saved = replace_profiles_at(&file, vec![with_dirs]).unwrap();
+        assert_eq!(saved[0].dirs, vec!["/tmp/a"]);
+        assert_eq!(saved[0].agent.as_deref(), Some("copilot"));
+        let mut exposing = sample("odoo", "Odoo", &[]);
+        exposing.dirs = vec!["~/.config/odev-desk".into()];
+        assert!(replace_profiles_at(&file, vec![exposing]).is_err());
 
         assert!(delete_profile_at(&file, "odoo").unwrap());
         assert!(!delete_profile_at(&file, "odoo").unwrap());

@@ -284,14 +284,9 @@ const PREF_DEFAULTS = {
   pinned: [],
   collapsed: {},
   foldedTabGroups: [], // tab groups folded behind their chip: a profile's id, or folder:<path>
-  tabGroup: "profile", // the tab bar's groups: by profile, by folder, or none
-  groups: [], // the user's own groups: [{ id, name }]
-  groupOf: {}, // session id -> group id, when moved on its own (else its folder's group)
-  folderGroup: {}, // folder -> group id: its conversations, and its sub-folders', go there
-  defaultGroupName: "", // Default's own name, once renamed
-  groupFilter: null, // the one group shown, from a group's right-click menu
+  tabGroup: "profile", // the tab bar's groups: by space, by folder, or none
   activeOnly: false, // show only running conversations in the sidebar list
-  activeProfile: "", // selected profile id in the sidebar switcher ("" = all)
+  activeProfile: "", // selected space id in the sidebar switcher ("" = all)
   label: "title",
   openAs: "list", // running conversations: "list" (Active group) or "tabs" (above the terminal)
   githubOrgs: [], // organisations a token was saved for here (names only, the tokens are odev's)
@@ -304,7 +299,6 @@ const PREF_DEFAULTS = {
   sbHidden: [], // status bar items turned off from its right-click menu
   projectDirs: {}, // project folder -> other folders every conversation in it can open
   projectAgent: {}, // project folder -> the AI its new conversations start with
-  groupSettings: {}, // group id -> { agent, dirs, launcher, yolo, color }: what its folders inherit
   projectYolo: {}, // project folder -> starts its conversations with -y (when yolo is authorized)
   // Settings → Terminal
   termTheme: "app",
@@ -321,11 +315,10 @@ const PREF_DEFAULTS = {
   allowYolo: false,
   mdFull: false,
 };
-const PROJECT_CFG_KEYS = ["projectDirs", "groupSettings", "launchers", "projectAgent", "projectYolo", "allowYolo"];
+const PROJECT_CFG_KEYS = ["projectDirs", "launchers", "projectAgent", "projectYolo", "allowYolo"];
 function projectConfigPayload() {
   return {
     projectDirs: state.prefs.projectDirs || {},
-    groupSettings: state.prefs.groupSettings || {},
     launchers: state.prefs.launchers || [],
     projectAgent: state.prefs.projectAgent || {},
     projectYolo: state.prefs.projectYolo || {},
@@ -378,6 +371,8 @@ function loadPrefs() {
     delete p.sidePeekEdge;
     // Notifications were a switch: on is now Claude's own signals only.
     if (typeof p.notify === "boolean") p.notify = p.notify ? "claude" : "off";
+    // Spaces are always the list's sections: grouping by them became grouping by folder inside.
+    if (p.group === "profile") p.group = "folder";
     return p;
   } catch {
     return { ...PREF_DEFAULTS };
@@ -390,18 +385,15 @@ function savePrefs() {
     /* not persisted */
   }
 }
-/** Group by Profile: the profiles as sections, their folders inside; with no profile, by folder. */
-const byProfile = () => state.prefs.group === "profile" && state.profiles.length > 0;
-/** How each section groups its conversations: Profile groups them by folder. */
-const groupBy = () => (state.prefs.group === "profile" ? "folder" : state.prefs.group);
+/** How each section (a space, or the whole list without spaces) groups its conversations. */
+const groupBy = () => state.prefs.group;
 /** Paging follows the server's order (most recent first): any other view needs every session. */
 const needsAll = () =>
   state.prefs.sort !== "recent" ||
   groupBy() === "folder" ||
   state.prefs.pinned.length > 0 ||
   (state.prefs.pinnedFolders || []).length > 0 ||
-  Object.keys(state.prefs.groupOf || {}).length > 0 ||
-  (state.prefs.groups || []).length > 0;
+  state.profiles.length > 0;
 const pageSize = () => (needsAll() ? 100000 : PAGE);
 
 // ------------------------------------------------------------------ theme
@@ -790,7 +782,7 @@ function noteListFailure() {
 
 /** Reload what is already shown, to pick up new or renamed sessions. */
 async function refresh() {
-  if (state.loading || document.hidden || state.renaming || state.renamingGroup) return;
+  if (state.loading || document.hidden || state.renaming) return;
   state.loading = true;
   try {
     const page = state.query
@@ -839,16 +831,16 @@ function agentFor(cwd, except) {
   const match = Object.entries(state.prefs.projectAgent || {})
     .filter(([f, a]) => a && f !== except && cwd && (cwd === f || cwd.startsWith(`${f}/`)))
     .sort((a, b) => b[0].length - a[0].length)[0];
-  return match?.[1] || groupSettingsFor(cwd).agent || "";
+  return match?.[1] || profileForCwd(cwd)?.agent || "";
 }
-/** Yolo by default for a folder: its own (or a parent's) choice, else its profile's or its
- * group's. Only when the command line authorized yolo (odesk --yolo on): the app itself never can. */
+/** Yolo by default for a folder: its own (or a parent's) choice, else its space's. Only when the
+ * command line authorized yolo (odesk --yolo on): the app itself never can. */
 function yoloFor(cwd, except) {
   if (!state.yoloOk || !cwd) return false;
   const match = Object.entries(state.prefs.projectYolo || {})
     .filter(([f]) => f !== except && (cwd === f || cwd.startsWith(`${f}/`)))
     .sort((a, b) => b[0].length - a[0].length)[0];
-  return match ? !!match[1] : !!profileForCwd(cwd)?.yolo || !!groupSettingsFor(cwd).yolo;
+  return match ? !!match[1] : !!profileForCwd(cwd)?.yolo;
 }
 /**
  * Read again whether the command line authorized yolo: `odesk --yolo on|off` while the app runs
@@ -859,8 +851,6 @@ async function refreshYoloOk() {
   state.yoloOk = !!(await invoke("yolo_authorized").catch(() => was));
   return state.yoloOk !== was;
 }
-/** The settings of the group a folder is in (Settings of a group): what its folders inherit. */
-const groupSettingsFor = (cwd) => (cwd && (state.prefs.groupSettings || {})[folderGroupFor(cwd)]) || {};
 const isClaude = (s) => !s?.agent || s.agent === "claude";
 const byTitle = (a, b) => a.title.localeCompare(b.title, "fr", { sensitivity: "base" });
 
@@ -888,9 +878,6 @@ function groups() {
   const live = items.filter(isLive);
   if (live.length) out.push({ key: "active", label: T("group.active"), cls: "active", icon: "play", items: live });
   const pins = items.filter((s) => pinned.includes(s.id) && !isLive(s));
-  // The groups: Default (renamable) and the user's own. A conversation is in its folder's group
-  // (right-click on a folder → Move the folder to…), or in the one it was moved to itself.
-  const own = state.prefs.groups || [];
   // Pinned conversations and folders are copied to Pinned, at the top: they stay in their place too.
   const rest = items.filter((s) => !isLive(s));
   // One header over everything that is not running: folded, only the Active ones stay.
@@ -898,19 +885,10 @@ function groups() {
   if (live.length && others)
     out.push({ key: "main", label: T("group.main"), cls: "main", main: true, items: { length: others } });
   pinnedSection(out, pins, rest);
-  // Profiles set (Settings → Profiles): grouped by profile, they are the sections; by folder,
-  // the folders alone. The user's own groups are not shown: a folder decides its profile.
-  if (state.profiles.length) {
-    if (byProfile() || activeProfile) profileSections(out, rest, activeProfile);
-    else subGroups(out, rest, "");
-    return out;
-  }
-  // Only Default: no group header, the list is as it always was.
-  if (!own.length) {
-    subGroups(out, rest, "");
-    return out;
-  }
-  ownGroupSections(out, rest, activeProfile);
+  // Spaces set (Settings → Spaces): they are the sections, each grouped by Group by inside. A
+  // conversation is in the space of its folder.
+  if (state.profiles.length) profileSections(out, rest, activeProfile);
+  else subGroups(out, rest, "");
   return out;
 }
 /** Pinned, at the top: the pinned conversations, then each pinned folder that has some. */
@@ -929,33 +907,10 @@ function pinnedSection(out, pins, rest) {
       items: rest.filter((s) => s.cwd === f),
     });
 }
-/** Default and the user's own groups, each with its header over its sub-groups, in its colour. */
-function ownGroupSections(out, rest, activeProfile) {
-  const filter = groupList().some((g) => g.id === state.prefs.groupFilter) ? state.prefs.groupFilter : null;
-  for (const g of groupList()) {
-    if (filter && g.id !== filter) continue;
-    const mine = rest.filter((s) => groupIdOf(s) === g.id);
-    // A profile picked in the switcher filters the list: its empty groups would only be noise.
-    // A group picked on its own stays, so that filtering on it never shows nothing at all.
-    if (activeProfile && !mine.length && g.id !== filter) continue;
-    const color = (state.prefs.groupSettings || {})[g.id]?.color || "";
-    const from = out.length;
-    out.push({
-      key: `space:${g.id}`,
-      space: true,
-      own: g,
-      label: g.name,
-      cls: `space${filter ? " filtered" : ""}`,
-      items: { length: mine.length },
-    });
-    subGroups(out, mine, `${g.id}:`);
-    if (color) for (const entry of out.slice(from)) entry.color = color;
-  }
-}
 /**
- * With profiles, the list's sections: one per profile in the order of Settings → Profiles, then
- * the conversations of no profile, each in its profile's colour; empty ones are left out. A
- * profile picked in the switcher shows its conversations alone, without a header repeating it.
+ * With spaces, the list's sections: one per space in the order of Settings → Spaces, then the
+ * conversations of no space, each in its space's colour; empty ones are left out. A space picked
+ * in the switcher shows its conversations alone, without a header repeating it.
  */
 function profileSections(out, rest, active) {
   const tint = (from, color) => color && out.slice(from).forEach((entry) => (entry.color = color));
@@ -988,35 +943,19 @@ function profileSections(out, rest, active) {
     tint(from, profile?.accent);
   }
 }
-/** Right-click on a profile's section: show it alone, or edit the profiles. */
+/** Right-click on a space's section: show it alone, open it in a window, or edit the spaces. */
 function openProfileSectionMenu(profile, x, y) {
   showMenu(
     [
       profile && [T("profiles.only", { name: profile.name }), "", () => setActiveProfile(profile.id), "eye"],
-      [T("profiles.edit"), "", () => openTab("profiles"), "user"],
+      profile && [T("profiles.open_window"), "", () => openProfileWindow(profile.id, profile.name), "window"],
+      "-",
+      [T("profiles.edit"), "", () => openTab("profiles"), "sliders"],
     ],
     null,
     x,
     y,
   );
-}
-/** Default, then the user's own groups. */
-function groupList() {
-  return [{ id: "default", name: state.prefs.defaultGroupName || T("groups.default") }, ...(state.prefs.groups || [])];
-}
-/** The group of a folder: the most specific folder moved to one, else Default. */
-function folderGroupFor(cwd) {
-  const ids = new Set(groupList().map((g) => g.id));
-  const match = Object.entries(state.prefs.folderGroup || {})
-    .filter(([f, id]) => ids.has(id) && cwd && (cwd === f || cwd.startsWith(`${f}/`)))
-    .sort((a, b) => b[0].length - a[0].length)[0];
-  return match?.[1] || "default";
-}
-/** The group a conversation shows in: its own choice, else its folder's. */
-function groupIdOf(s) {
-  const own = (state.prefs.groupOf || {})[s.id];
-  if (own && groupList().some((g) => g.id === own)) return own;
-  return folderGroupFor(s.cwd);
 }
 /** Settings' Group by (folder, date, agent, none), inside one group; `prefix` keeps the folded
  * state of each group's date / agent headers apart (folders keep theirs: one folder, one place). */
@@ -1068,35 +1007,6 @@ function subGroups(out, rest, prefix) {
           : { key: `${prefix}date:${k}`, label: T(`bucket.${k}`), items: map.get(k) },
     );
   }
-}
-
-/** Inline editor replacing a group's label while it is being renamed. */
-function groupRenameInput(g) {
-  const input = el("input", "edit gl-edit");
-  input.value = g.own.name;
-  input.setAttribute("aria-label", T("groups.rename"));
-  const done = (save) => {
-    if (state.renamingGroup !== g.own.id) return;
-    state.renamingGroup = null;
-    if (save && input.value.trim()) {
-      if (g.own.id === "default") state.prefs.defaultGroupName = input.value.trim();
-      else g.own.name = input.value.trim();
-    }
-    savePrefs();
-    renderList();
-  };
-  input.onkeydown = (e) => {
-    e.stopPropagation();
-    if (e.key === "Enter") done(true);
-    if (e.key === "Escape") done(false);
-  };
-  input.onblur = () => done(true);
-  input.onclick = (e) => e.stopPropagation();
-  requestAnimationFrame(() => {
-    input.focus();
-    input.select();
-  });
-  return input;
 }
 
 /** Folder group header: git badge, "new conversation here" and pin buttons. */
@@ -1152,7 +1062,7 @@ function forgetShown(g) {
   }
 }
 
-/** Header row of a group: chevron, label (or rename input), count, actions, collapse toggle. */
+/** Header row of a group: chevron, label, count, actions, collapse toggle. */
 function groupHeader(g, closed) {
   const h = el("li", `group ${g.cls || ""}${closed ? " closed" : ""}`);
   if (g.color) {
@@ -1163,21 +1073,9 @@ function groupHeader(g, closed) {
   h.setAttribute("aria-expanded", !closed);
   h.append(el("span", "chev", "▾"));
   if (g.icon) h.append(icon(g.icon, "gi"));
-  if (g.own && state.renamingGroup === g.own.id) h.append(groupRenameInput(g));
-  else h.append(el("span", "gl", g.label));
+  h.append(el("span", "gl", g.label));
   h.append(el("span", "gc", String(g.items.length)));
   if (g.tip) h.title = g.tip;
-  if (g.own && state.prefs.groupFilter) {
-    // Only this group shown: the way back to all of them.
-    const all = el("button", "gpin on", "✕");
-    all.title = T("groups.all");
-    all.setAttribute("aria-label", all.title);
-    all.onclick = (e) => {
-      e.stopPropagation();
-      setGroupFilter(null);
-    };
-    h.append(all);
-  }
   if (g.folder) appendFolderButtons(h, g.folder);
   const toggle = () => {
     // Folded, a group starts again from its first page when reopened.
@@ -1193,11 +1091,6 @@ function groupHeader(g, closed) {
     h.oncontextmenu = (e) => {
       e.preventDefault();
       openFolderMenu(g.folder, e.clientX, e.clientY);
-    };
-  if (g.own)
-    h.oncontextmenu = (e) => {
-      e.preventDefault();
-      openGroupMenu(g.own, e.clientX, e.clientY);
     };
   if (g.key.startsWith("profile:"))
     h.oncontextmenu = (e) => {
@@ -1666,12 +1559,6 @@ function appendTabLabel(tab, key, s) {
   if (!state.prefs.tabPath || !cwd) return tab.append(title);
   const label = el("span", "tab-lbl");
   const folder = el("span", "tab-p", baseName(cwd));
-  // In its group's colour, as in the list (Group settings → Colour). With profiles, the tab's
-  // underline already carries its profile's colour.
-  const color = state.profiles.length
-    ? ""
-    : (state.prefs.groupSettings || {})[s ? groupIdOf(s) : folderGroupFor(cwd)]?.color;
-  if (color) folder.style.color = color;
   label.append(title, folder);
   tab.title += `\n${shortPath(cwd)}`;
   tab.classList.add("two-lines");
@@ -2065,10 +1952,14 @@ function menuKeys(e) {
 }
 $("#convMenu").onkeydown = $("#subMenu").onkeydown = menuKeys;
 /** "Move to ▸": the other groups, then a new one. None with profiles: a section is a profile. */
-function moveToEntry(label, others, move, newLabel, create) {
-  if (state.profiles.length) return null;
-  const groups = others.map((g) => [g.name, "", () => move(g.id), "folder-move"]);
-  return [label, "", [...groups, "-", [newLabel, "", create, "folder-plus"]], "folder-move"];
+/** Right-click on a folder → Put in the space: the other spaces, and a new one with the folder. */
+function spaceEntry(folder) {
+  const here = profileForCwd(folder)?.id;
+  const others = state.profiles.filter((p) => p.id !== here);
+  const create = [T("spaces.new_with_folder"), "", () => newSpaceWithFolder(folder), "folder-plus"];
+  if (!others.length) return create;
+  const moves = others.map((p) => [p.name, "", () => moveFolderToSpace(folder, p.id), "folder-move"]);
+  return [T("spaces.move_folder"), "", [...moves, "-", create], "folder-move"];
 }
 /** One entry for a single folder, a submenu of them for several. */
 function perFolder(folders, oneLabel, manyLabel, run, iconName, hint = "") {
@@ -2105,13 +1996,7 @@ function openConvMenu(s, anchorEl, x, y) {
       s.cwd && [T("folder.terminal"), "", () => openTerminalIn(s.cwd), "terminal"],
       dir && dir !== s.cwd && [T("menu.terminal", { name: baseName(dir) }), "", () => openTerminalIn(dir), "terminal"],
       "-",
-      moveToEntry(
-        T("groups.move"),
-        groupList().filter((g) => g.id !== groupIdOf(s)),
-        (id) => moveToGroup(s, id),
-        T("groups.new_with"),
-        () => newGroup({ session: s }),
-      ),
+      s.cwd && !isStandaloneCwd(s.cwd) && spaceEntry(s.cwd),
       s.cwd &&
         PROJECT !== s.cwd && [
           T("win.open_here", { name: baseName(s.cwd) }),
@@ -2161,89 +2046,53 @@ async function deleteConv(s) {
   toast(T("conv.deleted", { title: s.title }), false, "", undo);
   loadPage(true);
 }
-// ------------------------------------------------------------------ the user's groups
-/** A new group, named inline at once; with the conversation or the folder that started it. */
-function newGroup({ session, folder } = {}) {
-  const was = needsAll();
-  const g = { id: Date.now().toString(36), name: T("groups.new_name") };
-  state.prefs.groups = [...(state.prefs.groups || []), g];
-  if (session) state.prefs.groupOf = { ...(state.prefs.groupOf || {}), [session.id]: g.id };
-  if (folder) state.prefs.folderGroup = { ...(state.prefs.folderGroup || {}), [folder]: g.id };
-  state.renamingGroup = g.id;
-  savePrefs();
-  if (needsAll() !== was) loadPage(true);
-  else renderList();
+// ------------------------------------------------------------------ spaces of a folder
+/** Save the spaces as they are now, and show them. */
+async function saveSpaces(list) {
+  try {
+    await invoke("save_profiles", { profiles: list });
+  } catch (e) {
+    toastError(e);
+    return false;
+  }
+  await loadProfiles();
+  syncCurrentProfile(state.current);
+  loadPage(true);
+  return true;
 }
-/** Move one conversation: back to its folder's group drops its own choice. */
-function moveToGroup(s, groupId) {
-  const was = needsAll();
-  const map = { ...(state.prefs.groupOf || {}) };
-  if (groupId && groupId !== folderGroupFor(s.cwd)) map[s.id] = groupId;
-  else delete map[s.id];
-  state.prefs.groupOf = map;
-  savePrefs();
-  if (needsAll() !== was) loadPage(true);
-  else renderList();
+/** Put a folder (and everything under it) in space `id`: it leaves the space that named it. */
+async function moveFolderToSpace(folder, id) {
+  const here = normalizeProfilePath(folder);
+  const list = state.profiles.map((p) => ({
+    ...p,
+    roots: (p.roots || []).filter((r) => normalizeProfilePath(r) !== here),
+  }));
+  const target = list.find((p) => p.id === id);
+  if (!target) return;
+  target.roots.push(folder);
+  if (await saveSpaces(list)) toast(T("spaces.moved", { folder: baseName(folder), name: target.name }));
 }
-/** Move a folder, its sub-folders and their conversations (but those moved on their own). */
-function moveFolderToGroup(folder, groupId) {
-  const map = { ...(state.prefs.folderGroup || {}) };
-  delete map[folder];
-  state.prefs.folderGroup = map;
-  // Still in the right group through a parent folder: nothing of its own to keep.
-  if (folderGroupFor(folder) !== groupId) map[folder] = groupId;
-  state.prefs.folderGroup = map;
-  savePrefs();
-  renderList();
+/** A new space holding this folder: Settings → Spaces, its name to check before saving. */
+async function newSpaceWithFolder(folder) {
+  await openTab("profiles");
+  profileDrafts.push(profileDraft({ name: baseName(folder), roots: [folder] }));
+  renderProfilesEditor();
+  const inputs = $$("#profilesList .prof-name");
+  inputs[inputs.length - 1]?.focus();
 }
-function setGroupFilter(id) {
-  state.prefs.groupFilter = id;
-  savePrefs();
-  renderList();
-}
-/** Right-click on a group header: rename it, or delete it (its conversations go back to their place). */
-function openGroupMenu(g, x, y) {
-  const only = state.prefs.groupFilter === g.id;
-  showMenu(
-    [
-      [only ? T("groups.all") : T("groups.only"), "", () => setGroupFilter(only ? null : g.id), "eye"],
-      [T("groups.rename"), "", () => ((state.renamingGroup = g.id), renderList()), "pencil"],
-      [T("gset.menu"), "", () => openGroupSettings(g), "sliders"],
-      "-",
-      // Any folder, a parent of projects included (~/perso): everything under it comes along.
-      [
-        T("groups.add_folder"),
-        "",
-        () => pickDirs().then((dirs) => dirs.forEach((dir) => moveFolderToGroup(dir, g.id))),
-        "folder-move",
-      ],
-      [T("groups.new"), "", () => newGroup(), "folder-plus"],
-      "-",
-      // Default stays: it holds everything not moved elsewhere.
-      g.id !== "default" && [
-        T("groups.delete"),
-        "",
-        () => {
-          const keep = ([, id]) => id !== g.id;
-          state.prefs.groups = state.prefs.groups.filter((x) => x.id !== g.id);
-          state.prefs.groupOf = Object.fromEntries(Object.entries(state.prefs.groupOf || {}).filter(keep));
-          state.prefs.folderGroup = Object.fromEntries(Object.entries(state.prefs.folderGroup || {}).filter(keep));
-          const settings = { ...(state.prefs.groupSettings || {}) };
-          delete settings[g.id];
-          state.prefs.groupSettings = settings;
-          if (state.prefs.groupFilter === g.id) state.prefs.groupFilter = null;
-          savePrefs();
-          saveProjectConfig();
-          renderList();
-        },
-        "trash",
-        true,
-      ],
-    ],
-    null,
-    x,
-    y,
-  );
+/** The groups of the list that came before spaces become spaces, once (the main window does it). */
+async function spacesFromGroups() {
+  if (PROJECT || PROFILE_WIN) return;
+  const p = state.prefs;
+  const old = ["groups", "groupOf", "folderGroup", "defaultGroupName", "groupFilter"];
+  const groups = [{ id: "default", name: p.defaultGroupName || T("spaces.default_name") }, ...(p.groups || [])];
+  const made = await invoke("spaces_from_groups", { groups, folders: p.folderGroup || {} }).catch(() => null);
+  if (!made) return; // tried again at the next start
+  if (old.some((k) => k in p)) {
+    for (const k of old) delete p[k];
+    savePrefs();
+  }
+  if (made.length) toast(T("spaces.from_groups", { names: made.map((x) => x.name).join(", ") }));
 }
 function openFolderMenu(folder, x, y) {
   const pinned = (state.prefs.pinnedFolders || []).includes(folder);
@@ -2258,14 +2107,8 @@ function openFolderMenu(folder, x, y) {
       [T("folder.terminal"), "", () => openTerminalIn(folder), "terminal"],
       [T("folder.copy_path"), "", () => copyText(folder, T("copy.path")), "copy"],
       "-",
-      // With profiles, a folder's section is its profile's: its roots say where it goes.
-      moveToEntry(
-        T("groups.move_folder"),
-        groupList().filter((g) => g.id !== folderGroupFor(folder)),
-        (id) => moveFolderToGroup(folder, id),
-        T("groups.new_with_folder"),
-        () => newGroup({ folder }),
-      ),
+      // A folder's space follows from the spaces' folders: putting it in one adds it there.
+      folder && !isStandaloneCwd(folder) && spaceEntry(folder),
       PROJECT !== folder && [
         T("win.open_here", { name: baseName(folder) }),
         "",
@@ -2417,7 +2260,6 @@ $$("[data-pref]").forEach((i) => (i.onchange = () => setPref(i.dataset.pref, i.v
 $$("[data-pref-bool]").forEach((i) => (i.onchange = () => setPref(i.dataset.prefBool, i.checked)));
 const MENU_LABELS = {
   group: {
-    profile: "group.profile",
     date: "group.date",
     folder: "group.folder",
     agent: "group.agent",
@@ -2445,11 +2287,9 @@ function syncPrefControls() {
   $$("[data-pref-bool]").forEach((i) => (i.checked = !!state.prefs[i.dataset.prefBool]));
   $$("[data-menu-pref]").forEach((w) => {
     const key = w.dataset.menuPref;
-    // Profile is offered only with profiles set; without them, it groups by folder.
-    const val = key === "group" && state.prefs.group === "profile" && !byProfile() ? "folder" : state.prefs[key];
+    const val = state.prefs[key];
     $(".tv", w).textContent = T(MENU_LABELS[key][val]);
     $$("[data-val]", w).forEach((b) => b.setAttribute("aria-checked", b.dataset.val === val));
-    if (key === "group") $("[data-val='profile']", w).hidden = !state.profiles.length;
   });
   $("#activeOnly")?.setAttribute("aria-pressed", String(!!state.prefs.activeOnly));
   renderProjectsDirSetting();
@@ -2588,7 +2428,7 @@ function settingsFor(id) {
   return { dirs: [], model: "", yolo: false, net: "", ...(state.settings[id] || {}) };
 }
 
-/** Launcher template for a folder: folder override, group override, profile default, else global default.
+/** Launcher template for a folder: folder override, space default, else global default.
  * `except` leaves one folder's own override out: what that folder inherits. */
 function launcherFor(cwd, except) {
   const match = (state.prefs.launchers || [])
@@ -2601,14 +2441,7 @@ function launcherFor(cwd, except) {
         (cwd === l.folder || cwd.startsWith(`${l.folder.replace(/\/+$/, "")}/`)),
     )
     .sort((a, b) => b.folder.length - a.folder.length)[0];
-  return (
-    match?.template ||
-    // The profile first: with profiles the list shows no groups, so their settings are not in view.
-    profileForCwd(cwd)?.launcher ||
-    groupSettingsFor(cwd).launcher ||
-    state.prefs.launcher ||
-    DEFAULT_LAUNCHER
-  );
+  return match?.template || profileForCwd(cwd)?.launcher || state.prefs.launcher || DEFAULT_LAUNCHER;
 }
 /** Fill a template: {values} are shell-quoted; a [segment] whose value is empty is dropped. */
 function renderLauncher(template, vals) {
@@ -2911,33 +2744,69 @@ function profileHead(p, idx) {
   return head;
 }
 
-/** Its folders as chips: picked with the folder picker, a pattern only under Advanced. */
-function profileRoots(p) {
+/** A part of a space's card: its title, a hint, then `body`. */
+function profilePart(title, hint, body) {
   const box = el("div", "prof-roots");
   const lbl = el("div", "prof-sub");
-  lbl.append(el("b", "", T("profiles.roots")), el("span", "hint", T("profiles.roots_hint")));
+  lbl.append(el("b", "", title), el("span", "hint", hint));
+  box.append(lbl, body);
+  return box;
+}
+/** Folders as chips, each with its ✕, then the button that adds some with the folder picker. */
+function profileChips(list, empty, add) {
   const chips = el("div", "prof-chips");
-  if (!p.roots.length) chips.append(el("span", "hint", T("profiles.roots_empty")));
-  p.roots.forEach((root, i) => {
+  if (!list.length) chips.append(el("span", "hint", empty));
+  list.forEach((dir, i) => {
     const chip = el("span", "prof-chip mono");
-    chip.title = root;
+    chip.title = dir;
     const x = el("button", "prof-chip-x", "✕");
     x.type = "button";
     x.title = T("profiles.remove_folder");
-    x.setAttribute("aria-label", `${T("profiles.remove_folder")} ${root}`);
-    x.onclick = () => (p.roots.splice(i, 1), renderProfilesEditor());
-    chip.append(el("span", "", root), x);
+    x.setAttribute("aria-label", `${T("profiles.remove_folder")} ${dir}`);
+    x.onclick = () => (list.splice(i, 1), renderProfilesEditor());
+    chip.append(el("span", "", dir), x);
     chips.append(chip);
   });
-  const add = el("button", "btn sm", T("profiles.add_folder"));
-  add.type = "button";
-  add.onclick = async () => {
-    for (const dir of await pickDirs()) if (!p.roots.includes(dir)) p.roots.push(dir);
-    renderProfilesEditor();
+  const btn = el("button", "btn sm", T("profiles.add_folder"));
+  btn.type = "button";
+  btn.onclick = async () => (await add(await pickDirs())) && renderProfilesEditor();
+  chips.append(btn);
+  return chips;
+}
+/** Its folders: picked with the folder picker, a pattern only under Advanced. */
+function profileRoots(p) {
+  const add = (dirs) => {
+    for (const dir of dirs) if (!p.roots.includes(dir)) p.roots.push(dir);
+    return true;
   };
-  chips.append(add);
-  box.append(lbl, chips);
-  return box;
+  return profilePart(
+    T("profiles.roots"),
+    T("profiles.roots_hint"),
+    profileChips(p.roots, T("profiles.roots_empty"), add),
+  );
+}
+/** Other folders its conversations can open, each checked as in a conversation's own. */
+function profileDirs(p) {
+  const chips = profileChips(p.dirs, T("spaces.dirs_empty"), (dirs) => addDirs(p.dirs, dirs));
+  return profilePart(T("spaces.dirs"), T("spaces.dirs_hint"), chips);
+}
+/** The AI its new conversations start with: one chosen, or the last one started in it. */
+function profileAgent(p) {
+  const on = usableAgents();
+  // An AI no longer installed or ticked still shows, to be changed.
+  const shown = p.agent && !on.includes(p.agent) ? [...on, p.agent] : on;
+  const seg = el("div", "seg");
+  seg.role = "radiogroup";
+  seg.setAttribute("aria-label", T("spaces.agent"));
+  for (const [a, label] of [["", T("spaces.agent_last")], ...shown.map((x) => [x, AGENT_LABEL[x] || x])]) {
+    const b = el("button", "", label);
+    b.type = "button";
+    b.role = "radio";
+    b.setAttribute("aria-checked", String(a === (p.agent || "")));
+    b.onclick = () => ((p.agent = a), renderProfilesEditor());
+    seg.append(b);
+  }
+  return profilePart(T("spaces.agent"), T("spaces.agent_hint"), seg);
 }
 
 function profileToggle(label, checked, onchange, tip = "") {
@@ -3003,6 +2872,8 @@ function renderProfilesEditor() {
     card.append(
       profileHead(p, idx),
       profileRoots(p),
+      profileAgent(p),
+      profileDirs(p),
       profileToggle(T("profiles.odoo_features"), p.odoo_features !== false, (v) => (p.odoo_features = v)),
     );
     // Offered only once the command line authorized yolo; kept as it is otherwise.
@@ -3024,6 +2895,8 @@ const profileDraft = (p) => ({
   commit_prompt: p.commit_prompt || "",
   browser: p.browser || "",
   yolo: !!p.yolo,
+  agent: p.agent || "",
+  dirs: [...(p.dirs || [])],
 });
 
 async function loadProfilesEditor() {
@@ -3054,6 +2927,8 @@ $("#saveProfiles").onclick = async () => {
     commit_prompt: (p.commit_prompt || "").trim() || null,
     browser: (p.browser || "").trim() || null,
     yolo: !!p.yolo,
+    agent: p.agent || null,
+    dirs: [...(p.dirs || [])],
   }));
   try {
     const saved = await invoke("save_profiles", { profiles: payload });
@@ -8844,10 +8719,7 @@ $("#auditExport").onclick = async () => {
 };
 let lastFolderAuditPath = "";
 function folderAuditLabel(entry) {
-  if (entry.scope === "group") {
-    const g = (state.prefs.groups || []).find((x) => x.id === entry.key);
-    return g ? g.name : entry.key;
-  }
+  if (entry.scope === "space") return profileById(entry.key)?.name || entry.key;
   if (entry.scope === "conversation") {
     const s = state.sessions.find((x) => x.id === entry.key);
     return s?.title || entry.key;
@@ -9579,7 +9451,7 @@ function renderVersions() {
 // conversation starts with them ticked in the wizard; a saved one gets them at each start.
 function projectDirsFor(cwd) {
   if (!cwd) return [];
-  const out = [...(groupSettingsFor(cwd).dirs || [])].filter((d) => d !== cwd);
+  const out = [...(profileForCwd(cwd)?.dirs || [])].filter((d) => d !== cwd);
   for (const [project, dirs] of Object.entries(state.prefs.projectDirs || {}))
     if (cwd === project || cwd.startsWith(`${project}/`))
       for (const d of dirs) if (!out.includes(d) && d !== cwd) out.push(d);
@@ -9602,12 +9474,9 @@ function setWizCwd(d, cwd) {
 }
 // Right-click on a folder → Project settings: its other folders and its MCP servers, saved
 // together by the dialog's Save.
-const pdirs = { folder: "", group: null, dirs: [] };
+const pdirs = { folder: "", dirs: [] };
 async function openProjectSettings(folder) {
   if (!(await loadMcp(folder))) return;
-  pdirs.group = null;
-  $("#projTitle").textContent = T("proj.title");
-  $("#mcpSec").hidden = false;
   pdirs.folder = folder;
   pdirs.dirs = [...((state.prefs.projectDirs || {})[folder] || [])];
   $("#projSub").textContent = shortPath(folder);
@@ -9623,42 +9492,19 @@ async function openProjectSettings(folder) {
   renderMcp();
   pdirs.yolo = (state.prefs.projectYolo || {})[folder];
   renderProjectYolo();
-  $("#gcolorSec").hidden = true;
-  $("#projModal").hidden = false;
-}
-/** Group header → Settings of the group: what its folders inherit, but MCP (a repository's file). */
-function openGroupSettings(g) {
-  const gs = (state.prefs.groupSettings || {})[g.id] || {};
-  pdirs.group = g.id;
-  pdirs.folder = "";
-  pdirs.dirs = [...(gs.dirs || [])];
-  pdirs.agent = gs.agent || "";
-  $("#projTitle").textContent = T("gset.title");
-  $("#projSub").textContent = g.name;
-  $("#mcpSec").hidden = true;
-  $("#mcpError").hidden = true;
-  $("#plaunchCmd").value = gs.launcher || "";
-  $("#plaunchCmd").placeholder = editorInheritedLauncher();
-  renderProjectAgent();
-  renderLaunchPreviewFor();
-  renderProjectDirs();
-  pdirs.yolo = gs.yolo;
-  renderProjectYolo();
-  pdirs.color = gs.color || "";
-  renderGroupColor();
   $("#projModal").hidden = false;
 }
 // Yolo by default: only offered once the command line authorized yolo. A folder can also say
-// no where its group says yes.
+// no where its space says yes.
 function renderProjectYolo() {
   $("#pyoloSec").hidden = !state.yoloOk;
   if (!state.yoloOk) return;
-  const inherited = pdirs.group ? false : yoloFor(pdirs.folder, pdirs.folder);
+  const inherited = yoloFor(pdirs.folder, pdirs.folder);
   const choices = [
     [undefined, T(inherited ? "pyolo.inherit_on" : "pyolo.inherit_off")],
     [true, T("pyolo.on")],
     [false, T("pyolo.off")],
-  ].filter(([v]) => !(pdirs.group && v === false));
+  ];
   $("#pyoloPick").replaceChildren(
     ...choices.map(([v, label]) => {
       const b = el("button", "", label);
@@ -9679,47 +9525,9 @@ function saveProjectYolo() {
   else all[pdirs.folder] = pdirs.yolo;
   state.prefs.projectYolo = all;
 }
-// A group's colour: its header and its folders' headers, instead of the accent colour.
-const GROUP_COLORS = ["#e5484d", "#f76b15", "#e2a100", "#30a46c", "#12a594", "#0090ff", "#8e4ec6", "#d6409f"];
-function renderGroupColor() {
-  $("#gcolorSec").hidden = false;
-  $("#gcolorPick").replaceChildren(
-    ...["", ...GROUP_COLORS].map((c) => {
-      const b = el("button", `swatch${c ? "" : " none"}`);
-      b.role = "radio";
-      b.setAttribute("aria-checked", pdirs.color === c);
-      b.setAttribute("aria-label", c || T("gcolor.none"));
-      b.title = c || T("gcolor.none");
-      if (c) b.style.background = c;
-      b.onclick = () => {
-        pdirs.color = c;
-        renderGroupColor();
-      };
-      return b;
-    }),
-  );
-}
-/** What the dialog's folder (or group) gets when left empty: a group, the global settings. */
-const editorInheritedLauncher = () =>
-  pdirs.group ? state.prefs.launcher || DEFAULT_LAUNCHER : inheritedLauncher(pdirs.folder);
-const editorInheritedAgent = () => (pdirs.group ? "" : agentFor(pdirs.folder, pdirs.folder));
-function saveGroupSettings() {
-  const all = { ...(state.prefs.groupSettings || {}) };
-  const template = $("#plaunchCmd").value.trim();
-  const old = (state.prefs.groupSettings || {})[pdirs.group] || {};
-  const gs = {
-    ...(pdirs.color && { color: pdirs.color }),
-    // What the command line has not authorized stays as it was.
-    ...((state.yoloOk ? pdirs.yolo : old.yolo) && { yolo: true }),
-    ...(pdirs.agent && { agent: pdirs.agent }),
-    ...(pdirs.dirs.length && { dirs: [...pdirs.dirs] }),
-    ...(template && template !== editorInheritedLauncher() && { launcher: template }),
-  };
-  if (Object.keys(gs).length) all[pdirs.group] = gs;
-  else delete all[pdirs.group];
-  state.prefs.groupSettings = all;
-  saveProjectConfig();
-}
+/** What the dialog's folder gets when left empty: a parent folder's, its space's, the global one. */
+const editorInheritedLauncher = () => inheritedLauncher(pdirs.folder);
+const editorInheritedAgent = () => agentFor(pdirs.folder, pdirs.folder);
 function saveProjectDirs() {
   const all = { ...(state.prefs.projectDirs || {}) };
   if (pdirs.dirs.length) all[pdirs.folder] = [...pdirs.dirs];
@@ -9897,11 +9705,6 @@ $("#mcpAdd").onclick = () => {
   $$(".mcp-name").at(-1)?.focus();
 };
 $("#mcpSave").onclick = async () => {
-  if (pdirs.group) {
-    saveGroupSettings();
-    $("#projModal").hidden = true;
-    return toast(T("gset.saved"));
-  }
   const servers = {};
   for (const r of mcp.rows) {
     const name = r.name.trim();
@@ -12207,6 +12010,7 @@ window.addEventListener("unhandledrejection", (e) =>
   document.addEventListener("visibilitychange", () => !document.hidden && followPrefs());
   state.settings = await call("get_conv_settings").catch(() => ({}));
   await loadProjectConfig();
+  await spacesFromGroups();
   await loadProfiles();
   call("audit_folders")
     .then((r) => updateFoldersBadge(r?.warningCount || 0))

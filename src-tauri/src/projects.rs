@@ -1,6 +1,6 @@
-//! Project, group and launcher settings stored as a flat JSON file in
+//! Project and launcher settings stored as a flat JSON file in
 //! `~/.config/odev-desk/projects.json`, plus an audit of every extra folder configured
-//! across projects, groups and conversations.
+//! across projects, spaces and conversations.
 
 use crate::audit;
 use crate::config::{desk_dir, load_convs, save_convs, write_private};
@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Projects, groups or conversations carrying at least this many extra folders are flagged
+/// Projects, spaces or conversations carrying at least this many extra folders are flagged
 /// in the audit view so broad sessions are easy to spot and trim.
 const MANY_DIRS_THRESHOLD: usize = 4;
 
@@ -42,7 +42,9 @@ pub struct LauncherOverride {
 pub struct ProjectsConfig {
     #[serde(default)]
     pub project_dirs: BTreeMap<String, Vec<String>>,
-    #[serde(default)]
+    /// Settings of the groups that came before spaces: only read, once, by the UI that turns
+    /// them into spaces, then saved empty.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub group_settings: BTreeMap<String, GroupSetting>,
     #[serde(default)]
     pub launchers: Vec<LauncherOverride>,
@@ -68,7 +70,7 @@ pub struct AuditedDir {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderAuditEntry {
-    /// `"project"`, `"group"` or `"conversation"`.
+    /// `"project"`, `"space"` or `"conversation"`.
     pub scope: String,
     pub key: String,
     pub dirs: Vec<AuditedDir>,
@@ -116,31 +118,6 @@ fn normalize_config(mut cfg: ProjectsConfig) -> Result<ProjectsConfig, String> {
         }
     }
     cfg.project_dirs = clean_projects;
-
-    let mut clean_groups = BTreeMap::new();
-    for (id, mut gs) in cfg.group_settings {
-        let key = id.trim().to_string();
-        if key.is_empty() {
-            continue;
-        }
-        gs.dirs = clean_dirs(gs.dirs)?;
-        gs.color = gs
-            .color
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty());
-        gs.agent = gs
-            .agent
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty());
-        gs.launcher = gs
-            .launcher
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty());
-        if gs != GroupSetting::default() {
-            clean_groups.insert(key, gs);
-        }
-    }
-    cfg.group_settings = clean_groups;
 
     cfg.launchers
         .retain(|l| !l.folder.trim().is_empty() && !l.template.trim().is_empty());
@@ -221,7 +198,9 @@ pub fn get_projects_config() -> Result<ProjectsConfig, String> {
 pub fn save_projects_config(config: ProjectsConfig) -> Result<ProjectsConfig, String> {
     let path = projects_file();
     let prev = read_at(&path).unwrap_or_default();
-    let normalized = normalize_config(config)?;
+    let mut normalized = normalize_config(config)?;
+    // The groups' settings wait for `spaces_from_groups`: the UI no longer holds them.
+    normalized.group_settings = prev.group_settings.clone();
     write_at(&path, &normalized)?;
     if prev.project_dirs != normalized.project_dirs {
         audit::record(
@@ -230,6 +209,116 @@ pub fn save_projects_config(config: ProjectsConfig) -> Result<ProjectsConfig, St
         );
     }
     Ok(normalized)
+}
+
+/// A group of the list as the UI kept it, before spaces.
+#[derive(Debug, Clone, Deserialize)]
+pub struct OldGroup {
+    pub id: String,
+    pub name: String,
+}
+
+fn has_settings(gs: &GroupSetting) -> bool {
+    gs != &GroupSetting::default()
+}
+
+/// A space id not taken yet: the name's, numbered when it is.
+fn free_id(name: &str, taken: &HashSet<String>) -> String {
+    let base = Some(crate::profiles::slugify(name))
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "space".into());
+    let mut id = base.clone();
+    let mut n = 2;
+    while taken.contains(&id) {
+        id = format!("{base}-{n}");
+        n += 1;
+    }
+    id
+}
+
+/// The spaces the groups become: their folders, colour and settings. Default holds every folder
+/// moved nowhere else, so with settings of its own it covers the home folder.
+fn spaces_of(
+    groups: &[OldGroup],
+    folders: &BTreeMap<String, String>,
+    settings: &BTreeMap<String, GroupSetting>,
+    taken: &mut HashSet<String>,
+) -> Vec<crate::profiles::Profile> {
+    let mut out = Vec::new();
+    for g in groups {
+        let gs = settings.get(&g.id).cloned().unwrap_or_default();
+        let mut roots: Vec<String> = folders
+            .iter()
+            .filter(|(_, id)| **id == g.id)
+            .map(|(f, _)| f.clone())
+            .collect();
+        if g.id == "default" {
+            if !has_settings(&gs) {
+                continue;
+            }
+            if roots.is_empty() {
+                roots.push("~".into());
+            }
+        } else if roots.is_empty() && !has_settings(&gs) {
+            continue;
+        }
+        let id = free_id(&g.name, taken);
+        taken.insert(id.clone());
+        out.push(crate::profiles::Profile {
+            id,
+            name: g.name.clone(),
+            roots,
+            launcher: gs.launcher,
+            accent: gs.color,
+            odoo_features: true,
+            commit_prompt: None,
+            browser: None,
+            yolo: gs.yolo,
+            agent: gs.agent,
+            dirs: gs.dirs,
+        });
+    }
+    out
+}
+
+fn spaces_from_groups_at(
+    projects: &Path,
+    profiles: &Path,
+    groups: &[OldGroup],
+    folders: &BTreeMap<String, String>,
+) -> Result<Vec<crate::profiles::Profile>, String> {
+    let mut cfg = read_at(projects)?;
+    let mut all = crate::profiles::read_profiles_at(profiles)?;
+    let mut taken: HashSet<String> = all.iter().map(|p| p.id.clone()).collect();
+    let made = spaces_of(groups, folders, &cfg.group_settings, &mut taken);
+    if !made.is_empty() {
+        all.extend(made.iter().cloned());
+        crate::profiles::replace_profiles_at(profiles, all)?;
+    }
+    if !cfg.group_settings.is_empty() {
+        cfg.group_settings.clear();
+        write_at(projects, &cfg)?;
+    }
+    Ok(made)
+}
+
+/// Turn the groups of the list (kept by the UI) and their settings (kept here) into spaces, once.
+/// Returns the spaces made, none when there was nothing to turn.
+#[tauri::command]
+pub fn spaces_from_groups(
+    groups: Vec<OldGroup>,
+    folders: BTreeMap<String, String>,
+) -> Result<Vec<crate::profiles::Profile>, String> {
+    let made = spaces_from_groups_at(
+        &projects_file(),
+        &crate::profiles::profiles_file(),
+        &groups,
+        &folders,
+    )?;
+    if !made.is_empty() {
+        audit::record("spaces.from_groups", json!({ "spaces": made.len() }));
+    }
+    Ok(made)
 }
 
 #[tauri::command]
@@ -250,8 +339,8 @@ fn audit_folders_sync() -> Result<FolderAudit, String> {
             entries.push(e);
         }
     }
-    for (group_id, gs) in &cfg.group_settings {
-        if let Some(e) = build_entry("group", group_id.clone(), &gs.dirs) {
+    for space in crate::profiles::load_profiles() {
+        if let Some(e) = build_entry("space", space.id, &space.dirs) {
             entries.push(e);
         }
     }
@@ -293,17 +382,7 @@ pub fn remove_audited_folder(scope: String, key: String, dir: String) -> Result<
             }
             write_at(&path, &cfg)
         }
-        "group" => {
-            let path = projects_file();
-            let mut cfg = read_at(&path)?;
-            if let Some(gs) = cfg.group_settings.get_mut(&key) {
-                gs.dirs.retain(|d| d != &dir);
-                if *gs == GroupSetting::default() {
-                    cfg.group_settings.remove(&key);
-                }
-            }
-            write_at(&path, &cfg)
-        }
+        "space" => crate::profiles::remove_profile_dir(&key, &dir),
         "conversation" => {
             let mut convs = load_convs();
             if let Some(obj) = convs.get_mut(&key).and_then(|v| v.as_object_mut()) {
@@ -337,18 +416,10 @@ mod tests {
             "/tmp/repo".into(),
             vec!["/tmp/a".into(), "/tmp/a".into(), " ".into()],
         );
-        cfg.group_settings.insert(
-            "g1".into(),
-            GroupSetting {
-                dirs: vec!["/tmp/b".into()],
-                ..Default::default()
-            },
-        );
         let norm = normalize_config(cfg).unwrap();
         write_at(&path, &norm).unwrap();
         let loaded = read_at(&path).unwrap();
         assert_eq!(loaded.project_dirs["/tmp/repo"], vec!["/tmp/a"]);
-        assert_eq!(loaded.group_settings["g1"].dirs, vec!["/tmp/b"]);
         let _ = fs::remove_file(&path);
     }
 
@@ -358,15 +429,71 @@ mod tests {
         cfg.project_dirs
             .insert("/tmp/repo".into(), vec!["~/.config/odev-desk".into()]);
         assert!(normalize_config(cfg).is_err());
+    }
 
-        let mut cfg2 = ProjectsConfig::default();
-        cfg2.group_settings.insert(
+    #[test]
+    fn groups_become_spaces_once() {
+        let projects = temp_file();
+        let profiles = temp_file();
+        let mut cfg = ProjectsConfig::default();
+        cfg.group_settings.insert(
             "g1".into(),
             GroupSetting {
-                dirs: vec!["~/.config".into()],
+                color: Some("#e5484d".into()),
+                agent: Some("copilot".into()),
+                dirs: vec!["/tmp/shared".into()],
                 ..Default::default()
             },
         );
-        assert!(normalize_config(cfg2).is_err());
+        cfg.group_settings.insert(
+            "default".into(),
+            GroupSetting {
+                yolo: true,
+                ..Default::default()
+            },
+        );
+        write_at(&projects, &cfg).unwrap();
+        fs::write(
+            &profiles,
+            r#"[{"id":"client-a","name":"Perso","roots":["~/perso"]}]"#,
+        )
+        .unwrap();
+        let groups = vec![
+            OldGroup {
+                id: "default".into(),
+                name: "Tout".into(),
+            },
+            OldGroup {
+                id: "g1".into(),
+                name: "Client A".into(),
+            },
+            OldGroup {
+                id: "g2".into(),
+                name: "Empty".into(),
+            },
+        ];
+        let folders = BTreeMap::from([("/w/a".to_string(), "g1".to_string())]);
+
+        let made = spaces_from_groups_at(&projects, &profiles, &groups, &folders).unwrap();
+        assert_eq!(made.len(), 2);
+        assert_eq!(made[0].roots, vec!["~"]);
+        assert!(made[0].yolo);
+        // Its name's id is taken: numbered.
+        assert_eq!(made[1].id, "client-a-2");
+        assert_eq!(made[1].roots, vec!["/w/a"]);
+        assert_eq!(made[1].accent.as_deref(), Some("#e5484d"));
+        assert_eq!(made[1].dirs, vec!["/tmp/shared"]);
+        assert_eq!(
+            crate::profiles::read_profiles_at(&profiles).unwrap().len(),
+            3
+        );
+        assert!(read_at(&projects).unwrap().group_settings.is_empty());
+
+        // Settings gone: only groups with folders would come again, and the UI forgets them.
+        let again =
+            spaces_from_groups_at(&projects, &profiles, &groups[..1], &BTreeMap::new()).unwrap();
+        assert!(again.is_empty());
+        let _ = fs::remove_file(&projects);
+        let _ = fs::remove_file(&profiles);
     }
 }
