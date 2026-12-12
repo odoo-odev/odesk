@@ -65,4 +65,6 @@ commit. Keep `tabEl` and its helpers cheap and idempotent: tabs redraw often.
 
 - Conversations are read from `~/.claude/projects` (read-only); Odesk's own state lives in `~/.config/odev-desk/`.
 - UI state is one `state` object in `app.js`; tabs, the list and the git panel re-render from it.
+- A **space** (user-facing) is a `profile` in the code and in `profiles.json`: the folder of a conversation decides
+  its space (most specific root wins); there are no other groups.
 - Linux uses WebKitGTK: test layout there (native `<select>` popups, scroll, `color-mix` are the usual surprises).
