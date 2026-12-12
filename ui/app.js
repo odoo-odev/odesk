@@ -4049,13 +4049,19 @@ async function netDecide(ask, decision) {
   await call("net_allow_shared_add", { host: ask.host });
   await grantHostSessions(net.sessions.keys(), ask.host);
 }
+/** odev asks about `github.com/<org>` before the agent uses that organisation's GitHub token. */
+const githubOrgOf = (host) => /^github\.com\/([a-z0-9-]+)$/.exec(host)?.[1] || "";
+const netAskText = (host) =>
+  githubOrgOf(host) ? T("net.ask_github", { org: githubOrgOf(host) }) : T("net.ask", { host });
 function netAskCard(key, ask) {
   const card = el("div", "net-card ask");
   const where = T("net.where", { folder: baseName(ask.session.cwd), profile: ask.session.profile || "—" });
-  card.append(el("div", "net-title", T("net.ask", { host: ask.host })), el("div", "net-sub", where));
+  card.append(el("div", "net-title", netAskText(ask.host)), el("div", "net-sub", where));
   const row = el("div", "net-actions");
   const primary = state.prefs.netDefault === "once" ? "once" : "session";
-  for (const decision of ["once", "session", "everywhere", "deny"]) {
+  // An organisation's token is granted to one conversation at a time, never for good.
+  const decisions = githubOrgOf(ask.host) ? ["once", "session", "deny"] : ["once", "session", "everywhere", "deny"];
+  for (const decision of decisions) {
     const btn = el("button", decision === primary ? "btn sm primary" : "btn sm", T(`net.${decision}`));
     btn.title = T(`net.${decision}_tip`);
     btn.onclick = () =>
@@ -4434,7 +4440,7 @@ function onNetEvent({ payload: { session, message } }) {
     net.asks.set(key, { ...message, session, at: net.asks.get(key)?.at ?? Date.now() });
     if (document.hidden || !document.hasFocus()) {
       try {
-        notifApi()?.sendNotification({ title: "Odesk", body: T("net.ask", { host: message.host }) });
+        notifApi()?.sendNotification({ title: "Odesk", body: netAskText(message.host) });
       } catch {
         /* notifications unavailable */
       }

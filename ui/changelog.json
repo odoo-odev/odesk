@@ -4,6 +4,14 @@
     "date": "2026-12-10",
     "items": [
       {
+        "en": "Network filter: the AI asks before using your GitHub access to another organisation than its folder's",
+        "fr": "Filtre réseau : l'IA demande avant d'utiliser ton accès GitHub à une autre organisation que celle de son dossier"
+      },
+      {
+        "en": "Network filter: of Google's services, only Gemini's are reached without asking",
+        "fr": "Filtre réseau : parmi les services de Google, seuls ceux de Gemini passent sans demander"
+      },
+      {
         "en": "Files panel: a file that could start a program (script, shortcut, installer, web page) is shown in its folder instead of being opened",
         "fr": "Panneau Fichiers : un fichier qui pourrait lancer un programme (script, raccourci, installeur, page web) est montré dans son dossier au lieu d'être ouvert"
       },
