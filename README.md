@@ -85,8 +85,9 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   Clic droit sur un lien du terminal : l'ouvrir dans le navigateur habituel ou dans celui de test (celui de test en
   premier pour `localhost`), ou le copier.
   Clic droit sur un texte sélectionné → **Exécuter dans un terminal** : après confirmation (la commande est montrée en
-  entier, Entrée confirme), elle tourne dans un nouveau terminal du panneau du bas, sur l'ordinateur et avec les droits de
-  l'utilisateur, hors du sandbox de la conversation (un `git push` que l'agent ne peut pas faire, par exemple).
+  entier, Entrée confirme), elle tourne dans le terminal du panneau du bas déjà ouvert dans ce dossier s'il attend
+  une commande, sinon dans un nouveau, sur l'ordinateur et avec les droits de l'utilisateur, hors du sandbox de la
+  conversation (un `git push` que l'agent ne peut pas faire, par exemple).
 - **Contrôle de source** : changements (un bouton par fichier supprime un nouveau fichier ou annule ses
   modifications, après confirmation), diff, commit, push, pull request (titre et description écrits par l'IA depuis
   les commits de la branche, via `odev ai --headless`), changement de branche (un clic sur son nom : branches locales

@@ -520,6 +520,26 @@ pub async fn pty_cwd(state: State<'_, PtyState>, id: String) -> Result<Option<St
         .map_err(|e| e.to_string())
 }
 
+/// Folder of the shell in terminal `id` when it waits at its prompt, `None` while a command
+/// runs there (the program in front of the terminal is then not the shell): text typed into a
+/// busy terminal would go to that command instead.
+#[tauri::command]
+pub fn pty_idle_cwd(state: State<PtyState>, id: String) -> Option<String> {
+    let map = lock(&state);
+    let pty = map.get(&id)?;
+    let shell = pty.child.process_id()?;
+    let front = pty.master.process_group_leader()?;
+    drop(map);
+    idle_cwd(front, shell)
+}
+
+/// `shell`'s folder when it is the program in front of its terminal (`front`).
+fn idle_cwd(front: i32, shell: u32) -> Option<String> {
+    (u32::try_from(front).ok()? == shell)
+        .then(|| process_cwd(shell))
+        .flatten()
+}
+
 #[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
 pub struct ListeningService {
     pub port: u16,
@@ -734,6 +754,28 @@ pub async fn pty_listening_ports(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn idle_cwd_only_while_the_shell_waits_at_its_prompt() {
+        let pair = native_pty_system().openpty(PtySize::default()).unwrap();
+        let mut cmd = CommandBuilder::new("sh");
+        cmd.cwd("/");
+        let mut child = pair.slave.spawn_command(cmd).unwrap();
+        let shell = child.process_id().unwrap();
+        let mut input = pair.master.take_writer().unwrap();
+        let front = |m: &(dyn MasterPty + Send)| m.process_group_leader().unwrap_or(-1);
+        let wait = || std::thread::sleep(std::time::Duration::from_millis(400));
+        wait();
+        assert_eq!(
+            idle_cwd(front(pair.master.as_ref()), shell).as_deref(),
+            Some("/")
+        );
+        input.write_all(b"sleep 5\n").unwrap();
+        wait();
+        assert_eq!(idle_cwd(front(pair.master.as_ref()), shell), None);
+        let _ = child.kill();
+    }
 
     #[test]
     fn a_character_cut_between_chunks_is_kept_whole() {

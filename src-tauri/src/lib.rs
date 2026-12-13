@@ -261,6 +261,7 @@ pub fn run() {
             windows::focus_window,
             windows::set_ui_zoom,
             pty::pty_cwd,
+            pty::pty_idle_cwd,
             pty::pty_listening_ports,
             git::git_info,
             git::git_repos_in,

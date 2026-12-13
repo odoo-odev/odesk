@@ -5654,8 +5654,25 @@ async function runSelection(sel) {
   if (!cmd) return;
   const where = shortPath(dir) || "~";
   const ask = { enterOk: true, cmd, note: T("term.run_warn") };
-  if (!(await confirmAction(T("term.run_confirm", { where }), T("term.run_ok"), ask))) return;
-  openBpTerm(dir, cmd);
+  const open = await idleBpTerm(dir);
+  const question = T(open ? "term.run_confirm_open" : "term.run_confirm", { where });
+  if (!(await confirmAction(question, T("term.run_ok"), ask))) return;
+  // Checked again: a command may have started there while the question was open.
+  const still = open && (await idleBpTerm(dir)) === open;
+  if (!still) return openBpTerm(dir, cmd);
+  showBp(open.key);
+  invoke("pty_write", { id: open.key, data: `${cmd}\r` }).catch(() => {});
+  open.term.focus();
+}
+/** A shell of the panel already open in `dir` and waiting at its prompt (nothing running in
+ * it, not moved to another folder), to run the next command in rather than open another one. */
+async function idleBpTerm(dir) {
+  if (!dir) return null;
+  const same = (a) => (a || "").replace(/\/+$/, "") === dir.replace(/\/+$/, "");
+  for (const t of bp.terms.filter((x) => x.alive && same(x.cwd))) {
+    if (same(await invoke("pty_idle_cwd", { id: t.key }).catch(() => null))) return t;
+  }
+  return null;
 }
 
 /** A shell on this machine in `dir`, in a tab of the panel; `input`, if any, typed in it. */
