@@ -34,8 +34,9 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   des espaces (sans `*`), même avant leur première conversation. Ctrl+Entrée démarre de n'importe où (le
   raccourci est écrit sur Démarrer), avec « Le saviez-vous ? » en dessous.
 - **Dossiers & Google Drive** : le dossier d'une conversation (un par client ou sujet) regroupe ses fichiers, consignes
-  et mémoire, avec un panneau **Fichiers** à côté de la conversation (tous ses dossiers, ceux ajoutés
-  et ceux du projet compris, via « Tous les dossiers » ; glisser-déposer, icônes en
+  et mémoire, avec un panneau **Fichiers** à côté de la conversation : ses dossiers en arbre, dépliés sur place
+  (son dossier de travail d'abord, puis ceux ajoutés et ceux du projet ; le **+** au-dessus en ajoute ou en retire),
+  les fichiers ajoutés allant dans le dossier sélectionné ; glisser-déposer, icônes en
   couleur par type de fichier, clic pour ouvrir : aperçu des images dans Odesk, les autres fichiers dans leur
   application habituelle, sauf ceux qui pourraient lancer un programme (script, raccourci, installeur, page web), montrés
   dans leur dossier ; clic droit ou bouton ⋮ pour le menu). Un dossier peut être lié à un dossier **Google Drive** (en collant son lien ou en
@@ -68,7 +69,7 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   navigateur demande d'ouvrir Odesk. Désactivé, le réglage n'apparaît pas et le lien `odesk://task` est ignoré. Linux
   seulement pour l'instant.
 - **Une seule fenêtre** : lancer Odesk alors qu'il est déjà ouvert ramène sa fenêtre au lieu d'en ouvrir une seconde.
-- **Terminal intégré** qui lance `odev ai`, donc le sandbox bwrap / seatbelt d'odev ; dossiers ajoutés par conversation (bouton « Dossiers » : le dossier principal, verrouillé, puis ceux ajoutés) ; une nouvelle conversation, l'analyse et le scaffold d'une tâche acceptent des documents (PDF,
+- **Terminal intégré** qui lance `odev ai`, donc le sandbox bwrap / seatbelt d'odev ; dossiers ajoutés par conversation (le **+** du panneau Fichiers : le dossier principal, verrouillé, puis ceux ajoutés ; le bouton Fichiers en donne le nombre) ; une nouvelle conversation, l'analyse et le scaffold d'une tâche acceptent des documents (PDF,
   captures…), copiés hors du dossier de travail (pas de risque de les commiter) et ouverts à l'agent (`-d`), gardés avec
   la conversation (une relance les rouvre) et supprimés après 30 jours sans usage. Une description copiée depuis Odoo est signalée dans l'assistant, avec le n° de la tâche quand le
   navigateur le donne (Chrome), et odev la lit sans appui sur Entrée.

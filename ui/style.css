@@ -2473,6 +2473,10 @@ body.no-side .side {
 .btn .count.warn {
   background: var(--warn);
 }
+.btn .count.soft {
+  background: var(--surface-2);
+  color: var(--muted);
+}
 
 /* condensed list: one line per conversation */
 body.condensed .conv {
@@ -5006,6 +5010,10 @@ body.resizing .git-resizer {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* A separator with nothing visible after it (nothing to push, say) goes too. */
+.head-sep:has(+ .btn-group:not(:has(> .btn:not([hidden])))) {
+  display: none;
+}
 .git-head .seg button {
   padding: 4px 8px;
   font-size: 12px;
@@ -6302,33 +6310,64 @@ body.resizing-v .bp-body {
   }
 }
 
-/* Workspace files explorer panel */
+/* Workspace files explorer panel: the conversation's folders as a tree */
 .files-panel .files-bar {
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--line);
-  overflow-x: auto;
-}
-.files-crumbs {
   display: flex;
   align-items: center;
-  gap: 2px;
-  font-size: 12px;
-  white-space: nowrap;
+  gap: 6px;
+  padding: 4px 8px 4px 12px;
+  border-bottom: 1px solid var(--line);
 }
-.files-crumbs .crumb {
-  background: transparent;
-  border: 0;
-  color: var(--fg);
-  padding: 2px 5px;
-  border-radius: 4px;
-  cursor: pointer;
-  font: inherit;
-}
-.files-crumbs .crumb:hover {
-  background: var(--hover);
-}
-.files-crumbs .crumb-sep {
+.files-bar-lbl {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
   color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.files-list .file-note {
+  padding-top: 4px;
+  padding-bottom: 4px;
+  padding-left: calc(30px + var(--depth, 0) * 14px);
+  text-align: left;
+}
+.file-row.sel {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+/* Between the conversation's own folder and the ones added to it */
+.files-sep {
+  margin: 8px 6px 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.file-root .file-name {
+  font-weight: 600;
+}
+.file-twisty {
+  flex: none;
+  width: 14px;
+  display: inline-grid;
+  place-items: center;
+  color: var(--muted);
+}
+.file-twisty .i {
+  width: 12px;
+  height: 12px;
+  transform: rotate(-90deg);
+  transition: transform 0.12s;
+}
+.file-twisty.open .i {
+  transform: none;
 }
 .files-body {
   flex: 1;
@@ -6376,7 +6415,7 @@ body.resizing-v .bp-body {
   align-items: center;
   gap: 4px;
   border-radius: 6px;
-  padding: 2px 4px;
+  padding: 2px 4px 2px calc(4px + var(--depth, 0) * 14px);
 }
 .file-row:hover {
   background: var(--hover);

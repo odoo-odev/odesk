@@ -241,17 +241,6 @@
           >
           <button
             class="btn sm"
-            id="dirsBtn"
-            disabled
-            aria-haspopup="dialog"
-            title="Folders the AI can open besides its working folder"
-            data-i18n-title="head.dirs_tip"
-          >
-            <span class="bi" data-icon="folder"></span><span class="lbl" data-i18n="head.dirs">Folders</span>
-            <span class="count" id="dirCount" hidden></span>
-          </button>
-          <button
-            class="btn sm"
             id="instrBtn"
             disabled
             aria-haspopup="dialog"
@@ -680,7 +669,7 @@
             ></div>
             <header class="git-head">
               <h3 id="filesTitle" data-i18n="files.title">Files</h3>
-              <button class="icon-btn sm" id="filesAdd" data-icon="plus" title="Add files" data-i18n-title="files.add"></button>
+              <button class="icon-btn sm" id="filesAdd" data-icon="file-plus" title="Add files" data-i18n-title="files.add"></button>
               <button
                 class="icon-btn sm"
                 id="filesReveal"
@@ -718,7 +707,15 @@
               </div>
             </div>
             <div class="files-bar">
-              <div class="files-crumbs" id="filesCrumbs"></div>
+              <span class="files-bar-lbl" data-i18n="files.folders">Folders the AI can open</span>
+              <button
+                class="icon-btn xs"
+                id="filesAddDir"
+                data-icon="plus"
+                aria-haspopup="dialog"
+                title="Add or remove folders"
+                data-i18n-title="files.add_dir"
+              ></button>
             </div>
             <div class="files-body" id="filesBody">
               <div class="files-preview" id="filesPreview" hidden>

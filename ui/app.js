@@ -164,6 +164,8 @@ const ICONS = {
   external: '<path d="M14 4h6v6M10 14L20 4M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6"/>',
   undo: '<path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  "file-plus":
+    '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9 14h6"/>',
   database:
     '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
   hash: '<path d="M5 9h15M4 15h15M10 4L8 20M16 4l-2 16"/>',
@@ -2981,7 +2983,7 @@ function showCurrent() {
   // The docked source control follows the conversation shown (the same one: read again only,
   // the commit message being typed is kept).
   if (dockOpen()) gitp.conv && gitp.root === (curCwd() || null) ? gitRefresh() : openGitPanel();
-  if (filesDockOpen()) refreshFilesPanel(true);
+  if (filesDockOpen()) refreshFilesPanel();
   updateGitButton();
   updateFilesButton();
   updateStatus();
@@ -3002,13 +3004,11 @@ function syncHeader(cur) {
     !cur.task &&
     (cur.draft.yolo || yoloFor(cur.draft.cwd || cur.session?.cwd))
   );
-  $("#dirsBtn").disabled = $("#instrBtn").disabled = !!cur.task;
+  $("#instrBtn").disabled = !!cur.task;
   $("#addFileBtn").disabled = !!cur.task;
   $("#filesBtn").disabled = !!cur.task;
   $("#relaunch").disabled = !state.terms.has(cur.key);
-  const n = cur.draft.dirs.length;
-  $("#dirCount").hidden = !n;
-  $("#dirCount").textContent = n;
+  updateFilesButton();
   $("#dirsPop").hidden = true;
 }
 
@@ -3695,7 +3695,7 @@ function clearCurrent() {
   $("#status").hidden = true;
   $("#renameBtn").hidden = true;
   $("#stopBtn").hidden = true;
-  $("#dirsBtn").disabled = $("#instrBtn").disabled = $("#relaunch").disabled = $("#addFileBtn").disabled = true;
+  $("#instrBtn").disabled = $("#relaunch").disabled = $("#addFileBtn").disabled = true;
   $("#filesBtn").disabled = true;
   if (filesDockOpen()) setFilesDock(false);
   updateGitButton();
@@ -4564,18 +4564,6 @@ function updateGitButton() {
   push.disabled = busy;
   push.classList.toggle("busy", busy);
   if (busy) push.textContent = T("git.pushing");
-  else if (ahead.length) {
-    const n = ahead.reduce((sum, f) => sum + (f.n || 1), 0);
-    push.textContent =
-      ahead.length > 1
-        ? T("git.push_repos", { n, repos: ahead.length })
-        : ahead[0].n
-          ? T("git.push_n", { n: ahead[0].n })
-          : T("git.publish");
-    push.title = ahead
-      .map((f) => `${shortPath(f.path)}  ${f.publish ? `${f.branch} → origin ` : ""}${f.n ? `↑${f.n}` : ""}`)
-      .join("\n");
-  }
   const changes = repos.reduce((n, p) => n + (gitCache.get(p)?.changes || 0), 0);
   $("#gitBtn").disabled = !repos.length && !dockOpen();
   $("#gitCount").hidden = !changes;
@@ -5789,19 +5777,23 @@ async function openInEditor(dir) {
 }
 
 // ------------------------------------------------------------------ workspace files panel
-// `roots`: the conversation's folders, its own first; `dir` the one shown ("" lists them all).
+// A tree: `roots` the conversation's folders, its own first, each opened in place. `dir` + `sub`
+// is the folder picked last: files added or dropped go there, and its Drive link is shown.
 const filesp = {
   dir: "",
   main: "",
   roots: [],
   sub: "",
   showHidden: false,
-  items: [],
+  open: new Set(), // "root\0relPath" of the folders shown open ("" for a root)
+  kids: new Map(), // the same keys -> their items, or { error }
+  sig: "",
   link: null,
   syncing: false,
   seq: 0,
   poll: 0,
 };
+const fileKey = (root, rel) => `${root}\0${rel || ""}`;
 const filesDockOpen = () => !$("#filesPanel").hidden;
 // A solid page, coloured by kind (CSS .ftype-*), with a white glyph telling the kind apart.
 const FILE_PAGE =
@@ -5831,17 +5823,18 @@ function formatFileSize(bytes) {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
+/** The Files button and its tab: their count is the folders the AI can open, its own included. */
 function updateFilesButton() {
   const btn = $("#filesBtn");
   if (!btn) return;
   btn.classList.toggle("active", filesDockOpen());
   btn.setAttribute("aria-expanded", String(filesDockOpen()));
+  const n = convFolders().length;
   const count = $("#filesCount");
-  if (count) {
-    const n = filesDockOpen() ? filesp.items.length : 0;
-    count.hidden = !n;
-    count.textContent = String(n);
-  }
+  count.hidden = !n;
+  count.textContent = String(n);
+  // Plain while the conversation has its own folder only: nothing to look at.
+  count.classList.toggle("soft", n < 2);
 }
 function setFilesDock(open) {
   if (open && dockOpen()) setDock(false);
@@ -5852,69 +5845,25 @@ function setFilesDock(open) {
   filesp.poll = open ? setInterval(() => !document.hidden && refreshFilesPanel(), 4000) : 0;
   if (!open) closeFilePreview();
   applyGitWidth(saved);
-  if (open) refreshFilesPanel(true);
+  if (open) refreshFilesPanel();
   updateFilesButton();
 }
 function closeFilePreview() {
   $("#filesPreview").hidden = true;
   $("#filesPreviewImg").src = "";
 }
-function filesCrumb(label, title, onclick) {
-  const b = el("button", "crumb", label);
-  b.type = "button";
-  if (title) b.title = title;
-  b.onclick = onclick;
-  return b;
-}
-function renderFilesCrumbs() {
-  const box = $("#filesCrumbs");
-  box.replaceChildren();
-  if (filesp.roots.length > 1) {
-    const all = () => {
-      filesp.dir = "";
-      filesp.sub = "";
-      closeFilePreview();
-      refreshFilesPanel();
-    };
-    box.append(filesCrumb(T("files.roots", { n: filesp.roots.length }), "", all));
-    if (!filesp.dir) return;
-    box.append(el("span", "crumb-sep", "/"));
-  }
-  const rootBtn = el("button", "crumb", baseName(filesp.dir) || T("files.root"));
-  rootBtn.type = "button";
-  rootBtn.title = filesp.dir;
-  rootBtn.onclick = () => {
-    filesp.sub = "";
-    refreshFilesPanel();
-  };
-  box.append(rootBtn);
-  const parts = filesp.sub ? filesp.sub.split("/").filter(Boolean) : [];
-  let acc = "";
-  for (const part of parts) {
-    acc = acc ? `${acc}/${part}` : part;
-    const target = acc;
-    box.append(el("span", "crumb-sep", "/"));
-    const b = el("button", "crumb", part);
-    b.type = "button";
-    b.onclick = () => {
-      filesp.sub = target;
-      refreshFilesPanel();
-    };
-    box.append(b);
-  }
-}
 /** Mention a file: by its path in the conversation's own folder, by its full path in another one. */
 function mentionWorkspaceFile(item) {
   const cur = state.current;
   const t = cur && state.terms.get(cur.key);
   if (!t?.alive) return toast(T("file.not_running"), true);
-  const ref = filesp.dir === filesp.main ? item.relPath : item.path;
+  const ref = item.root === filesp.main ? item.relPath : item.path;
   invoke("pty_write", { id: safeKey(t.respawnKey || cur.key), data: `@${ref} ` }).catch(() => {});
   t.term.focus();
 }
 async function previewWorkspaceImage(item) {
   try {
-    const src = await invoke("read_file_preview", { dir: filesp.dir, relPath: item.relPath });
+    const src = await invoke("read_file_preview", { dir: item.root, relPath: item.relPath });
     $("#filesPreviewName").textContent = item.name;
     $("#filesPreviewImg").src = src;
     $("#filesPreview").hidden = false;
@@ -5925,7 +5874,7 @@ async function previewWorkspaceImage(item) {
 async function deleteWorkspaceItem(item) {
   if (!window.confirm(T("files.delete_confirm", { name: item.name }))) return;
   try {
-    await invoke("delete_workspace_file", { dir: filesp.dir, relPath: item.relPath });
+    await invoke("delete_workspace_file", { dir: item.root, relPath: item.relPath });
     refreshFilesPanel();
   } catch (err) {
     toast(String(err), true);
@@ -5933,17 +5882,13 @@ async function deleteWorkspaceItem(item) {
 }
 /** Open a folder of the panel, preview an image in Odesk, or open any other file in its usual app. */
 function openWorkspaceItem(item) {
-  if (item.isDir) {
-    filesp.sub = item.relPath;
-    closeFilePreview();
-    return refreshFilesPanel();
-  }
+  if (item.isDir) return toggleFilesFolder(item.root, item.relPath);
   if (item.kind === "image") return previewWorkspaceImage(item);
   openWorkspaceFileExternally(item);
 }
 /** A file that could run a program (a script, a launcher…) is shown in its folder instead: the agent wrote it. */
 function openWorkspaceFileExternally(item) {
-  invoke("open_workspace_file", { dir: filesp.dir, relPath: item.relPath })
+  invoke("open_workspace_file", { dir: item.root, relPath: item.relPath })
     .then((revealed) => revealed && toast(T("files.revealed_instead")))
     .catch((e) => toast(String(e), true));
 }
@@ -5969,14 +5914,37 @@ function showWorkspaceFileMenu(item, anchor, x, y) {
     y,
   );
 }
-function fileRowEl(item) {
+/** Open or close a folder of the tree, and make it the one files are added to. */
+function toggleFilesFolder(root, rel) {
+  const key = fileKey(root, rel);
+  if (filesp.open.has(key) && filesp.dir === root && filesp.sub === rel) filesp.open.delete(key);
+  else filesp.open.add(key);
+  filesp.dir = root;
+  filesp.sub = rel;
+  closeFilePreview();
+  refreshFilesPanel();
+}
+/** The ▸ of a folder, turned down when it is open; an empty space keeps files aligned with them. */
+function fileTwisty(isOpen) {
+  const t = el("span", `file-twisty${isOpen ? " open" : ""}`);
+  t.append(svgIcon("chevron"));
+  return t;
+}
+function fileRowEl(item, depth) {
   const li = el("li", `file-row kind-${item.kind}`);
+  li.style.setProperty("--depth", depth);
   const main = el("button", "file-main");
   main.type = "button";
   main.title = `${item.name} (${item.mime})`;
   const name = el("span", "file-name", item.name);
   const meta = el("span", "file-meta", item.isDir ? "" : formatFileSize(item.size));
-  main.append(fileTypeIcon(item.kind), name, meta);
+  const isOpen = item.isDir && filesp.open.has(fileKey(item.root, item.relPath));
+  const lead = item.isDir ? fileTwisty(isOpen) : el("span", "file-twisty");
+  main.append(lead, fileTypeIcon(item.kind), name, meta);
+  if (item.isDir) {
+    main.setAttribute("aria-expanded", String(isOpen));
+    li.classList.toggle("sel", filesp.dir === item.root && filesp.sub === item.relPath);
+  }
   main.onclick = () => openWorkspaceItem(item);
   li.oncontextmenu = (e) => {
     e.preventDefault();
@@ -5995,22 +5963,23 @@ function fileRowEl(item) {
   li.append(main, more);
   return li;
 }
-/** One row per folder of the conversation, when it has several. */
+/** A folder of the conversation, at the top of the tree: its name, where it is. */
 function fileRootRowEl(root) {
-  const li = el("li", "file-row kind-folder");
+  const li = el("li", "file-row file-root kind-folder");
+  li.style.setProperty("--depth", 0);
+  li.classList.toggle("sel", filesp.dir === root && !filesp.sub);
   const main = el("button", "file-main");
   main.type = "button";
   main.title = root;
+  const isOpen = filesp.open.has(fileKey(root, ""));
+  main.setAttribute("aria-expanded", String(isOpen));
   main.append(
+    fileTwisty(isOpen),
     fileTypeIcon("folder"),
     el("span", "file-name", baseName(root)),
-    el("span", "file-meta", shortPath(root)),
+    el("span", "file-meta", root === filesp.main ? T("files.own") : shortPath(root)),
   );
-  main.onclick = () => {
-    filesp.dir = root;
-    filesp.sub = "";
-    refreshFilesPanel();
-  };
+  main.onclick = () => toggleFilesFolder(root, "");
   li.oncontextmenu = (e) => {
     e.preventDefault();
     const reveal = () => invoke("reveal_path", { path: root }).catch((err) => toast(String(err), true));
@@ -6019,6 +5988,33 @@ function fileRootRowEl(root) {
   li.append(main);
   return li;
 }
+/** The rows of what folder `key` holds, and of its open folders under them. */
+function fileKidsRows(root, rel, depth, out) {
+  const kids = filesp.kids.get(fileKey(root, rel));
+  if (!kids) return;
+  const note = (text) => {
+    const li = el("li", "hint files-empty file-note", text);
+    li.style.setProperty("--depth", depth);
+    out.push(li);
+  };
+  if (kids.error) return note(kids.error);
+  if (!kids.length) return note(depth === 1 ? T("files.empty") : T("files.empty_dir"));
+  for (const item of kids) {
+    out.push(fileRowEl(item, depth));
+    if (item.isDir && filesp.open.has(fileKey(root, item.relPath))) fileKidsRows(root, item.relPath, depth + 1, out);
+  }
+}
+function renderFilesTree() {
+  const rows = [];
+  for (const root of filesp.roots) {
+    if (root !== filesp.main && rows.length && !rows.some((r) => r.classList.contains("files-sep")))
+      rows.push(el("li", "files-sep", T("files.others")));
+    rows.push(fileRootRowEl(root));
+    if (filesp.open.has(fileKey(root, ""))) fileKidsRows(root, "", 1, rows);
+  }
+  if (!rows.length) rows.push(el("li", "hint files-empty", T("files.no_dir")));
+  $("#filesList").replaceChildren(...rows);
+}
 /** The conversation's folders: its own (where the agent really is), then its extra ones. */
 async function filesRoots() {
   const main = (await conversationDir()) || "";
@@ -6026,51 +6022,46 @@ async function filesRoots() {
   const extra = convFolders().filter((d) => d !== own);
   return { main, roots: [...new Set([main, ...extra].filter(Boolean))] };
 }
-/** Follow the open conversation: back to its own folder when it changed or a folder left it. */
-function syncFilesRoot(main, roots, resetSub) {
-  const moved = main !== filesp.main;
-  filesp.main = main;
-  filesp.roots = roots;
-  if ((resetSub && moved) || (filesp.dir && !roots.includes(filesp.dir)) || (!filesp.dir && roots.length < 2)) {
+/** Follow the open conversation: its own folder opened and picked when it changed; what left it closed. */
+function syncFilesRoot(main, roots) {
+  if (main !== filesp.main) {
+    filesp.open = new Set(main ? [fileKey(main, "")] : []);
     filesp.dir = main;
     filesp.sub = "";
     closeFilePreview();
   }
+  filesp.main = main;
+  filesp.roots = roots;
+  for (const key of filesp.open) if (!roots.includes(key.split("\0")[0])) filesp.open.delete(key);
+  if (!roots.includes(filesp.dir)) {
+    filesp.dir = main;
+    filesp.sub = "";
+  }
 }
-async function refreshFilesPanel(resetSub = false) {
+/** Read every open folder again (only those: a closed one costs nothing), then redraw if anything changed. */
+async function refreshFilesPanel() {
   if (!filesDockOpen()) return;
   const { main, roots } = await filesRoots();
-  syncFilesRoot(main, roots, resetSub);
-  const dir = filesp.dir;
-  renderFilesCrumbs();
-  refreshFilesDriveBar(dir);
-  const list = $("#filesList");
-  if (!dir) {
-    filesp.items = roots.length > 1 ? roots : [];
-    list.replaceChildren(
-      ...(filesp.items.length ? roots.map(fileRootRowEl) : [el("li", "hint files-empty", T("files.no_dir"))]),
-    );
-    return updateFilesButton();
-  }
+  syncFilesRoot(main, roots);
+  refreshFilesDriveBar(filesp.dir);
+  updateFilesButton();
   const seq = ++filesp.seq;
-  try {
-    const items = await invoke("list_workspace_files", {
-      dir,
-      subpath: filesp.sub || null,
-      showHidden: filesp.showHidden,
-    });
-    if (seq !== filesp.seq) return;
-    filesp.items = items || [];
-    if (!filesp.items.length) {
-      list.replaceChildren(el("li", "hint files-empty", T("files.empty")));
-    } else {
-      list.replaceChildren(...filesp.items.map(fileRowEl));
-    }
-    updateFilesButton();
-  } catch (e) {
-    if (seq !== filesp.seq) return;
-    list.replaceChildren(el("li", "hint files-empty", String(e)));
-  }
+  const keys = [...filesp.open];
+  const lists = await Promise.all(
+    keys.map((key) => {
+      const [root, rel] = key.split("\0");
+      return invoke("list_workspace_files", { dir: root, subpath: rel || null, showHidden: filesp.showHidden })
+        .then((items) => (items || []).map((it) => ({ ...it, root })))
+        .catch((e) => ({ error: String(e) }));
+    }),
+  );
+  if (seq !== filesp.seq) return;
+  filesp.kids = new Map(keys.map((k, i) => [k, lists[i]]));
+  // Redrawn every few seconds: only when something changed, or a menu or a hover would be lost.
+  const sig = JSON.stringify([roots, filesp.dir, filesp.sub, keys.sort(), lists]);
+  if (sig === filesp.sig) return;
+  filesp.sig = sig;
+  renderFilesTree();
 }
 $("#filesBtn").onclick = () => setFilesDock(!filesDockOpen());
 $("#filesClose").onclick = () => setFilesDock(false);
@@ -6789,6 +6780,7 @@ function renderDirChoices(box, { cwd, dirs, onChange }) {
 function openDirsPop() {
   const cur = state.current;
   if (!cur || cur.task) return;
+  if (!filesDockOpen()) setFilesDock(true);
   const pop = $("#dirsPop");
   pop.hidden = false;
   const cwd = cur.draft.cwd || cur.session?.cwd || "";
@@ -6801,7 +6793,7 @@ function openDirsPop() {
   const running = !!(cur.session || state.terms.get(cur.key)?.alive);
   $("#popApply").textContent = running ? T("pop.apply") : T("pop.launch");
   renderDirsPop();
-  const rect = $("#dirsBtn").getBoundingClientRect();
+  const rect = $("#filesAddDir").getBoundingClientRect();
   const width = pop.offsetWidth || 380;
   const pad = 12;
   const left = Math.max(pad, Math.min(rect.right - width, window.innerWidth - width - pad));
@@ -7026,7 +7018,7 @@ try {
   /* no drag and drop API: the button still works */
 }
 
-$("#dirsBtn").onclick = () => ($("#dirsPop").hidden ? openDirsPop() : ($("#dirsPop").hidden = true));
+$("#filesAddDir").onclick = () => ($("#dirsPop").hidden ? openDirsPop() : ($("#dirsPop").hidden = true));
 $("#closeDirs").onclick = () => ($("#dirsPop").hidden = true);
 $("#popApply").onclick = async () => {
   const cur = state.current;
@@ -8605,7 +8597,7 @@ function clickedInside(e, ...els) {
 }
 document.addEventListener("click", (e) => {
   if (!e.target.closest(".menu-wrap")) closeMenus();
-  if (!$("#dirsPop").hidden && !clickedInside(e, $("#dirsPop"), $("#dirsBtn"))) $("#dirsPop").hidden = true;
+  if (!$("#dirsPop").hidden && !clickedInside(e, $("#dirsPop"), $("#filesAddDir"))) $("#dirsPop").hidden = true;
   if (hooksState.open && !clickedInside(e, $("#hooksDrawer"), $("#sbHooks"))) {
     hooksState.open = false;
     renderHooksDrawer();
@@ -9242,18 +9234,17 @@ $("#hideSide").onclick = toggleSidebar;
 // while it is shown, or the window could be neither moved nor closed.
 const csdOk = () => /Linux/.test(navigator.userAgent) && !state.wsl;
 /** Between the groups of the conversation's buttons, in the bar under the tabs. */
-const HEAD_SEPS = [el("span", "head-sep"), el("span", "head-sep")];
-// Buttons that go together drawn as one: the folder and its files, Git and its push.
-const HEAD_GROUPS = [el("span", "btn-group"), el("span", "btn-group")];
+const HEAD_SEPS = [el("span", "head-sep")];
+// Buttons that go together drawn as one: the panel's Files and Git, and Git's push.
+const HEAD_GROUPS = [el("span", "btn-group")];
 function syncConvBar() {
   const bar = $("#convBar");
   if (!bar) return;
   const inBar = !!state.prefs.headIcons && document.body.classList.contains("tabs-mode");
   if (inBar) {
     $("#convBarPills").append($("#status"), $("#yoloPill"));
-    HEAD_GROUPS[0].append($("#dirsBtn"), $("#filesBtn"));
-    HEAD_GROUPS[1].append($("#gitBtn"), $("#quickPush"));
-    $("#convBarActions").append($("#instrBtn"), HEAD_SEPS[0], HEAD_GROUPS[0], HEAD_SEPS[1], HEAD_GROUPS[1]);
+    HEAD_GROUPS[0].append($("#filesBtn"), $("#gitBtn"), $("#quickPush"));
+    $("#convBarActions").append($("#instrBtn"), HEAD_SEPS[0], HEAD_GROUPS[0]);
     const cwd = currentCwd();
     const cwdEl = $("#convCwd");
     cwdEl.textContent = cwd ? shortPath(cwd) : "";
@@ -9262,7 +9253,7 @@ function syncConvBar() {
     syncCmdChip();
   } else {
     const ttlWrap = $(".chat-head .ttl-wrap");
-    if (ttlWrap) ttlWrap.after($("#status"), $("#yoloPill"), $("#dirsBtn"), $("#instrBtn"));
+    if (ttlWrap) ttlWrap.after($("#status"), $("#yoloPill"), $("#instrBtn"));
     const addFile = $("#addFileBtn");
     if (addFile) addFile.after($("#filesBtn"), $("#gitBtn"), $("#quickPush"));
     [...HEAD_SEPS, ...HEAD_GROUPS].forEach((s) => s.remove());
