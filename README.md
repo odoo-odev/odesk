@@ -149,7 +149,8 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   le demande (« L'agent veut utiliser ton accès GitHub à l'organisation … », pour une fois ou cette conversation) ; questions d'odev (réponse proposée : « Cette conversation », ou « Une fois » dans les
   réglages ; « Partout » ajoute le domaine à la liste commune), historique (par domaine ou chronologique) et règles ; domaines autorisés
   par espace (`ai.net_allow_<espace>` d'`odev.cfg`) à ajouter ou retirer dans les réglages, chaque changement
-  journalisé. La liste commune (`ai.net_allow`) marque les domaines par défaut d'odev-plugin-ai
+  journalisé. La pastille réseau en bas compte les connexions de la conversation affichée ; grisée, « réseau : non
+  filtré », elle dit que celle-ci passe sans le filtre. La liste commune (`ai.net_allow`) marque les domaines par défaut d'odev-plugin-ai
   (`net_allow_defaults.txt`) : chacun se retire, et **Sync** remet ceux qui manquent, les défauts ajoutés depuis
   l'installation compris.
 - **Tokens GitHub** (si `gh` est installé) : un token fine-grained par organisation, enregistré chiffré par odev

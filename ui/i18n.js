@@ -920,6 +920,9 @@ const I18N = {
     "net.pill_tip": "Sandbox network activity and rules",
     "net.pill": "net: {ok} ok · {blocked} blocked",
     "net.pill_audit": "net: audit ({count})",
+    "net.pill_off": "net: not filtered",
+    "net.pill_off_tip":
+      "This conversation reaches the internet without the network filter. Click to see the conversations that use it",
     "net.drawer_title": "Sandbox network",
     "net.tab_history": "History",
     "net.tab_rules": "Rules",
@@ -2327,6 +2330,9 @@ const I18N = {
     "net.pill_tip": "Activité réseau et règles du sandbox",
     "net.pill": "réseau : {ok} ok · {blocked} bloqués",
     "net.pill_audit": "réseau : audit ({count})",
+    "net.pill_off": "réseau : non filtré",
+    "net.pill_off_tip":
+      "Cette conversation accède à internet sans le filtre réseau. Cliquez pour voir les conversations qui l'utilisent",
     "net.drawer_title": "Réseau du sandbox",
     "net.tab_history": "Historique",
     "net.tab_rules": "Règles",

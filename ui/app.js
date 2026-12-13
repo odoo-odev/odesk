@@ -4046,12 +4046,20 @@ function netPortsCard(id, { session, ports }) {
   }
   return card;
 }
-function netCounts() {
+/** The filtered runs the pill counts: those of the conversation shown (its folder), or every one
+ * when none is shown. null when the conversation shown reaches the internet unfiltered. */
+function netSessionsShown() {
+  const cwd = state.current?.key ? tabCwd(state.current.key) : "";
+  if (!cwd) return [...net.sessions];
+  const here = [...net.sessions].filter(([, s]) => s.session.cwd === cwd);
+  return here.length ? here : null;
+}
+function netCounts(sessions) {
   let ok = 0;
   let blocked = 0;
   let audit = 0;
   let anyAudit = false;
-  for (const [sid, s] of net.sessions) {
+  for (const [sid, s] of sessions) {
     if (s.audit) anyAudit = true;
     for (const ev of s.history) {
       if (ev.kind === "deny") {
@@ -4074,11 +4082,18 @@ function renderNetPill() {
     net.drawerOpen = false;
     return;
   }
-  const { ok, blocked, audit, anyAudit } = netCounts();
-  pill.textContent =
-    anyAudit && !ok && !blocked ? T("net.pill_audit", { count: audit }) : T("net.pill", { ok, blocked });
-  pill.classList.toggle("warn", blocked > 0);
-  pill.classList.toggle("ok", blocked === 0);
+  // Other conversations are filtered, not this one: said, greyed, rather than their figures.
+  const shown = netSessionsShown();
+  const { ok, blocked, audit, anyAudit } = netCounts(shown || []);
+  pill.textContent = !shown
+    ? T("net.pill_off")
+    : anyAudit && !ok && !blocked
+      ? T("net.pill_audit", { count: audit })
+      : T("net.pill", { ok, blocked });
+  pill.title = T(shown ? "net.pill_tip" : "net.pill_off_tip");
+  pill.classList.toggle("off", !shown);
+  pill.classList.toggle("warn", !!shown && blocked > 0);
+  pill.classList.toggle("ok", !!shown && blocked === 0);
   pill.setAttribute("aria-expanded", String(net.drawerOpen));
   if (!pill.onclick) {
     pill.onclick = () => {
@@ -11233,6 +11248,7 @@ function updateStatusbar() {
   const key = state.current?.key || "";
   if (key !== statusKey) {
     statusKey = key;
+    renderNetPill();
     refreshServices();
     refreshTokens();
   }
