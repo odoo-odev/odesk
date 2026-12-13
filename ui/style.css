@@ -4429,7 +4429,8 @@ body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"]::after {
   border-bottom-left-radius: 0;
 }
 .btn-group > .btn:hover,
-.btn-group > .btn:focus-visible {
+.btn-group > .btn:focus-visible,
+.btn-group > .btn[aria-expanded="true"] {
   position: relative;
   z-index: 1;
 }

@@ -4560,10 +4560,27 @@ function updateGitButton() {
   const push = $("#quickPush");
   // A push under way keeps saying so: the header redraws often, and would show "Push" again.
   const busy = ahead.some((f) => pushing.has(f.path));
-  push.hidden = !ahead.length;
-  push.disabled = busy;
+  // Always there in a repository, greyed with nothing to send: the buttons beside it do not move.
+  push.hidden = !repos.length;
+  push.disabled = busy || !ahead.length;
   push.classList.toggle("busy", busy);
+  push.classList.toggle("primary", !!ahead.length);
   if (busy) push.textContent = T("git.pushing");
+  else if (!ahead.length) {
+    push.textContent = T("git.push");
+    push.title = T("git.nothing_to_push");
+  } else if (ahead.length) {
+    const n = ahead.reduce((sum, f) => sum + (f.n || 1), 0);
+    push.textContent =
+      ahead.length > 1
+        ? T("git.push_repos", { n, repos: ahead.length })
+        : ahead[0].n
+          ? T("git.push_n", { n: ahead[0].n })
+          : T("git.publish");
+    push.title = ahead
+      .map((f) => `${shortPath(f.path)}  ${f.publish ? `${f.branch} → origin ` : ""}${f.n ? `↑${f.n}` : ""}`)
+      .join("\n");
+  }
   const changes = repos.reduce((n, p) => n + (gitCache.get(p)?.changes || 0), 0);
   $("#gitBtn").disabled = !repos.length && !dockOpen();
   $("#gitCount").hidden = !changes;
@@ -4918,6 +4935,8 @@ function renderGitHead() {
   push.classList.toggle("primary", !!st.ahead && !busy);
   const readOnly = r?.can_push === false;
   push.disabled = readOnly || gitp.busy || busy;
+  // The header's Push already sends these commits: one Push on screen is enough.
+  push.hidden = !!st.ahead && foldersToPush().some((f) => f.path === gitp.path);
   $("#gitAccess").hidden = !readOnly;
   if (readOnly) $("#gitAccess").textContent = T("git.read_only", { repo: r.slug });
   const staged = st.files.filter((f) => f.staged).length;
@@ -9513,7 +9532,14 @@ const SHORTCUTS = [
   ],
   ["sc.g_conv", "sc.editor", "Ctrl+Alt+E", ["ctrl+alt+e"], ["ctrl+alt+e"], () => openInEditor(curCwd())],
   ["sc.g_conv", "sc.terminal", "Ctrl+Alt+T", ["ctrl+alt+t"], ["ctrl+alt+t"], () => openTerminalIn(curCwd() || PROJECT)],
-  ["sc.g_conv", "sc.push", "Ctrl+Alt+P", ["ctrl+alt+p"], ["ctrl+alt+p"], () => !$("#quickPush").hidden && quickPush()],
+  [
+    "sc.g_conv",
+    "sc.push",
+    "Ctrl+Alt+P",
+    ["ctrl+alt+p"],
+    ["ctrl+alt+p"],
+    () => !$("#quickPush").disabled && quickPush(),
+  ],
   ["sc.g_view", "sc.panel", "Ctrl+J", ["ctrl+j"], ["ctrl+shift+j"], toggleBp],
   ["sc.g_view", "sc.sidebar", "Ctrl+B", ["ctrl+b"], ["ctrl+shift+b"], toggleSidebar],
   ["sc.g_view", "sc.zoom_in", "Ctrl+=", ["ctrl+=", "ctrl++"], ["ctrl+=", "ctrl++"], () => zoomTerminal(1)],
