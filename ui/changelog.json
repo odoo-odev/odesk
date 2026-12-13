@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.34.1",
+    "date": "2026-12-13",
+    "items": [
+      {
+        "en": "The network pill counts the connections of the conversation shown; for a conversation without the network filter it says \"net: not filtered\", greyed, instead of other conversations' figures",
+        "fr": "La pastille réseau compte les connexions de la conversation affichée ; pour une conversation sans filtre réseau, elle indique « réseau : non filtré », grisée, au lieu des chiffres des autres conversations"
+      }
+    ]
+  },
+  {
     "version": "0.34.0",
     "date": "2026-12-13",
     "items": [
