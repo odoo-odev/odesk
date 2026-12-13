@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.33.1",
+    "date": "2026-12-13",
+    "items": [
+      {
+        "en": "Conversation folders: the warning about what the AI can change there is now in red",
+        "fr": "Dossiers de la conversation : l'avertissement sur ce que l'IA peut y modifier est maintenant en rouge"
+      }
+    ]
+  },
+  {
     "version": "0.33.0",
     "date": "2026-12-13",
     "items": [
