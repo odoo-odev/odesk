@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.33.2",
+    "date": "2026-12-13",
+    "items": [
+      {
+        "en": "Conversation folders: the main folder is shown on its own, locked, with the added folders after it",
+        "fr": "Dossiers de la conversation : le dossier principal apparaît à part, verrouillé, suivi des dossiers ajoutés"
+      }
+    ]
+  },
+  {
     "version": "0.33.1",
     "date": "2026-12-13",
     "items": [
