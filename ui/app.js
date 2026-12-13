@@ -3154,8 +3154,8 @@ function updateStatus() {
   // Only an ended session is worth a badge: an open one is running by definition.
   pill.hidden = !t || t.alive || t.deferred;
   if (t) {
-    pill.textContent = t.alive ? T("conv.running") : T("conv.ended");
-    pill.className = `pill ${t.alive ? "ok" : "off"}`;
+    pill.textContent = t.alive ? T("conv.running") : t.starting ? T("conv.starting") : T("conv.ended");
+    pill.className = `pill ${t.alive || t.starting ? "ok" : "off"}`;
   }
   updateStatusbar();
 }
@@ -3508,6 +3508,8 @@ async function spawnPrepared(key, cur, t) {
   const folders = [cwd, ...dirs];
   const preScan = cur.draft?.preScan;
   const preMatched = preScan && wizScanSig(preScan.paths) === wizScanSig(folders);
+  // The scan can take a while on big folders: say so rather than leave an empty terminal.
+  if (!preMatched) t.term.write(`\x1b[90m${T("term.checking")}\x1b[0m\r\n`);
   if (preMatched) {
     secrets.reports.set(key, preScan.report);
     if (preScan.allowed) run.draft.allowSecrets = true;
@@ -3526,6 +3528,7 @@ async function spawnPrepared(key, cur, t) {
   const report = secrets.reports.get(key);
   writeScanOutcome(t, report, !!run.draft.allowSecrets);
   const scannedDirs = report?.status === "clean" || report?.status === "findings" ? report.scanned || [] : [];
+  t.term.write(`\x1b[90m${T("term.starting")}\x1b[0m\r\n`);
   // The built-in odev ai launch, or the user's own command for this folder (Settings → Advanced).
   const line = isDefaultLauncher(cur)
     ? await call("pty_spawn", {
@@ -3589,12 +3592,15 @@ async function launchOnce(cur, background) {
     t.term.write(`\x1b[90m${T("term.deferred")}\x1b[0m\r\n`);
     return;
   }
+  t.starting = true;
+  updateStatus();
   try {
     await spawnPrepared(key, cur, t);
   } catch (e) {
     t.term.write(`\x1b[31m${T("term.odev_failed")}\x1b[0m\r\n`);
     if (e) t.term.write(`\x1b[31m${String(e?.message || e)}\x1b[0m\r\n`);
   }
+  t.starting = false;
   if (state.current?.key !== key) return;
   updateStatus();
   $("#relaunch").disabled = false;
@@ -9216,8 +9222,8 @@ function syncConvBar() {
     );
     const cwd = currentCwd();
     const cwdEl = $("#convCwd");
-    const cmd = state.current && state.terms.get(state.current.key)?.launchCmd;
     cwdEl.textContent = cwd ? shortPath(cwd) : "";
+    const cmd = state.current && state.terms.get(state.current.key)?.launchCmd;
     cwdEl.title = cmd ? `${cwd || ""}\n${cmd}`.trim() : cwd || "";
     cwdEl.hidden = !cwd;
   } else {
