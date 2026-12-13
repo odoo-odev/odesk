@@ -5849,6 +5849,7 @@ function updateFilesButton() {
   btn.classList.toggle("active", filesDockOpen());
   btn.setAttribute("aria-expanded", String(filesDockOpen()));
   const n = convFolders().length;
+  $(".lbl", btn).textContent = T(n > 1 ? "files.btn_other" : "files.btn_one");
   const count = $("#filesCount");
   count.hidden = !n;
   count.textContent = String(n);

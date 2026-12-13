@@ -6316,7 +6316,7 @@ body.resizing-v .bp-body {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 8px 4px 12px;
+  padding: 3px 11px 3px 12px;
   border-bottom: 1px solid var(--line);
 }
 .files-bar-lbl {
@@ -6489,6 +6489,19 @@ body.resizing-v .bp-body {
   width: 22px;
   height: 22px;
   font-size: 11px;
+}
+.icon-btn.xs .i {
+  width: 14px;
+  height: 14px;
+}
+/* Its + lines up with the panel's header buttons above it. */
+.files-bar .icon-btn {
+  width: 26px;
+  height: 26px;
+}
+.files-bar .icon-btn .i {
+  width: 16px;
+  height: 16px;
 }
 .files-panel.drop-over {
   outline: 2px dashed var(--accent);
