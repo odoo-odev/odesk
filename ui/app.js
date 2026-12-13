@@ -4910,7 +4910,7 @@ function renderGitHead() {
   const st = gitp.status;
   $(".git-target").hidden = !st;
   if (!st) {
-    $("#gitCommit").disabled = $("#gitPush").disabled = true;
+    $("#gitCommit").disabled = $("#gitPush").disabled = $("#gitPull").disabled = true;
     return;
   }
   $("#gitRoot").textContent = baseName(st.root);
@@ -4937,6 +4937,10 @@ function renderGitHead() {
   push.disabled = readOnly || gitp.busy || busy;
   // The header's Push already sends these commits: one Push on screen is enough.
   push.hidden = !!st.ahead && foldersToPush().some((f) => f.path === gitp.path);
+  const pull = $("#gitPull");
+  pull.hidden = !st.behind;
+  pull.textContent = T("git.pull_n", { n: st.behind });
+  pull.disabled = gitp.busy;
   $("#gitAccess").hidden = !readOnly;
   if (readOnly) $("#gitAccess").textContent = T("git.read_only", { repo: r.slug });
   const staged = st.files.filter((f) => f.staged).length;
@@ -5271,7 +5275,17 @@ async function gitRun(cmd, extra = {}) {
 $("#gitWtSel").onchange = (e) => switchWorktree(e.target.value);
 $("#gitWtClean").onclick = cleanWorktrees;
 $("#gitOut").onclick = $("#prOut").onclick = () => showBp("out");
-const GIT_CMDS = { git_commit: "git commit -F -", git_push: "git push", git_fetch: "git fetch --prune" };
+const GIT_CMDS = {
+  git_commit: "git commit -F -",
+  git_push: "git push",
+  git_fetch: "git fetch --prune",
+  git_pull: "git pull --ff-only",
+};
+const FIX_PROMPTS = {
+  git_commit: "git.fix_prompt_commit",
+  git_push: "git.fix_prompt_push",
+  git_pull: "git.fix_prompt_pull",
+};
 /** The open conversation, when it runs and works in the repository at `path`: the one that can
  * fix what went wrong there. */
 function fixTarget(path) {
@@ -5310,7 +5324,7 @@ async function askAiToFix(cmd, path, output) {
     return toastError(e);
   }
   const id = safeKey(target.t.respawnKey || target.cur.key);
-  const prompt = T(cmd === "git_commit" ? "git.fix_prompt_commit" : "git.fix_prompt_push", { file });
+  const prompt = T(FIX_PROMPTS[cmd], { file });
   await invoke("pty_write", { id, data: prompt }).catch(() => {});
   setTimeout(() => invoke("pty_write", { id, data: "\r" }).catch(() => {}), 150);
   target.t.term.focus();
@@ -6542,6 +6556,7 @@ async function switchBranch(path, branch) {
   updateGitButton();
 }
 $("#gitPush").onclick = () => gitRun("git_push");
+$("#gitPull").onclick = () => gitRun("git_pull");
 $("#gitCommit").onclick = async () => {
   const st = gitp.status;
   if (st && !st.files.some((f) => f.staged) && st.files.length) {

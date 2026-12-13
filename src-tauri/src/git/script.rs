@@ -138,7 +138,7 @@ pub(super) fn pr_line(path: &str, pr: &Pr) -> Result<String, String> {
     pr_create(&root, pr)
 }
 
-/// The shell line of `cmd` (`git_commit`, `git_push`, `git_fetch`) for the repository of
+/// The shell line of `cmd` (`git_commit`, `git_push`, `git_fetch`, `git_pull`) for the repository of
 /// `path`; `message` is the commit's.
 pub(super) fn line(path: &str, cmd: &str, message: &str) -> Result<String, String> {
     let root = root_of(path)?;
@@ -149,6 +149,8 @@ pub(super) fn line(path: &str, cmd: &str, message: &str) -> Result<String, Strin
         "git_commit" => commit(&root, message),
         "git_push" => push(&root),
         "git_fetch" => Ok(host_git(&["fetch", "--prune"])),
+        // Fast-forward only: a pull never merges nor rebases on its own, it fails instead.
+        "git_pull" => Ok(host_git(&["pull", "--ff-only"])),
         other => Err(format!("Unknown git command: {other}")),
     }
 }

@@ -160,6 +160,7 @@ fn write_git_log_in(repo: &Path, cmd: &str, output: &str) -> Result<PathBuf, Str
     let name = match cmd {
         "git_commit" => "commit-error.log",
         "git_push" => "push-error.log",
+        "git_pull" => "pull-error.log",
         _ => return Err(format!("Commande inconnue : {cmd}")),
     };
     let dir = git_dir(repo)

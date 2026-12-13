@@ -637,7 +637,7 @@ pub async fn git_push(path: String) -> GitRun {
     .unwrap_or_else(|e| GitRun::fail(e.to_string()))
 }
 
-/// The shell line the Output panel runs for `cmd` (`git_commit`, `git_push`, `git_fetch`):
+/// The shell line the Output panel runs for `cmd` (`git_commit`, `git_push`, `git_fetch`, `git_pull`):
 /// written here so it follows the rules of every git command (see [`script`]).
 #[tauri::command]
 pub async fn git_script(

@@ -90,7 +90,7 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   une commande, sinon dans un nouveau, sur l'ordinateur et avec les droits de l'utilisateur, hors du sandbox de la
   conversation (un `git push` que l'agent ne peut pas faire, par exemple).
 - **Contrôle de source** : changements (un bouton par fichier supprime un nouveau fichier ou annule ses
-  modifications, après confirmation), diff, commit, push, pull request (titre et description écrits par l'IA depuis
+  modifications, après confirmation), diff, commit, push, pull (**⤓ Pull** quand il y a des commits à récupérer, en avance rapide seulement : rien n'est fusionné tout seul), pull request (titre et description écrits par l'IA depuis
   les commits de la branche, via `odev ai --headless`), changement de branche (un clic sur son nom : branches locales
   ou seulement sur GitHub ; les modifications non commitées suivent, après confirmation), worktrees (le bouton
   **Nettoyer…** retire, après confirmation, les copies qui ne perdent rien : aucune modification et déjà envoyées sur le
@@ -112,9 +112,9 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   - Les lectures (état, diff, historique) et le commit, hooks compris, tournent dans bwrap (Linux) ou sandbox-exec
     (macOS) : ils voient le dépôt, le système et les outils du PATH, mais pas le reste du dossier personnel (clés,
     tokens, réglages d'Odesk). Ils n'écrivent que dans le dépôt et le cache de pre-commit.
-  - Fetch et push ont besoin des identifiants de l'utilisateur, donc ils tournent dehors, sans hooks. Le hook
+  - Fetch, pull et push ont besoin des identifiants de l'utilisateur, donc ils tournent dehors, sans hooks. Le hook
     `pre-push` est lancé avant, dans le sandbox, et un échec annule le push.
-  - Quand un commit ou un push échoue, le bouton **Demander à l'IA de corriger** confie l'erreur à la conversation
+  - Quand un commit, un pull ou un push échoue, le bouton **Demander à l'IA de corriger** confie l'erreur à la conversation
     ouverte (si elle travaille dans ce dépôt) : la sortie est enregistrée dans `.git/odesk/` (jamais commitée) et
     l'IA reçoit la consigne de la lire et de corriger la cause : elle refait le commit, mais ne pousse pas (elle ne
     le peut pas depuis son sandbox) ; on repousse depuis Odesk.

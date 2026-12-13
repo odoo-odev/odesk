@@ -1187,6 +1187,11 @@ const I18N = {
     "git.fix_sent": "Sent to the conversation: the AI reads the error and fixes it.",
     "git.fix_prompt_commit":
       "The commit failed. Read what git said in @{file}, fix the cause, then make the commit again.",
+    "git.pull_n": "⤓ Pull ({n})",
+    "git.pull_tip":
+      "Get the commits sent online since then. Your own commits and changes are kept: when both sides changed, nothing is touched and the AI can sort it out.",
+    "git.fix_prompt_pull":
+      "Getting the new commits failed (git pull --ff-only). Read what git said in @{file}. The online commits are already fetched: bring the branch up to date with its upstream, keeping every local commit and change (rebase onto it, resolving conflicts), and tell me what you did. Do not pull or push: you cannot from here.",
     "git.fix_prompt_push":
       "The push failed. Read what git said in @{file} and fix the cause, committing the fix if it needs one. Do not push: you cannot from here, I push again from Odesk once it is fixed.",
     "git.read_only":
@@ -1399,6 +1404,7 @@ const I18N = {
     "hist.git_commit": "git commit",
     "hist.git_push": "git push",
     "hist.git_fetch": "git fetch",
+    "hist.git_pull": "git pull",
     "hist.commit_msg": "AI commit message",
     "hist.pr_text": "AI pull request text",
     "pr.ai": "⚡ Write with AI",
@@ -2612,6 +2618,11 @@ const I18N = {
     "git.fix_sent": "Envoyé à la conversation : l'IA lit l'erreur et la corrige.",
     "git.fix_prompt_commit":
       "Le commit a échoué. Lis ce que git a répondu dans @{file}, corrige la cause, puis refais le commit.",
+    "git.pull_n": "⤓ Pull ({n})",
+    "git.pull_tip":
+      "Récupère les commits envoyés en ligne depuis. Vos commits et modifications sont gardés : si les deux côtés ont changé, rien n'est touché et l'IA peut s'en charger.",
+    "git.fix_prompt_pull":
+      "La récupération des nouveaux commits a échoué (git pull --ff-only). Lis ce que git a répondu dans @{file}. Les commits en ligne sont déjà récupérés : mets la branche à jour avec son upstream en gardant chaque commit et modification locale (rebase dessus, en résolvant les conflits), et dis-moi ce que tu as fait. Ne fais ni pull ni push : tu ne peux pas d'ici.",
     "git.fix_prompt_push":
       "Le push a échoué. Lis ce que git a répondu dans @{file} et corrige la cause, en commitant la correction s'il en faut une. Ne pousse pas : tu ne peux pas d'ici, je repousse depuis Odesk une fois corrigé.",
     "git.read_only":
@@ -2826,6 +2837,7 @@ const I18N = {
     "hist.git_commit": "git commit",
     "hist.git_push": "git push",
     "hist.git_fetch": "git fetch",
+    "hist.git_pull": "git pull",
     "hist.commit_msg": "Message de commit IA",
     "hist.pr_text": "Texte de pull request IA",
     "pr.ai": "⚡ Écrire avec l'IA",
