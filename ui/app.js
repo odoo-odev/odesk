@@ -9393,7 +9393,7 @@ $$(".win-resize [data-dir]").forEach(
 );
 const currentCwd = () => state.current?.session?.cwd || state.current?.draft?.cwd || "";
 const usable = (sel) => !$(sel).hidden && !$(sel).disabled;
-$("#headNew").onclick = (e) => (e.shiftKey ? quickCreate() : openWizard());
+$("#headNew").onclick = (e) => (e.shiftKey || e.ctrlKey || e.metaKey ? quickCreate() : openWizard());
 $("#headNew").onauxclick = (e) => e.button === 1 && quickCreate();
 for (const id of ["#headNewMore", "#newConvMore"])
   $(id).onclick = (e) => {

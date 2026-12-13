@@ -15,7 +15,7 @@ const I18N = {
     "ui.open_tabs": "Tabs",
     "ui.head_icons": "Icons in the header",
     "ui.head_icons_sub": "New conversation and menu as icons, as in GNOME Console; tabs on their own row.",
-    "head.new_tip": "New conversation (Ctrl+N) · Shift+click: same settings (Ctrl+Alt+N)",
+    "head.new_tip": "New conversation (Ctrl+N) · Ctrl+click: same settings (Ctrl+Alt+N)",
     "head.quick_new": "Quick new (same settings)",
     "head.new_more": "Other ways to start…",
     "head.menu": "Main menu",
@@ -1413,7 +1413,7 @@ const I18N = {
     "ui.head_icons": "Icônes dans la barre du haut",
     "ui.head_icons_sub":
       "Nouvelle conversation, vue d'ensemble et menu en icônes, comme GNOME Console ; les onglets sur leur propre ligne.",
-    "head.new_tip": "Nouvelle conversation (Ctrl+N) · Maj+clic : mêmes réglages (Ctrl+Alt+N)",
+    "head.new_tip": "Nouvelle conversation (Ctrl+N) · Ctrl+clic : mêmes réglages (Ctrl+Alt+N)",
     "head.quick_new": "Nouvelle rapide (mêmes réglages)",
     "head.new_more": "Autres façons de démarrer…",
     "head.menu": "Menu principal",
