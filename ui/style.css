@@ -6357,6 +6357,10 @@ body.resizing-v .bp-body {
   outline-offset: -4px;
   background: color-mix(in srgb, var(--accent) 6%, var(--panel));
 }
+/* The folders' access warning: what the AI may change there is a risk, said in red. */
+p.hint.dirs-warn {
+  color: var(--danger);
+}
 .wiz-warn {
   margin: 0 0 8px;
   padding: 7px 10px;
