@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.33.5",
+    "date": "2026-12-13",
+    "items": [
+      {
+        "en": "The command that started a conversation reads as in a terminal: the folder it ran in first, then the command, with a Copy button that copies both; its button is named after the program (odev ai…) instead of the folder",
+        "fr": "La commande qui a démarré une conversation se lit comme dans un terminal : d'abord son dossier, puis la commande, avec un bouton Copier qui copie les deux ; son bouton porte le nom du programme (odev ai…) au lieu du dossier"
+      }
+    ]
+  },
+  {
     "version": "0.33.4",
     "date": "2026-12-13",
     "items": [
