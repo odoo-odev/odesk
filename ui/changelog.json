@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.33.4",
+    "date": "2026-12-13",
+    "items": [
+      {
+        "en": "Run in a terminal: the command goes to the terminal already open in that folder when it is free, instead of a new one each time",
+        "fr": "Exécuter dans un terminal : la commande va dans le terminal déjà ouvert dans ce dossier s'il est libre, au lieu d'un nouveau à chaque fois"
+      }
+    ]
+  },
+  {
     "version": "0.33.3",
     "date": "2026-12-13",
     "items": [
