@@ -9251,17 +9251,35 @@ function syncConvBar() {
   bar.hidden = !inBar || !state.current || wiz.active;
   if (bar.hidden) $("#convCmdBox").hidden = true;
 }
+/** The command line a terminal was started with, apart from the folder it ran in: the backend
+ * returns them as "folder $ command". */
+function splitLaunch(launch) {
+  const at = launch.indexOf(" $ ");
+  return at < 0 ? { dir: "", line: launch } : { dir: launch.slice(0, at), line: launch.slice(at + 3) };
+}
+/** A path as the shell reads it: quoted only when it has to be. */
+const shellArg = (s) => (/^[\w@%+=:,./~-]+$/.test(s) ? s : `'${s.replace(/'/g, "'\\''")}'`);
 /** The program that started the open conversation (odev ai, sarang…), next to its folder: a
  * click shows its whole command line, one option per line, to check what was run. */
 function syncCmdChip() {
   const cmd = (state.current && state.terms.get(state.current.key)?.launchCmd) || "";
   const chip = $("#convCmd");
-  const words = shellWords(cmd);
+  const words = shellWords(splitLaunch(cmd).line);
   chip.hidden = !words.length;
   chip.textContent = words[0] === "odev" && words[1] === "ai" ? "odev ai" : (words[0] || "").split("/").pop();
+  if ($("#convCmdBox").dataset.cmd !== cmd || !words.length) closeCmdBox();
   chip.setAttribute("aria-expanded", String(!$("#convCmdBox").hidden));
-  if ($("#convCmdBox").dataset.cmd !== cmd) $("#convCmdBox").hidden = true;
-  if (!words.length) $("#convCmdBox").hidden = true;
+}
+/** Hide the command, and give the keyboard back to the terminal rather than leave the chip
+ * looking selected. */
+function closeCmdBox(refocus) {
+  const box = $("#convCmdBox");
+  if (box.hidden) return;
+  box.hidden = true;
+  $("#convCmd").setAttribute("aria-expanded", "false");
+  $("#convCmd").blur();
+  const t = refocus && state.terms.get(state.current?.key);
+  if (t) focusTerm(t);
 }
 /** Split a command line as the shell would, for display only: quotes kept out, one word each. */
 function shellWords(line) {
@@ -9282,24 +9300,46 @@ function commandLines(cmd) {
   });
   const [prog = "", ...rest] = lines;
   const head = /^odev$/.test(prog) && rest[0] === "ai" ? `${prog} ${rest.shift()}` : prog;
-  return [head, ...rest].join(" \\\n  ");
+  return [head, ...rest].join(" \\\n    ");
+}
+/** The command as typed in a terminal: a prompt, the cd into its folder, then the command. */
+function shellBlock(dir, line) {
+  const pre = el("pre", "cmd-shell");
+  const prompt = (text) => pre.append(el("span", "ps", "$ "), `${text}\n`);
+  if (dir) prompt(`cd ${shellArg(dir)}`);
+  prompt(commandLines(line));
+  return pre;
 }
 $("#convCmd").onclick = () => {
   const box = $("#convCmdBox");
   const cmd = state.terms.get(state.current?.key)?.launchCmd || "";
-  if (!box.hidden || !cmd) {
-    box.hidden = true;
-    return syncCmdChip();
-  }
-  const copy = el("button", "btn sm", T("term.copy"));
+  if (!box.hidden || !cmd) return closeCmdBox(true);
+  const { dir, line } = splitLaunch(cmd);
+  const copy = el("button", "btn sm cmd-copy");
   copy.type = "button";
-  copy.onclick = () => copyText(cmd, T("cmd.copied"));
+  copy.append(svgIcon("copy"), el("span", "", T("term.copy")));
+  copy.onclick = async () => {
+    await copyText(dir ? `cd ${shellArg(dir)} && ${line}` : line);
+    copy.replaceChildren(svgIcon("tick"), el("span", "", T("cmd.copied")));
+    setTimeout(() => copy.replaceChildren(svgIcon("copy"), el("span", "", T("term.copy"))), 1500);
+  };
+  const close = el("button", "icon-btn");
+  close.type = "button";
+  close.title = T("task.close");
+  close.setAttribute("aria-label", T("task.close"));
+  close.append(svgIcon("close"));
+  close.onclick = () => closeCmdBox(true);
   const head = el("div", "row");
-  head.append(el("b", "", T("cmd.title")), el("span", "grow"), copy);
-  box.replaceChildren(head, el("pre", "mono", commandLines(cmd)));
+  head.append(el("b", "", T("cmd.title")), el("span", "grow"), close);
+  const shell = el("div", "cmd-shell-wrap");
+  shell.append(shellBlock(dir, line), copy);
+  box.replaceChildren(head, shell);
   box.dataset.cmd = cmd;
   box.hidden = false;
   syncCmdChip();
+};
+$("#convCmdBox").onkeydown = (e) => {
+  if (e.key === "Escape") closeCmdBox(true);
 };
 function applyHeadLayout() {
   const on = !!state.prefs.headIcons;

@@ -4504,14 +4504,47 @@ body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"]::after {
 .cmd-box[hidden] {
   display: none;
 }
-.cmd-box pre {
-  margin: 6px 0 0;
+.cmd-box .icon-btn {
+  width: 24px;
+  height: 24px;
+}
+/* Shown as in a terminal, whatever the theme: the user may paste it in one. */
+.cmd-shell-wrap {
+  position: relative;
+  margin-top: 6px;
+}
+.cmd-shell {
+  margin: 0;
   max-height: 40vh;
   overflow: auto;
+  padding: 10px 14px;
+  padding-right: 96px;
+  background: #0c0c0e;
+  color: #e6e6e6;
+  border: 1px solid #2a2a2e;
+  border-radius: 6px;
+  font: 0.8rem/1.55 var(--f-mono);
   white-space: pre-wrap;
-  word-break: break-all;
+  overflow-wrap: anywhere;
   user-select: text;
   -webkit-user-select: text;
+}
+.cmd-shell .ps {
+  color: #7ee787;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.cmd-copy {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.cmd-copy .i {
+  width: 13px;
+  height: 13px;
 }
 .conv-bar-pills,
 .conv-bar-actions {

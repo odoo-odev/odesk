@@ -319,7 +319,7 @@ const I18N = {
     "term.starting": "Starting the AI…",
     "cmd.tip": "Show the command that started this conversation",
     "cmd.title": "Command used to start this conversation",
-    "cmd.copied": "Command copied",
+    "cmd.copied": "Copied",
     "task.close": "Close",
     "task.close_aria": "Close the task",
 
@@ -1717,7 +1717,7 @@ const I18N = {
     "term.starting": "Démarrage de l'IA…",
     "cmd.tip": "Voir la commande qui a démarré cette conversation",
     "cmd.title": "Commande utilisée pour démarrer cette conversation",
-    "cmd.copied": "Commande copiée",
+    "cmd.copied": "Copiée",
     "task.close": "Fermer",
     "task.close_aria": "Fermer la tâche",
     "head.none": "Aucune conversation ouverte",
