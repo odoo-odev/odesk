@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.35.0",
+    "date": "2026-12-13",
+    "items": [
+      {
+        "en": "The Files panel shows the conversation's folders as a tree, opened in place; its own folder first, the added ones below. The + above them adds or removes folders: the Folders button is gone, and Files tells how many folders the AI can open",
+        "fr": "Le panneau Fichiers montre les dossiers de la conversation en arbre, dépliés sur place ; son dossier d'abord, ceux ajoutés en dessous. Le + au-dessus en ajoute ou en retire : le bouton Dossiers disparaît, et Fichiers indique combien de dossiers l'IA peut ouvrir"
+      },
+      {
+        "en": "Files, Git and Push stay in place: the side panel opens under them, and Push is always there, greyed when there is nothing to send",
+        "fr": "Fichiers, Git et Push ne bougent plus : le panneau latéral s'ouvre en dessous, et Push est toujours là, grisé quand il n'y a rien à envoyer"
+      },
+      {
+        "en": "Ctrl+click on + starts a conversation with the same settings as the open one",
+        "fr": "Ctrl+clic sur + ouvre une conversation avec les mêmes réglages que celle ouverte"
+      },
+      {
+        "en": "The status bar shows the version of the open conversation's AI only (all of them in its tooltip), and its check marks are aligned",
+        "fr": "La barre d'état ne montre que la version de l'IA de la conversation ouverte (toutes dans son infobulle), et ses coches sont alignées"
+      }
+    ]
+  },
+  {
     "version": "0.34.2",
     "date": "2026-12-13",
     "items": [
