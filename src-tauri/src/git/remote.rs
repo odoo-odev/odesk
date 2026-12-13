@@ -23,6 +23,8 @@ pub struct GitRemote {
     pub slug: Option<String>,
     /// `None` when unknown (no gh, not GitHub, offline).
     pub can_push: Option<bool>,
+    /// The repository's page, `https://host/owner/repo`, for any host (GitHub, Forgejo…).
+    pub web_url: Option<String>,
 }
 
 /// `https://user:token@host/path` → `https://host/path`.
@@ -65,6 +67,11 @@ pub(super) fn host_slug(url: &str) -> Option<(String, String)> {
     let (owner, repo) = path.split_once('/')?;
     (!host.is_empty() && valid_segment(owner) && valid_segment(repo))
         .then(|| (host.to_ascii_lowercase(), format!("{owner}/{repo}")))
+}
+
+/// `https://host/owner/repo` of a remote URL, ssh or https; `None` for a local path.
+pub(super) fn web_url(url: &str) -> Option<String> {
+    host_slug(url).map(|(host, slug)| format!("https://{host}/{slug}"))
 }
 
 /// The host of a URL or `host[:port]`, lowercased: `https://git.x.be:3000/` → `git.x.be`.
@@ -124,6 +131,7 @@ pub(super) fn remote(root: &Path) -> GitRemote {
     }
     let slug = github_slug(&url);
     GitRemote {
+        web_url: web_url(&url),
         url: Some(strip_credentials(&url)),
         can_push: slug.as_deref().and_then(can_push),
         slug,
@@ -133,6 +141,23 @@ pub(super) fn remote(root: &Path) -> GitRemote {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn web_urls() {
+        assert_eq!(
+            web_url("git@github.com:odoo-ps/psbe-a.git").as_deref(),
+            Some("https://github.com/odoo-ps/psbe-a")
+        );
+        assert_eq!(
+            web_url("https://x:tok@git.soez.be/o/r.git").as_deref(),
+            Some("https://git.soez.be/o/r")
+        );
+        assert_eq!(
+            web_url("ssh://git@git.soez.be:2222/o/r.git").as_deref(),
+            Some("https://git.soez.be/o/r")
+        );
+        assert_eq!(web_url("/srv/git/r.git"), None);
+    }
 
     #[test]
     fn parses_github_slugs() {

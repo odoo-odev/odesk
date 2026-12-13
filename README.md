@@ -69,7 +69,7 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   navigateur demande d'ouvrir Odesk. Désactivé, le réglage n'apparaît pas et le lien `odesk://task` est ignoré. Linux
   seulement pour l'instant.
 - **Une seule fenêtre** : lancer Odesk alors qu'il est déjà ouvert ramène sa fenêtre au lieu d'en ouvrir une seconde.
-- **Terminal intégré** qui lance `odev ai`, donc le sandbox bwrap / seatbelt d'odev ; dossiers ajoutés par conversation (le **+** du panneau Fichiers : le dossier principal, verrouillé, puis ceux ajoutés ; un clic droit ou le **⋯** d'un dossier ajouté le retire ; le bouton **Dossiers** en donne le nombre) ; une nouvelle conversation, l'analyse et le scaffold d'une tâche acceptent des documents (PDF,
+- **Terminal intégré** qui lance `odev ai`, donc le sandbox bwrap / seatbelt d'odev ; dossiers ajoutés par conversation (le **+** du panneau Fichiers : le dossier principal, verrouillé, puis ceux ajoutés ; un clic droit ou le **⋯** d'un dossier ajouté le retire, ou ouvre la page de son dépôt (GitHub, Forgejo…) ; le bouton **Dossiers** en donne le nombre) ; une nouvelle conversation, l'analyse et le scaffold d'une tâche acceptent des documents (PDF,
   captures…), copiés hors du dossier de travail (pas de risque de les commiter) et ouverts à l'agent (`-d`), gardés avec
   la conversation (une relance les rouvre) et supprimés après 30 jours sans usage. Une description copiée depuis Odoo est signalée dans l'assistant, avec le n° de la tâche quand le
   navigateur le donne (Chrome), et odev la lit sans appui sur Entrée.

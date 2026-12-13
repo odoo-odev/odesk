@@ -674,6 +674,8 @@ const I18N = {
     "files.folders": "Folders the AI can open",
     "files.add_dir": "Add or remove folders",
     "files.remove_dir": "Remove from the conversation",
+    "files.repo_page": "Open the repository page",
+    "files.repo_page_none": "This folder is not linked to an online repository (GitHub, Forgejo…).",
     "files.remove_dir_project": "Remove from the project's folders…",
     "files.remove_dir_confirm":
       "The AI will no longer open “{name}”. It restarts to take it into account; the conversation goes on.",
@@ -2078,6 +2080,8 @@ const I18N = {
     "files.folders": "Dossiers que l'IA peut ouvrir",
     "files.add_dir": "Ajouter ou retirer des dossiers",
     "files.remove_dir": "Retirer de la conversation",
+    "files.repo_page": "Ouvrir la page du dépôt",
+    "files.repo_page_none": "Ce dossier n'est lié à aucun dépôt en ligne (GitHub, Forgejo…).",
     "files.remove_dir_project": "Retirer des dossiers du projet…",
     "files.remove_dir_confirm":
       "L'IA n'ouvrira plus « {name} ». Elle redémarre pour en tenir compte ; la conversation continue.",

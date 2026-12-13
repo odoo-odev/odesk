@@ -6030,10 +6030,17 @@ function fileRootMenu(root) {
   const own = root !== filesp.main && !project && state.current?.draft?.dirs?.includes(root);
   return [
     [T("files.reveal"), "", reveal, "folder"],
+    gitCache.get(root) !== null && [T("files.repo_page"), "", () => openRepoPage(root), "external"],
     (own || project) && "-",
     own && [T("files.remove_dir"), "", () => removeConvDir(root), "close", true],
     project && [T("files.remove_dir_project"), "", () => openProjectSettings(project), "sliders"],
   ];
+}
+/** Open the online page (GitHub, Forgejo…) of the repository holding `dir`, if it has one. */
+async function openRepoPage(dir) {
+  const r = await invoke("git_remote", { path: dir }).catch(() => null);
+  if (!r?.web_url) return toast(T("files.repo_page_none"), true);
+  openUrl(r.web_url, dir).catch((err) => toastError(err));
 }
 /** Take `dir` out of the conversation's folders; a running AI restarts to stop seeing it. */
 async function removeConvDir(dir) {
