@@ -6001,11 +6001,47 @@ function fileRootRowEl(root) {
   main.onclick = () => toggleFilesFolder(root, "");
   li.oncontextmenu = (e) => {
     e.preventDefault();
-    const reveal = () => invoke("reveal_path", { path: root }).catch((err) => toast(String(err), true));
-    showMenu([[T("files.reveal"), "", reveal, "folder"]], null, e.clientX, e.clientY);
+    showMenu(fileRootMenu(root), null, e.clientX, e.clientY);
   };
-  li.append(main);
+  const more = el("button", "icon-btn xs file-more");
+  more.type = "button";
+  more.append(icon("more"));
+  more.title = T("files.more");
+  more.setAttribute("aria-haspopup", "menu");
+  more.onclick = (e) => {
+    e.stopPropagation();
+    showMenu(fileRootMenu(root), more);
+  };
+  li.append(main, more);
   return li;
+}
+/** The project folder whose settings give the conversation folder `dir`, if any. */
+function projectOwningDir(dir) {
+  const cwd = state.current?.draft?.cwd || state.current?.session?.cwd || curCwd();
+  if (!cwd) return "";
+  const owners = Object.entries(state.prefs.projectDirs || {});
+  return owners.find(([p, dirs]) => (cwd === p || cwd.startsWith(`${p}/`)) && dirs.includes(dir))?.[0] || "";
+}
+/** A folder of the tree: show it; an added one can also leave the conversation, or its project. */
+function fileRootMenu(root) {
+  const reveal = () => invoke("reveal_path", { path: root }).catch((err) => toast(String(err), true));
+  const project = root !== filesp.main && projectOwningDir(root);
+  const own = root !== filesp.main && !project && state.current?.draft?.dirs?.includes(root);
+  return [
+    [T("files.reveal"), "", reveal, "folder"],
+    (own || project) && "-",
+    own && [T("files.remove_dir"), "", () => removeConvDir(root), "close", true],
+    project && [T("files.remove_dir_project"), "", () => openProjectSettings(project), "sliders"],
+  ];
+}
+/** Take `dir` out of the conversation's folders; a running AI restarts to stop seeing it. */
+async function removeConvDir(dir) {
+  const cur = state.current;
+  if (!cur) return;
+  const running = !!(cur.session || state.terms.get(cur.key)?.alive);
+  if (running && !window.confirm(T("files.remove_dir_confirm", { name: baseName(dir) }))) return;
+  await applyConvDirs(cur.draft.dirs.filter((d) => d !== dir));
+  refreshFilesPanel();
 }
 /** The rows of what folder `key` holds, and of its open folders under them. */
 function fileKidsRows(root, rel, depth, out) {
@@ -7039,10 +7075,14 @@ try {
 
 $("#filesAddDir").onclick = () => ($("#dirsPop").hidden ? openDirsPop() : ($("#dirsPop").hidden = true));
 $("#closeDirs").onclick = () => ($("#dirsPop").hidden = true);
-$("#popApply").onclick = async () => {
-  const cur = state.current;
+$("#popApply").onclick = () => {
   $("#dirsPop").hidden = true;
-  cur.draft.dirs = [...popDirs.dirs];
+  return applyConvDirs(popDirs.dirs);
+};
+/** Give the open conversation these other folders, saved, and (re)start it with them. */
+async function applyConvDirs(dirs) {
+  const cur = state.current;
+  cur.draft.dirs = [...dirs];
   if (cur.session) {
     const s = { dirs: cur.draft.dirs, model: cur.draft.model, yolo: !!cur.draft.yolo, net: cur.draft.net || "" };
     await call("set_conv_settings", { id: cur.session.id, settings: s });
@@ -7053,7 +7093,7 @@ $("#popApply").onclick = async () => {
   } else {
     await launch();
   }
-};
+}
 
 // ------------------------------------------------------------------ new conversation wizard
 // One screen per mode: a conversation (working folder, other folders, first message), or a demo

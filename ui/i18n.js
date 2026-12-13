@@ -672,6 +672,10 @@ const I18N = {
     "files.empty_dir": "Empty folder",
     "files.folders": "Folders the AI can open",
     "files.add_dir": "Add or remove folders",
+    "files.remove_dir": "Remove from the conversation",
+    "files.remove_dir_project": "Remove from the project's folders…",
+    "files.remove_dir_confirm":
+      "The AI will no longer open “{name}”. It restarts to take it into account; the conversation goes on.",
     "files.own": "working folder",
     "files.others": "Other folders",
     "files.no_dir": "No folder for this conversation.",
@@ -2071,6 +2075,10 @@ const I18N = {
     "files.empty_dir": "Dossier vide",
     "files.folders": "Dossiers que l'IA peut ouvrir",
     "files.add_dir": "Ajouter ou retirer des dossiers",
+    "files.remove_dir": "Retirer de la conversation",
+    "files.remove_dir_project": "Retirer des dossiers du projet…",
+    "files.remove_dir_confirm":
+      "L'IA n'ouvrira plus « {name} ». Elle redémarre pour en tenir compte ; la conversation continue.",
     "files.own": "dossier de travail",
     "files.others": "Autres dossiers",
     "files.no_dir": "Aucun dossier pour cette conversation.",
