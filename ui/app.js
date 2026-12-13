@@ -10754,7 +10754,26 @@ const servicesState = {
   list: [],
   open: false,
   seq: 0,
+  // Each service's icon, by port and name: a data: URL, null when it has none, a promise while read.
+  icons: new Map(),
 };
+
+/** The icon of a service, read once (see favicon.rs); the drawer redraws when it arrives. */
+function serviceIcon(svc) {
+  const id = `${svc.port}:${svc.name}`;
+  const known = servicesState.icons.get(id);
+  if (known !== undefined) return typeof known === "string" ? known : null;
+  servicesState.icons.set(
+    id,
+    invoke("service_icon", { port: svc.port })
+      .catch(() => null)
+      .then((url) => {
+        servicesState.icons.set(id, url || null);
+        if (url) renderServicesDrawer();
+      }),
+  );
+  return null;
+}
 
 function servicesDrawerEl() {
   let d = $("#servicesDrawer");
@@ -10814,7 +10833,9 @@ function serviceRow(svc) {
   const url = `http://localhost:${svc.port}`;
   const row = el("div", "svc-row");
   const info = el("div", "svc-info");
-  info.append(el("span", "svc-dot"), el("span", "svc-name", svc.name), el("span", "svc-url mono", url));
+  const icon = serviceIcon(svc);
+  const mark = icon ? Object.assign(el("img", "svc-icon"), { src: icon, alt: "" }) : el("span", "svc-dot");
+  info.append(mark, el("span", "svc-name", svc.name), el("span", "svc-url mono", url));
   const text = el("div", "svc-text");
   text.append(info, serviceOrigin(svc));
 

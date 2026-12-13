@@ -6,6 +6,7 @@ mod audit;
 mod bookmarklet;
 mod clip;
 mod config;
+mod favicon;
 mod feeder;
 mod files;
 mod gates;
@@ -263,6 +264,7 @@ pub fn run() {
             pty::pty_cwd,
             pty::pty_idle_cwd,
             pty::pty_listening_ports,
+            favicon::service_icon,
             git::git_info,
             git::git_repos_in,
             git::git_refused,

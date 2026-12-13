@@ -5752,7 +5752,7 @@ body.resizing-v .bp-body {
   min-width: 0;
 }
 .svc-origin {
-  padding: 0 0 0 15px;
+  padding: 0 0 0 24px;
   border: 0;
   background: none;
   color: var(--muted);
@@ -5770,11 +5770,19 @@ body.resizing-v .bp-body {
   color: var(--accent);
   text-decoration: underline;
 }
+/* The dot and the service's icon take the same room: the line under them stays aligned. */
 .svc-dot {
   width: 7px;
   height: 7px;
+  margin: 0 4.5px;
   border-radius: 50%;
   background: var(--ok);
+  flex: 0 0 auto;
+}
+.svc-icon {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
   flex: 0 0 auto;
 }
 .svc-name {
