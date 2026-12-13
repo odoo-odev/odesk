@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.37.0",
+    "date": "2026-12-13",
+    "items": [
+      {
+        "en": "Source control has a Pull button when there are new commits online: it gets them without touching your own work, and if both sides changed, the AI can sort it out",
+        "fr": "Le contrôle de source a un bouton Pull quand il y a de nouveaux commits en ligne : il les récupère sans toucher à votre travail, et si les deux côtés ont changé, l'IA peut s'en charger"
+      }
+    ]
+  },
+  {
     "version": "0.36.0",
     "date": "2026-12-13",
     "items": [
