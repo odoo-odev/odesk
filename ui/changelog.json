@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.35.1",
+    "date": "2026-12-13",
+    "items": [
+      {
+        "en": "An added folder leaves the conversation from its ⋯ in the Files panel (or a right click); one that comes with the project opens the project's settings to remove it there",
+        "fr": "Un dossier ajouté se retire de la conversation par son ⋯ dans le panneau Fichiers (ou un clic droit) ; celui qui vient du projet ouvre les réglages du projet pour l'y retirer"
+      },
+      {
+        "en": "The button that opens the panel is now called Folder or Folders, after how many the AI can open, and its + is lined up with the buttons above it",
+        "fr": "Le bouton qui ouvre le panneau s'appelle maintenant Dossier ou Dossiers, selon combien l'IA peut en ouvrir, et son + est aligné avec les boutons au-dessus"
+      }
+    ]
+  },
+  {
     "version": "0.35.0",
     "date": "2026-12-13",
     "items": [
