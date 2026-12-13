@@ -3051,8 +3051,13 @@ function focusTerm(t) {
   else t.term.scrollToLine(Math.min(t.scrollLine, t.term.buffer.active.baseY));
   t.fit.fit();
   t.term.refresh(0, t.term.rows - 1);
-  if (t.term.textarea) t.term.textarea.focus({ preventScroll: true });
-  else t.term.focus();
+  focusKeepScroll(t.term);
+}
+/** xterm's focus() lets WebKitGTK scroll the viewport to its top, where the helper textarea sits:
+ * a terminal read higher up (a selection, say) jumped away from what the user was looking at. */
+function focusKeepScroll(term) {
+  if (term.textarea) term.textarea.focus({ preventScroll: true });
+  else term.focus();
 }
 
 /** Shown from a tab, Ctrl+Tab or elsewhere: the list follows, as VS Code's explorer does. */
@@ -5542,8 +5547,7 @@ function hideBp() {
     cur.fit.fit();
     if (atBottom) cur.term.scrollToBottom();
     else if (savedLine != null) cur.term.scrollToLine(Math.min(savedLine, cur.term.buffer.active.baseY));
-    if (cur.term.textarea) cur.term.textarea.focus({ preventScroll: true });
-    else cur.term.focus();
+    focusKeepScroll(cur.term);
   });
 }
 const toggleBp = () => (bpOpen() ? hideBp() : showBp());
@@ -8702,7 +8706,7 @@ new MutationObserver((changes) => {
     } else if (o.hidden && overlayFocus.has(o)) {
       const back = overlayFocus.get(o);
       overlayFocus.delete(o);
-      if (back?.isConnected) back.focus();
+      if (back?.isConnected) back.focus({ preventScroll: true });
       refocusTerm();
     }
   }
@@ -9557,7 +9561,8 @@ function refocusTerm() {
   requestAnimationFrame(() => {
     const a = document.activeElement;
     if ((a && a !== document.body) || !$("#palette").hidden || $$(".overlay").some((o) => !o.hidden)) return;
-    state.terms.get(state.current?.key)?.term.focus();
+    const t = state.terms.get(state.current?.key);
+    if (t) focusKeepScroll(t.term);
   });
 }
 /** For xterm's attachCustomKeyEventHandler: false keeps an app shortcut from reaching the shell. */
