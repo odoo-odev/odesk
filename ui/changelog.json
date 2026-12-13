@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.33.0",
+    "date": "2026-12-13",
+    "items": [
+      {
+        "en": "Beside a conversation's folder, a button named after the program that started it shows the whole command, one option per line, ready to copy",
+        "fr": "À côté du dossier d'une conversation, un bouton au nom du programme qui l'a démarrée montre la commande complète, une option par ligne, prête à copier"
+      },
+      {
+        "en": "Starting a conversation no longer shows an empty screen marked \"ended\": it says it checks the folders, then that the AI starts",
+        "fr": "Au démarrage d'une conversation, plus d'écran vide marqué « terminé » : il indique la vérification des dossiers, puis le démarrage de l'IA"
+      }
+    ]
+  },
+  {
     "version": "0.32.1",
     "date": "2026-12-12",
     "items": [
