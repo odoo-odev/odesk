@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.36.0",
+    "date": "2026-12-13",
+    "items": [
+      {
+        "en": "The ⋯ menu of a folder in the Files panel opens the online page of its repository (GitHub, Forgejo…)",
+        "fr": "Le menu ⋯ d'un dossier du panneau Fichiers ouvre la page en ligne de son dépôt (GitHub, Forgejo…)"
+      }
+    ]
+  },
+  {
     "version": "0.35.1",
     "date": "2026-12-13",
     "items": [
