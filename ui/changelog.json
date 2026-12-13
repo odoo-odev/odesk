@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.34.0",
+    "date": "2026-12-13",
+    "items": [
+      {
+        "en": "Running services show each site's icon (an Odoo server, its own) instead of the same green dot",
+        "fr": "Les services actifs montrent l'icône de chaque site (celle d'Odoo pour un serveur Odoo) au lieu du même point vert"
+      },
+      {
+        "en": "A server started in a terminal of the bottom panel is listed as \"In a terminal: <folder>\" instead of \"From: ~\"; a click shows that terminal",
+        "fr": "Un serveur lancé dans un terminal du panneau du bas est indiqué « Dans un terminal : <dossier> » au lieu de « Depuis : ~ » ; un clic affiche ce terminal"
+      }
+    ]
+  },
+  {
     "version": "0.33.5",
     "date": "2026-12-13",
     "items": [
