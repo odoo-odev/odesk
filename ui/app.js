@@ -6755,9 +6755,10 @@ function openDirsPop() {
   const pop = $("#dirsPop");
   pop.hidden = false;
   const cwd = cur.draft.cwd || cur.session?.cwd || "";
-  const cwdEl = $("#popCwd");
-  cwdEl.textContent = cwd && !isStandaloneCwd(cwd) ? shortPath(cwd) : T("pop.no_workspace");
-  cwdEl.title = cwd || T("pop.no_workspace");
+  // The conversation's own folder stands apart, always open: only the other folders can change.
+  const own = cwd && !isStandaloneCwd(cwd);
+  $("#popMainName").textContent = own ? baseName(cwd) : T("pop.no_workspace");
+  $("#popCwd").textContent = own ? shortPath(cwd) : "";
   popDirs.dirs = [...cur.draft.dirs];
   popDirs.initial = dirsSig(popDirs.dirs);
   const running = !!(cur.session || state.terms.get(cur.key)?.alive);

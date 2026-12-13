@@ -920,10 +920,15 @@
       <div class="row between pop-top">
         <div class="pop-head">
           <h3 data-i18n="pop.title">Conversation folders</h3>
-          <div class="pop-cwd mono" id="popCwd"></div>
         </div>
         <button class="icon-btn sm" id="closeDirs" aria-label="Close" data-i18n-aria="set.close">✕</button>
       </div>
+      <p class="pop-label" data-i18n="pop.cwd">Main folder</p>
+      <div class="choice main-dir" id="popMain" title="Always open: the conversation works in it" data-i18n-title="pop.main_tip">
+        <b id="popMainName"></b>
+        <small id="popCwd"></small>
+      </div>
+      <p class="pop-label" data-i18n="pop.dirs">Other folders the AI can open</p>
       <p class="hint dirs-warn" data-i18n="dirs.hint">The AI can read and change the files in them, as in its working folder.</p>
       <div class="choices" id="popDirs"></div>
       <div id="popDirRisk" class="stack"></div>

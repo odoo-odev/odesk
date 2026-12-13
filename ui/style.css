@@ -980,12 +980,24 @@ body.starting #profileSwitch {
   flex-direction: column;
   gap: 2px;
 }
-.popover .pop-cwd {
-  font-size: 0.74rem;
+.popover .pop-label {
+  margin: 10px 0 4px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
   color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+.choice.main-dir {
+  cursor: default;
+  background: var(--surface-2);
+}
+.choice.main-dir:hover {
+  border-color: var(--line);
+}
+.choice.main-dir b::before {
+  content: "🔒 ";
+  font-size: 0.8em;
 }
 .popover .choices {
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
