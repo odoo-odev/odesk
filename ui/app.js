@@ -9805,16 +9805,18 @@ async function statusVersions(force) {
 function renderVersions() {
   if (!versions) return;
   const agents = versions.agents || {};
-  const agent = state.current?.session?.agent || (state.current?.session && "claude");
+  // A conversation just started has no session yet: its tab still knows which AI it runs.
+  const agent = state.current?.key && agentOf(state.current.key);
   // The CLI's name and version, not the model's: "Claude 2.1" read as a model.
-  const shown = agent && agents[agent] ? [agent] : Object.keys(agents);
-  const parts = [
-    versions.os,
-    versions.odev && `odev ${versions.odev}`,
-    ...shown.map((a) => `${AGENT_LABEL[a] || a} ${agents[a]}`),
-    `Desk ${versions.desk}`,
-  ];
-  $("#sbVersions").textContent = parts.filter(Boolean).join(" · ");
+  const label = (a) => `${AGENT_LABEL[a] || a} ${agents[a]}`;
+  const line = (list) =>
+    [versions.os, versions.odev && `odev ${versions.odev}`, ...list.map(label), `Desk ${versions.desk}`]
+      .filter(Boolean)
+      .join(" · ");
+  // Without a conversation, every AI would not fit: they are in the tooltip.
+  const pill = $("#sbVersions");
+  pill.textContent = line(agent && agents[agent] ? [agent] : []);
+  pill.title = `${T("sb.versions_tip")}\n${line(Object.keys(agents)).replaceAll(" · ", "\n")}`;
 }
 // ------------------------------------------------------------------ folders of a project
 // Right-click on a folder → Project folders: other folders every conversation working there
