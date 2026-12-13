@@ -16,6 +16,8 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   **Supprimer** (clic droit ou ⋮ sur une conversation) la retire de la liste, après confirmation, quelle que soit son
   IA ; « Annuler » la fait revenir. Ses fichiers restent où l'IA les a écrits.
   La barre d'état indique la dernière activité de la conversation ouverte (« il y a 5 min », date exacte au survol).
+  À côté du dossier, un bouton au nom du programme qui l'a démarrée (`odev ai`, `sarang`…) montre la commande complète,
+  une option par ligne, avec « Copier ». Pendant la vérification des dossiers, avant le démarrage, le terminal le dit.
   Une nouvelle conversation démarre avec l'IA choisie pour son dossier (Réglages du projet), sinon celle de son espace,
   sinon la dernière lancée dans son espace : Antigravity pour un espace perso, Claude pour le travail, par exemple.
   **Palette** (Ctrl+P, Ctrl+Shift+P dans le terminal) : onglets, conversations, dossiers (« Nouvelle conversation dans … »,

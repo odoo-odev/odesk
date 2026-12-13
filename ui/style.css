@@ -4427,6 +4427,39 @@ body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"]::after {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.conv-cmd {
+  flex: none;
+  font-size: 0.72rem;
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.conv-cmd:hover,
+.conv-cmd[aria-expanded="true"] {
+  color: var(--fg);
+  border-color: var(--accent);
+}
+.cmd-box {
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 0.8rem;
+}
+.cmd-box[hidden] {
+  display: none;
+}
+.cmd-box pre {
+  margin: 6px 0 0;
+  max-height: 40vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: text;
+  -webkit-user-select: text;
+}
 .conv-bar-pills,
 .conv-bar-actions {
   display: inline-flex;

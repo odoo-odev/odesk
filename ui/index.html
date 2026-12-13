@@ -348,10 +348,20 @@
           <div class="chat-main">
             <div class="conv-bar" id="convBar" hidden>
               <span class="conv-cwd mono" id="convCwd"></span>
+              <button
+                type="button"
+                class="conv-cmd mono"
+                id="convCmd"
+                hidden
+                aria-expanded="false"
+                title="Show the command that started this conversation"
+                data-i18n-title="cmd.tip"
+              ></button>
               <span class="conv-bar-pills" id="convBarPills"></span>
               <span class="grow"></span>
               <span class="conv-bar-actions" id="convBarActions"></span>
             </div>
+            <div class="cmd-box" id="convCmdBox" hidden></div>
             <div class="sec-gate" id="termSecGate" role="alert" hidden></div>
             <div class="terms" id="terms">
               <div class="empty" id="empty">

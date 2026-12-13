@@ -9223,9 +9223,9 @@ function syncConvBar() {
     const cwd = currentCwd();
     const cwdEl = $("#convCwd");
     cwdEl.textContent = cwd ? shortPath(cwd) : "";
-    const cmd = state.current && state.terms.get(state.current.key)?.launchCmd;
-    cwdEl.title = cmd ? `${cwd || ""}\n${cmd}`.trim() : cwd || "";
+    cwdEl.title = cwd || "";
     cwdEl.hidden = !cwd;
+    syncCmdChip();
   } else {
     const ttlWrap = $(".chat-head .ttl-wrap");
     if (ttlWrap) ttlWrap.after($("#status"), $("#yoloPill"), $("#dirsBtn"), $("#instrBtn"));
@@ -9234,7 +9234,58 @@ function syncConvBar() {
     HEAD_SEPS.forEach((s) => s.remove());
   }
   bar.hidden = !inBar || !state.current || wiz.active;
+  if (bar.hidden) $("#convCmdBox").hidden = true;
 }
+/** The program that started the open conversation (odev ai, sarang…), next to its folder: a
+ * click shows its whole command line, one option per line, to check what was run. */
+function syncCmdChip() {
+  const cmd = (state.current && state.terms.get(state.current.key)?.launchCmd) || "";
+  const chip = $("#convCmd");
+  const words = shellWords(cmd);
+  chip.hidden = !words.length;
+  chip.textContent = words[0] === "odev" && words[1] === "ai" ? "odev ai" : (words[0] || "").split("/").pop();
+  chip.setAttribute("aria-expanded", String(!$("#convCmdBox").hidden));
+  if ($("#convCmdBox").dataset.cmd !== cmd) $("#convCmdBox").hidden = true;
+  if (!words.length) $("#convCmdBox").hidden = true;
+}
+/** Split a command line as the shell would, for display only: quotes kept out, one word each. */
+function shellWords(line) {
+  return [...line.matchAll(/'((?:[^']|'\\'')*)'|"((?:[^"\\]|\\.)*)"|(\S+)/g)].map((m) =>
+    m[1] !== undefined ? m[1].replace(/'\\''/g, "'") : (m[2] ?? m[3]),
+  );
+}
+/** The command line, an option and its value on one line each, ready to read or copy. */
+function commandLines(cmd) {
+  const words = cmd.match(/'(?:[^']|'\\'')*'|"(?:[^"\\]|\\.)*"|\S+/g) || [];
+  const lines = [];
+  // A word after an option is its value, except the last one: the message, after a switch like -y.
+  words.forEach((w, i) => {
+    const last = lines.at(-1);
+    const joins = /^-/.test(last || "") && !last.includes(" ") && !/^-/.test(w) && i < words.length - 1;
+    if (joins) lines[lines.length - 1] = `${last} ${w}`;
+    else lines.push(w);
+  });
+  const [prog = "", ...rest] = lines;
+  const head = /^odev$/.test(prog) && rest[0] === "ai" ? `${prog} ${rest.shift()}` : prog;
+  return [head, ...rest].join(" \\\n  ");
+}
+$("#convCmd").onclick = () => {
+  const box = $("#convCmdBox");
+  const cmd = state.terms.get(state.current?.key)?.launchCmd || "";
+  if (!box.hidden || !cmd) {
+    box.hidden = true;
+    return syncCmdChip();
+  }
+  const copy = el("button", "btn sm", T("term.copy"));
+  copy.type = "button";
+  copy.onclick = () => copyText(cmd, T("cmd.copied"));
+  const head = el("div", "row");
+  head.append(el("b", "", T("cmd.title")), el("span", "grow"), copy);
+  box.replaceChildren(head, el("pre", "mono", commandLines(cmd)));
+  box.dataset.cmd = cmd;
+  box.hidden = false;
+  syncCmdChip();
+};
 function applyHeadLayout() {
   const on = !!state.prefs.headIcons;
   const csd = on && csdOk() && $("#setup").hidden;
