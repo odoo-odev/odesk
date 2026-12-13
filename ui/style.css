@@ -4391,8 +4391,8 @@ body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"]::after {
     var(--surface) var(--r)
   );
 }
-/* The conversation's buttons in three groups, each named in words: what the AI sees (Folders,
-   Instructions), its files, then Git with Push joined to it. */
+/* The conversation's buttons, each named in words: Instructions, then Folders joined to Files,
+   then Git joined to Push. */
 .chat-head .btn .lbl,
 .conv-bar .btn .lbl {
   font-size: inherit;
@@ -4406,14 +4406,55 @@ body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"]::after {
   margin: 0 4px;
   background: var(--line);
 }
-#gitBtn:has(+ #quickPush:not([hidden])) {
+.btn-group {
+  display: inline-flex;
+  align-items: stretch;
+}
+.btn-group > .btn:has(~ .btn:not([hidden])) {
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
 }
-#gitBtn + #quickPush {
-  margin-left: -5px;
+/* The shared edge is one line: the second button's border sits on the first one's. */
+.btn-group > .btn:not([hidden]) ~ .btn {
+  margin-left: -1px;
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
+}
+.btn-group > .btn:hover,
+.btn-group > .btn:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+/* What a button opens, at a glance: a caret for a pop-up (Folders, Instructions), a small panel
+   for a side panel (Files, Git), lit while that panel is open. */
+.conv-bar-actions .btn[aria-haspopup="dialog"]::after,
+.chat-head .btn[aria-haspopup="dialog"]::after {
+  content: "▾";
+  margin-left: 1px;
+  font-size: 0.75em;
+  opacity: 0.6;
+}
+.conv-bar-actions .btn[aria-expanded]::after,
+.chat-head .btn[aria-expanded]::after {
+  content: "";
+  display: inline-block;
+  vertical-align: -1px;
+  width: 10px;
+  height: 8px;
+  margin-left: 3px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  box-shadow: inset -3px 0 0 currentColor;
+  opacity: 0.55;
+}
+.conv-bar-actions .btn[aria-expanded="true"],
+.chat-head .btn[aria-expanded="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.conv-bar-actions .btn[aria-expanded="true"]::after,
+.chat-head .btn[aria-expanded="true"]::after {
+  opacity: 1;
 }
 #gitBtn .bi {
   display: inline-grid;

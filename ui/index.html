@@ -273,21 +273,14 @@
             class="btn sm"
             id="filesBtn"
             disabled
-            aria-haspopup="dialog"
+            aria-expanded="false"
             title="Files of the conversation's folder"
             data-i18n-title="files.tip"
           >
             <span class="bi" data-icon="file"></span><span class="lbl" data-i18n="files.btn">Files</span>
             <span class="count" id="filesCount" hidden></span>
           </button>
-          <button
-            class="btn sm"
-            id="gitBtn"
-            disabled
-            aria-haspopup="dialog"
-            title="Source control (Ctrl+Shift+G)"
-            data-i18n-title="git.tip"
-          >
+          <button class="btn sm" id="gitBtn" disabled aria-expanded="false" title="Source control (Ctrl+Shift+G)" data-i18n-title="git.tip">
             <span class="bi" data-icon="branch"></span><span class="lbl" data-i18n="git.btn">Git</span>
             <span class="count warn" id="gitCount" hidden></span>
           </button>

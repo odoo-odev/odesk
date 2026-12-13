@@ -4528,6 +4528,7 @@ const foldersToPush = () =>
 /** Repositories being pushed, from the header or the panel: both Push buttons say so. */
 const pushing = new Set();
 function updateGitButton() {
+  $("#gitBtn").setAttribute("aria-expanded", String(dockOpen()));
   fetchGitInfo(convFolders(), () => {
     updateGitButton();
     if (dockOpen() && gitp.conv) gitRefresh();
@@ -9206,21 +9207,17 @@ $("#hideSide").onclick = toggleSidebar;
 const csdOk = () => /Linux/.test(navigator.userAgent) && !state.wsl;
 /** Between the groups of the conversation's buttons, in the bar under the tabs. */
 const HEAD_SEPS = [el("span", "head-sep"), el("span", "head-sep")];
+// Buttons that go together drawn as one: the folder and its files, Git and its push.
+const HEAD_GROUPS = [el("span", "btn-group"), el("span", "btn-group")];
 function syncConvBar() {
   const bar = $("#convBar");
   if (!bar) return;
   const inBar = !!state.prefs.headIcons && document.body.classList.contains("tabs-mode");
   if (inBar) {
     $("#convBarPills").append($("#status"), $("#yoloPill"));
-    $("#convBarActions").append(
-      $("#dirsBtn"),
-      $("#instrBtn"),
-      HEAD_SEPS[0],
-      $("#filesBtn"),
-      HEAD_SEPS[1],
-      $("#gitBtn"),
-      $("#quickPush"),
-    );
+    HEAD_GROUPS[0].append($("#dirsBtn"), $("#filesBtn"));
+    HEAD_GROUPS[1].append($("#gitBtn"), $("#quickPush"));
+    $("#convBarActions").append($("#instrBtn"), HEAD_SEPS[0], HEAD_GROUPS[0], HEAD_SEPS[1], HEAD_GROUPS[1]);
     const cwd = currentCwd();
     const cwdEl = $("#convCwd");
     cwdEl.textContent = cwd ? shortPath(cwd) : "";
@@ -9232,7 +9229,7 @@ function syncConvBar() {
     if (ttlWrap) ttlWrap.after($("#status"), $("#yoloPill"), $("#dirsBtn"), $("#instrBtn"));
     const addFile = $("#addFileBtn");
     if (addFile) addFile.after($("#filesBtn"), $("#gitBtn"), $("#quickPush"));
-    HEAD_SEPS.forEach((s) => s.remove());
+    [...HEAD_SEPS, ...HEAD_GROUPS].forEach((s) => s.remove());
   }
   bar.hidden = !inBar || !state.current || wiz.active;
   if (bar.hidden) $("#convCmdBox").hidden = true;
