@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.33.3",
+    "date": "2026-12-13",
+    "items": [
+      {
+        "en": "Conversation buttons: Instructions first, then Folders with Files, and Git with Push, each pair drawn as one; a caret marks a pop-up, a small panel a side panel",
+        "fr": "Boutons de la conversation : Consignes d'abord, puis Dossiers avec Fichiers, et Git avec Push, chaque paire d'un seul tenant ; un chevron signale une fenêtre, un petit panneau un panneau latéral"
+      }
+    ]
+  },
+  {
     "version": "0.33.2",
     "date": "2026-12-13",
     "items": [
