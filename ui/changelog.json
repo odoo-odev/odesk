@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.34.2",
+    "date": "2026-12-13",
+    "items": [
+      {
+        "en": "Running a selected command in a terminal no longer sends the conversation back to its top: it stays where you were reading, your selection with it",
+        "fr": "Lancer une commande sélectionnée dans un terminal ne renvoie plus la conversation tout en haut : elle reste là où vous lisiez, avec votre sélection"
+      }
+    ]
+  },
+  {
     "version": "0.34.1",
     "date": "2026-12-13",
     "items": [
