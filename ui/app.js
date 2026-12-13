@@ -10787,6 +10787,17 @@ function renderServicesPill() {
 /** Which conversation a service runs in: a link to it when it is not the one shown. */
 function serviceOrigin(svc) {
   if (svc.key && svc.key === state.current?.key) return el("span", "svc-origin", T("svc.this_conv"));
+  if (svc.shell) {
+    const link = el("button", "svc-origin link", T("svc.in_terminal", { folder: baseName(svc.cwd) }));
+    link.title = T("svc.go_terminal");
+    link.onclick = () => {
+      servicesState.open = false;
+      renderServicesDrawer();
+      renderServicesPill();
+      showBp(svc.shell);
+    };
+    return link;
+  }
   if (!svc.key) return el("span", "svc-origin", svc.cwd ? T("svc.in_folder", { folder: baseName(svc.cwd) }) : "");
   const link = el("button", "svc-origin link", T("svc.in_conv", { title: titleOf(svc.key) }));
   link.title = T("svc.go_conv");
@@ -10865,6 +10876,17 @@ function liveKeyIn(cwd) {
   return "";
 }
 
+/** A port listening in one of Odesk's terminals: a conversation's, or a terminal of the bottom
+ * panel (a shell, Output), which is no conversation and is named by its folder. */
+function terminalService(s) {
+  const base = { port: s.port, name: s.name || "service", pid: s.pid, key: "", cwd: "" };
+  const shell = bp.terms.find((t) => t.key === s.id);
+  if (shell) return { ...base, shell: shell.key, cwd: shell.cwd || "" };
+  const known =
+    sessionOf(s.id) || state.tasks.some((x) => x.key === s.id) || state.pendingNew.some((x) => x.key === s.id);
+  return known ? { ...base, key: s.id, cwd: tabCwd(s.id) } : base;
+}
+
 /** Services of every open conversation, not only the one shown: a server started in one stays reachable. */
 async function refreshServices() {
   const seq = ++servicesState.seq;
@@ -10883,10 +10905,7 @@ async function refreshServices() {
     try {
       const found = await invoke("pty_listening_ports");
       if (seq !== servicesState.seq) return;
-      for (const s of Array.isArray(found) ? found : []) {
-        const key = s.id || "";
-        byPort.set(s.port, { port: s.port, name: s.name || "service", pid: s.pid, key, cwd: tabCwd(key) });
-      }
+      for (const s of Array.isArray(found) ? found : []) byPort.set(s.port, terminalService(s));
     } catch {
       /* ignore */
     }
