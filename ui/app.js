@@ -2298,6 +2298,9 @@ function syncPrefControls() {
     $$("[data-val]", w).forEach((b) => b.setAttribute("aria-checked", b.dataset.val === val));
   });
   $("#activeOnly")?.setAttribute("aria-pressed", String(!!state.prefs.activeOnly));
+  // Here, not with the launchers: the field sits on the Interface tab, which never renders them.
+  // Not even shown until `odesk --bookmarklet on`.
+  $("#bookmarkletField").hidden = !state.bookmarkletOk;
   renderProjectsDirSetting();
   refreshWizDriveStatus();
   if (state.defaultProjectsDir === undefined) {
@@ -9261,8 +9264,6 @@ function renderLaunchers() {
   $("#prefYolo").checked = !!state.prefs.allowYolo;
   // Not even shown until the command line authorized yolo.
   $("#advYoloCard").hidden = !state.yoloOk;
-  // The browser button too, until `odesk --bookmarklet on`.
-  $("#bookmarkletField").hidden = !state.bookmarkletOk;
   renderLaunchPreview();
 }
 function renderLaunchPreview() {
