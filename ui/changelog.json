@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.37.2",
+    "date": "2026-12-14",
+    "items": [
+      {
+        "en": "A conversation's database can no longer be kept when it ends: a copy filled by the AI could later act with your rights outside its safe space. Each conversation now works on a throw-away copy",
+        "fr": "La base d'une conversation ne peut plus être gardée à la fin : une copie remplie par l'IA pourrait ensuite agir avec vos droits hors de son espace protégé. Chaque conversation travaille désormais sur une copie jetable"
+      }
+    ]
+  },
+  {
     "version": "0.37.1",
     "date": "2026-12-14",
     "items": [
