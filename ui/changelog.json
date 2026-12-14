@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.37.1",
+    "date": "2026-12-14",
+    "items": [
+      {
+        "en": "Odoo tasks in one click: once turned on, its button now shows in Settings > Interface right away (it used to need a visit to Advanced first)",
+        "fr": "Tâches Odoo en un clic : une fois activé, son bouton apparaît tout de suite dans Réglages > Interface (il fallait d'abord passer par Avancé)"
+      }
+    ]
+  },
+  {
     "version": "0.37.0",
     "date": "2026-12-13",
     "items": [
