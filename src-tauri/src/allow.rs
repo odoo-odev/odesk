@@ -31,9 +31,19 @@ fn split(list: &str) -> Vec<String> {
         .collect()
 }
 
-/// A host or `*.host` pattern: letters, digits, dots and dashes, nothing a comma-separated
-/// config value or a shell could take for something else.
+/// A host or `*.host` pattern, with a port when odev asked about one (`host:8443`): letters,
+/// digits, dots and dashes, nothing a comma-separated config value or a shell could take for
+/// something else.
 fn valid_host(host: &str) -> bool {
+    let host = match host.rsplit_once(':') {
+        Some((name, port))
+            if !name.starts_with("*.") && port.parse::<u16>().is_ok_and(|p| p > 0) =>
+        {
+            name
+        }
+        Some(_) => return false,
+        None => host,
+    };
     let name = host.strip_prefix("*.").unwrap_or(host);
     !name.is_empty()
         && name.len() <= 253
@@ -285,6 +295,11 @@ mod tests {
         assert!(!valid_host("*.*.com"));
         assert!(!valid_host("https://a.com"));
         assert!(!valid_host("-a.com"));
+        assert!(valid_host("db.example.com:5432"));
+        assert!(!valid_host("*.example.com:5432"));
+        assert!(!valid_host("a.com:"));
+        assert!(!valid_host("a.com:0"));
+        assert!(!valid_host("a.com:99999"));
         assert!(valid_profile("odoo-ps_2"));
         assert!(!valid_profile("a=b"));
     }

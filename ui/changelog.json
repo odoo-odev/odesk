@@ -10,6 +10,10 @@
       {
         "en": "A conversation that runs without the network filter now shows it in orange at the bottom of the window: it can reach any site and the devices of your network",
         "fr": "Une conversation lancée sans le filtre réseau l'affiche désormais en orange en bas de la fenêtre : elle peut atteindre n'importe quel site et les appareils de votre réseau"
+      },
+      {
+        "en": "The network question now also asks before the AI sends something to a GitHub organisation other than your folder's, or publishes a gist, and \"Everywhere\" works for a site on an unusual port",
+        "fr": "La question réseau demande désormais aussi avant que l'IA envoie quelque chose à une autre organisation GitHub que celle de votre dossier, ou publie un gist, et « Partout » fonctionne pour un site sur un port inhabituel"
       }
     ]
   },

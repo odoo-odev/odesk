@@ -3985,7 +3985,11 @@ async function netDecide(ask, decision) {
 /** odev asks about `github.com/<org>` before the agent uses that organisation's GitHub token. */
 const githubOrgOf = (host) => /^github\.com\/([a-z0-9-]+)$/.exec(host)?.[1] || "";
 const netAskText = (host) =>
-  githubOrgOf(host) ? T("net.ask_github", { org: githubOrgOf(host) }) : T("net.ask", { host });
+  host === "github.com/gists"
+    ? T("net.ask_gist")
+    : githubOrgOf(host)
+      ? T("net.ask_github", { org: githubOrgOf(host) })
+      : T("net.ask", { host });
 function netAskCard(key, ask) {
   const card = el("div", "net-card ask");
   const where = T("net.where", { folder: baseName(ask.session.cwd), profile: ask.session.profile || "—" });
