@@ -930,7 +930,7 @@ const I18N = {
     "net.pill_audit": "net: audit ({count})",
     "net.pill_off": "net: not filtered",
     "net.pill_off_tip":
-      "This conversation reaches the internet without the network filter. Click to see the conversations that use it",
+      "This conversation reaches any site and the devices of your network, unchecked. Click to see the conversations that are checked",
     "net.drawer_title": "Sandbox network",
     "net.tab_history": "History",
     "net.tab_rules": "Rules",
@@ -2351,7 +2351,7 @@ const I18N = {
     "net.pill_audit": "réseau : audit ({count})",
     "net.pill_off": "réseau : non filtré",
     "net.pill_off_tip":
-      "Cette conversation accède à internet sans le filtre réseau. Cliquez pour voir les conversations qui l'utilisent",
+      "Cette conversation atteint n'importe quel site et les appareils de votre réseau, sans contrôle. Cliquez pour voir les conversations contrôlées",
     "net.drawer_title": "Réseau du sandbox",
     "net.tab_history": "Historique",
     "net.tab_rules": "Règles",

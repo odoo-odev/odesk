@@ -933,9 +933,9 @@ body.starting #profileSwitch {
 .statusbar .sb.warn {
   color: color-mix(in srgb, var(--warn) 82%, var(--muted));
 }
-/* nothing to report for the conversation shown (the network pill of an unfiltered one) */
+/* the conversation shown reaches the internet and the local network unfiltered: a warning, not a grey */
 .statusbar .sb.off {
-  opacity: 0.55;
+  color: color-mix(in srgb, var(--warn) 82%, var(--muted));
 }
 .statusbar .sb.bad {
   color: var(--danger);
