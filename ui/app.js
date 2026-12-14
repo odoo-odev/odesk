@@ -243,8 +243,9 @@ async function pickProjectWindow() {
 }
 /** How a conversation is started. [segments] are dropped when a {value} in them is empty. */
 const DEFAULT_LAUNCHER =
-  "odev ai -f [--cli {cli}] [--resume {id}] [-d {dirs}] [--clipboard {clip}] [--net-filter {net}] [--model {model}] [{yolo}] [{db}] [{keep}] [-V {version}] [{prompt}]";
+  "odev ai -f [--cli {cli}] [--resume {id}] [-d {dirs}] [--clipboard {clip}] [--net-filter {net}] [--model {model}] [{yolo}] [{db}] [-V {version}] [{prompt}]";
 const OLD_DEFAULT_LAUNCHERS = [
+  "odev ai -f [--cli {cli}] [--resume {id}] [-d {dirs}] [--clipboard {clip}] [--net-filter {net}] [--model {model}] [{yolo}] [{db}] [{keep}] [-V {version}] [{prompt}]",
   "odev ai -f [--cli {cli}] [--resume {id}] [-d {dirs}] [--clipboard {clip}] [--model {model}] [{yolo}] [{db}] [{keep}] [-V {version}] [{prompt}]",
   "odev ai -f [--cli {cli}] [--resume {id}] [-d {dirs}] [--model {model}] [{yolo}] [{db}] [{keep}] [-V {version}] [{prompt}]",
   "odev ai [--cli {cli}] [--resume {id}] [-d {dirs}] [--model {model}] [{yolo}] [{db}] [{keep}] [-V {version}] [{prompt}]",
@@ -2461,8 +2462,6 @@ function renderLauncher(template, vals) {
     .replace(/\s+/g, " ")
     .trim();
 }
-/** `--keep-db=NAME` when the wizard asked to keep the session's database, else nothing. */
-const keepArg = (d) => (d.db && d.keepDb && d.keepName ? `--keep-db=${d.keepName}` : "");
 function launchVals(cur) {
   const fresh = !cur.session;
   return {
@@ -2477,7 +2476,6 @@ function launchVals(cur) {
     model: cur.draft.model || "",
     yolo: cur.draft.yolo ? "-y" : "",
     db: fresh ? cur.draft.db || "" : "",
-    keep: fresh ? keepArg(cur.draft) : "",
     version: fresh ? cur.draft.version || "" : "",
     prompt: fresh ? cur.draft.prompt?.trim() || "" : "",
   };
@@ -2503,10 +2501,9 @@ function argsFor(cur, { force = true } = {}) {
     if (cur.draft.db) {
       args.push(cur.draft.db);
       // Odesk already confirmed customer-data / neutralized databases in the wizard; with -f,
-      // odev's default=False confirm would otherwise silently drop the database (and --keep-db).
+      // odev's default=False confirm would otherwise silently drop the database.
       if (!cur.draft.yolo) args.push("--allow-customer-data");
     }
-    if (keepArg(cur.draft)) args.push(keepArg(cur.draft));
     if (cur.draft.version) args.push("-V", cur.draft.version);
     if (cur.draft.prompt?.trim()) args.push(cur.draft.prompt.trim());
   }
@@ -7601,8 +7598,6 @@ function initWizDraft(cwd) {
     net: "",
     cli: "",
     db: "",
-    keepDb: false,
-    keepName: "",
     dbConfirm: "",
     version: "",
     prompt: "",
@@ -8045,23 +8040,20 @@ function renderWizNet(d) {
 }
 
 // ------------------------------------------------------------------ database of a new conversation
-// By default the session gets a throw-away copy (odev's own sandbox cluster). A database is offered
-// from the local ones; keeping the copy at the end (--keep-db) is a choice. Like odev, a database
+// The session gets a throw-away copy (odev's own sandbox cluster), gone when it ends. A database is
+// offered from the local ones. Like odev, a database
 // without demo data or neutralized is taken for a customer's copy: its name must be typed back
 // before the AI may read it.
-const DB_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
 const wizDatabases = () => wiz.targets?.databases || [];
 const wizDbInfo = (d) => wizDatabases().find((x) => x.name === d.db);
 const dbNeedsConfirm = (d) => {
   const info = wizDbInfo(d);
   return !!info && (info.neutralized || !info.demo);
 };
-const keepNameError = (d) => !DB_NAME_RE.test(d.keepName || "") || wizDatabases().some((x) => x.name === d.keepName);
 /** The database choices that keep the conversation from starting yet. */
 function wizDbBlocked(d) {
   if (!d.db) return false;
-  if (dbNeedsConfirm(d) && d.dbConfirm !== d.db) return true;
-  return !!d.keepDb && keepNameError(d);
+  return dbNeedsConfirm(d) && d.dbConfirm !== d.db;
 }
 async function loadWizTargets() {
   const targets = await invoke("list_odoo_targets").catch(() => null);
@@ -8098,37 +8090,15 @@ function renderWizDb(d) {
   const risky = dbNeedsConfirm(d);
   $("#wizDbRisk").hidden = !risky;
   if (risky && $("#wizDbConfirm").value !== d.dbConfirm) $("#wizDbConfirm").value = d.dbConfirm;
-  const keepable = !!d.db && launcherFor(d.cwd).includes("{keep}");
-  $("#wizDbKeepBox").hidden = !keepable;
-  $("#wizDbKeep").checked = keepable && !!d.keepDb;
-  const keeping = keepable && !!d.keepDb;
-  $("#wizDbKeepName").hidden = !keeping;
-  $("#wizDbKeepWarn").hidden = !keeping;
-  if (keeping) {
-    if ($("#wizDbKeepName").value !== d.keepName) $("#wizDbKeepName").value = d.keepName;
-    $("#wizDbKeepName").classList.toggle("invalid", keepNameError(d));
-  }
 }
 $("#wizDbName").onchange = (e) => {
   const d = wiz.draft;
-  Object.assign(d, { db: e.target.value, keepDb: false, keepName: "", dbConfirm: "" });
+  Object.assign(d, { db: e.target.value, dbConfirm: "" });
   wiz.dirty = true;
   renderWizard();
 };
 $("#wizDbConfirm").oninput = (e) => {
   wiz.draft.dbConfirm = e.target.value;
-  updateWizRisk();
-};
-$("#wizDbKeep").onchange = (e) => {
-  const d = wiz.draft;
-  d.keepDb = e.target.checked;
-  if (d.keepDb && !d.keepName) d.keepName = `${d.db}-ai`.slice(0, 63);
-  wiz.dirty = true;
-  renderWizard();
-};
-$("#wizDbKeepName").oninput = (e) => {
-  wiz.draft.keepName = e.target.value.trim();
-  $("#wizDbKeepName").classList.toggle("invalid", keepNameError(wiz.draft));
   updateWizRisk();
 };
 /** Journal the database the conversation starts with (what the AI will be able to read). */
@@ -8141,7 +8111,6 @@ function auditDbChoice(d) {
       neutralized: !!info?.neutralized,
       demo: !!info?.demo,
       confirmed: dbNeedsConfirm(d),
-      keep: d.keepDb ? d.keepName : null,
       cwd: d.cwd,
     },
   }).catch(() => {});

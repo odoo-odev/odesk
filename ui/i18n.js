@@ -964,10 +964,6 @@ const I18N = {
     "wiz.db_risk":
       "This database has no demo data or was neutralized: it is most likely a copy of a customer's, whose real data the AI could read.",
     "wiz.db_confirm": "Type its name to use it:",
-    "wiz.db_keep": "Keep the database when it ends, as",
-    "wiz.db_keep_name": "Name of the kept database",
-    "wiz.db_keep_warn":
-      "Saved only when the conversation is closed properly (end it, or close its tab): a crash keeps nothing. The files (filestore) are not copied, and an existing database is never overwritten.",
     "audit.k.db.choice": "Database chosen for a conversation",
     "sec.tip": "Secret scan of the conversation's folders (odev ai-scan)",
     "sec.title": "Secret scan",
@@ -1232,7 +1228,7 @@ const I18N = {
     "adv.default": "Default command",
     "adv.reset": "Reset to odev ai",
     "adv.vars":
-      "Values: {cli} agent (claude, copilot, agy), {id} session to resume, {dirs} added folders, {model}, {yolo} (-y when ticked), {db}, {keep} (--keep-db=NAME), {version}, {prompt} (new conversations).",
+      "Values: {cli} agent (claude, copilot, agy), {id} session to resume, {dirs} added folders, {model}, {yolo} (-y when ticked), {db}, {version}, {prompt} (new conversations).",
     "adv.per_folder": "Per folder",
     "adv.none": "No folder override: every folder uses the default command.",
     "adv.add": "+ Command for a folder…",
@@ -2389,10 +2385,6 @@ const I18N = {
     "wiz.db_risk":
       "Cette base n'a pas de données de démo ou a été neutralisée : c'est très probablement la copie d'une base client, dont l'IA pourrait lire les vraies données.",
     "wiz.db_confirm": "Tapez son nom pour l'utiliser :",
-    "wiz.db_keep": "Garder la base à la fin, sous le nom",
-    "wiz.db_keep_name": "Nom de la base gardée",
-    "wiz.db_keep_warn":
-      "Enregistrée seulement si la conversation est fermée proprement (la terminer, ou fermer son onglet) : un plantage ne garde rien. Les fichiers (filestore) ne sont pas copiés, et une base existante n'est jamais écrasée.",
     "audit.k.db.choice": "Base choisie pour une conversation",
     "sec.tip": "Détection de secrets dans les dossiers de la conversation (odev ai-scan)",
     "sec.title": "Détection de secrets",
@@ -2662,7 +2654,7 @@ const I18N = {
     "adv.default": "Commande par défaut",
     "adv.reset": "Revenir à odev ai",
     "adv.vars":
-      "Valeurs : {cli} agent (claude, copilot, agy), {id} session à reprendre, {dirs} dossiers ajoutés, {model}, {yolo} (-y si cochée), {db}, {keep} (--keep-db=NOM), {version}, {prompt} (nouvelles conversations).",
+      "Valeurs : {cli} agent (claude, copilot, agy), {id} session à reprendre, {dirs} dossiers ajoutés, {model}, {yolo} (-y si cochée), {db}, {version}, {prompt} (nouvelles conversations).",
     "adv.per_folder": "Par dossier",
     "adv.none": "Aucune commande par dossier : tous utilisent la commande par défaut.",
     "adv.add": "+ Commande pour un dossier…",

@@ -121,9 +121,8 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   - Un commit signé par GPG ne fonctionne pas depuis Odesk, car `~/.gnupg` reste caché : faire ce commit dans un
     terminal.
 - **Base de données d'une nouvelle conversation** : une liste, « Pas de base » puis les bases locales, rangées en
-  « Avec données de démo » et « Copies de client ». La conversation travaille sur une copie jetable ; la garder
-  (`--keep-db=NOM`) est un choix, avec l'avertissement qu'elle n'est enregistrée que si la conversation est fermée
-  proprement. Comme pour odev, une base sans données de démo ou neutralisée est prise pour la copie d'une base client et
+  « Avec données de démo » et « Copies de client ». La conversation travaille sur une copie jetable, effacée à
+  la fin. Comme pour odev, une base sans données de démo ou neutralisée est prise pour la copie d'une base client et
   demande de retaper son nom ; le choix est journalisé (`db.choice`).
 - **Détection de secrets** : au lancement d'une conversation, puis à la demande depuis la barre d'état, les dossiers de
   la conversation sont analysés par `odev ai-scan` (gitleaks). Le rapport liste règle et `fichier:ligne`, jamais les
