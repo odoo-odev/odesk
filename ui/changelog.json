@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.37.3",
+    "date": "2026-12-16",
+    "items": [
+      {
+        "en": "New conversation: your folders come last used first, and New folder, Google Drive and Browse are on their own line below them",
+        "fr": "Nouvelle conversation : vos dossiers viennent du plus récemment utilisé au plus ancien, et Nouveau dossier, Google Drive et Parcourir sont sur leur propre ligne en dessous"
+      },
+      {
+        "en": "The Update button no longer repeats the update banner: it shows only after you chose Later",
+        "fr": "Le bouton Mettre à jour ne répète plus le bandeau des mises à jour : il n'apparaît qu'après avoir choisi Plus tard"
+      },
+      {
+        "en": "Skills: each repository folds (click it to see its skills), with its branch right next to its name",
+        "fr": "Skills : chaque dépôt se replie (cliquez dessus pour voir ses skills), avec sa branche juste à côté de son nom"
+      }
+    ]
+  },
+  {
     "version": "0.37.2",
     "date": "2026-12-14",
     "items": [
