@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.37.5",
+    "date": "2026-12-16",
+    "items": [
+      {
+        "en": "Accented letters (é, è, à…) typed quickly in a conversation are no longer lost or sent several at once",
+        "fr": "Les lettres accentuées (é, è, à…) tapées rapidement dans une conversation ne sont plus perdues ni envoyées plusieurs d'un coup"
+      }
+    ]
+  },
+  {
     "version": "0.37.4",
     "date": "2026-12-16",
     "items": [
