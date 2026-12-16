@@ -9537,8 +9537,31 @@ $("#sideEdge").onmouseenter = (e) => {
   if (e.buttons || !state.prefs.sidePeekHover) return;
   clearTimeout(peekTimer);
   // Not at once: a pointer only passing by, or going to select text near the edge, is left alone.
-  peekTimer = setTimeout(() => setPeek(true), Number(state.prefs.sidePeekDelay ?? PREF_DEFAULTS.sidePeekDelay));
+  peekTimer = setTimeout(
+    () => pointerOnEdge() && setPeek(true),
+    Number(state.prefs.sidePeekDelay ?? PREF_DEFAULTS.sidePeekDelay),
+  );
 };
+// Where the pointer was last seen in the window. With a screen on the left, leaving toward it
+// crosses the handle, and WebKitGTK does not always say the pointer left: the list slid in
+// while the pointer was on the other screen. It now slides in only if the pointer is still on
+// the handle, not on the window's very first column (the last point seen when it left).
+const lastPointer = { x: -1, y: -1, inside: false };
+document.addEventListener(
+  "mousemove",
+  (e) => Object.assign(lastPointer, { x: e.clientX, y: e.clientY, inside: true }),
+  { capture: true, passive: true },
+);
+document.documentElement.addEventListener("mouseleave", () => {
+  lastPointer.inside = false;
+  if (!document.body.classList.contains("side-peek")) clearTimeout(peekTimer);
+});
+window.addEventListener("blur", () => !document.body.classList.contains("side-peek") && clearTimeout(peekTimer));
+function pointerOnEdge() {
+  const { x, y, inside } = lastPointer;
+  const r = $("#sideEdge").getBoundingClientRect();
+  return inside && x >= 1 && x <= r.right && y >= r.top && y <= r.bottom;
+}
 document.addEventListener(
   "mousedown",
   () => !document.body.classList.contains("side-peek") && clearTimeout(peekTimer),
