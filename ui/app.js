@@ -11608,26 +11608,45 @@ async function loadSkills() {
   $("#repoInfo").hidden = !missing.length;
   renderSkills();
 }
-/** One block per repository, its branch beside its name, then the user's own skills. */
+/** Groups the user unfolded: folded by default, so the repositories and their branches show at a glance. */
+const skillOpen = new Set();
+/** One folding block per repository, its branch beside its name, then the user's own skills. */
 function renderSkills() {
   const box = $("#skills");
   box.replaceChildren();
   for (const r of skillData.repos) {
     const list = skillData.skills.filter((s) => s.repo === r.repo);
-    box.append(skillGroupHead(r.repo, list.length, r.cloned && r.branch_choice ? skillBranchSelect(r) : null));
-    for (const s of list) box.append(skillRow(s));
+    const branch = r.cloned && r.branch_choice ? skillBranchSelect(r) : null;
+    box.append(skillGroup(r.repo, r.repo, list.map(skillRow), branch));
   }
   const local = skillData.local || [];
-  if (local.length) {
-    box.append(skillGroupHead(T("skills.local"), local.length, null));
-    for (const s of local) box.append(localSkillRow(s));
-  }
+  if (local.length) box.append(skillGroup("", T("skills.local"), local.map(localSkillRow), null));
 }
-function skillGroupHead(name, n, extra) {
+function skillGroup(key, name, rows, extra) {
+  const open = skillOpen.has(key);
+  const g = el("div", "skill-block");
   const h = el("div", "skill-group");
-  h.append(el("b", "", name), el("span", "hint", T("skills.group_count", { n })));
+  const toggle = el("button", "skill-toggle");
+  toggle.type = "button";
+  toggle.setAttribute("aria-expanded", String(open));
+  toggle.title = T(open ? "skills.fold" : "skills.unfold");
+  toggle.append(
+    el("span", "chev", "▸"),
+    el("b", "", name),
+    el("span", "hint", T("skills.group_count", { n: rows.length })),
+  );
+  const list = el("div", "skill-list");
+  list.hidden = !open;
+  list.append(...rows);
+  toggle.onclick = () => {
+    if (skillOpen.has(key)) skillOpen.delete(key);
+    else skillOpen.add(key);
+    renderSkills();
+  };
+  h.append(toggle);
   if (extra) h.append(extra);
-  return h;
+  g.append(h, list);
+  return g;
 }
 /** Every branch of the repository's remote, the one odev installs its skills from selected. */
 function skillBranchSelect(r) {

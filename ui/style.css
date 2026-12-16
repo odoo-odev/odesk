@@ -1374,8 +1374,41 @@ body.starting #profileSwitch {
 .skill-group:first-child {
   margin-top: 0;
 }
-.skill-group select {
-  margin-left: auto;
+.skill-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.skill-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.skill-list[hidden] {
+  display: none;
+}
+.skill-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  margin-left: -6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.skill-toggle:hover {
+  background: var(--surface);
+}
+.skill-toggle .chev {
+  color: var(--muted);
+  transition: transform 0.12s;
+}
+.skill-toggle[aria-expanded="true"] .chev {
+  transform: rotate(90deg);
 }
 .skill .n {
   font: 0.84rem var(--f-mono);
