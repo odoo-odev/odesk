@@ -14,6 +14,10 @@
       {
         "en": "Skills: each repository folds (click it to see its skills), with its branch right next to its name",
         "fr": "Skills : chaque dépôt se replie (cliquez dessus pour voir ses skills), avec sa branche juste à côté de son nom"
+      },
+      {
+        "en": "Push and Source control follow the AI when it moves to another copy of the folder (worktree): Push no longer risks sending the branch the conversation started on. A copy with work not sent yet stays in the list",
+        "fr": "Pousser et le contrôle de source suivent l'IA quand elle passe dans une autre copie du dossier (worktree) : Pousser ne risque plus d'envoyer la branche du début de la conversation. Une copie avec du travail pas encore envoyé reste dans la liste"
       }
     ]
   },
