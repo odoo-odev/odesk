@@ -437,6 +437,20 @@ pub async fn list_sessions(
         })
 }
 
+/// Where a conversation is now: the folder of its last record (after a `cd`, or in one of
+/// Claude Code's worktrees), read from its file rather than from a page of the list that may
+/// be older. Git acts there: the panel and the Push button must not follow a stale folder.
+#[tauri::command]
+pub async fn session_cwd(id: String) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || match session_path(&id) {
+        Ok(file) => session_dirs(&file).1,
+        Err(_) => crate::agents::find(&id).and_then(|s| s.last_cwd),
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
 /// Whether `cwd` is the folder `dir` or inside it.
 fn is_under(cwd: Option<&str>, dir: &str) -> bool {
     cwd.is_some_and(|c| c == dir || c.strip_prefix(dir).is_some_and(|r| r.starts_with('/')))

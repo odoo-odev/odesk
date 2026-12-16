@@ -1266,6 +1266,7 @@ const I18N = {
     "sc.push": "Push the open conversation's repository",
     "git.quick_push": "Push (Ctrl+Alt+P)",
     "git.nothing_to_push": "Nothing to push: everything is already sent",
+    "git.push_moved": "The AI now works on {branch}: Push now sends that branch. Check it, then click Push again.",
     "git.pushed": "Pushed",
     "git.push_failed": "Push failed: see Settings → Activity",
     "git.gen": "Write the message with AI (odoo_commit_message_guidelines, odev ai --headless)",
@@ -2695,6 +2696,8 @@ const I18N = {
     "sc.push": "Pousser le dépôt de la conversation ouverte",
     "git.quick_push": "Push (Ctrl+Alt+P)",
     "git.nothing_to_push": "Rien à pousser : tout est déjà envoyé",
+    "git.push_moved":
+      "L'IA travaille maintenant sur {branch} : Pousser envoie désormais cette branche. Vérifiez, puis cliquez à nouveau sur Pousser.",
     "git.pushed": "Poussé",
     "git.push_failed": "Échec du push : voir Réglages → Activité",
     "git.gen": "Écrire le message avec l'IA (odoo_commit_message_guidelines, odev ai --headless)",

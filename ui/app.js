@@ -817,6 +817,7 @@ async function refresh() {
     state.listFailed = 0;
     if (!same || recovered) renderList();
     requestGitInfo(true);
+    refreshLiveCwd();
   } catch {
     noteListFailure();
   } finally {
@@ -1682,6 +1683,24 @@ const gitReadAt = new Map(); // cwd -> Date.now() of its last git_info
 const GIT_BADGE_TTL = 60000;
 let gitPending = false;
 /** Folder whose git state a conversation shows: where Claude works now, not where it started. */
+/** Where each conversation is now, read from its file: the list's copy may be older. */
+const liveCwd = new Map();
+/**
+ * Read again where the open conversation is now (see gitCwd); true when it moved since the
+ * last look, after which the Push button and the panel follow it.
+ */
+async function refreshLiveCwd() {
+  const id = state.current?.session?.id;
+  if (!id) return false;
+  const before = gitCwd(state.current.session);
+  const last = await invoke("session_cwd", { id }).catch(() => null);
+  if (!last || id !== state.current?.session?.id) return false;
+  liveCwd.set(id, last);
+  if (gitCwd(state.current.session) === before) return false;
+  updateGitButton();
+  if (dockOpen() && gitp.conv) gitRefresh();
+  return true;
+}
 /**
  * Where the conversation's git work is: its folder, or where it moved inside it (one of Claude
  * Code's worktrees, under `.claude/worktrees`). A `cd` into one of its added folders, another
@@ -1689,7 +1708,7 @@ let gitPending = false;
  */
 function gitCwd(s) {
   const cwd = s?.cwd || "";
-  const last = s?.last_cwd || "";
+  const last = (s && liveCwd.get(s.id)) || s?.last_cwd || "";
   return last && (!cwd || last === cwd || last.startsWith(`${cwd}/`)) ? last : cwd;
 }
 
@@ -4723,6 +4742,13 @@ async function openGitPanel(path = curCwd(), sessionId = state.current?.session?
 const dockFolders = () => (gitp.conv ? convFolders() : [gitp.root].filter(Boolean));
 /** Read the status of every repository of the panel again, and redraw it. */
 async function gitRefresh() {
+  // A panel opened before the conversation had a file: once it has one, its worktrees are read
+  // again, so the one the AI works in is found.
+  const sid = gitp.conv ? state.current?.session?.id || null : null;
+  if (gitp.conv && sid !== gitp.sessionId) {
+    gitp.sessionId = sid;
+    gitp.path = null;
+  }
   const folders = dockFolders();
   fetchGitInfo(folders, () => dockOpen() && gitRefresh());
   const repos = reposOf(folders).map((orig) => ({ orig, path: gitp.override.get(orig) || orig }));
@@ -5341,9 +5367,13 @@ async function askAiToFix(cmd, path, output) {
   toast(T("git.fix_sent"));
 }
 /** Push the open conversation's folder, or pick one repo when several have commits to push. */
-function quickPush(e) {
+async function quickPush(e) {
   // The click would reach the document, whose handler closes the menu opened here.
   e?.stopPropagation();
+  // The AI may have moved to another worktree since the button was drawn: pushing what it
+  // showed would send the wrong branch. The button now says the new one; the user clicks again.
+  if (await refreshLiveCwd())
+    return toast(T("git.push_moved", { branch: gitCache.get(curCwd())?.branch || baseName(curCwd()) }));
   const ahead = foldersToPush();
   if (convRepos().length <= 1) return pushFolders(ahead.length ? [ahead[0].path] : [curCwd()]);
   if (ahead.length === 1) return pushFolders([ahead[0].path]);
@@ -11322,6 +11352,7 @@ function updateStatusbar() {
   const key = state.current?.key || "";
   if (key !== statusKey) {
     statusKey = key;
+    refreshLiveCwd();
     renderNetPill();
     refreshServices();
     refreshTokens();
