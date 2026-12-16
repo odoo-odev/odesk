@@ -9832,8 +9832,9 @@ async function checkUpdates() {
   }
   const bar = $("#updBanner");
   bar.hidden = !items.length;
-  // The Update menu shows only when something can be updated: the bar stays minimal otherwise.
-  $("#updWrap").hidden = !Object.values(st).some((u) => u?.update_available);
+  // The Update menu shows only when something can be updated and the banner does not already say so:
+  // after "Later" it stays the way to update.
+  $("#updWrap").hidden = !!items.length || !Object.values(st).some((u) => u?.update_available);
   if (!items.length) return;
   const text = items
     .map((u) => T("upd.banner_item", { name: u.name, latest: u.latest, current: u.current || "?" }))
@@ -9851,6 +9852,7 @@ async function checkUpdates() {
     };
     savePrefs();
     bar.hidden = true;
+    $("#updWrap").hidden = false;
   };
   bar.replaceChildren(el("span", "upd-ic", "⬆"), el("span", "upd-txt", T("upd.banner", { items: text })), now, later);
 }
