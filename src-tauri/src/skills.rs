@@ -12,7 +12,8 @@ use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const DEFAULT_REPOS: &[&str] = &["odoo-ps/ps-ai-skills", "odoo-ps/bs-ai-skills"];
+/// The skills repository odev always installs from (odev-plugin-ai's `SKILLS_REPO`).
+const BUILTIN_REPO: &str = "odoo-ps/ps-ai-skills";
 
 #[derive(Serialize)]
 pub struct Skill {
@@ -119,16 +120,21 @@ pub(crate) fn repositories_root() -> PathBuf {
         })
 }
 
+/// The repositories odev installs skills from: its built-in one, always, then the extra ones of
+/// `[skills] repositories` (as odev-plugin-ai's `extra_skill_repositories`). An empty list
+/// means no extra one: bs-ai-skills is not installed unless listed there.
 fn repos() -> Vec<String> {
-    cfg_get("skills", "repositories")
-        .map(|v| {
-            v.split(',')
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .collect()
-        })
-        .filter(|v: &Vec<String>| !v.is_empty())
-        .unwrap_or_else(|| DEFAULT_REPOS.iter().map(|s| s.to_string()).collect())
+    repos_from(&cfg_get("skills", "repositories").unwrap_or_default())
+}
+
+fn repos_from(raw: &str) -> Vec<String> {
+    let mut out = vec![BUILTIN_REPO.to_string()];
+    for repo in raw.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+        if !out.iter().any(|r| r == repo) {
+            out.push(repo.to_string());
+        }
+    }
+    out
 }
 
 /// `[skills] branches`: `organization/name:branch` pairs, for the extra repositories.
@@ -146,7 +152,7 @@ fn parse_branches(raw: &str) -> Vec<(String, String)> {
 
 /// The branch odev installs `repo` from, empty for its default one.
 fn branch_of(repo: &str) -> String {
-    if repo == DEFAULT_REPOS[0] {
+    if repo == BUILTIN_REPO {
         return cfg_get("skills", "branch").unwrap_or_default();
     }
     branches_cfg()
@@ -280,7 +286,7 @@ pub fn list_skills() -> SkillList {
         };
         out.repos.push(Repo {
             branch: branch_of(&repo),
-            branch_choice: repo == DEFAULT_REPOS[0] || extra_branches,
+            branch_choice: repo == BUILTIN_REPO || extra_branches,
             repo: repo.clone(),
             cloned: path.is_dir(),
             path: path.display().to_string(),
@@ -346,7 +352,7 @@ fn set_skills_branch_sync(repo: String, branch: String) -> Result<String, String
     if !repos().contains(&repo) {
         return Err(format!("Unknown skills repository: {repo}"));
     }
-    if repo == DEFAULT_REPOS[0] {
+    if repo == BUILTIN_REPO {
         set_odev_cfg("skills".into(), "branch".into(), clean.clone())?;
     } else {
         let raw = cfg_get("skills", "branches").unwrap_or_default();
@@ -478,6 +484,17 @@ fn propose_skill_pr_sync(
 
 #[cfg(test)]
 mod tests {
+    use super::{repos_from, BUILTIN_REPO};
+
+    #[test]
+    fn builtin_repository_first_then_the_extra_ones() {
+        assert_eq!(repos_from(""), vec![BUILTIN_REPO]);
+        assert_eq!(
+            repos_from(" odoo-ps/bs-ai-skills , odoo-ps/ps-ai-skills,odoo-ps/bs-ai-skills"),
+            vec![BUILTIN_REPO, "odoo-ps/bs-ai-skills"]
+        );
+    }
+
     use super::frontmatter;
     use super::{parse_branches, with_branch};
 
