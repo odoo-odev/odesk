@@ -115,6 +115,12 @@ function recentFolders(limit = 12) {
   }
   return [...seen.keys()].slice(0, limit);
 }
+/** When each folder was last worked in: its most recent conversation. */
+function folderLastUse() {
+  const used = new Map();
+  for (const s of state.sessions) if (s.cwd && s.mtime > (used.get(s.cwd) || 0)) used.set(s.cwd, s.mtime);
+  return used;
+}
 /** Line icons (24×24, stroked in the text colour), for buttons and lists. */
 const ICONS = {
   sidebar: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
@@ -8191,11 +8197,16 @@ function renderWizCwd(d) {
   const projectsLabel = shortPath(effectiveProjectsDir() || "~/Documents/Odesk");
   const options = [];
   if (d.cwd && isStandaloneCwd(d.cwd)) d.cwd = "";
-  for (const f of recentFolders(6).slice(0, 6)) options.push({ v: f, b: baseName(f), s: shortPath(f) });
+  for (const f of recentFolders(6)) options.push({ v: f, b: baseName(f), s: shortPath(f) });
   // A profile's own folders too: the one made for a client is offered before its first conversation.
   for (const f of profileFolders())
     if (!options.some((o) => o.v === f)) options.push({ v: f, b: baseName(f), s: shortPath(f) });
   if (d.cwd && !options.some((o) => o.v === d.cwd)) options.push({ v: d.cwd, b: baseName(d.cwd), s: shortPath(d.cwd) });
+  // Last used first; a folder never used keeps its place after them.
+  const used = folderLastUse();
+  options.sort((a, b) => (used.get(b.v) || 0) - (used.get(a.v) || 0));
+  const actions = $("#wizCwdActions");
+  actions.innerHTML = "";
   for (const o of options) {
     const c = el("button", "choice");
     c.role = "radio";
@@ -8243,11 +8254,11 @@ function renderWizCwd(d) {
       renderWizard();
       if (d.driveOpen) refreshWizDriveStatus(true);
     };
-    box.append(create, drive);
+    actions.append(create, drive);
   }
   const other = el("button", "choice other", T("wiz.other_folder"));
   other.onclick = () => $("#wizPickCwd").click();
-  box.append(other);
+  actions.append(other);
   if (hasHostedInfo()) {
     const byUrl = el("button", "choice other", T("task.from_url"));
     byUrl.setAttribute("aria-expanded", String(!!d.taskUrlOpen));
@@ -8259,7 +8270,7 @@ function renderWizCwd(d) {
       renderWizard();
       if (d.taskUrlOpen) $("#taskDbUrl").focus();
     };
-    box.append(byUrl);
+    actions.append(byUrl);
   }
   $("#wizNewWsPanel").hidden = task || !d.newWsOpen;
   $("#wizDrivePanel").hidden = task || !d.driveOpen;

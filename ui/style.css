@@ -3957,6 +3957,13 @@ body.open-tabs #newConvWrap {
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 6px;
 }
+/* New folder, Google Drive, Browse: on their own line, below the folders. */
+.wiz .wiz-cwd-actions {
+  margin-top: 6px;
+}
+.wiz .wiz-cwd-actions:empty {
+  display: none;
+}
 :is(.wiz, .popover) .choice {
   padding: 6px 10px;
   border-radius: 7px;
