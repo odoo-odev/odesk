@@ -3305,6 +3305,7 @@ function createTerminal(parent) {
     },
   });
   term.open(box);
+  ownImeText(term, box);
   setGpu(term, !translucent());
   term.attachCustomKeyEventHandler((e) => {
     // xterm sends a bare CR for Shift/Ctrl+Enter, the same as Enter: they send ESC CR instead,
@@ -3325,6 +3326,39 @@ function createTerminal(parent) {
 
 /** How long after the user's last key or click in a terminal its program may copy (OSC 52). */
 const OSC52_GRACE_MS = 5000;
+
+/** Linux: text the input method commits (IBus on X11 handles every key, é included) is sent by
+ * Odesk, once, whatever order the events come in. xterm read it back from its hidden textarea at
+ * positions that go stale with IBus: letters were lost, then sent again with every new one (é, éé,
+ * ééé). A key xterm sends itself (term.onKey) comes back as the same input right after: skipped. */
+function ownImeText(term, box) {
+  if (!/Linux/.test(navigator.userAgent)) return;
+  const ta = term.textarea;
+  let composing = false;
+  let sentByXterm = null;
+  term.onKey(({ key }) => (sentByXterm = { key, at: performance.now() }));
+  // Capture on the box runs before xterm's own listeners on the textarea: they never see these.
+  const mine = (e) => e.target === ta && (e.stopPropagation(), true);
+  const clear = () => setTimeout(() => composing || (ta.value = ""));
+  box.addEventListener("compositionstart", (e) => mine(e) && (composing = true), true);
+  box.addEventListener("compositionupdate", mine, true);
+  box.addEventListener("compositionend", (e) => mine(e) && ((composing = false), clear()), true);
+  // 229: a key the input method took. xterm would diff the textarea for it.
+  box.addEventListener("keydown", (e) => e.keyCode === 229 && mine(e), true);
+  box.addEventListener(
+    "input",
+    (e) => {
+      const typed = e.inputType === "insertText" || e.inputType === "insertFromComposition";
+      if (!typed && !/CompositionText$/.test(e.inputType)) return; // pastes, deletions: xterm's
+      if (!mine(e) || !typed || !e.data) return;
+      const echo = sentByXterm?.key === e.data && performance.now() - sentByXterm.at < 50;
+      sentByXterm = null;
+      if (!echo) term.input(e.data);
+      clear();
+    },
+    true,
+  );
+}
 
 /** One copied picture's path or file:// URI (see clip_image_file). */
 const IMAGE_PATH = /^(file:\/\/)?\/[^\n]*\.(png|jpe?g|gif|webp|bmp)$/i;
