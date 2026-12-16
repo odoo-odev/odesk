@@ -92,7 +92,8 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
 - **Contrôle de source** : changements (un bouton par fichier supprime un nouveau fichier ou annule ses
   modifications, après confirmation), diff, commit, push, pull (**⤓ Pull** quand il y a des commits à récupérer, en avance rapide seulement : rien n'est fusionné tout seul), pull request (titre et description écrits par l'IA depuis
   les commits de la branche, via `odev ai --headless`), changement de branche (un clic sur son nom : branches locales
-  ou seulement sur GitHub ; les modifications non commitées suivent, après confirmation), worktrees (le bouton
+  ou seulement sur GitHub ; les modifications non commitées suivent, après confirmation), worktrees (Push et le
+  contrôle de source suivent celui où l'IA travaille maintenant ; ceux qui ont des commits à envoyer restent dans la liste ; le bouton
   **Nettoyer…** retire, après confirmation, les copies qui ne perdent rien : aucune modification et déjà envoyées sur le
   serveur, ou dont le dossier a disparu ; ni les worktrees d'odev, ni ceux utilisés ces dernières 24 h), hooks git,
   version d'Odoo (lue dans les `__manifest__.py`) dans la barre d'état.
