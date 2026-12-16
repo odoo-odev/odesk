@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.37.4",
+    "date": "2026-12-16",
+    "items": [
+      {
+        "en": "Skills no longer lists bs-ai-skills with 0 skills when odev does not install it: only the repositories odev really uses are shown",
+        "fr": "Les skills n'affichent plus bs-ai-skills avec 0 skill quand odev ne l'installe pas : seuls les dépôts vraiment utilisés par odev sont listés"
+      }
+    ]
+  },
+  {
     "version": "0.37.3",
     "date": "2026-12-16",
     "items": [
