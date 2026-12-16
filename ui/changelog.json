@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.37.6",
+    "date": "2026-12-16",
+    "items": [
+      {
+        "en": "On Ubuntu, accented letters (é, è, à…) no longer repeat or pile up while typing in a conversation",
+        "fr": "Sur Ubuntu, les lettres accentuées (é, è, à…) ne se répètent plus et ne s'accumulent plus pendant la saisie dans une conversation"
+      }
+    ]
+  },
+  {
     "version": "0.37.5",
     "date": "2026-12-16",
     "items": [
