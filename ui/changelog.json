@@ -6,6 +6,10 @@
       {
         "en": "Skills no longer lists bs-ai-skills with 0 skills when odev does not install it: only the repositories odev really uses are shown",
         "fr": "Les skills n'affichent plus bs-ai-skills avec 0 skill quand odev ne l'installe pas : seuls les dépôts vraiment utilisés par odev sont listés"
+      },
+      {
+        "en": "With the list hidden, moving the mouse to a screen on the left of Odesk no longer opens the list",
+        "fr": "Liste masquée : passer la souris sur un écran à gauche d'Odesk n'ouvre plus la liste"
       }
     ]
   },
