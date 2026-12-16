@@ -4876,13 +4876,15 @@ function renderWorktrees() {
   const used = list.filter((w) => w.used || w.current);
   // Other worktrees only when they hold changes unless expanded: a repository can have dozens of clean ones.
   const otherAll = list.filter((w) => !(w.used || w.current));
-  const other = gitp.showAllWt ? otherAll : otherAll.filter((w) => w.changes || w.path === gitp.path);
+  // Commits not sent yet count as changes: such a worktree is one Push may be wanted for.
+  const busyWt = (w) => w.changes || w.ahead;
+  const other = gitp.showAllWt ? otherAll : otherAll.filter((w) => busyWt(w) || w.path === gitp.path);
   const hidden = otherAll.length - other.length;
   sel.replaceChildren(
     ...[used.length && group(T("git.wt_used"), used), other.length && group(T("git.wt_other"), other)].filter(Boolean),
   );
   sel.value = list.some((w) => w.path === gitp.path) ? gitp.path : list[0].path;
-  const hasCleanOther = otherAll.some((w) => !w.changes && w.path !== gitp.path);
+  const hasCleanOther = otherAll.some((w) => !busyWt(w) && w.path !== gitp.path);
   renderWtCount(list.length, used.length, hidden, hasCleanOther);
 }
 function renderWtCount(n, used, hidden, hasCleanOther) {
