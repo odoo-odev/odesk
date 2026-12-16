@@ -83,6 +83,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Not only $GITHUB_PATH: the runner sometimes fails to carry it over to the next steps
+          # ("unable to copy pathcmd.txt"), and cargo was then not found.
+          export PATH="$HOME/.cargo/bin:$PATH"
           # --ignore-scripts: "prepare" would install the lefthook git hooks, useless here.
           npm ci --ignore-scripts
           npm run vendor
@@ -109,6 +112,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
           REL='${{ github.run_number }}'
           npx tauri build --bundles deb,rpm --ci \
             --config "{\"bundle\":{\"linux\":{\"rpm\":{\"release\":\"$REL\"}}}}"
