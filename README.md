@@ -138,7 +138,7 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   conversation. Un clic ouvre le fichier dans un seul éditeur, modifiable en clair. Un dossier de la conversation sans
   consignes a sa ligne pour les écrire : elles vont dans son `AGENTS.md`, qu'Odesk fait importer par un `CLAUDE.md`
   (`@AGENTS.md`), Claude Code ne lisant pas `AGENTS.md` de lui-même.
-- **Skills** (activation + PR distante), rangés par dépôt, chacun avec sa branche (toutes celles du dépôt ; une autre que
+- **Skills** (activation + PR distante), rangés par dépôt (repliés : un clic sur le dépôt montre ses skills), chacun avec sa branche à côté de son nom (toutes celles du dépôt ; une autre que
   celle de ps-ai-skills demande odev-plugin-ai 1.8.1), puis vos propres skills (ceux posés à la main dans `~/.claude/skills`,
   `~/.copilot/skills`…) ; édition d'`odev.cfg` et de `~/.agents/` (`AGENTS.md`, arborescence et fichiers
   référencés, y compris ceux que cite un fichier référencé, historique git local).
@@ -162,7 +162,7 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
 - **Canal de mise à jour d'odev** (`main` / `beta`) dans Avancé, sans éditer `odev.cfg`.
 - **Mise à jour d'Odesk** (Linux) : le bandeau des mises à jour signale un paquet `odesk` plus récent, lu dans le
   cache de dnf ou d'apt (aucune requête d'Odesk), et le menu lance `dnf upgrade` / `apt-get install --only-upgrade`
-  dans un terminal ; relancer Odesk ensuite.
+  dans un terminal ; relancer Odesk ensuite. Le bouton Mettre à jour de l'en-tête n'apparaît qu'après « Plus tard ».
 - **Tokens d'une conversation** Claude, sommés depuis son transcript (lecture seule) et affichés dans la barre
   d'état avec un coût estimé « ≈ » ; la table de prix se règle dans Avancé.
 - **Dossiers refusés** : ni le dossier personnel, ni un de ses dossiers principaux (Documents, Téléchargements… y compris
