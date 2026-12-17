@@ -453,6 +453,7 @@ const I18N = {
     "term.copy_refused": "The AI tried to copy text on its own: not copied. Select the text yourself to copy it.",
     "term.run": "Run in a terminal",
     "term.run_ok": "Run",
+    "term.run_edit": "You can change the command in the box before running it (Ctrl+Enter runs it).",
     "term.run_confirm": "Run this command on your computer, in a new terminal in “{where}”?",
     "term.run_confirm_open": "Run this command on your computer, in the terminal already open in “{where}”?",
     "term.run_warn":
@@ -1866,6 +1867,7 @@ const I18N = {
       "L'IA a voulu copier du texte d'elle-même : rien n'a été copié. Sélectionnez le texte vous-même pour le copier.",
     "term.run": "Exécuter dans un terminal",
     "term.run_ok": "Exécuter",
+    "term.run_edit": "Vous pouvez modifier la commande dans le cadre avant de l'exécuter (Ctrl+Entrée l'exécute).",
     "term.run_confirm": "Exécuter cette commande sur votre ordinateur, dans un nouveau terminal dans « {where} » ?",
     "term.run_confirm_open":
       "Exécuter cette commande sur votre ordinateur, dans le terminal déjà ouvert dans « {where} » ?",

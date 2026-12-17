@@ -5798,15 +5798,16 @@ async function runSelection(sel) {
   const dir = curCwd();
   if (!cmd) return;
   const where = shortPath(dir) || "~";
-  const ask = { enterOk: true, cmd, note: T("term.run_warn") };
   const open = await idleBpTerm(dir);
   const question = T(open ? "term.run_confirm_open" : "term.run_confirm", { where });
-  if (!(await confirmAction(question, T("term.run_ok"), ask))) return;
+  const note = `${T("term.run_edit")} ${T("term.run_warn")}`;
+  const run = await confirmCommand(question, T("term.run_ok"), { cmd, note });
+  if (!run) return;
   // Checked again: a command may have started there while the question was open.
   const still = open && (await idleBpTerm(dir)) === open;
-  if (!still) return openBpTerm(dir, cmd);
+  if (!still) return openBpTerm(dir, run);
   showBp(open.key);
-  invoke("pty_write", { id: open.key, data: `${cmd}\r` }).catch(() => {});
+  invoke("pty_write", { id: open.key, data: `${run}\r` }).catch(() => {});
   open.term.focus();
 }
 /** A shell of the panel already open in `dir` and waiting at its prompt (nothing running in
@@ -11620,7 +11621,7 @@ function mdSaved(id, text) {
 // Cancel gets the focus, so Enter alone never confirms, unless `enterOk` (an action the user just
 // asked for, shown in full: Enter goes on); Escape, a click beside it or a newer question answer no.
 let askDone = null;
-function askUser(text, { title, ok, cancel, enterOk = false, cmd = "", note = "" }) {
+function askUser(text, { title, ok, cancel, enterOk = false, cmd = "", note = "", editCmd = false }) {
   askDone?.(false);
   $("#askOk").autofocus = enterOk;
   $("#askTitle").textContent = title;
@@ -11628,6 +11629,8 @@ function askUser(text, { title, ok, cancel, enterOk = false, cmd = "", note = ""
   // A command is shown apart, as in a terminal, so it cannot be mistaken for the question.
   $("#askCmd").hidden = !cmd;
   $("#askCmd").textContent = cmd;
+  $("#askCmd").contentEditable = editCmd ? "plaintext-only" : "false";
+  $("#askCmd").classList.toggle("editable", editCmd);
   $("#askNote").hidden = !note;
   $("#askNote").textContent = note;
   $("#askOk").textContent = ok;
@@ -11642,6 +11645,13 @@ function askUser(text, { title, ok, cancel, enterOk = false, cmd = "", note = ""
   });
 }
 $("#askOk").onclick = () => askDone?.(true);
+// In an editable command Enter starts a new line; Ctrl+Enter runs it, as Start does in the wizard.
+$("#askCmd").onkeydown = (e) => {
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault();
+    askDone?.(true);
+  }
+};
 $("#askCancel").onclick = () => askDone?.(false);
 new MutationObserver(() => $("#askModal").hidden && askDone?.(false)).observe($("#askModal"), {
   attributes: true,
@@ -11650,6 +11660,22 @@ new MutationObserver(() => $("#askModal").hidden && askDone?.(false)).observe($(
 /** Ask before an action that cannot simply be undone; true when confirmed. */
 const confirmAction = (text, ok, { enterOk = false, cmd = "", note = "" } = {}) =>
   askUser(text, { title: T("confirm.title"), ok, cancel: T("confirm.cancel"), enterOk, cmd, note });
+/** Ask before running `cmd`, which the user may change in the box first: the command to run as
+ * it stands when confirmed, or null when declined or emptied. */
+async function confirmCommand(text, ok, { cmd, note = "" }) {
+  const yes = await askUser(text, {
+    title: T("confirm.title"),
+    ok,
+    cancel: T("confirm.cancel"),
+    enterOk: true,
+    cmd,
+    note,
+    editCmd: true,
+  });
+  if (!yes) return null;
+  const edited = commandOf(($("#askCmd").textContent || "").replace(/\u00a0/g, " "));
+  return edited || null;
+}
 /** Whether unsaved edits of the Markdown editors inside `root` may be dropped: asks when there are some. */
 async function mayDiscard(root) {
   const dirty = Object.entries(editors).some(([id, box]) => box.dirty && root.contains($(`#${id}`)));

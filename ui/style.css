@@ -1126,6 +1126,14 @@ body.starting #profileSwitch {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.ask-cmd.editable {
+  cursor: text;
+  outline: none;
+}
+.ask-cmd.editable:hover,
+.ask-cmd.editable:focus {
+  border-color: var(--accent);
+}
 .ask-cmd::before {
   content: "$ ";
   color: #7ee787;
