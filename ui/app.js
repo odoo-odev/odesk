@@ -3041,8 +3041,7 @@ function syncHeader(cur) {
 function showTerm(cur) {
   for (const [k, t] of state.terms) {
     if (!t.el.hidden && k !== cur.key) {
-      const buf = t.term.buffer.active;
-      t.scrollLine = buf.viewportY >= buf.baseY ? null : buf.viewportY;
+      t.scrollLine = t.term.scrollAnchor().line;
     }
     t.el.hidden = k !== cur.key;
   }
@@ -3220,6 +3219,43 @@ function syncScrollArea(term) {
   if (typeof vp._innerRefresh === "function") vp._innerRefresh();
   else vp.syncScrollArea?.(true);
 }
+/**
+ * Where the reader wants the terminal to stay: at the bottom, or on a line they scrolled to.
+ * Leaving full screen or moving the window to another screen makes WebKitGTK reset the scroll
+ * area to 0, which xterm takes for a scroll to the top: reading the buffer at fit time then sent
+ * every conversation to its first line. Only the reader's own wheel, keys or pointer move the
+ * anchor away from the bottom; any other scroll counts only when it lands at the bottom.
+ */
+function trackScrollAnchor(box, term) {
+  const anchor = { atBottom: true, line: null };
+  let lastInput = 0;
+  let held = false;
+  const input = () => (lastInput = performance.now());
+  box.addEventListener("wheel", input, { capture: true, passive: true });
+  box.addEventListener("keydown", input, true);
+  box.addEventListener(
+    "pointerdown",
+    () => {
+      held = true;
+      input();
+      window.addEventListener("pointerup", () => (held = false), { capture: true, once: true });
+    },
+    true,
+  );
+  box.addEventListener("pointermove", () => held && input(), true);
+  const sample = () => {
+    const buf = term.buffer.active;
+    const atBottom = buf.viewportY >= buf.baseY - 1;
+    if (!atBottom && !held && performance.now() - lastInput > 800) return;
+    anchor.atBottom = atBottom;
+    anchor.line = atBottom ? null : buf.viewportY;
+  };
+  // Keys and output fire onScroll; the wheel and the scroll bar only scroll the page, which xterm
+  // reads in its own listener: sample once it has.
+  term.onScroll(sample);
+  box.addEventListener("scroll", () => setTimeout(sample), true);
+  return anchor;
+}
 function createTerminal(parent) {
   const box = el("div", "term");
   parent.append(box);
@@ -3251,10 +3287,10 @@ function createTerminal(parent) {
   // twice the left one. Every fit (whoever calls it) now splits that remainder between both sides.
   const rawFit = fit.fit.bind(fit);
   let fitRaf = 0;
+  const anchor = trackScrollAnchor(box, term);
+  term.scrollAnchor = () => ({ ...anchor });
   fit.fit = () => {
-    const buf = term.buffer.active;
-    const atBottom = buf.viewportY >= buf.baseY - 1;
-    const savedLine = atBottom ? null : buf.viewportY;
+    const { atBottom, line: savedLine } = anchor;
     const xt = term.element;
     if (xt) xt.style.paddingLeft = "";
     rawFit();
@@ -4658,9 +4694,7 @@ function snapshotTermScroll() {
   const saved = [];
   state.terms.forEach((t) => {
     if (t.el.hidden) return;
-    const buf = t.term.buffer.active;
-    const atBottom = !buf || buf.viewportY >= buf.baseY;
-    saved.push({ t, atBottom, line: !buf || atBottom ? null : buf.viewportY });
+    saved.push({ t, ...t.term.scrollAnchor() });
   });
   return saved;
 }
@@ -5632,18 +5666,13 @@ function showBp(tab = bp.tab) {
   return cur;
 }
 function hideBp() {
-  // Capture scroll position before hiding the panel: focusing the terminal before layout settles
-  // makes WebKitGTK scroll .xterm-viewport to top (0) where the helper textarea sits.
+  // fit() puts the terminal back where the reader left it, even if focusing it before layout
+  // settles made WebKitGTK scroll .xterm-viewport to the top, where the helper textarea sits.
   const cur = state.terms.get(state.current?.key);
-  const buf = cur?.term.buffer.active;
-  const atBottom = buf ? buf.viewportY >= buf.baseY - 1 : true;
-  const savedLine = !buf || atBottom ? null : buf.viewportY;
   $("#bpanel").hidden = true;
   if (!cur) return;
   requestAnimationFrame(() => {
     cur.fit.fit();
-    if (atBottom) cur.term.scrollToBottom();
-    else if (savedLine != null) cur.term.scrollToLine(Math.min(savedLine, cur.term.buffer.active.baseY));
     focusKeepScroll(cur.term);
   });
 }
@@ -7713,8 +7742,7 @@ function focusWizard() {
   renderProfileBadge();
   for (const t of state.terms.values()) {
     if (!t.el.hidden) {
-      const buf = t.term.buffer.active;
-      t.scrollLine = buf.viewportY >= buf.baseY - 1 ? null : buf.viewportY;
+      t.scrollLine = t.term.scrollAnchor().line;
     }
     t.el.hidden = true;
   }
