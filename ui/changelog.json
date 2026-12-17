@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.37.7",
+    "date": "2026-12-17",
+    "items": [
+      {
+        "en": "Conversations stay where you were reading (or at the bottom) when you leave full screen or move the window to another screen",
+        "fr": "Les conversations restent là où vous lisiez (ou en bas) quand vous quittez le plein écran ou déplacez la fenêtre vers un autre écran"
+      }
+    ]
+  },
+  {
     "version": "0.37.6",
     "date": "2026-12-16",
     "items": [
