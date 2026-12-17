@@ -6,6 +6,14 @@
       {
         "en": "Conversations stay where you were reading (or at the bottom) when you leave full screen or move the window to another screen",
         "fr": "Les conversations restent là où vous lisiez (ou en bas) quand vous quittez le plein écran ou déplacez la fenêtre vers un autre écran"
+      },
+      {
+        "en": "Google Drive: opening a folder found with the search now shows its sub-folders, instead of “No sub-folders found”",
+        "fr": "Google Drive : ouvrir un dossier trouvé avec la recherche affiche maintenant ses sous-dossiers, au lieu de « Aucun sous-dossier trouvé »"
+      },
+      {
+        "en": "“Run in a terminal”: you can change the command before running it",
+        "fr": "« Exécuter dans un terminal » : vous pouvez modifier la commande avant de l'exécuter"
       }
     ]
   },
