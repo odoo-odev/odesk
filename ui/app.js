@@ -6313,7 +6313,7 @@ $("#filesResizer").addEventListener("pointerdown", (e) => {
 });
 
 // ------------------------------------------------------------------ Google Drive workspace sync
-const gdrive = { status: null, busy: false, scope: "my_drive", crumbs: [], folders: [] };
+const gdrive = { status: null, busy: false, scope: "my_drive", crumbs: [], folders: [], seq: 0, where: "" };
 function setWizDriveStatus(msg, { isErr = false, busy = false } = {}) {
   const elMsg = $("#wizDriveStatus");
   elMsg.replaceChildren();
@@ -6436,17 +6436,31 @@ async function syncDriveFolder(folderInput, name = null) {
 async function browseDriveFolder(parentId, nextCrumbs) {
   const remote = activeDriveRemote();
   if (!remote) return;
+  // Only the latest request may fill the list: "Shared with me" is slow, and an
+  // older answer landing last would show one tab's folders under another's name.
+  const seq = ++gdrive.seq;
+  const scope = gdrive.scope;
+  const where = `${scope}:${parentId || ""}`;
   setDriveBusy(true);
   setWizDriveStatus(T("drive.loading"), { busy: true });
   try {
-    gdrive.folders = await invoke("gdrive_list_folders", { remote, scope: gdrive.scope, parentId });
+    const folders = await invoke("gdrive_list_folders", { remote, scope, parentId });
+    if (seq !== gdrive.seq) return;
+    gdrive.folders = folders;
     gdrive.crumbs = nextCrumbs;
+    // The filter is meant for the list it was typed over: keeping it while
+    // entering a folder hid every sub-folder whose name did not match it.
+    if (where !== gdrive.where) {
+      const filter = $("#wizDriveFilter");
+      if (filter.value && !isDriveUrlInput(filter.value.trim())) filter.value = "";
+      gdrive.where = where;
+    }
     renderDriveBrowser();
     setWizDriveStatus("");
   } catch (e) {
-    setWizDriveStatus(String(e), { isErr: true });
+    if (seq === gdrive.seq) setWizDriveStatus(String(e), { isErr: true });
   } finally {
-    setDriveBusy(false);
+    if (seq === gdrive.seq) setDriveBusy(false);
   }
 }
 function renderDriveSettings() {
