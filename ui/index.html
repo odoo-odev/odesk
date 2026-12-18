@@ -1250,6 +1250,9 @@
                   <div class="f-sub" data-i18n="ui.chat_view_sub">
                     Claude conversations show their messages, actions and permission requests as a chat.
                   </div>
+                  <div class="f-sub warn" id="chatViewOld" data-i18n="ui.chat_view_old" hidden>
+                    Needs a newer odev AI plugin: update odev, then reopen Settings.
+                  </div>
                 </div>
                 <input
                   type="checkbox"
@@ -1630,6 +1633,20 @@
                 <p class="callout-warn" data-i18n="adv.warn">
                   Only odev ai runs the AI in odev's sandbox. Another command runs as you, with your rights.
                 </p>
+              </div>
+
+              <div class="card adv-card" id="aiServerCard" hidden>
+                <h4 class="adv-card-title" data-i18n="aisrv.title">AI server</h4>
+                <p class="hint" data-i18n="aisrv.sub">
+                  Claude uses Anthropic's servers. To use another one, such as Odoo's own, choose the settings file your team gave you.
+                  Applies to new conversations.
+                </p>
+                <div class="row">
+                  <input class="input mono" id="aiServerPath" readonly aria-label="Settings file" data-i18n-aria="aisrv.file" />
+                  <button class="btn sm" id="aiServerPick" data-i18n="aisrv.pick">Choose a file…</button>
+                  <button class="btn sm" id="aiServerReset" data-i18n="aisrv.reset" hidden>Back to Anthropic</button>
+                </div>
+                <p class="hint" id="aiServerNow"></p>
               </div>
 
               <div class="card adv-card">

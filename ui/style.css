@@ -1274,6 +1274,9 @@ body.starting #profileSwitch {
   font-size: 0.78rem;
   color: var(--muted);
 }
+.f-sub.warn {
+  color: var(--warn);
+}
 
 /* system checks */
 .chk-sec {

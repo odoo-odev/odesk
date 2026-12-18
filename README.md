@@ -39,8 +39,14 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   site hors de la liste de l'espace) attendent sur une ligne en haut du champ de saisie, avec Autoriser / Refuser ; les
   sites contactés ou bloqués et les services qu'il lance (`localhost:…`, à ouvrir d'un clic) apparaissent dans le fil.
   Réponses en markdown. Une conversation reprise affiche ses échanges précédents (lus dans son historique local). Une
-  image collée part avec le message ; un fichier collé ou glissé est copié dans le dossier de la conversation et
-  attend en pastille dans le champ de saisie, jusqu'à l'envoi.
+  image collée part avec le message ; un fichier collé (copié dans le gestionnaire de fichiers) ou glissé est copié
+  dans le dossier de la conversation et attend en pastille dans le champ de saisie, jusqu'à l'envoi. Les messages plus
+  anciens d'une longue conversation se chargent en remontant. L'interrupteur n'est proposé qu'avec un plugin qui
+  connaît `--structured`.
+- **Serveur d'IA** (Réglages → Avancé) : Claude utilise les serveurs d'Anthropic ; pour en utiliser un autre (celui
+  d'Odoo par exemple), choisir le fichier de réglages Claude fourni par l'équipe. Odesk l'écrit dans la config d'odev
+  (`ai.claude_settings`, que `odev ai` passe à Claude par `--settings`) et affiche le serveur utilisé, jamais le jeton.
+  Proposé avec un plugin qui connaît `--settings`.
 - **Dossiers & Google Drive** : le dossier d'une conversation (un par client ou sujet) regroupe ses fichiers, consignes
   et mémoire, avec un panneau **Fichiers** à côté de la conversation : ses dossiers en arbre, dépliés sur place
   (son dossier de travail d'abord, puis ceux ajoutés et ceux du projet ; le **+** au-dessus en ajoute ou en retire),

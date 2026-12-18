@@ -1,5 +1,6 @@
 mod agents;
 mod agents_dir;
+mod ai_options;
 mod allow;
 mod attachments;
 mod audit;
@@ -400,6 +401,9 @@ pub fn run() {
             allow::net_allow_shared_add,
             allow::net_allow_add,
             allow::net_allow_remove,
+            ai_options::ai_options,
+            ai_options::claude_settings_get,
+            ai_options::claude_settings_set,
             allow::net_filter_get,
             allow::net_filter_option,
             allow::net_filter_set,

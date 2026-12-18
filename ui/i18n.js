@@ -916,6 +916,7 @@ const I18N = {
     "ui.notify_off": "Off",
     "notify.waiting": "{agent} is waiting for you.",
     "ui.chat_view": "Conversations as a chat (experimental)",
+    "ui.chat_view_old": "Needs a newer odev AI plugin: update odev, then reopen Settings.",
     "ui.chat_view_sub":
       "Claude conversations show their messages, actions and permission requests as a chat instead of a terminal. Still in the sandbox.",
     "chat.send": "Send",
@@ -955,6 +956,22 @@ const I18N = {
     "chat.approve_file": "Allow this change to {file}?",
     "chat.approve_tool": "Allow {tool}?",
     "chat.not_cli": "Chat view not used: it is only available with Claude for now, this conversation uses {cli}.",
+    "chat.not_plugin": "This conversation opens in the terminal: the chat needs a newer odev AI plugin (update odev).",
+    "aisrv.title": "AI server",
+    "aisrv.sub":
+      "Claude uses Anthropic's servers. To use another one, such as Odoo's own, choose the settings file your team gave you. Applies to new conversations.",
+    "aisrv.file": "Settings file",
+    "aisrv.pick": "Choose a file…",
+    "aisrv.reset": "Back to Anthropic",
+    "aisrv.now_default": "Now: Anthropic's servers (default).",
+    "aisrv.now_server": "Now: {server}, as the settings file says.",
+    "aisrv.now_file": "Now: as the settings file says.",
+    "aisrv.saved": "AI server saved: new conversations use it.",
+    "aisrv.cleared": "New conversations use Anthropic's servers again.",
+    "aisrv.err_desk": "This file is in Odesk's own settings folder: choose another one.",
+    "aisrv.err_unreadable": "This file cannot be read: check that it still exists.",
+    "aisrv.err_invalid": "This is not a Claude settings file (a JSON file). Ask your team for the right one.",
+    "aisrv.err_relative": "Choose the file with the button: a full path is needed.",
     "chat.not_launcher":
       "Chat view not used: this folder starts with its own command (Settings → Advanced), the chat needs the standard start.",
     "chat.failed": "The assistant could not start: see “Details of the start” above.",
@@ -2395,6 +2412,7 @@ const I18N = {
     "ui.notify_off": "Désactivées",
     "notify.waiting": "{agent} vous attend.",
     "ui.chat_view": "Conversations en chat (expérimental)",
+    "ui.chat_view_old": "Demande un plugin odev AI plus récent : mettez odev à jour, puis rouvrez les Réglages.",
     "ui.chat_view_sub":
       "Les conversations Claude affichent messages, actions et demandes d'autorisation comme un chat, au lieu d'un terminal. Toujours dans la sandbox.",
     "chat.send": "Envoyer",
@@ -2435,6 +2453,24 @@ const I18N = {
     "chat.approve_tool": "Autoriser {tool} ?",
     "chat.not_cli":
       "Vue chat non utilisée : elle n'existe pour l'instant qu'avec Claude, cette conversation utilise {cli}.",
+    "chat.not_plugin":
+      "Cette conversation s'ouvre dans le terminal : le chat demande un plugin odev AI plus récent (mettez odev à jour).",
+    "aisrv.title": "Serveur d'IA",
+    "aisrv.sub":
+      "Claude utilise les serveurs d'Anthropic. Pour en utiliser un autre, comme celui d'Odoo, choisissez le fichier de réglages fourni par votre équipe. S'applique aux nouvelles conversations.",
+    "aisrv.file": "Fichier de réglages",
+    "aisrv.pick": "Choisir un fichier…",
+    "aisrv.reset": "Revenir à Anthropic",
+    "aisrv.now_default": "Actuellement : serveurs d'Anthropic (par défaut).",
+    "aisrv.now_server": "Actuellement : {server}, selon le fichier de réglages.",
+    "aisrv.now_file": "Actuellement : selon le fichier de réglages.",
+    "aisrv.saved": "Serveur d'IA enregistré : les nouvelles conversations l'utilisent.",
+    "aisrv.cleared": "Les nouvelles conversations utilisent de nouveau les serveurs d'Anthropic.",
+    "aisrv.err_desk": "Ce fichier est dans le dossier de réglages d'Odesk : choisissez-en un autre.",
+    "aisrv.err_unreadable": "Ce fichier ne peut pas être lu : vérifiez qu'il existe toujours.",
+    "aisrv.err_invalid":
+      "Ce n'est pas un fichier de réglages Claude (un fichier JSON). Demandez le bon fichier à votre équipe.",
+    "aisrv.err_relative": "Choisissez le fichier avec le bouton : un chemin complet est nécessaire.",
     "chat.not_launcher":
       "Vue chat non utilisée : ce dossier démarre avec sa propre commande (Réglages → Avancé), le chat a besoin du démarrage standard.",
     "chat.failed": "L'assistant n'a pas pu démarrer : voir « Détails du démarrage » ci-dessus.",

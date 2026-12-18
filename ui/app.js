@@ -3596,7 +3596,7 @@ async function launch(cur = state.current, background = false) {
 /** Start the agent of `cur`: as a chat, with odev ai in its terminal, or with the folder's own
  * command (Settings → Advanced). Returns the command line, for the record. */
 async function startAgent(key, cur, run, t, cwd, scannedDirs) {
-  const blocker = state.prefs.chatView && chatBlocker(cur);
+  const blocker = state.prefs.chatView && (state.aiOptions?.structured ? chatBlocker(cur) : T("chat.not_plugin"));
   if (blocker) t.term.write(`\x1b[90m${blocker}\x1b[0m\r\n`);
   if (wantsChat(cur)) return chatStart(key, t, run, cwd, scannedDirs.length > 0);
   const size = { cwd: cur.draft.cwd || null, cols: t.term.cols, rows: t.term.rows };
@@ -4523,7 +4523,7 @@ function onNetEvent({ payload: { session, message } }) {
    (netguard.rs: sites reached or blocked, questions, services opened) lands among those steps. */
 const chats = new Map(); // conversation key → chat
 function wantsChat(cur) {
-  return !!state.prefs.chatView && !chatBlocker(cur);
+  return !!state.prefs.chatView && !!state.aiOptions?.structured && !chatBlocker(cur);
 }
 /** Why a conversation stays in the terminal although the chat view is on, or "". */
 function chatBlocker(cur) {
@@ -8384,6 +8384,7 @@ function offerTaskCopy() {
 function initWizDraft(cwd) {
   loadWizTargets();
   loadWizNetFilter();
+  loadAiOptions();
   // Global "+ New conversation" starts with no workspace selected (so a new client never
   // accidentally lands in the previous client's folder). Explicit "+" on a workspace pre-fills it.
   if (cwd === undefined) cwd = PROJECT || "";
@@ -8844,6 +8845,15 @@ function renderWizard() {
 // ------------------------------------------------------------------ network filter of a new conversation
 // Odev's setting (Settings → Network) by default; the switch sets it for this conversation only,
 // with a plugin that knows --net-filter and a launcher that passes it.
+/** What the installed odev AI plugin can do (ai_options.rs): the chat view needs --structured, the
+ * AI server setting --settings. Read at start and each time Settings opens. */
+async function loadAiOptions() {
+  state.aiOptions = await invoke("ai_options").catch(() => ({}));
+  const chat = $("[data-pref-bool='chatView']");
+  chat.disabled = !state.aiOptions.structured;
+  $("#chatViewOld").hidden = !!state.aiOptions.structured;
+  return state.aiOptions;
+}
 async function loadWizNetFilter() {
   const [option, mode] = await Promise.all([
     invoke("net_filter_option").catch(() => false),
@@ -9520,12 +9530,12 @@ const TABS = [
 ];
 /** What a settings tab loads as it opens: only the awaited ones hold the opening up. */
 const TAB_LOAD = {
-  ui: () => void syncPrefControls(),
+  ui: () => void (syncPrefControls(), loadAiOptions()),
   term: () => (syncPrefControls(), void loadGhosttyThemes()),
   profiles: () => loadProfilesEditor(),
   system: () => void (renderCheck(state.check) || runCheck()),
   keys: () => void renderShortcuts(),
-  adv: () => void (syncPrefControls(), renderLaunchers(), loadUpdateChannel(), loadPrices()),
+  adv: () => void (syncPrefControls(), renderLaunchers(), loadUpdateChannel(), loadPrices(), renderAiServer()),
   hist: () => void renderActivity(),
   audit: () => void renderAudit(),
   folders: () => renderFoldersAudit(),
@@ -12784,6 +12794,40 @@ $("#netFilter").onchange = async (e) => {
   }
   renderNetFilter(true);
 };
+// ------------------------------------------------------------------ AI server (Settings → Advanced)
+// A Claude settings file odev passes to Claude (ai.claude_settings, `odev ai --settings`): the way to
+// use another inference server, such as Odoo's own. Shown with a plugin that knows --settings.
+async function renderAiServer() {
+  const opts = await loadAiOptions();
+  $("#aiServerCard").hidden = !opts.settings;
+  if (!opts.settings) return;
+  showAiServer(await invoke("claude_settings_get").catch(() => ({ path: "" })));
+}
+function showAiServer({ path, server }) {
+  $("#aiServerPath").value = path || "";
+  $("#aiServerReset").hidden = !path;
+  $("#aiServerNow").textContent = !path
+    ? T("aisrv.now_default")
+    : server
+      ? T("aisrv.now_server", { server })
+      : T("aisrv.now_file");
+}
+async function setAiServer(path) {
+  try {
+    showAiServer(await invoke("claude_settings_set", { path }));
+    toast(T(path ? "aisrv.saved" : "aisrv.cleared"));
+  } catch (err) {
+    const code = String(err);
+    toast(["desk", "unreadable", "invalid", "relative"].includes(code) ? T(`aisrv.err_${code}`) : code, true);
+  }
+}
+$("#aiServerPick").onclick = async () => {
+  const picked = await dialog
+    .open({ multiple: false, directory: false, filters: [{ name: "JSON", extensions: ["json"] }] })
+    .catch(() => null);
+  if (typeof picked === "string") setAiServer(picked);
+};
+$("#aiServerReset").onclick = () => setAiServer("");
 async function renderDomains() {
   const [lists, defaults] = await Promise.all([call("net_allow_list"), invoke("net_allow_defaults").catch(() => [])]);
   // The defaults file came with the network proxy: without it the plugin has no filter.
