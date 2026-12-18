@@ -2291,21 +2291,13 @@ function setPref(key, value) {
 }
 $$("[data-pref]").forEach((i) => (i.onchange = () => setPref(i.dataset.pref, i.value)));
 $$("[data-pref-bool]").forEach((i) => (i.onchange = () => setPref(i.dataset.prefBool, i.checked)));
-const MENU_LABELS = {
-  group: {
-    date: "group.date",
-    folder: "group.folder",
-    agent: "group.agent",
-    none: "group.none",
-  },
-  sort: { recent: "sort.recent_short", old: "sort.old_short", title: "sort.title_short" },
-};
 /** Re-translate everything after a language change. */
 function applyLang() {
   setLang(state.prefs.lang);
   applyI18n();
   renderTip();
   syncPrefControls();
+  renderProfileSwitch();
   renderList();
   if (state.current) showCurrent();
   else $("#ttl").textContent = T("head.none");
@@ -2319,12 +2311,13 @@ function syncPrefControls() {
   $$("[data-pref]").forEach((i) => (i.value = state.prefs[i.dataset.pref]));
   $$("[data-pref-bool]").forEach((i) => (i.checked = !!state.prefs[i.dataset.prefBool]));
   $$("[data-menu-pref]").forEach((w) => {
-    const key = w.dataset.menuPref;
-    const val = state.prefs[key];
-    $(".tv", w).textContent = T(MENU_LABELS[key][val]);
+    const val = state.prefs[w.dataset.menuPref];
     $$("[data-val]", w).forEach((b) => b.setAttribute("aria-checked", b.dataset.val === val));
   });
-  $("#activeOnly")?.setAttribute("aria-pressed", String(!!state.prefs.activeOnly));
+  $("#activeOnly")?.setAttribute("aria-checked", String(!!state.prefs.activeOnly));
+  // Marked while the list is not shown as by default: a filter never hides conversations unseen.
+  const p = state.prefs;
+  $("#viewBtn")?.classList.toggle("on", p.group !== "folder" || p.sort !== "recent" || !!p.activeOnly);
   // Here, not with the launchers: the field sits on the Interface tab, which never renders them.
   // Not even shown until `odesk --bookmarklet on`.
   $("#bookmarkletField").hidden = !state.bookmarkletOk;
@@ -2351,16 +2344,22 @@ function closeMenus(except) {
     $("[aria-haspopup]", w).setAttribute("aria-expanded", "false");
   });
 }
-$$("[data-menu-pref]").forEach((w) => {
-  const btn = $(".tool-btn", w);
-  const menu = $(".menu", w);
+/** The button of a `.menu-wrap` opens and closes its menu; `onOpen` fills it first. */
+function dropdown(wrap, onOpen) {
+  const btn = $("[aria-haspopup]", wrap);
+  const menu = $(".menu", wrap);
   btn.onclick = (e) => {
     e.stopPropagation();
-    closeMenus(w);
+    closeMenus(wrap);
+    if (menu.hidden) onOpen?.();
     menu.hidden = !menu.hidden;
     btn.setAttribute("aria-expanded", !menu.hidden);
-    if (!menu.hidden) $("[aria-checked='true']", menu)?.focus();
+    if (!menu.hidden) ($("[aria-checked='true']", menu) || $("button", menu))?.focus();
   };
+}
+dropdown($("#viewWrap"));
+dropdown($("#spaceWrap"), fillSpaceMenu);
+$$("[data-menu-pref]").forEach((w) =>
   $$("[data-val]", w).forEach(
     (b) =>
       (b.onclick = () => {
@@ -2368,8 +2367,9 @@ $$("[data-menu-pref]").forEach((w) => {
         setPref(w.dataset.menuPref, b.dataset.val);
         syncPrefControls();
       }),
-  );
-});
+  ),
+);
+// The menu stays open after these: they are clicked again to see their effect.
 $("#activeOnly").onclick = () => {
   setPref("activeOnly", !state.prefs.activeOnly);
   syncPrefControls();
@@ -2621,7 +2621,7 @@ function renderProfileBadge() {
   const prof = effectiveProfile();
   // The sidebar's badge stands in for the switcher where there is none (a profile's or a
   // project's window): next to it, it would only repeat the tab already selected.
-  const switcher = !!$("#profileSwitch") && !$("#profileSwitch").hidden;
+  const switcher = !$("#spaceWrap").hidden;
   // The header's badge, next to the tab bar's chip of the same profile, only repeats it.
   const bar = $("#tabbar");
   const chipped = !!prof && !!bar && !bar.hidden && $$(".tab-chip-n", bar).some((n) => n.textContent === prof.name);
@@ -2638,26 +2638,26 @@ function renderProfileBadge() {
   }
 }
 
-function profileTabBtn(id, label, accent, selected) {
-  // "All" is no profile: neutral grey when picked, the accent belongs to a profile.
-  const btn = el("button", id ? "profile-tab" : "profile-tab all");
+/** A space of the header's menu: picked by a click, its other actions on a right-click. */
+function spaceItem(id, label, accent, selected) {
+  const btn = el("button", "space-item");
   btn.type = "button";
-  btn.role = "tab";
-  btn.setAttribute("aria-selected", String(selected));
-  if (accent) {
-    // Its own colour when picked: the app's accent follows the conversation shown, which may
-    // belong to another profile.
-    btn.style.setProperty("--prof", accent);
-    const dot = el("span", "profile-dot");
-    dot.style.background = accent;
-    btn.append(dot);
-  }
-  btn.append(document.createTextNode(label));
-  btn.onclick = () => setActiveProfile(id);
+  btn.role = "menuitemradio";
+  btn.setAttribute("aria-checked", String(selected));
+  const dot = el("span", "profile-dot");
+  // "All" is no space: a hollow dot, the colours belong to the spaces.
+  if (accent) dot.style.background = accent;
+  else dot.classList.add("all");
+  btn.append(dot, el("span", "space-item-n", label));
+  btn.onclick = () => {
+    closeMenus();
+    setActiveProfile(id);
+  };
   if (id) {
     btn.title = T("profiles.menu_hint");
     btn.oncontextmenu = (e) => {
       e.preventDefault();
+      closeMenus();
       showMenu(
         [
           [T("profiles.only", { name: label }), "", () => setActiveProfile(id), "eye"],
@@ -2674,36 +2674,44 @@ function profileTabBtn(id, label, accent, selected) {
   return btn;
 }
 
-/** "+" at the end of the profiles: a new one, in Settings → Profiles. */
-function newProfileBtn() {
-  const b = el("button", "profile-tab add", "+");
-  b.type = "button";
-  b.title = T("profiles.add_tip");
-  b.setAttribute("aria-label", T("profiles.add_tip"));
-  b.onclick = async () => {
+/** The spaces, filled when the menu opens: "All", each space (Ctrl+1…9 in this order), a new one. */
+function fillSpaceMenu() {
+  const cur = activeProfileObj()?.id || "";
+  const add = el("button", "space-item add", T("profiles.add_tip"));
+  add.type = "button";
+  add.role = "menuitem";
+  add.onclick = async () => {
+    closeMenus();
     await openTab("profiles");
     $("#profileAdd").click();
   };
-  return b;
+  $("#spaceMenu").replaceChildren(
+    spaceItem("", T("profile.all"), "", cur === ""),
+    ...state.profiles.map((p) => spaceItem(p.id, p.name, p.accent, cur === p.id)),
+    el("div", "menu-sep"),
+    add,
+  );
 }
 
+/** The header shows the space picked: the window's name gives way to it while there are spaces. */
 function renderProfileSwitch() {
-  const wrap = $("#profileSwitch");
-  if (!wrap) return;
-  if (!state.profiles.length || PROJECT || PROFILE_WIN) {
-    wrap.hidden = true;
-    wrap.replaceChildren();
-    document.body.classList.remove("profile-all");
-    return;
-  }
-  wrap.hidden = false;
-  const cur = activeProfileObj()?.id || "";
-  document.body.classList.toggle("profile-all", !cur);
-  wrap.replaceChildren(
-    profileTabBtn("", T("profile.all"), "", cur === ""),
-    ...state.profiles.map((p) => profileTabBtn(p.id, p.name, p.accent, cur === p.id)),
-    newProfileBtn(),
-  );
+  const wrap = $("#spaceWrap");
+  const on = state.profiles.length > 0 && !PROJECT && !PROFILE_WIN;
+  wrap.hidden = !on;
+  $("#brandName").hidden = on;
+  const prof = on ? activeProfileObj() : null;
+  document.body.classList.toggle("profile-all", on && !prof);
+  if (!on) return;
+  const dot = $(".profile-dot", wrap);
+  dot.style.background = prof?.accent || "";
+  dot.classList.toggle("all", !prof);
+  $(".space-name", wrap).textContent = prof ? prof.name : T("profile.all");
+  if (!$("#spaceMenu").hidden) fillSpaceMenu();
+}
+
+/** Ctrl+1 is "All", Ctrl+2 the first space, and so on. */
+function switchSpace(n) {
+  if (!$("#spaceWrap").hidden && n <= state.profiles.length) setActiveProfile(n ? state.profiles[n - 1].id : "");
 }
 
 function setActiveProfile(id) {
@@ -10679,6 +10687,15 @@ const SHORTCUTS = [
   ],
   ["sc.g_view", "sc.panel", "Ctrl+J", ["ctrl+j"], ["ctrl+shift+j"], toggleBp],
   ["sc.g_view", "sc.sidebar", "Ctrl+B", ["ctrl+b"], ["ctrl+shift+b"], toggleSidebar],
+  ["sc.g_view", "sc.space", "Ctrl+1 · Ctrl+2 · Ctrl+3", ["ctrl+1"], ["ctrl+1"], () => switchSpace(0)],
+  ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => [
+    "sc.g_view",
+    null,
+    null,
+    [`ctrl+${n + 1}`],
+    [`ctrl+${n + 1}`],
+    () => switchSpace(n),
+  ]),
   ["sc.g_view", "sc.zoom_in", "Ctrl+=", ["ctrl+=", "ctrl++"], ["ctrl+=", "ctrl++"], () => zoomTerminal(1)],
   ["sc.g_view", "sc.zoom_out", "Ctrl+-", ["ctrl+-"], ["ctrl+-"], () => zoomTerminal(-1)],
   ["sc.g_view", "sc.zoom_reset", "Ctrl+0", ["ctrl+0"], ["ctrl+0"], () => zoomTerminal(0)],

@@ -192,48 +192,138 @@ kbd {
   font-weight: 600;
   flex: 1;
 }
-.profile-switch {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 3px;
-  border-radius: 8px;
-  background: var(--bg-2);
-  border: 1px solid var(--line);
-}
-.profile-switch[hidden] {
+.brand .name[hidden],
+.space-wrap[hidden] {
   display: none;
 }
-.profile-tab {
-  flex: 1 1 auto;
-  display: inline-flex;
+/* The space picked, in the window's header: its menu lists the others. */
+.space-wrap {
+  flex: 1;
+  min-width: 0;
+}
+.space-btn {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 5px;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
+  gap: 7px;
+  max-width: 100%;
+  border: 1px solid transparent;
+  background: none;
+  color: var(--fg);
   border-radius: 6px;
-  padding: 4px 8px;
+  padding: 4px 6px;
   font: inherit;
-  font-size: 0.78rem;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
+}
+.space-btn:hover,
+.space-btn[aria-expanded="true"] {
+  background: var(--surface-2);
+  border-color: var(--line);
+}
+.space-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  transition:
-    background 0.12s,
-    color 0.12s;
 }
-.profile-tab:hover {
+.space-btn .bi {
+  display: inline-grid;
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+.space-btn .bi svg {
+  width: 14px;
+  height: 14px;
+}
+.space-item {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 8px !important;
+  font-size: 0.86rem;
+  padding: 6px 10px !important;
+}
+.space-item-n {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.space-item[aria-checked="true"] {
+  font-weight: 600;
+}
+.space-item[aria-checked="true"]::after {
+  content: "✓";
+  color: var(--action);
+  font-weight: 700;
+}
+.space-item.add {
+  color: var(--muted);
+}
+.profile-dot.all {
+  background: transparent;
+  border: 1.5px solid var(--muted);
+  box-sizing: border-box;
+}
+.menu-sep {
+  border-top: 1px solid var(--line);
+  margin: 4px 6px;
+}
+/* Search and the list's display share one row. */
+.search-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.search-row .input {
+  flex: 1;
+  min-width: 0;
+}
+.view-btn {
+  position: relative;
+}
+.view-btn:hover,
+.view-btn[aria-expanded="true"] {
+  background: var(--surface-2);
+  border-color: var(--line);
   color: var(--fg);
 }
-.profile-tab[aria-selected="true"] {
-  background: var(--prof, var(--accent));
-  color: var(--on-accent);
+/* The list is not shown as by default: a dot says a filter or an order is on. */
+.view-btn.on {
+  color: var(--accent-fg, var(--accent));
 }
-.profile-tab.all[aria-selected="true"] {
-  background: var(--line);
-  color: var(--fg);
+.view-btn.on::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.view-menu {
+  width: 250px;
+}
+.menu [role="menuitemcheckbox"] {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84rem;
+  padding: 6px 10px;
+}
+.menu [role="menuitemcheckbox"]::before {
+  content: "";
+  flex: none;
+  width: 12px;
+  color: var(--action);
+  font-weight: 700;
+}
+.menu [role="menuitemcheckbox"][aria-checked="true"]::before {
+  content: "✓";
+}
+.view-menu [role="menuitem"] {
+  font-size: 0.84rem;
+  padding: 6px 10px 6px 30px;
 }
 body.profile-all .new-split .btn {
   background: var(--line);
@@ -250,10 +340,6 @@ body.profile-all .new-split .btn:hover {
   border-radius: 50%;
   flex: none;
   background: currentColor;
-}
-.profile-tab[aria-selected="true"] .profile-dot {
-  background: currentColor !important;
-  opacity: 0.85;
 }
 .profile-badge {
   display: inline-flex;
@@ -278,55 +364,6 @@ body.profile-all .new-split .btn:hover {
 }
 body.no-side .profile-badge.head-badge:not([hidden]) {
   display: inline-flex;
-}
-.list-tools {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-  margin: 0 -4px -4px;
-}
-.tool-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border: 1px solid transparent;
-  background: none;
-  color: var(--muted);
-  border-radius: 6px;
-  padding: 3px 7px;
-  font: inherit;
-  font-size: 0.8rem;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.tool-btn:hover,
-.tool-btn[aria-expanded="true"] {
-  background: var(--surface-2);
-  color: var(--fg);
-  border-color: var(--line);
-}
-.tool-btn[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--ok) 10%, var(--surface-2));
-  color: var(--fg);
-  border-color: color-mix(in srgb, var(--ok) 32%, var(--line));
-}
-.tool-btn[aria-pressed="true"] .ti {
-  color: color-mix(in srgb, var(--ok) 55%, var(--muted));
-}
-.tool-btn[aria-pressed="true"] .tv {
-  color: var(--fg);
-}
-.tool-btn .ti {
-  color: var(--faint);
-  font-size: 0.85rem;
-}
-.tool-btn .tv {
-  color: var(--fg);
-  font-weight: 500;
-}
-.tool-btn .caret {
-  font-size: 0.65rem;
-  color: var(--faint);
 }
 .menu.sm {
   width: 190px;
@@ -2025,14 +2062,7 @@ body.starting #profileSwitch {
 #subMenu {
   z-index: 46;
 }
-/* readable list tools and group counts */
-.tool-btn .ti {
-  color: var(--muted);
-  font-size: 1rem;
-}
-.tool-btn .caret {
-  color: var(--muted);
-}
+/* readable group counts */
 .group .gc {
   font: 600 0.66rem var(--f-mono);
   color: var(--muted);
@@ -2176,9 +2206,6 @@ body.starting #profileSwitch {
 }
 .group .gc {
   font-size: 11px;
-}
-.list-tools .tool-btn {
-  font-size: 13.5px;
 }
 .side-head .input {
   font-size: 14px;
@@ -5637,11 +5664,6 @@ body.resizing-v .bp-body {
 }
 .prof-adv[open] > summary {
   margin-bottom: 10px;
-}
-.profile-tab.add {
-  min-width: 26px;
-  justify-content: center;
-  color: var(--muted);
 }
 .prof-grid {
   display: grid;

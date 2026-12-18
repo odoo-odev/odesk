@@ -60,13 +60,16 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   explicitement depuis le panneau Fichiers (nécessite `rclone`, configurable dans Réglages → Interface). Avant un
   envoi (Push), Odesk vérifie que personne n'a modifié les fichiers sur Google Drive depuis la dernière
   synchronisation : ceux qui l'ont été sont listés et laissés tels quels au lieu d'être écrasés.
-- **Espaces** (Réglages → Espaces, ou le `+` au bout des espaces de la liste) : un espace regroupe les conversations de
+- **Espaces** (Réglages → Espaces, ou « Nouvel espace… » dans le menu des espaces) : un espace regroupe les conversations de
   certains dossiers (travail, perso, un client…). Une conversation va d'elle-même dans l'espace de son dossier (le
   dossier le plus précis l'emporte) et en prend la couleur, la section dans la liste et les réglages : IA de départ,
   autres dossiers ouverts à ses conversations, mode yolo ; la commande, le navigateur, le prompt de commit et les
-  motifs sont sous « Avancé ». Dans chaque espace, « Grouper par » range par dossier, date ou IA. Clic droit sur un
+  motifs sont sous « Avancé ». L'espace affiché se choisit en haut de la liste, à la place du nom d'Odesk (ou Ctrl+1 pour
+  Tous, Ctrl+2 pour le premier espace…). Le bouton à droite de la recherche règle l'affichage : grouper par dossier,
+  date ou IA, l'ordre, seulement les conversations ouvertes, déplier ou replier d'un niveau ; il porte un point quand la
+  liste n'est pas affichée comme d'habitude. Clic droit sur un
   dossier ou une conversation → **Ranger dans l'espace** : le dossier (et tout ce qu'il contient) y passe, ou dans un
-  nouvel espace. Sans « Travail Odoo », Nouvelle conversation ne propose pas de base. Clic droit sur un espace :
+  nouvel espace. Sans « Travail Odoo », Nouvelle conversation ne propose pas de base. Clic droit sur un espace du menu :
   n'afficher que lui, l'ouvrir dans une fenêtre, modifier les espaces. Les anciens groupes deviennent des espaces au
   premier lancement, avec leurs dossiers, leur couleur et leurs réglages.
 - **Autres façons de démarrer** dans la flèche ▾ à côté de `+` (ou de « + Nouvelle conversation ») : analyser une tâche,

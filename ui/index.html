@@ -60,7 +60,21 @@
               data-i18n-aria="side.hide"
             ></button>
             <svg class="logo-img" aria-hidden="true"><use href="#logo" /></svg>
-            <span class="name">Odesk</span>
+            <span class="name" id="brandName">Odesk</span>
+            <div class="menu-wrap space-wrap" id="spaceWrap" hidden>
+              <button
+                class="space-btn"
+                id="spaceBtn"
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded="false"
+                title="Space: the conversations shown (Ctrl+1…9)"
+                data-i18n-title="profile.switch_tip"
+              >
+                <span class="profile-dot"></span><span class="space-name"></span><span class="bi" data-icon="chevron"></span>
+              </button>
+              <div class="menu sm left" id="spaceMenu" role="menu" aria-label="Space" data-i18n-aria="profile.aria" hidden></div>
+            </div>
             <span class="profile-badge" id="profileBadge" hidden></span>
             <button
               class="icon-btn gear"
@@ -88,7 +102,6 @@
               </svg>
             </button>
           </div>
-          <div class="profile-switch" id="profileSwitch" role="tablist" aria-label="Profile" data-i18n-aria="profile.aria" hidden></div>
           <div class="new-split" id="newConvWrap">
             <button class="btn primary" id="newConv" title="Ctrl+N" data-i18n="list.new">+ New conversation</button
             ><button
@@ -103,70 +116,59 @@
               <span class="bi" data-icon="chevron"></span>
             </button>
           </div>
-          <input
-            class="input"
-            id="q"
-            type="search"
-            placeholder="Search…  (Ctrl+K)"
-            aria-label="Search conversations"
-            data-i18n-placeholder="list.search"
-            data-i18n-aria="list.search_aria"
-          />
-          <div class="list-tools" role="group" aria-label="List display" data-i18n-aria="list.tools">
-            <div class="menu-wrap" data-menu-pref="group">
-              <button class="tool-btn" aria-haspopup="menu" aria-expanded="false" title="Group by" data-i18n-title="list.group_by">
-                <span class="ti">▤</span><span class="tv"></span><span class="caret">▾</span>
-              </button>
-              <div class="menu sm left" role="menu" hidden>
-                <div class="menu-h" data-i18n="list.group_by">Group by</div>
-                <button role="menuitemradio" data-val="date" data-i18n="group.date">Date</button>
-                <button role="menuitemradio" data-val="folder" data-i18n="group.folder">Folder</button>
-                <button role="menuitemradio" data-val="agent" data-i18n="group.agent">Agent</button>
-                <button role="menuitemradio" data-val="none" data-i18n="group.none">No groups</button>
+          <div class="search-row">
+            <input
+              class="input"
+              id="q"
+              type="search"
+              placeholder="Search…  (Ctrl+K)"
+              aria-label="Search conversations"
+              data-i18n-placeholder="list.search"
+              data-i18n-aria="list.search_aria"
+            />
+            <div class="menu-wrap" id="viewWrap">
+              <button
+                class="icon-btn view-btn"
+                id="viewBtn"
+                type="button"
+                data-icon="sliders"
+                aria-haspopup="menu"
+                aria-expanded="false"
+                title="List display: groups, order, filter"
+                aria-label="List display"
+                data-i18n-title="list.tools_tip"
+                data-i18n-aria="list.tools"
+              ></button>
+              <div class="menu sm view-menu" role="menu" aria-label="List display" data-i18n-aria="list.tools" hidden>
+                <div data-menu-pref="group">
+                  <div class="menu-h" data-i18n="list.group_by">Group by</div>
+                  <button role="menuitemradio" data-val="date" data-i18n="group.date">Date</button>
+                  <button role="menuitemradio" data-val="folder" data-i18n="group.folder">Folder</button>
+                  <button role="menuitemradio" data-val="agent" data-i18n="group.agent">Agent</button>
+                  <button role="menuitemradio" data-val="none" data-i18n="group.none">No groups</button>
+                </div>
+                <div data-menu-pref="sort">
+                  <div class="menu-h" data-i18n="list.sort_by">Sort by</div>
+                  <button role="menuitemradio" data-val="recent" data-i18n="sort.recent">Most recent</button>
+                  <button role="menuitemradio" data-val="old" data-i18n="sort.old">Oldest</button>
+                  <button role="menuitemradio" data-val="title" data-i18n="sort.title">Title A → Z</button>
+                </div>
+                <div class="menu-sep"></div>
+                <button
+                  role="menuitemcheckbox"
+                  id="activeOnly"
+                  aria-checked="false"
+                  title="Show only the conversations open in a tab"
+                  data-i18n-title="list.active_only_tip"
+                  data-i18n="list.open_only"
+                >
+                  Only the open ones
+                </button>
+                <div class="menu-sep"></div>
+                <button role="menuitem" id="expandAll" data-i18n="list.expand_all">Expand one level</button>
+                <button role="menuitem" id="collapseAll" data-i18n="list.collapse_all">Collapse one level</button>
               </div>
             </div>
-            <div class="menu-wrap" data-menu-pref="sort">
-              <button class="tool-btn" aria-haspopup="menu" aria-expanded="false" title="Sort by" data-i18n-title="list.sort_by">
-                <span class="ti">⇅</span><span class="tv"></span><span class="caret">▾</span>
-              </button>
-              <div class="menu sm left" role="menu" hidden>
-                <div class="menu-h" data-i18n="list.sort_by">Sort by</div>
-                <button role="menuitemradio" data-val="recent" data-i18n="sort.recent">Most recent</button>
-                <button role="menuitemradio" data-val="old" data-i18n="sort.old">Oldest</button>
-                <button role="menuitemradio" data-val="title" data-i18n="sort.title">Title A → Z</button>
-              </div>
-            </div>
-            <button
-              class="tool-btn"
-              id="activeOnly"
-              type="button"
-              aria-pressed="false"
-              title="Show only running conversations"
-              data-i18n-title="list.active_only_tip"
-            >
-              <span class="ti">●</span><span class="tv" data-i18n="list.active_only">Active</span>
-            </button>
-            <span class="grow"></span>
-            <button
-              class="icon-btn sm"
-              id="expandAll"
-              title="Expand one level"
-              aria-label="Expand all"
-              data-i18n-title="list.expand_all"
-              data-i18n-aria="list.expand_all"
-            >
-              ⊞
-            </button>
-            <button
-              class="icon-btn sm"
-              id="collapseAll"
-              title="Collapse one level"
-              aria-label="Collapse all"
-              data-i18n-title="list.collapse_all"
-              data-i18n-aria="list.collapse_all"
-            >
-              ⊟
-            </button>
           </div>
         </div>
         <ul class="convs" id="convs" role="listbox" aria-label="Conversations" data-i18n-aria="list.conversations"></ul>

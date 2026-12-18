@@ -4,6 +4,10 @@
     "date": "2026-12-18",
     "items": [
       {
+        "en": "A tidier list: the space is picked in the header (or Ctrl+1, Ctrl+2…), and the display options (groups, order, only the open ones, expand or collapse) sit in one button next to the search",
+        "fr": "Une liste plus aérée : l'espace se choisit en haut (ou Ctrl+1, Ctrl+2…), et les options d'affichage (groupes, ordre, seulement les ouvertes, déplier ou replier) sont dans un seul bouton à côté de la recherche"
+      },
+      {
         "en": "Chat: Copilot, OpenCode and Antigravity conversations can be shown as a chat too, with an up-to-date odev",
         "fr": "Chat : les conversations Copilot, OpenCode et Antigravity peuvent aussi s'afficher en chat, avec un odev à jour"
       },
