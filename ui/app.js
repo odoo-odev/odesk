@@ -304,6 +304,7 @@ const PREF_DEFAULTS = {
   tabPath: true, // the folder name under each tab's title
   sidePeekHover: true, // list hidden: pointing at the handle on the left edge slides it in, without a click
   sidePeekDelay: "400", // ms the pointer stays on that handle before the list slides in
+  chatView: false, // experimental: Claude conversations as a chat (chat.rs) instead of a terminal
   headIcons: true, // GNOME-style header: + and ▾ on the left, overview and ☰ menu on the right
   sbHidden: [], // status bar items turned off from its right-click menu
   projectDirs: {}, // project folder -> other folders every conversation in it can open
@@ -3592,6 +3593,28 @@ async function launch(cur = state.current, background = false) {
     launching.delete(key);
   }
 }
+/** Start the agent of `cur`: as a chat, with odev ai in its terminal, or with the folder's own
+ * command (Settings → Advanced). Returns the command line, for the record. */
+async function startAgent(key, cur, run, t, cwd, scannedDirs) {
+  const blocker = state.prefs.chatView && chatBlocker(cur);
+  if (blocker) t.term.write(`\x1b[90m${blocker}\x1b[0m\r\n`);
+  if (wantsChat(cur)) return chatStart(key, t, run, cwd, scannedDirs.length > 0);
+  const size = { cwd: cur.draft.cwd || null, cols: t.term.cols, rows: t.term.rows };
+  if (isDefaultLauncher(cur))
+    return call("pty_spawn", {
+      id: safeKey(key),
+      args: argsFor(run, { force: scannedDirs.length > 0 }),
+      scannedDirs,
+      ...size,
+    });
+  return call("pty_spawn_template", {
+    id: safeKey(key),
+    template: launcherFor(cur.draft.cwd),
+    vals: launchVals(run),
+    lang: getLang(),
+    ...size,
+  });
+}
 async function spawnPrepared(key, cur, t) {
   if (cur.draft?.dirs?.length) cur.draft.dirs = await safeDirs(cur.draft.dirs);
   // A new conversation got its project's folders in the wizard (and may have dropped some
@@ -3630,24 +3653,7 @@ async function spawnPrepared(key, cur, t) {
   const scannedDirs = report?.status === "clean" || report?.status === "findings" ? report.scanned || [] : [];
   t.term.write(`\x1b[90m${T("term.starting")}\x1b[0m\r\n`);
   // The built-in odev ai launch, or the user's own command for this folder (Settings → Advanced).
-  const line = isDefaultLauncher(cur)
-    ? await call("pty_spawn", {
-        id: safeKey(key),
-        args: argsFor(run, { force: scannedDirs.length > 0 }),
-        cwd: cur.draft.cwd || null,
-        cols: t.term.cols,
-        rows: t.term.rows,
-        scannedDirs,
-      })
-    : await call("pty_spawn_template", {
-        id: safeKey(key),
-        template: launcherFor(cur.draft.cwd),
-        vals: launchVals(run),
-        lang: getLang(),
-        cwd: cur.draft.cwd || null,
-        cols: t.term.cols,
-        rows: t.term.rows,
-      });
+  const line = await startAgent(key, cur, run, t, cwd, scannedDirs);
   t.launchCmd = line;
   t.alive = !t.exited;
   syncConvBar();
@@ -3774,6 +3780,7 @@ function disposeTerm(key) {
   if (!t) return;
   t.unlisten.forEach((u) => u());
   invoke("pty_kill", { id: safeKey(t.respawnKey || key) }).catch(() => {});
+  invoke("chat_kill", { id: safeKey(t.respawnKey || key) }).catch(() => {});
   setGpu(t.term, false);
   t.term.dispose();
   t.el.remove();
@@ -3981,12 +3988,14 @@ async function relaunch() {
     // Started as a new conversation: from now on resume it under its real session id.
     t.unlisten.forEach((u) => u());
     invoke("pty_kill", { id: safeKey(t.respawnKey) }).catch(() => {});
+    invoke("chat_kill", { id: safeKey(t.respawnKey) }).catch(() => {});
     setGpu(t.term, false);
     t.term.dispose();
     t.el.remove();
     state.terms.delete(cur.key);
   } else if (t) {
     await invoke("pty_kill", { id: safeKey(cur.key) }).catch(() => {});
+    await invoke("chat_kill", { id: safeKey(cur.key) }).catch(() => {});
     t.alive = false;
   }
   await launch();
@@ -4456,6 +4465,7 @@ function renderNet() {
 function onNetEvent({ payload: { session, message } }) {
   // A project window only hears about its own folder; the main window about every run.
   if (!inProject(session.cwd)) return;
+  chatOnNet(session, message);
   const key = `${session.id}:${message.id}`;
   if (message.type === "hello") {
     net.ports.set(session.id, { session, ports: message.ports || {} });
@@ -4500,6 +4510,641 @@ function onNetEvent({ payload: { session, message } }) {
     for (const k of [...net.asks.keys()]) if (k.startsWith(`${session.id}:`)) net.asks.delete(k);
   }
   renderNet();
+}
+/* ---------------------------------------------------------------- chat view (experimental)
+   A Claude conversation shown as a chat instead of a terminal: `odev ai --structured` (chat.rs)
+   still runs the agent in its sandbox, Odesk shows its messages and asks the user's yes or no.
+   What the agent does is folded into a discreet "N steps" list per answer; the sandbox's network
+   (netguard.rs: sites reached or blocked, questions, services opened) lands among those steps. */
+const chats = new Map(); // conversation key → chat
+function wantsChat(cur) {
+  return !!state.prefs.chatView && !chatBlocker(cur);
+}
+/** Why a conversation stays in the terminal although the chat view is on, or "". */
+function chatBlocker(cur) {
+  const cli = cur.session?.agent || cur.draft?.cli || "claude";
+  if (cli !== "claude") return T("chat.not_cli", { cli: AGENT_LABEL[cli] || cli });
+  if (!isDefaultLauncher(cur)) return T("chat.not_launcher");
+  return "";
+}
+function chatSend(c, message) {
+  return call("chat_send", { id: c.id, message });
+}
+function chatNearBottom(c) {
+  return c.log.scrollHeight - c.log.scrollTop - c.log.clientHeight < 80;
+}
+function chatAdd(c, parent, node) {
+  const stick = chatNearBottom(c);
+  parent.append(node);
+  if (stick) c.log.scrollTop = c.log.scrollHeight;
+  return node;
+}
+function chatComposer(c) {
+  const box = el("form", "cv-composer");
+  const input = el("textarea", "cv-input");
+  input.rows = 1;
+  input.placeholder = T("chat.placeholder");
+  const row = el("div", "cv-composer-row");
+  const folder = el("span", "cv-pill", `📁 ${baseName(c.cwd || "") || "~"}`);
+  folder.title = c.cwd || "";
+  c.model = el("span", "cv-pill", `✦ ${T("chat.model_default")}`);
+  c.go = el("button", "cv-go", "↑");
+  c.go.type = "submit";
+  row.append(folder, c.model, el("span", "cv-spacer"), c.go);
+  // Pending approvals dock on top of the text area, in the same frame: the next thing to answer.
+  c.approvals = el("div", "cv-approvals");
+  c.images = [];
+  c.files = []; // names of the files copied into the conversation's folder for the next message
+  c.thumbs = el("div", "cv-thumbs");
+  box.append(c.approvals, c.thumbs, input, row);
+  box.onsubmit = (e) => {
+    e.preventDefault();
+    if (c.busy)
+      return chatSend(c, {
+        type: "control_request",
+        request_id: `stop-${Date.now()}`,
+        request: { subtype: "interrupt" },
+      });
+    const text = input.value.trim();
+    if (!text && !c.images.length && !c.files.length) return;
+    const images = c.images.splice(0);
+    const files = c.files.splice(0);
+    chatThumbs(c);
+    input.value = "";
+    input.style.height = "";
+    chatUser(c, text, images, files);
+  };
+  input.oninput = () => chatGrow(input);
+  input.addEventListener("paste", (e) => chatPaste(c, e));
+  input.onkeydown = (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      if (!c.busy) box.requestSubmit();
+    }
+  };
+  c.input = input;
+  return box;
+}
+function chatGrow(input) {
+  input.style.height = "";
+  input.style.height = `${Math.min(input.scrollHeight, 200)}px`;
+}
+// What Claude reads inline; its API refuses an image over 5 MB.
+const CHAT_IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+const CHAT_IMAGE_MAX = 5 * 1024 * 1024;
+/** Pasted images join the message, shown as thumbnails above the text; text pastes as usual. */
+function chatPaste(c, e, elsewhere = false) {
+  const data = e.clipboardData;
+  const images = [...(data?.files || [])].filter((f) => f.type.startsWith("image/"));
+  const paths = images.length ? [] : pastedPaths(data);
+  if (!images.length && !paths.length && !elsewhere) return; // plain text: the box takes it
+  e.preventDefault();
+  c.input.focus();
+  if (images.length) for (const f of images) chatAddImage(c, f);
+  else if (paths.length) chatPasteFiles(c, paths, data.getData("text/plain"));
+  else chatType(c, data?.getData("text/plain") || "");
+}
+function chatType(c, text) {
+  if (!text) return;
+  const i = c.input;
+  i.setRangeText(text, i.selectionStart, i.selectionEnd, "end");
+  chatGrow(i);
+}
+/** Files copied in the file manager come as their paths: copied into the conversation's folder
+ * (the agent sees no other), shown as chips. A path that is no file stays text. */
+async function chatPasteFiles(c, paths, text) {
+  const dir = await conversationDir();
+  const names = [];
+  for (const src of dir ? paths : []) {
+    const name = await invoke("add_file", { src, dir }).catch(() => null);
+    if (name) names.push(name);
+  }
+  if (!names.length) return chatType(c, text);
+  chatAttach(c, names);
+  if (filesDockOpen()) refreshFilesPanel();
+}
+/** Paths of copied files: file:// URIs, absolute paths (spaces allowed), one per line, or GNOME's
+ * "copy" list; else none. */
+function pastedPaths(data) {
+  const raw =
+    data?.getData("text/uri-list") || data?.getData("x-special/gnome-copied-files") || data?.getData("text/plain");
+  const lines = (raw || "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith("#") && l !== "copy" && l !== "cut");
+  const isPath = (l) => /^file:\/\/\/\S+$/.test(l) || /^\/[^\n]*[^/\s]$/.test(l);
+  if (!lines.length || !lines.every(isPath)) return [];
+  return lines.map((l) => (l.startsWith("file://") ? decodeURIComponent(l.slice(7)) : l));
+}
+/** Ctrl+V with the chat on screen but its box not focused (the hidden terminal had the focus): the
+ * paste goes to the box. Other fields (settings, search) keep theirs. */
+document.addEventListener(
+  "paste",
+  (e) => {
+    const c = chats.get(state.current?.key);
+    if (!c || c.ended || !c.root.isConnected || e.target === c.input) return;
+    const field = e.target.closest?.("input, textarea, [contenteditable]");
+    if (field && !field.closest(".xterm")) return;
+    e.stopPropagation(); // before xterm's own handler, which would send it to a terminal not running
+    chatPaste(c, e, true);
+  },
+  true,
+);
+/** Files added to the conversation's folder, shown in the box until the message goes. */
+function chatAttach(c, names) {
+  for (const n of names) if (!c.files.includes(n)) c.files.push(n);
+  chatThumbs(c);
+  c.input.focus();
+}
+function chatAddImage(c, file) {
+  if (!CHAT_IMAGE_TYPES.includes(file.type)) return toast(T("chat.image_type"), true);
+  if (file.size > CHAT_IMAGE_MAX) return toast(T("chat.image_big"), true);
+  const reader = new FileReader();
+  reader.onload = () => {
+    const url = String(reader.result);
+    c.images.push({ type: file.type, url, data: url.slice(url.indexOf(",") + 1) });
+    chatThumbs(c);
+  };
+  reader.readAsDataURL(file);
+}
+function chatThumbs(c) {
+  const chips = c.files.map((name, i) => {
+    const chip = el("span", "cv-file", `📄 ${name}`);
+    const x = el("button", "cv-file-x", "×");
+    x.type = "button";
+    x.title = T("chat.file_remove");
+    x.onclick = () => {
+      c.files.splice(i, 1);
+      chatThumbs(c);
+    };
+    chip.append(x);
+    return chip;
+  });
+  c.thumbs.replaceChildren(
+    ...chips,
+    ...c.images.map((img, i) => {
+      const box = el("span", "cv-thumb");
+      const pic = el("img");
+      pic.src = img.url;
+      pic.alt = "";
+      const x = el("button", "cv-thumb-x", "×");
+      x.type = "button";
+      x.title = T("chat.image_remove");
+      x.onclick = () => {
+        c.images.splice(i, 1);
+        chatThumbs(c);
+      };
+      box.append(pic, x);
+      return box;
+    }),
+  );
+}
+/** The message as Claude reads it: plain text, or text and inline images. */
+function chatContent(text, images) {
+  if (!images.length) return text;
+  const blocks = images.map((img) => ({
+    type: "image",
+    source: { type: "base64", media_type: img.type, data: img.data },
+  }));
+  return text ? [...blocks, { type: "text", text }] : blocks;
+}
+function chatPanel(key, t, cwd) {
+  t.el.querySelector(".cv")?.remove();
+  const root = el("div", "cv");
+  const log = el("div", "cv-log");
+  const c = { key, id: safeKey(key), t, cwd, root, log, turn: null, steps: null, text: null, tools: new Map() };
+  c.col = el("div", "cv-col");
+  log.append(c.col);
+  const foot = el("div", "cv-foot");
+  c.note = el("div", "cv-disclaimer", T("chat.disclaimer"));
+  foot.append(chatComposer(c), c.note);
+  root.append(log, foot);
+  t.el.append(root);
+  return c;
+}
+function chatBusy(c, busy) {
+  c.busy = busy;
+  c.go.textContent = busy ? "■" : "↑";
+  c.go.title = T(busy ? "chat.stop" : "chat.send");
+  c.go.classList.toggle("stop", busy);
+  clearInterval(c.timer);
+  c.working?.remove();
+  c.working = null;
+  if (!busy) return;
+  const since = Date.now();
+  c.working = el("div", "cv-working");
+  const tick = () => {
+    const s = Math.round((Date.now() - since) / 1000);
+    c.working.textContent = `✶ ${T(c.waiting ? "chat.waiting" : "chat.thinking", { s })}`;
+  };
+  tick();
+  c.timer = setInterval(tick, 1000);
+  chatAdd(c, c.col, c.working);
+}
+/** Keeps the "working…" line last in the thread. */
+function chatTail(c) {
+  if (c.working) c.col.append(c.working);
+}
+function chatUser(c, text, images = [], files = []) {
+  if (c.ended) return;
+  c.turn = c.steps = c.text = null;
+  const me = el("div", "cv-me", text);
+  if (files.length) {
+    const row = el("div", "cv-me-files");
+    for (const name of files) row.append(el("span", "cv-file", `📄 ${name}`));
+    me.append(row);
+    // The agent reads them from the conversation's folder, by their @ mention.
+    text = [text, files.map((n) => `@${n}`).join(" ")].filter(Boolean).join("\n\n");
+  }
+  if (images.length) {
+    const pics = el("div", "cv-me-pics");
+    for (const img of images) {
+      const pic = el("img");
+      pic.src = img.url;
+      pic.alt = "";
+      pics.append(pic);
+    }
+    me.prepend(pics);
+  }
+  chatAdd(c, c.col, me);
+  c.log.scrollTop = c.log.scrollHeight;
+  chatBusy(c, true);
+  chatSend(c, { type: "user", message: { role: "user", content: chatContent(text, images) } }).catch((e) =>
+    chatAdd(c, c.col, el("div", "cv-err", String(e))),
+  );
+}
+/** The assistant's block of the current answer: avatar, steps and text. */
+function chatTurn(c) {
+  if (c.turn) return c.turn;
+  const turn = el("div", "cv-turn");
+  const avatar = el("img", "cv-avatar");
+  avatar.src = "icon.svg";
+  avatar.alt = "";
+  c.turn = el("div", "cv-body");
+  turn.append(avatar, c.turn);
+  chatAdd(c, c.col, turn);
+  chatTail(c);
+  return c.turn;
+}
+/** The folded list of steps the text is preceded by; a new one after each piece of text. */
+function chatSteps(c) {
+  if (c.steps) return c.steps;
+  const d = el("details", "cv-steps");
+  d.append(el("summary", "cv-steps-sum"), el("div", "cv-steps-list"));
+  c.steps = d;
+  c.text = null;
+  chatAdd(c, chatTurn(c), d);
+  chatTail(c);
+  return d;
+}
+function chatStepsCount(steps) {
+  const n = steps.querySelectorAll(".cv-step").length;
+  const pending = steps.querySelector(".cv-step.ask");
+  const running = !!steps.querySelector(".cv-step.run");
+  const label = pending ? "chat.steps_ask" : running ? "chat.steps_running" : "chat.steps";
+  steps.querySelector("summary").textContent = `✶ ${tn(label, n, { n })}`;
+  steps.classList.toggle("ask", !!pending);
+  if (pending) steps.open = true;
+}
+function chatStep(c, cls, label, detail) {
+  const steps = chatSteps(c);
+  const step = el("details", `cv-step ${cls}`);
+  step.append(el("summary", "", label));
+  if (detail) step.append(el("pre", "", detail));
+  chatAdd(c, steps.querySelector(".cv-steps-list"), step);
+  chatStepsCount(steps);
+  return step;
+}
+function stepLabel(name, input) {
+  const file = input.file_path ? baseName(input.file_path) : "";
+  if (name === "Bash") return input.description || input.command;
+  if (name === "Read") return T("chat.step_read", { file });
+  if (name === "Write") return T("chat.step_write", { file });
+  if (name === "Edit") return T("chat.step_edit", { file });
+  if (name === "Glob" || name === "Grep") return T("chat.step_search", { what: input.pattern || "" });
+  if (name === "WebFetch" || name === "WebSearch") return T("chat.step_web", { what: input.url || input.query || "" });
+  return name;
+}
+function stepDetail(name, input) {
+  if (name === "Bash") return input.command;
+  if (name === "Write") return `${input.file_path}\n\n${input.content || ""}`;
+  if (name === "Edit") return `${input.file_path}\n\n− ${input.old_string}\n+ ${input.new_string}`;
+  return JSON.stringify(input, null, 2);
+}
+function chatTool(c, block) {
+  const step = chatStep(c, "run", stepLabel(block.name, block.input), stepDetail(block.name, block.input));
+  c.tools.set(block.id, step);
+}
+function chatToolResult(c, block) {
+  const step = c.tools.get(block.tool_use_id);
+  if (!step) return;
+  const text = typeof block.content === "string" ? block.content : JSON.stringify(block.content, null, 2);
+  let pre = step.querySelector("pre");
+  if (!pre) pre = step.appendChild(el("pre", ""));
+  pre.textContent += `\n\n→ ${text.length > 4000 ? `${text.slice(0, 4000)}…` : text}`;
+  step.classList.remove("run", "ask");
+  step.classList.add(block.is_error ? "err" : "ok");
+  chatStepsCount(step.closest(".cv-steps"));
+}
+/** A yes/no docked in the composer for `step`; the step itself only shows it is waiting, then
+ * the answer. */
+function stepButtons(c, step, title, detail, choices, onPick) {
+  step.classList.add("ask");
+  const card = el("div", "cv-approval");
+  const text = el("div", "cv-approval-text");
+  text.append(el("span", "cv-approval-title", title));
+  if (detail) {
+    // One line, cut; a click shows it whole.
+    const code = el("code", "cv-approval-code", detail);
+    code.title = T("chat.approval_more");
+    code.onclick = () => card.classList.toggle("open");
+    text.append(code);
+  }
+  const row = el("div", "cv-approval-actions");
+  for (const [label, value, primary] of [...choices].reverse()) {
+    const b = el("button", primary ? "cv-btn primary" : "cv-btn", T(label));
+    b.type = "button";
+    b.onclick = () => {
+      onPick(value);
+      chatAnswered(c, step);
+    };
+    row.append(b);
+  }
+  card.append(el("span", "cv-approval-dot"), text, row);
+  step.card = card;
+  c.approvals.append(card);
+  chatStepsCount(step.closest(".cv-steps"));
+  c.waiting = true;
+  attention(c.t.key || c.key, c.t);
+}
+function chatAnswered(c, step) {
+  step.card?.remove();
+  step.card = null;
+  step.classList.remove("ask");
+  delete step.querySelector("summary").dataset.ask;
+  c.waiting = !!c.approvals.childElementCount;
+  if (!c.waiting) setWaiting(c.t, false);
+  chatStepsCount(step.closest(".cv-steps"));
+}
+function chatPermission(c, id, name, input) {
+  const tool = [...c.tools.entries()].reverse().find(([, s]) => s.classList.contains("run"))?.[1];
+  const step = tool || chatStep(c, "run", stepLabel(name, input), stepDetail(name, input));
+  step.querySelector("summary").dataset.ask = T("chat.waiting_short");
+  const file = baseName(input.file_path || "");
+  const title =
+    name === "Bash"
+      ? T("chat.approve_cmd")
+      : file
+        ? T("chat.approve_file", { file })
+        : T("chat.approve_tool", { tool: name });
+  const choices = [
+    ["chat.allow", true, true],
+    ["chat.deny", false, false],
+  ];
+  stepButtons(c, step, title, stepDetail(name, input), choices, (allow) => {
+    const response = allow
+      ? { behavior: "allow", updatedInput: input }
+      : { behavior: "deny", message: "The user refused this action." };
+    chatSend(c, { type: "control_response", response: { subtype: "success", request_id: id, response } });
+    if (!allow) step.classList.add("no");
+  });
+}
+/** A piece of the answer, as markdown: Toast UI's viewer (it cleans the HTML out), redrawn at
+ * most every 150 ms while the text streams in. */
+function chatMarkdown(c) {
+  const box = el("div", "cv-text");
+  const viewer = toastui.Editor.factory({
+    el: box,
+    viewer: true,
+    usageStatistics: false,
+    theme: isDark() ? "dark" : "light",
+    initialValue: "",
+  });
+  // A link opens in the browser: followed in place, it would replace Odesk's own page.
+  box.addEventListener("click", (e) => {
+    const a = e.target.closest("a[href]");
+    if (!a) return;
+    e.preventDefault();
+    if (/^https?:/i.test(a.href)) openUrl(a.href, c.cwd).catch(() => {});
+  });
+  return { box, viewer, src: "", timer: 0 };
+}
+function chatRender(c, piece, now) {
+  clearTimeout(piece.timer);
+  const draw = () => {
+    const stick = chatNearBottom(c);
+    piece.viewer.setMarkdown(piece.src);
+    if (stick) c.log.scrollTop = c.log.scrollHeight;
+  };
+  if (now) draw();
+  else piece.timer = setTimeout(draw, 150);
+}
+function chatStream(c, e) {
+  if (e.type === "content_block_start" && e.content_block.type === "text") {
+    c.steps = null;
+    c.text = chatMarkdown(c);
+    chatAdd(c, chatTurn(c), c.text.box);
+    chatTail(c);
+  } else if (e.type === "content_block_delta" && e.delta.type === "text_delta" && c.text) {
+    c.text.src += e.delta.text;
+    chatRender(c, c.text, false);
+  } else if (e.type === "content_block_stop" && c.text) {
+    chatRender(c, c.text, true);
+    c.text = null;
+  }
+}
+function chatLine(c, line) {
+  let ev;
+  try {
+    ev = JSON.parse(line);
+  } catch {
+    // odev's own words, when they reach stdout anyway (an option it does not know, say)
+    if (line.trim()) chatLog(c, line);
+    return;
+  }
+  c.started = true;
+  if (ev.type === "system" && ev.subtype === "init") c.model.textContent = `✦ ${ev.model}`;
+  else if (ev.type === "stream_event") chatStream(c, ev.event);
+  else if (ev.type === "assistant") for (const b of ev.message.content) b.type === "tool_use" && chatTool(c, b);
+  else if (ev.type === "user")
+    for (const b of ev.message.content || []) b.type === "tool_result" && chatToolResult(c, b);
+  else if (ev.type === "control_request" && ev.request.subtype === "can_use_tool")
+    chatPermission(c, ev.request_id, ev.request.tool_name, ev.request.input);
+  else if (ev.type === "result") {
+    chatBusy(c, false);
+    for (const s of c.col.querySelectorAll(".cv-step.run")) s.classList.replace("run", "ok");
+    c.turn?.setAttribute("title", T("chat.done", { turns: ev.num_turns, cost: (ev.total_cost_usd || 0).toFixed(3) }));
+    if (inBackground(c.t.key || c.key)) attention(c.t.key || c.key, c.t);
+  }
+}
+/** odev's messages (stderr): kept, folded, under "Details of the start". */
+function chatLog(c, text) {
+  if (!c.logBox) {
+    c.logBox = el("details", "cv-odev");
+    c.logBox.append(el("summary", "", T("chat.odev_log")), el("pre", ""));
+    c.col.prepend(c.logBox);
+  }
+  c.logBox.querySelector("pre").textContent += `${text.replace(/\x1b\[[0-9;]*m/g, "")}\n`; // eslint-disable-line no-control-regex
+}
+async function chatStart(key, t, run, cwd, force) {
+  chats.get(key)?.unlisten?.forEach((u) => u());
+  const c = chatPanel(key, t, cwd);
+  chats.set(key, c);
+  // The terminal stays underneath, hidden: wherever Odesk gives it the focus, the chat's box takes it.
+  t.term.focus = () => !c.ended && c.input.focus();
+  const prompt = run.draft.prompt?.trim();
+  const args = argsFor({ ...run, draft: { ...run.draft, prompt: "" } }, { force });
+  c.unlisten = [
+    await listen(`chat-line-${c.id}`, (e) => chatLine(c, e.payload)),
+    await listen(`chat-log-${c.id}`, (e) => chatLog(c, e.payload)),
+    await listen(`chat-exit-${c.id}`, () => {
+      chatEnded(c);
+      t.alive = false;
+      t.exited = true;
+      renderList();
+      updateStatus();
+    }),
+  ];
+  t.unlisten.push(...c.unlisten);
+  if (run.session) await chatReplay(c, run.session.id);
+  const line = await call("chat_spawn", { id: c.id, args, cwd: cwd || null });
+  await chatSend(c, { type: "control_request", request_id: "init", request: { subtype: "initialize", hooks: null } });
+  if (prompt) chatUser(c, prompt);
+  setTimeout(() => c.input.focus(), 0);
+  return line;
+}
+/** A resumed conversation: Claude Code does not replay what was said, Odesk reads it from the
+ * session's record (chat_history) and draws it like the live thread, its steps done. */
+async function chatReplay(c, session) {
+  const past = await call("chat_history", { session }).catch(() => null);
+  if (!past?.messages?.length) return;
+  if (past.hidden) chatAdd(c, c.col, el("div", "cv-end", tn("chat.history_hidden", past.hidden, { n: past.hidden })));
+  for (const msg of past.messages) {
+    if (msg.user) {
+      const text = msg.blocks.map((b) => b.text || "").join("\n\n");
+      if (text) {
+        c.turn = c.steps = c.text = null;
+        chatAdd(c, c.col, el("div", "cv-me", text));
+      }
+      continue;
+    }
+    for (const b of msg.blocks) {
+      if (b.tool) chatStep(c, "ok", historyLabel(b.tool, b.summary), b.summary);
+      else if (b.text) {
+        c.steps = null;
+        const piece = chatMarkdown(c);
+        piece.src = b.text;
+        chatAdd(c, chatTurn(c), piece.box);
+        piece.viewer.setMarkdown(b.text);
+      }
+    }
+  }
+  c.turn = c.steps = c.text = null;
+  chatAdd(c, c.col, el("div", "cv-resumed", T("chat.resumed")));
+  c.log.scrollTop = c.log.scrollHeight;
+}
+/** A step of the record, where only the most telling argument of the call was kept. */
+function historyLabel(name, summary) {
+  const file = { file: baseName(summary || "") };
+  if (name === "Read") return T("chat.step_read", file);
+  if (name === "Write") return T("chat.step_write", file);
+  if (name === "Edit") return T("chat.step_edit", file);
+  if (name === "Bash" && summary) return summary;
+  return summary ? `${name} · ${summary}` : name;
+}
+/** The agent is gone: no more typing; say so, with odev's words open when it never started. */
+function chatEnded(c) {
+  chatBusy(c, false);
+  c.ended = true;
+  c.input.disabled = true;
+  c.go.disabled = true;
+  for (const card of c.approvals.querySelectorAll(".cv-approval")) card.remove();
+  const end = el("div", "cv-end", T(c.started ? "chat.ended" : "chat.failed"));
+  const again = el("button", "cv-btn", T("chat.restart"));
+  again.type = "button";
+  again.onclick = () => relaunch();
+  end.append(" ", again);
+  chatAdd(c, c.col, end);
+  if (!c.started && c.logBox) c.logBox.open = true;
+  c.log.scrollTop = c.log.scrollHeight;
+}
+/* The sandbox's network, in the chat of the conversation it belongs to (same folder). */
+function chatsIn(cwd) {
+  const norm = (p) => (p || "").replace(/\/+$/, "");
+  return [...chats.values()].filter((c) => norm(c.cwd) === norm(cwd) && c.t.alive);
+}
+/** Sites reached or blocked: one "Internet" step per list of steps, its hosts counted. */
+function chatNetEvent(c, ev) {
+  const steps = chatSteps(c);
+  let step = steps.querySelector(".cv-step.net");
+  if (!step) {
+    step = chatStep(c, "net ok", "");
+    step.hosts = new Map();
+  }
+  const kind = ev.kind === "deny" ? "no" : ev.kind === "error" ? "err" : "ok";
+  const k = `${kind}:${ev.host}`;
+  step.hosts.set(k, (step.hosts.get(k) || 0) + 1);
+  const blocked = [...step.hosts.keys()].filter((h) => !h.startsWith("ok:")).length;
+  const sites = new Set([...step.hosts.keys()].map((h) => h.split(":")[1])).size;
+  step.querySelector("summary").textContent =
+    `🌐 ${tn("chat.net_sites", sites, { n: sites })}${blocked ? ` · ${tn("chat.net_blocked", blocked, { n: blocked })}` : ""}`;
+  step.classList.toggle("warn", blocked > 0);
+  let list = step.querySelector(".cv-hosts");
+  if (!list) list = step.appendChild(el("div", "cv-hosts"));
+  list.replaceChildren(
+    ...[...step.hosts].map(([h, n]) => {
+      const [kd, host] = h.split(":");
+      return el("span", `cv-host ${kd}`, `${kd === "ok" ? "✓" : "✗"} ${host}${n > 1 ? ` ×${n}` : ""}`);
+    }),
+  );
+}
+function chatNetAsk(c, session, message) {
+  const step = chatStep(c, "net", `🌐 ${message.host}`);
+  step.querySelector("summary").dataset.ask = T("chat.waiting_short");
+  step.netKey = `${session.id}:${message.id}`;
+  const choices = [
+    ["net.once", "once", false],
+    ["net.session", "session", true],
+    ["net.deny", "deny", false],
+  ];
+  stepButtons(c, step, `🌐 ${T("net.ask", { host: message.host })}`, T("chat.net_why"), choices, (decision) => {
+    step.classList.add(decision === "deny" ? "no" : "ok");
+    netDecide({ ...message, session }, decision).catch(() => {});
+  });
+}
+/** Answered elsewhere (the floating card, another window) or refused by odev after a minute. */
+function chatNetSettled(c, session, message) {
+  const step = [...c.col.querySelectorAll(".cv-step.net.ask")].find((x) => x.netKey === `${session.id}:${message.id}`);
+  if (!step) return;
+  step.classList.add(message.decision === "deny" ? "no" : "ok");
+  chatAnswered(c, step);
+}
+function chatPorts(c, session, ports) {
+  const entries = Object.entries(ports || {});
+  const sig = JSON.stringify(ports);
+  if (!entries.length || c.portsSig === sig) return;
+  c.portsSig = sig;
+  const row = el("div", "cv-services");
+  row.append(el("span", "", `🔌 ${T("chat.services")}`));
+  for (const [inner, outer] of entries) {
+    const a = el("a", "cv-link", `localhost:${outer}${Number(inner) === outer ? "" : ` (${inner})`} ↗`);
+    a.href = "#";
+    a.onclick = (e) => {
+      e.preventDefault();
+      openUrl(`http://localhost:${outer}`, session.cwd).catch(() => {});
+    };
+    row.append(a);
+  }
+  chatAdd(c, chatTurn(c), row);
+}
+function chatOnNet(session, message) {
+  for (const c of chatsIn(session.cwd)) {
+    if (message.type === "hello") c.note.textContent = `🛡 ${T("chat.sandbox", { profile: session.profile || "—" })}`;
+    else if (message.type === "event") chatNetEvent(c, message);
+    else if (message.type === "ask") chatNetAsk(c, session, message);
+    else if (message.type === "settled") chatNetSettled(c, session, message);
+    else if (message.type === "ports") chatPorts(c, session, message.ports);
+  }
 }
 function setWaiting(t, waiting) {
   if (t.waiting === waiting) return;
@@ -7189,8 +7834,12 @@ async function addFiles(paths) {
   if (!names.length) return;
   // No Enter: the mention lands in the prompt being typed, for the user to finish the request.
   const data = names.map((n) => `@${n} `).join("");
-  invoke("pty_write", { id: safeKey(t.respawnKey || cur.key), data }).catch(() => {});
-  t.term.focus();
+  const chat = chats.get(cur.key);
+  if (chat && !chat.ended) chatAttach(chat, names);
+  else {
+    invoke("pty_write", { id: safeKey(t.respawnKey || cur.key), data }).catch(() => {});
+    t.term.focus();
+  }
   if (filesDockOpen()) refreshFilesPanel();
   toast(T("file.added", { n: names.length, dir: shortPath(dir) }));
 }

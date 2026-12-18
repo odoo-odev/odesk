@@ -33,6 +33,14 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   autres dossiers et la base ; chacune ouvre son panneau en dessous. Le dossier propose les derniers utilisés et ceux
   des espaces (sans `*`), même avant leur première conversation. Ctrl+Entrée démarre de n'importe où (le
   raccourci est écrit sur Démarrer), avec « Le saviez-vous ? » en dessous.
+- **Conversations en chat** (expérimental, Réglages → Interface) : une conversation Claude s'affiche comme un chat au
+  lieu d'un terminal, toujours dans la sandbox d'odev (`odev ai --structured`, avec un odev-plugin-ai qui le connaît).
+  Ce que fait l'assistant se replie en « N étapes » sous sa réponse ; ses demandes d'autorisation (commande, fichier,
+  site hors de la liste de l'espace) attendent sur une ligne en haut du champ de saisie, avec Autoriser / Refuser ; les
+  sites contactés ou bloqués et les services qu'il lance (`localhost:…`, à ouvrir d'un clic) apparaissent dans le fil.
+  Réponses en markdown. Une conversation reprise affiche ses échanges précédents (lus dans son historique local). Une
+  image collée part avec le message ; un fichier collé ou glissé est copié dans le dossier de la conversation et
+  attend en pastille dans le champ de saisie, jusqu'à l'envoi.
 - **Dossiers & Google Drive** : le dossier d'une conversation (un par client ou sujet) regroupe ses fichiers, consignes
   et mémoire, avec un panneau **Fichiers** à côté de la conversation : ses dossiers en arbre, dépliés sur place
   (son dossier de travail d'abord, puis ceux ajoutés et ceux du projet ; le **+** au-dessus en ajoute ou en retire),

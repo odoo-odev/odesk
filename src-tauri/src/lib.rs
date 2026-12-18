@@ -4,6 +4,7 @@ mod allow;
 mod attachments;
 mod audit;
 mod bookmarklet;
+mod chat;
 mod clip;
 mod config;
 mod favicon;
@@ -251,6 +252,10 @@ pub fn run() {
             search::export_session,
             search::save_markdown,
             pty::pty_spawn,
+            chat::chat_spawn,
+            chat::chat_send,
+            chat::chat_kill,
+            chat::chat_history,
             pty::pty_spawn_shell,
             pty::pty_spawn_template,
             pty::odev_command,
