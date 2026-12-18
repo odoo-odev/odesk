@@ -589,6 +589,36 @@ pub async fn paste_text(app: tauri::AppHandle) -> Result<Clip, String> {
     .map_err(|e| e.to_string())?
 }
 
+/// The files copied in the file manager, as absolute paths. The webview hands a paste of files
+/// over as nameless `File`s and hides their paths: GTK reads them from inside Odesk, as
+/// [`gtk_clip`] does. Empty elsewhere and when the clipboard holds no file.
+#[tauri::command]
+pub async fn pasted_files(app: tauri::AppHandle) -> Vec<String> {
+    #[cfg(target_os = "linux")]
+    {
+        let (tx, rx) = mpsc::channel::<Vec<String>>();
+        let asked = app.run_on_main_thread(move || {
+            gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD).request_uris(move |_, uris| {
+                let _ = tx.send(uris.iter().filter_map(|u| file_uri_path(u)).collect());
+            });
+        });
+        if asked.is_ok() {
+            let wait = tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(CLIP_TIMEOUT));
+            return wait.await.ok().and_then(Result::ok).unwrap_or_default();
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = app;
+    Vec::new()
+}
+
+/// The local path a `file://` URI names; none for any other URI.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn file_uri_path(uri: &str) -> Option<String> {
+    let path = crate::agents::percent_decode(uri.trim().strip_prefix("file://")?);
+    path.starts_with('/').then_some(path)
+}
+
 /// The clipboard as GTK sees it. On GNOME, wl-paste opens a window of its own to read it,
 /// which takes the keyboard focus from Odesk until a click: GTK reads it as Odesk's own
 /// window, which keeps the focus. Asked on the main thread, where GTK lives, with callbacks
@@ -1732,6 +1762,16 @@ pub async fn status_info() -> StatusInfo {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_copied_file_uri_gives_its_path() {
+        assert_eq!(
+            file_uri_path("file:///home/me/My%20spec.pdf").as_deref(),
+            Some("/home/me/My spec.pdf")
+        );
+        assert_eq!(file_uri_path("https://odoo.com/a.pdf"), None);
+        assert_eq!(file_uri_path("file://host/a.pdf"), None);
+    }
 
     #[test]
     fn image_file_takes_one_copied_picture() {

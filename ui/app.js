@@ -4597,6 +4597,15 @@ function chatPaste(c, e, elsewhere = false) {
   const data = e.clipboardData;
   const images = [...(data?.files || [])].filter((f) => f.type.startsWith("image/"));
   const paths = images.length ? [] : pastedPaths(data);
+  // Files from the file manager: WebKitGTK names the type text/uri-list but hands it over empty
+  // (or as nameless Files), and would type the bare path instead. Odesk reads the paths itself.
+  const hidden =
+    data?.types?.includes("Files") || (data?.types?.includes("text/uri-list") && !data.getData("text/uri-list"));
+  if (!images.length && !paths.length && hidden) {
+    e.preventDefault();
+    const text = data.getData("text/plain");
+    return invoke("pasted_files").then((found) => (found.length ? chatPasteFiles(c, found, text) : chatType(c, text)));
+  }
   if (!images.length && !paths.length && !elsewhere) return; // plain text: the box takes it
   e.preventDefault();
   c.input.focus();

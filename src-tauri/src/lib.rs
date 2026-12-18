@@ -312,6 +312,7 @@ pub fn run() {
             bookmarklet::open_bookmarklet_page,
             system::copy_text,
             system::paste_text,
+            system::pasted_files,
             system::clip_image_file,
             clip::clip_folder,
             clip::clip_stage,
