@@ -4636,7 +4636,9 @@ function chatChip(c, kind) {
   const chip = el("button", "cv-pill cv-chip");
   chip.type = "button";
   chip.append(icon(kind === "model" ? "sparkles" : "clock"), el("span", "cv-chip-n"), icon("chevron", "ic cv-chip-v"));
-  chip.onclick = () => {
+  chip.onclick = (e) => {
+    // Else the page's click, which closes the open menus, takes this one away at once.
+    e.stopPropagation();
     const o = c.opts[kind];
     if (!o.list.length || !c.proto?.choose) return;
     showMenu(
