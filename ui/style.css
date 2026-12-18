@@ -7155,6 +7155,68 @@ p.hint.dirs-warn {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Quiet like the pills they were: WebKitGTK paints a native grey button without appearance: none. */
+.cv-chip,
+.cv-attach {
+  appearance: none;
+  background: transparent;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.cv-attach {
+  padding: 3px 7px;
+}
+.cv-chip .ic,
+.cv-attach .ic {
+  display: inline-grid;
+  flex: none;
+}
+.cv-chip svg,
+.cv-attach svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.cv-chip-n {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cv-chip:disabled .cv-chip-v {
+  display: none;
+}
+.cv-chip:hover:not(:disabled),
+.cv-attach:hover {
+  color: var(--fg);
+  background: var(--surface-2);
+}
+.cv-chip:disabled {
+  cursor: default;
+}
+.cv-chip[hidden] {
+  display: none;
+}
+.cv-folder {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline dotted;
+  cursor: pointer;
+}
+.cv-folder:hover {
+  color: var(--fg);
+}
 .cv-spacer {
   flex: 1;
 }

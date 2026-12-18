@@ -220,17 +220,51 @@ fn allowed(protocol: Protocol, msg: &Value) -> bool {
 /// Claude: a message of the user, an answer to a permission request, or a request to stop the
 /// current answer.
 fn claude_allowed(msg: &Value) -> bool {
+    let request = &msg["request"];
     match msg["type"].as_str() {
         Some("user") => user_content(&msg["message"]["content"]),
         Some("control_response") => msg["response"]["request_id"].is_string(),
-        Some("control_request") => {
-            matches!(
-                msg["request"]["subtype"].as_str(),
-                Some("interrupt" | "initialize")
-            )
-        }
+        Some("control_request") => match request["subtype"].as_str() {
+            Some("interrupt" | "initialize") => true,
+            Some("set_model") => request["model"].as_str().is_some_and(model_name),
+            // Flag settings can change anything (permissions, hooks…): only the thinking level.
+            Some("apply_flag_settings") => request["settings"].as_object().is_some_and(|s| {
+                s.len() == 1
+                    && s.get("effortLevel")
+                        .and_then(Value::as_str)
+                        .is_some_and(effort_level)
+            }),
+            _ => false,
+        },
         _ => false,
     }
+}
+
+/// A model's name as the agents list them ("sonnet", "claude-opus-5-5", "opencode/big-pickle",
+/// "gpt-6[1m]"): letters, digits and a few separators, short.
+fn model_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 120
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_.:/[]@".contains(c))
+}
+
+/// How long the model thinks before answering.
+fn effort_level(level: &str) -> bool {
+    matches!(level, "low" | "medium" | "high" | "xhigh" | "max")
+}
+
+/// The options of an ACP session the page may set: the model and how long it thinks, never its
+/// mode nor its permissions (Copilot's "Allow All" is one of them).
+fn acp_option(params: &Value) -> bool {
+    let value = params["value"].as_str().unwrap_or("");
+    params["sessionId"].is_string()
+        && match params["configId"].as_str() {
+            Some("model") => model_name(value),
+            Some("reasoning_effort" | "thought_level" | "effort") => effort_level(value),
+            _ => false,
+        }
 }
 
 /// A prompt of ACP: text and inline images only, as [`user_content`] (no resource, no link: the
@@ -280,17 +314,21 @@ fn acp_allowed(msg: &Value) -> bool {
             request && params["sessionId"].is_string() && acp_prompt(&params["prompt"])
         }
         Some("session/cancel") => !request && params["sessionId"].is_string(),
+        Some("session/set_config_option") => request && acp_option(params),
         Some(_) => false,
-        None => {
-            let outcome = &msg["result"]["outcome"];
-            let chosen = match outcome["outcome"].as_str() {
-                Some("selected") => outcome["optionId"].is_string(),
-                Some("cancelled") => true,
-                _ => false,
-            };
-            request && (chosen || (msg["result"].is_null() && msg["error"]["code"].is_i64()))
-        }
+        None => request && acp_answer(msg),
     }
+}
+
+/// The page's answer to a request of the agent: an option chosen (a permission), or an error.
+fn acp_answer(msg: &Value) -> bool {
+    let outcome = &msg["result"]["outcome"];
+    let chosen = match outcome["outcome"].as_str() {
+        Some("selected") => outcome["optionId"].is_string(),
+        Some("cancelled") => true,
+        _ => false,
+    };
+    chosen || (msg["result"].is_null() && msg["error"]["code"].is_i64())
 }
 
 /// Antigravity: a message of the user, text only.
@@ -399,6 +437,34 @@ pub async fn chat_history(session: String, before: Option<usize>) -> Result<Valu
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn only_the_model_and_its_thinking_level_change() {
+        let ctl = |request: Value| json!({"type": "control_request", "request_id": "1", "request": request});
+        assert!(claude_allowed(&ctl(
+            json!({"subtype": "set_model", "model": "sonnet"})
+        )));
+        assert!(!claude_allowed(&ctl(
+            json!({"subtype": "set_model", "model": "a b"})
+        )));
+        let effort =
+            |settings: Value| ctl(json!({"subtype": "apply_flag_settings", "settings": settings}));
+        assert!(claude_allowed(&effort(json!({"effortLevel": "high"}))));
+        assert!(!claude_allowed(&effort(json!({"effortLevel": "huge"}))));
+        assert!(!claude_allowed(&effort(
+            json!({"effortLevel": "low", "permissions": {}})
+        )));
+        assert!(!claude_allowed(&effort(json!({"hooks": {}}))));
+
+        let set = |id: &str, value: &str| {
+            json!({"jsonrpc": "2.0", "id": 5, "method": "session/set_config_option",
+                   "params": {"sessionId": "s", "configId": id, "value": value}})
+        };
+        assert!(acp_allowed(&set("model", "claude-sonnet-5.5")));
+        assert!(acp_allowed(&set("reasoning_effort", "high")));
+        assert!(!acp_allowed(&set("allow_all", "on")));
+        assert!(!acp_allowed(&set("mode", "autopilot")));
+    }
 
     #[test]
     fn a_restart_keeps_the_conversation_from_its_old_process() {

@@ -47,6 +47,9 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   peut rien demander : ce que son mode n'autorise pas est refusé, et le chat le dit. Un bloc de commande a ses boutons Copier et
   Exécuter dans un terminal (demandé d'abord, comme depuis le terminal ; aussi au clic droit sur un texte choisi).
   Réglages → Chat : police, taille, interligne et largeur du texte.
+  Sous la zone de saisie : le trombone ajoute un fichier ou une image, la pastille du modèle le change en cours de
+  conversation, et celle de la réflexion règle le temps que le modèle prend pour répondre (Claude et Copilot). Le dossier
+  où travaille l'assistant est rappelé dessous ; un clic montre les dossiers qu'il voit.
 - **Serveur d'IA** (Réglages → Avancé) : Claude utilise les serveurs d'Anthropic ; pour en utiliser un autre (celui
   d'Odoo par exemple), choisir le fichier de réglages Claude fourni par l'équipe. Odesk l'écrit dans la config d'odev
   (`ai.claude_settings`, que `odev ai` passe à Claude par `--settings`) et affiche le serveur utilisé, jamais le jeton.

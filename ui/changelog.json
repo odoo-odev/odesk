@@ -12,6 +12,10 @@
         "fr": "Chat : Copier et Exécuter dans un terminal sur les commandes d'une réponse (aussi au clic droit), et Réglages → Chat pour la police, la taille, l'interligne et la largeur du texte"
       },
       {
+        "en": "Chat: change the model and how long it thinks from the reply box, and add a file or an image with the paperclip",
+        "fr": "Chat : changez le modèle et son temps de réflexion depuis la zone de saisie, et ajoutez un fichier ou une image avec le trombone"
+      },
+      {
         "en": "Chat: Copilot, OpenCode and Antigravity conversations can be shown as a chat too, with an up-to-date odev",
         "fr": "Chat : les conversations Copilot, OpenCode et Antigravity peuvent aussi s'afficher en chat, avec un odev à jour"
       },

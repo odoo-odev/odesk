@@ -4574,12 +4574,19 @@ function chatComposer(c) {
   input.rows = 1;
   input.placeholder = T("chat.placeholder");
   const row = el("div", "cv-composer-row");
-  const folder = el("span", "cv-pill", `📁 ${baseName(c.cwd || "") || "~"}`);
-  folder.title = c.cwd || "";
-  c.model = el("span", "cv-pill", `✦ ${T("chat.model_default")}`);
+  const attach = el("button", "cv-pill cv-attach");
+  attach.append(icon("paperclip"));
+  attach.type = "button";
+  attach.title = T("chat.attach");
+  attach.setAttribute("aria-label", T("chat.attach"));
+  attach.onclick = () => chatPickFiles(c);
+  c.opts = { model: { current: "", list: [] }, effort: { current: "", list: [] } };
+  c.model = chatChip(c, "model");
+  c.effort = chatChip(c, "effort");
   c.go = el("button", "cv-go", "↑");
   c.go.type = "submit";
-  row.append(folder, c.model, el("span", "cv-spacer"), c.go);
+  row.append(attach, c.model, c.effort, el("span", "cv-spacer"), c.go);
+  chatChips(c);
   // Pending approvals dock on top of the text area, in the same frame: the next thing to answer.
   c.approvals = el("div", "cv-approvals");
   c.images = [];
@@ -4608,6 +4615,61 @@ function chatComposer(c) {
   };
   c.input = input;
   return box;
+}
+/** 📎: files of the computer, copied into the conversation's folder as a paste does. */
+async function chatPickFiles(c) {
+  const picked = await dialog.open({ multiple: true, directory: false }).catch(() => null);
+  const paths = (Array.isArray(picked) ? picked : picked ? [picked] : []).map((p) => p?.path || p);
+  if (paths.length) chatPasteFiles(c, paths, "");
+}
+/** How long the model thinks, in plain words (the agents say low … max). */
+const EFFORT_LABEL = {
+  low: "chat.effort_low",
+  medium: "chat.effort_medium",
+  high: "chat.effort_high",
+  xhigh: "chat.effort_xhigh",
+  max: "chat.effort_max",
+};
+const effortName = (v) => (EFFORT_LABEL[v] ? T(EFFORT_LABEL[v]) : v);
+/** A chip of the composer: the model, or how long it thinks; a menu of the agent's choices. */
+function chatChip(c, kind) {
+  const chip = el("button", "cv-pill cv-chip");
+  chip.type = "button";
+  chip.append(icon(kind === "model" ? "sparkles" : "clock"), el("span", "cv-chip-n"), icon("chevron", "ic cv-chip-v"));
+  chip.onclick = () => {
+    const o = c.opts[kind];
+    if (!o.list.length || !c.proto?.choose) return;
+    showMenu(
+      o.list.map((x) => [
+        x.label,
+        x.hint || "",
+        () => chatChoose(c, kind, x.value),
+        x.value === o.current ? "tick" : "",
+      ]),
+      chip,
+    );
+  };
+  return chip;
+}
+/** The chips say what the agent uses; one with nothing to choose is shown, not offered. */
+function chatChips(c) {
+  const { model, effort } = c.opts;
+  const name = model.list.find((x) => x.value === model.current)?.label || model.current;
+  $(".cv-chip-n", c.model).textContent = name || T("chat.model_default");
+  c.model.disabled = model.list.length < 2 || !c.proto?.choose;
+  c.model.title = T(c.model.disabled ? "chat.model_tip_fixed" : "chat.model_tip");
+  c.effort.hidden = !effort.list.length;
+  $(".cv-chip-n", c.effort).textContent = effort.current ? effortName(effort.current) : T("chat.effort_default");
+  c.effort.title = T("chat.effort_tip");
+}
+async function chatChoose(c, kind, value) {
+  try {
+    await c.proto.choose(c, kind, value);
+    c.opts[kind].current = value;
+  } catch (e) {
+    toast(T("chat.choose_failed", { error: e.message || e }));
+  }
+  chatChips(c);
 }
 function chatGrow(input) {
   input.style.height = "";
@@ -4750,11 +4812,22 @@ function chatPanel(key, t, cwd) {
   log.append(c.col);
   log.addEventListener("contextmenu", chatContextMenu);
   const foot = el("div", "cv-foot");
-  c.note = el("div", "cv-disclaimer", T("chat.disclaimer"));
+  c.note = chatNote(c);
   foot.append(chatComposer(c), c.note);
   root.append(log, foot);
   t.el.append(root);
   return c;
+}
+/** Under the box: where the assistant works (its folders, a click away) and what to keep in mind. */
+function chatNote(c) {
+  const note = el("div", "cv-disclaimer");
+  const [before, after = ""] = T("chat.disclaimer_in").split("{folder}");
+  const folder = el("button", "cv-folder", baseName(c.cwd || "") || "~");
+  folder.type = "button";
+  folder.title = `${c.cwd || ""}\n${T("chat.folders_tip")}`;
+  folder.onclick = () => currentSession() && openDirsPop();
+  note.append(before, folder, after);
+  return note;
 }
 function chatBusy(c, busy) {
   c.busy = busy;
@@ -5070,8 +5143,45 @@ function chatLine(c, line) {
   c.proto.line(c, ev);
 }
 /** Claude Code's stream-json: its stream of events, its tools, its permission requests. */
+/** Claude's models, from its answer to the handshake: each with the thinking levels it has. */
+function claudeModels(c, models) {
+  if (!Array.isArray(models) || !models.length) return;
+  c.claudeModels = models;
+  c.opts.model.list = models.map((m) => ({ value: m.value, label: m.displayName || m.value, hint: m.description }));
+  c.opts.model.current ||= c.runModel || "default";
+  claudeEfforts(c);
+}
+function claudeEfforts(c) {
+  const { current } = c.opts.model;
+  const m = (c.claudeModels || []).find((x) => x.value === current || x.resolvedModel === current);
+  c.opts.effort.list = (m?.supportedEffortLevels || []).map((v) => ({ value: v, label: effortName(v) }));
+  if (!c.opts.effort.list.some((x) => x.value === c.opts.effort.current)) c.opts.effort.current = "";
+  chatChips(c);
+}
+/** A request of the page's own to Claude, answered by a control_response of the same id. */
+function claudeControl(c, request) {
+  const id = `ctl-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  return new Promise((resolve, reject) => {
+    (c.claudeAsks ||= new Map()).set(id, (r) => (r.subtype === "error" ? reject(new Error(r.error)) : resolve(r)));
+    chatSend(c, { type: "control_request", request_id: id, request }).catch((e) => {
+      c.claudeAsks.delete(id);
+      reject(e);
+    });
+  });
+}
+function claudeAnswer(c, r) {
+  if (r.request_id === "init") return claudeModels(c, r.response?.models);
+  const done = c.claudeAsks?.get(r.request_id);
+  c.claudeAsks?.delete(r.request_id);
+  done?.(r);
+}
 function claudeLine(c, ev) {
-  if (ev.type === "system" && ev.subtype === "init") c.model.textContent = `✦ ${ev.model}`;
+  if (ev.type === "system" && ev.subtype === "init") {
+    // The model in use: its name in the list when Claude gave one, else as it says it.
+    const known = (c.claudeModels || []).find((m) => m.value === c.opts.model.current);
+    if (!known || (known.resolvedModel && known.resolvedModel !== ev.model)) c.opts.model.current = ev.model;
+    claudeEfforts(c);
+  } else if (ev.type === "control_response") claudeAnswer(c, ev.response || {});
   else if (ev.type === "stream_event") chatStream(c, ev.event);
   else if (ev.type === "assistant") for (const b of ev.message.content) b.type === "tool_use" && chatTool(c, b);
   else if (ev.type === "user")
@@ -5092,6 +5202,14 @@ const claudeProto = {
   line: claudeLine,
   stop: (c) =>
     chatSend(c, { type: "control_request", request_id: `stop-${Date.now()}`, request: { subtype: "interrupt" } }),
+  // chat.rs lets through a model's name and a thinking level, no other setting.
+  choose: async (c, kind, value) => {
+    if (kind === "model") {
+      await claudeControl(c, { subtype: "set_model", model: value });
+      c.opts.model.current = value;
+      claudeEfforts(c);
+    } else await claudeControl(c, { subtype: "apply_flag_settings", settings: { effortLevel: value } });
+  },
 };
 
 /** The Agent Client Protocol (Copilot, OpenCode): JSON-RPC. Odesk offers the agent no file nor
@@ -5131,10 +5249,7 @@ async function acpStart(c, run) {
       session = await acpRequest(c, "session/new", { cwd, mcpServers: [] });
       c.acp.sessionId = session.sessionId;
     }
-    // Copilot names it in models, OpenCode in its config options.
-    const model =
-      session?.models?.currentModelId || session?.configOptions?.find((o) => o.category === "model")?.currentValue;
-    if (model) c.model.textContent = `✦ ${model}`;
+    acpOptions(c, session?.configOptions, session?.models);
   } catch (e) {
     c.acp.replaying = false;
     chatBusy(c, false);
@@ -5142,6 +5257,31 @@ async function acpStart(c, run) {
     return;
   }
   for (const send of c.acp.queue.splice(0)) send();
+}
+/** The session's model and thinking level, from its config options (Copilot also says its
+ * model apart, OpenCode only there). */
+function acpOptions(c, options, models) {
+  const opt = (cat) => (options || []).find((o) => o.category === cat && Array.isArray(o.options));
+  const seen = new Set();
+  const list = (o) =>
+    o.options
+      .filter((x) => !seen.has(`${o.id}:${x.value}`) && seen.add(`${o.id}:${x.value}`))
+      .map((x) => ({ value: x.value, label: x.name || x.value, hint: x.description || "" }));
+  const model = opt("model");
+  const effort = opt("thought_level");
+  c.acp.optionIds = { model: model?.id, effort: effort?.id };
+  if (model) c.opts.model = { current: model.currentValue, list: list(model) };
+  else if (models?.currentModelId) c.opts.model.current = models.currentModelId;
+  c.opts.effort = effort
+    ? { current: effort.currentValue, list: list(effort).map((x) => ({ ...x, label: effortName(x.value) })) }
+    : { current: "", list: [] };
+  chatChips(c);
+}
+async function acpChoose(c, kind, value) {
+  const configId = c.acp?.optionIds?.[kind];
+  if (!configId || !c.acp.sessionId) throw new Error(T("chat.not_ready"));
+  const r = await acpRequest(c, "session/set_config_option", { sessionId: c.acp.sessionId, configId, value });
+  if (r?.configOptions) acpOptions(c, r.configOptions);
 }
 function acpSend(c, text, images) {
   const go = () =>
@@ -5188,7 +5328,8 @@ function acpUpdate(c, u) {
     acpTool(c, u);
     if (u.status === "completed" || u.status === "failed")
       chatToolDone(c, u.toolCallId, u.status === "completed", acpText(u.content));
-  } else if (kind === "tool_call_update") {
+  } else if (kind === "config_option_update") acpOptions(c, u.configOptions);
+  else if (kind === "tool_call_update") {
     if (!c.tools.has(u.toolCallId)) acpTool(c, u);
     if (u.status === "completed" || u.status === "failed")
       chatToolDone(c, u.toolCallId, u.status === "completed", acpText(u.content));
@@ -5244,6 +5385,7 @@ const acpProto = {
   send: acpSend,
   line: acpLine,
   stop: acpStop,
+  choose: acpChoose,
 };
 
 /** Antigravity's stream-json: its steps as they go, text only, and no question: what its mode
@@ -5265,7 +5407,10 @@ function agyLabel(name, p = {}) {
   return path ? `${name} · ${baseName(path)}` : name;
 }
 function agyLine(c, ev) {
-  if (ev.event === "init" && ev.init?.model) c.model.textContent = `✦ ${ev.init.model}`;
+  if (ev.event === "init" && ev.init?.model) {
+    c.opts.model.current = ev.init.model;
+    chatChips(c);
+  }
   const s = ev.step_update;
   if (s?.step_type === "agent_response") {
     if (s.text_delta) chatText(c, s.text_delta);
@@ -5310,6 +5455,10 @@ async function chatStart(key, t, run, cwd, force) {
   const agent = agentOf(key) || run.draft?.cli || "claude";
   c.agentName = AGENT_LABEL[agent] || agent;
   c.proto = CHAT_PROTOCOLS[chatProtocolOf(agent)];
+  // The model asked at the start (New conversation), until the agent says the one it uses.
+  c.runModel = run.draft?.model || "";
+  c.opts.model.current = c.runModel;
+  chatChips(c);
   chats.set(key, c);
   // The terminal stays underneath, hidden: wherever Odesk gives it the focus, the chat's box takes it.
   t.term.focus = () => !c.ended && c.input.focus();
