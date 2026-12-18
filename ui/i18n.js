@@ -991,8 +991,6 @@ const I18N = {
     "chat.deny_always": "Always refuse",
     "chat.acp_failed": "{agent} did not start: {error}",
     "chat.stopped": "Stopped on your request",
-    "chat.agy_denied":
-      "Antigravity could not ask you, so it refused: {actions}. To let it do that, start the conversation in Yolo mode or allow it in Antigravity's own settings.",
     "chat.not_cli": "Chat view not used: with {cli} it needs a newer odev AI plugin (update odev).",
     "chat.not_plugin": "This conversation opens in the terminal: the chat needs a newer odev AI plugin (update odev).",
     "aisrv.title": "AI server",
@@ -2529,8 +2527,6 @@ const I18N = {
     "chat.deny_always": "Toujours refuser",
     "chat.acp_failed": "{agent} n'a pas démarré : {error}",
     "chat.stopped": "Arrêté à votre demande",
-    "chat.agy_denied":
-      "Antigravity n'a pas pu vous demander, il a donc refusé : {actions}. Pour l'autoriser, démarrez la conversation en mode Yolo ou autorisez-le dans les réglages d'Antigravity.",
     "chat.not_cli":
       "Vue chat non utilisée : avec {cli}, elle demande un plugin odev AI plus récent (mettez odev à jour).",
     "chat.not_plugin":

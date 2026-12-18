@@ -36,17 +36,14 @@ fn owns(key: &str, run: u64) -> bool {
 pub enum Protocol {
     /// Claude Code's stream-json.
     Claude,
-    /// The Agent Client Protocol (JSON-RPC): Copilot, OpenCode.
+    /// The Agent Client Protocol (JSON-RPC): Copilot, OpenCode, Antigravity.
     Acp,
-    /// Antigravity's stream-json.
-    Agy,
 }
 
 /// The protocol of a named agent CLI (`claude` by default).
 fn protocol_of_cli(cli: Option<&str>) -> Protocol {
     match cli {
-        Some("copilot" | "opencode-cli" | "opencode") => Protocol::Acp,
-        Some("agy") => Protocol::Agy,
+        Some("copilot" | "opencode-cli" | "opencode" | "agy") => Protocol::Acp,
         _ => Protocol::Claude,
     }
 }
@@ -279,7 +276,6 @@ fn allowed(protocol: Protocol, msg: &Value) -> bool {
     match protocol {
         Protocol::Claude => claude_allowed(msg),
         Protocol::Acp => acp_allowed(msg),
-        Protocol::Agy => agy_allowed(msg),
     }
 }
 
@@ -403,19 +399,6 @@ fn acp_answer(msg: &Value) -> bool {
         _ => false,
     };
     chosen || (msg["result"].is_null() && msg["error"]["code"].is_i64())
-}
-
-/// Antigravity: a message of the user, text only.
-fn agy_allowed(msg: &Value) -> bool {
-    let content = &msg["message"]["content"];
-    msg["event"] == "user"
-        && msg["message"]["role"] == "user"
-        && (content.is_string()
-            || content.as_array().is_some_and(|b| {
-                !b.is_empty()
-                    && b.iter()
-                        .all(|b| b["type"] == "text" && b["text"].is_string())
-            }))
 }
 
 /// Send one JSON message to the conversation `id`.
@@ -588,7 +571,7 @@ mod tests {
             protocol_of(&args(&["ai", "--cli=opencode-cli"])),
             Protocol::Acp
         );
-        assert_eq!(protocol_of(&args(&["ai", "--cli", "agy"])), Protocol::Agy);
+        assert_eq!(protocol_of(&args(&["ai", "--cli", "agy"])), Protocol::Acp);
     }
 
     #[test]
@@ -660,17 +643,6 @@ mod tests {
         ));
         assert!(!acp_allowed(
             &json!({"id": 1, "method": "initialize", "params": {}})
-        ));
-    }
-
-    #[test]
-    fn agy_takes_the_user_text_only() {
-        let msg = |content: Value| json!({"event": "user", "message": {"role": "user", "content": content}});
-        assert!(agy_allowed(&msg(json!("hi"))));
-        assert!(agy_allowed(&msg(json!([{"type": "text", "text": "hi"}]))));
-        assert!(!agy_allowed(&msg(json!([{"type": "image", "source": {}}]))));
-        assert!(!agy_allowed(
-            &json!({"type": "user", "message": {"role": "user", "content": "hi"}})
         ));
     }
 

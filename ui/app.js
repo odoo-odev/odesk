@@ -5306,6 +5306,9 @@ async function acpStart(c, run) {
       c.acp.sessionId = session.sessionId;
     }
     acpOptions(c, session?.configOptions, session?.models);
+    // The model asked in New conversation: ACP agents take it from the app, not at their start.
+    const asked = c.runModel && c.opts.model.list.find((x) => x.value === c.runModel || x.label === c.runModel);
+    if (asked && asked.value !== c.opts.model.current) await chatChoose(c, "model", asked.value);
   } catch (e) {
     c.acp.replaying = false;
     chatBusy(c, false);
@@ -5446,58 +5449,9 @@ const acpProto = {
   choose: acpChoose,
 };
 
-/** Antigravity's stream-json: its steps as they go, text only, and no question: what its mode
- * does not allow is refused, listed in its result. */
-const AGY_FILE_TOOLS = {
-  view_file: "chat.step_read",
-  write_to_file: "chat.step_write",
-  write_file: "chat.step_write",
-  replace_file_content: "chat.step_edit",
-  multi_replace_file_content: "chat.step_edit",
-};
-function agyLabel(name, p = {}) {
-  const path = p.AbsolutePath || p.TargetFile || p.Path || p.File || "";
-  if (AGY_FILE_TOOLS[name] && path) return T(AGY_FILE_TOOLS[name], { file: baseName(path) });
-  if (name === "run_command") return p.CommandLine || name;
-  if (name === "grep_search" || name === "find_by_name")
-    return T("chat.step_search", { what: p.Query || p.Pattern || "" });
-  if (name === "read_url_content" || name === "search_web") return T("chat.step_web", { what: p.Url || p.query || "" });
-  return path ? `${name} · ${baseName(path)}` : name;
-}
-function agyLine(c, ev) {
-  if (ev.event === "init" && ev.init?.model) {
-    c.opts.model.current = ev.init.model;
-    chatChips(c);
-  }
-  const s = ev.step_update;
-  if (s?.step_type === "agent_response") {
-    if (s.text_delta) chatText(c, s.text_delta);
-    if (s.state === "DONE") chatTextEnd(c);
-  } else if (s?.step_type === "tool") {
-    const id = `${s.conversation_id}:${s.step_index}`;
-    const params = s.tool_info?.parameters || {};
-    if (!c.tools.has(id)) chatToolStep(c, id, agyLabel(s.tool_name, params), JSON.stringify(params, null, 2));
-    if (s.state === "DONE") chatToolDone(c, id, true, "");
-    else if (s.state !== "ACTIVE") chatToolDone(c, id, false, s.state?.toLowerCase());
-  }
-  if (ev.event !== "result") return;
-  const r = ev.result || {};
-  chatTurnDone(c);
-  const denied = (r.denied_actions || []).map((a) => a.display_name || a.action);
-  if (denied.length)
-    chatAdd(c, c.col, el("div", "cv-err", T("chat.agy_denied", { actions: [...new Set(denied)].join(", ") })));
-  if (r.status === "ERROR") chatAdd(c, c.col, el("div", "cv-err", r.error || T("chat.failed")));
-}
-const agyProto = {
-  images: () => false,
-  start: () => {},
-  send: (c, text) => chatSend(c, { event: "user", message: { role: "user", content: text } }),
-  line: agyLine,
-};
-const CHAT_PROTOCOLS = { claude: claudeProto, acp: acpProto, agy: agyProto };
+const CHAT_PROTOCOLS = { claude: claudeProto, acp: acpProto };
 /** The protocol of an agent of Odesk's (chat.rs: protocol_of, from the same --cli). */
-const chatProtocolOf = (agent) =>
-  agent === "copilot" || agent === "opencode" ? "acp" : agent === "agy" ? "agy" : "claude";
+const chatProtocolOf = (agent) => (["copilot", "opencode", "agy"].includes(agent) ? "acp" : "claude");
 /** odev's messages (stderr): kept, folded, under "Details of the start". */
 function chatLog(c, text) {
   if (!c.logBox) {

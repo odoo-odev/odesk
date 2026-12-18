@@ -24,6 +24,10 @@
         "fr": "Chat : un espace qui démarre avec Sarang s'ouvre aussi en chat (Claude, Antigravity et Copilot)"
       },
       {
+        "en": "Chat: Antigravity now asks before edits and commands, lets you pick its model and thinking level, and shows images",
+        "fr": "Chat : Antigravity demande avant de modifier ou d'exécuter, laisse choisir son modèle et sa réflexion, et voit les images"
+      },
+      {
         "en": "Chat: Copilot, OpenCode and Antigravity conversations can be shown as a chat too, with an up-to-date odev",
         "fr": "Chat : les conversations Copilot, OpenCode et Antigravity peuvent aussi s'afficher en chat, avec un odev à jour"
       },
