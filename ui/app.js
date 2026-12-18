@@ -4822,9 +4822,10 @@ function chatPanel(key, t, cwd) {
   return c;
 }
 /** Under the box: where the assistant works (its folders, a click away) and what to keep in mind. */
-function chatNote(c) {
+function chatNote(c, key = "chat.disclaimer_in", profile = "") {
   const note = el("div", "cv-disclaimer");
-  const [before, after = ""] = T("chat.disclaimer_in").split("{folder}");
+  const text = T(key, { profile: profile || "—" });
+  const [before, after = ""] = (key === "chat.sandbox" ? `🛡 ${text}` : text).split("{folder}");
   const folder = el("button", "cv-folder", baseName(c.cwd || "") || "~");
   folder.type = "button";
   folder.title = `${c.cwd || ""}\n${T("chat.folders_tip")}`;
@@ -5688,7 +5689,7 @@ function chatPorts(c, session, ports) {
 }
 function chatOnNet(session, message) {
   for (const c of chatsIn(session.cwd)) {
-    if (message.type === "hello") c.note.textContent = `🛡 ${T("chat.sandbox", { profile: session.profile || "—" })}`;
+    if (message.type === "hello") c.note.replaceWith((c.note = chatNote(c, "chat.sandbox", session.profile)));
     else if (message.type === "event") chatNetEvent(c, message);
     else if (message.type === "ask") chatNetAsk(c, session, message);
     else if (message.type === "settled") chatNetSettled(c, session, message);

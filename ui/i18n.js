@@ -964,7 +964,7 @@ const I18N = {
     "chat.choose_failed": "The assistant refused the change: {error}",
     "chat.not_ready": "the assistant is still starting",
     "chat.sandbox":
-      "Protected environment · space {profile} · the assistant only reaches the sites allowed for it. Check its answers.",
+      "Protected environment · space {profile} · the assistant works in {folder} and only reaches the sites allowed for it. Check its answers.",
     "chat.steps_one": "{n} step",
     "chat.steps_other": "{n} steps",
     "chat.steps_running_one": "{n} step in progress",
@@ -2500,7 +2500,7 @@ const I18N = {
     "chat.choose_failed": "L'assistant a refusé le changement : {error}",
     "chat.not_ready": "l'assistant démarre encore",
     "chat.sandbox":
-      "Environnement protégé · espace {profile} · l'assistant n'accède qu'aux sites autorisés. Vérifiez ses réponses.",
+      "Environnement protégé · espace {profile} · l'assistant travaille dans {folder} et n'accède qu'aux sites autorisés. Vérifiez ses réponses.",
     "chat.steps_one": "{n} étape",
     "chat.steps_other": "{n} étapes",
     "chat.steps_running_one": "{n} étape en cours",
