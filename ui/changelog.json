@@ -1,8 +1,20 @@
 [
   {
-    "version": "0.39.0",
+    "version": "0.38.0",
     "date": "2026-12-18",
     "items": [
+      {
+        "en": "Experimental: a Claude conversation can be shown as a chat instead of a terminal (Settings → Interface). Answers in markdown, what the assistant does folded into a few steps, its requests for permission on top of the text box; pasted pictures go with the message, pasted or dropped files wait in the box; a resumed conversation shows what was said; the sites it reaches and the services it starts appear in the conversation",
+        "fr": "Expérimental : une conversation Claude peut s'afficher comme un chat au lieu d'un terminal (Réglages → Interface). Réponses en markdown, ce que fait l'assistant replié en quelques étapes, ses demandes d'autorisation en haut de la zone de saisie ; les images collées partent avec le message, les fichiers collés ou glissés attendent dans la zone ; une conversation reprise affiche ses échanges ; les sites contactés et les services lancés apparaissent dans la conversation"
+      },
+      {
+        "en": "Chat: files copied in the file manager can be pasted in the conversation, older messages load as you scroll up, and network questions no longer show twice",
+        "fr": "Chat : les fichiers copiés dans le gestionnaire de fichiers se collent dans la conversation, les messages plus anciens se chargent en remontant, et les questions réseau ne s'affichent plus en double"
+      },
+      {
+        "en": "Chat: Copilot, OpenCode and Antigravity conversations can be shown as a chat too, with an up-to-date odev: they ask before edits and commands, and let you pick their model",
+        "fr": "Chat : les conversations Copilot, OpenCode et Antigravity peuvent aussi s'afficher en chat, avec un odev à jour : elles demandent avant de modifier ou d'exécuter, et laissent choisir leur modèle"
+      },
       {
         "en": "A tidier list: the space is picked in the header (or Ctrl+1, Ctrl+2…), and the display options (groups, order, only the open ones, expand or collapse) sit in one button next to the search",
         "fr": "Une liste plus aérée : l'espace se choisit en haut (ou Ctrl+1, Ctrl+2…), et les options d'affichage (groupes, ordre, seulement les ouvertes, déplier ou replier) sont dans un seul bouton à côté de la recherche"
@@ -22,32 +34,6 @@
       {
         "en": "Chat: a space that starts with Sarang opens as a chat too (Claude, Antigravity and Copilot)",
         "fr": "Chat : un espace qui démarre avec Sarang s'ouvre aussi en chat (Claude, Antigravity et Copilot)"
-      },
-      {
-        "en": "Chat: Antigravity now asks before edits and commands, lets you pick its model and thinking level, and shows images",
-        "fr": "Chat : Antigravity demande avant de modifier ou d'exécuter, laisse choisir son modèle et sa réflexion, et voit les images"
-      },
-      {
-        "en": "Chat: Copilot, OpenCode and Antigravity conversations can be shown as a chat too, with an up-to-date odev",
-        "fr": "Chat : les conversations Copilot, OpenCode et Antigravity peuvent aussi s'afficher en chat, avec un odev à jour"
-      },
-      {
-        "en": "Chat: a conversation restarted while its previous start was still stopping no longer says \"The assistant could not start\" while it runs",
-        "fr": "Chat : une conversation relancée pendant que son démarrage précédent s'arrêtait encore n'affiche plus « L'assistant n'a pas pu démarrer » alors qu'il tourne"
-      }
-    ]
-  },
-  {
-    "version": "0.38.0",
-    "date": "2026-12-17",
-    "items": [
-      {
-        "en": "Experimental: a Claude conversation can be shown as a chat instead of a terminal (Settings → Interface). Answers in markdown, what the assistant does folded into a few steps, its requests for permission on top of the text box; pasted pictures go with the message, pasted or dropped files wait in the box; a resumed conversation shows what was said; the sites it reaches and the services it starts appear in the conversation",
-        "fr": "Expérimental : une conversation Claude peut s'afficher comme un chat au lieu d'un terminal (Réglages → Interface). Réponses en markdown, ce que fait l'assistant replié en quelques étapes, ses demandes d'autorisation en haut de la zone de saisie ; les images collées partent avec le message, les fichiers collés ou glissés attendent dans la zone ; une conversation reprise affiche ses échanges ; les sites contactés et les services lancés apparaissent dans la conversation"
-      },
-      {
-        "en": "Chat: files copied in the file manager can be pasted in the conversation, older messages load as you scroll up, and network questions no longer show twice",
-        "fr": "Chat : les fichiers copiés dans le gestionnaire de fichiers se collent dans la conversation, les messages plus anciens se chargent en remontant, et les questions réseau ne s'affichent plus en double"
       },
       {
         "en": "AI server (Settings → Advanced): Claude can use another server than Anthropic's, such as Odoo's own, with the settings file your team gives you",
