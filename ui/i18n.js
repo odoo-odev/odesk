@@ -966,6 +966,7 @@ const I18N = {
     "chat.resumed": "Conversation resumed",
     "chat.history_hidden_one": "{n} earlier message not shown",
     "chat.history_hidden_other": "{n} earlier messages not shown",
+    "chat.history_more": "Show earlier messages (they also load as you scroll up)",
     "net.ask": "The agent wants to reach {host}",
     "net.ask_github": "The agent wants to send something to {org} on GitHub, or use your access to it",
     "net.ask_gist": "The agent wants to publish a gist (a public or secret note) on GitHub",
@@ -2445,6 +2446,7 @@ const I18N = {
     "chat.resumed": "Conversation reprise",
     "chat.history_hidden_one": "{n} message plus ancien non affiché",
     "chat.history_hidden_other": "{n} messages plus anciens non affichés",
+    "chat.history_more": "Afficher les messages précédents (ils se chargent aussi en remontant)",
     "net.ask": "L'agent veut accéder à {host}",
     "net.ask_github":
       "L'agent veut envoyer quelque chose à {org} sur GitHub, ou utiliser ton accès à cette organisation",

@@ -7036,6 +7036,19 @@ p.hint.dirs-warn {
 .cv-err {
   color: var(--danger);
 }
+/* "N earlier messages": a line of text that loads them when clicked. */
+.cv-more {
+  background: none;
+  border: 0;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.cv-more:hover {
+  color: var(--fg);
+  text-decoration: underline;
+}
 .cv-odev {
   align-self: center;
   font-size: 12px;

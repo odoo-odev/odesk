@@ -5023,12 +5023,55 @@ async function chatStart(key, t, run, cwd, force) {
   return line;
 }
 /** A resumed conversation: Claude Code does not replay what was said, Odesk reads it from the
- * session's record (chat_history) and draws it like the live thread, its steps done. */
+ * session's record (chat_history) and draws it like the live thread, its steps done. The latest
+ * page only: older ones are drawn above as the user scrolls up (chatOlder). */
 async function chatReplay(c, session) {
   const past = await call("chat_history", { session }).catch(() => null);
   if (!past?.messages?.length) return;
-  if (past.hidden) chatAdd(c, c.col, el("div", "cv-end", tn("chat.history_hidden", past.hidden, { n: past.hidden })));
-  for (const msg of past.messages) {
+  c.past = { session, before: past.hidden, loading: false };
+  if (past.hidden) {
+    c.more = chatAdd(c, c.col, el("button", "cv-end cv-more"));
+    c.more.type = "button";
+    c.more.onclick = () => chatOlder(c);
+    chatMoreLabel(c);
+    c.log.addEventListener("scroll", () => c.log.scrollTop < 400 && chatOlder(c), { passive: true });
+  }
+  chatDrawPast(c, past.messages);
+  c.turn = c.steps = c.text = null;
+  chatAdd(c, c.col, el("div", "cv-resumed", T("chat.resumed")));
+  c.log.scrollTop = c.log.scrollHeight;
+}
+function chatMoreLabel(c) {
+  c.more.textContent = tn("chat.history_hidden", c.past.before, { n: c.past.before });
+  c.more.title = T("chat.history_more");
+}
+/** The page before the oldest drawn, drawn in a column of its own (synchronously: no live line
+ * can land in it), then put above, the view kept where the user was reading. */
+async function chatOlder(c) {
+  const past = c.past;
+  if (!past?.before || past.loading) return;
+  past.loading = true;
+  const page = await call("chat_history", { session: past.session, before: past.before }).catch(() => null);
+  past.loading = false;
+  if (!page?.messages?.length) return;
+  const live = { col: c.col, turn: c.turn, steps: c.steps, text: c.text, working: c.working };
+  const col = el("div");
+  Object.assign(c, { col, turn: null, steps: null, text: null, working: null });
+  try {
+    chatDrawPast(c, page.messages);
+  } finally {
+    Object.assign(c, live);
+  }
+  const height = c.log.scrollHeight;
+  c.more.after(...col.childNodes);
+  c.log.scrollTop += c.log.scrollHeight - height;
+  past.before = page.hidden;
+  if (past.before) chatMoreLabel(c);
+  else c.more.remove();
+}
+/** Messages of the record, drawn at the end of `c.col`. */
+function chatDrawPast(c, messages) {
+  for (const msg of messages) {
     if (msg.user) {
       const text = msg.blocks.map((b) => b.text || "").join("\n\n");
       if (text) {
@@ -5048,9 +5091,6 @@ async function chatReplay(c, session) {
       }
     }
   }
-  c.turn = c.steps = c.text = null;
-  chatAdd(c, c.col, el("div", "cv-resumed", T("chat.resumed")));
-  c.log.scrollTop = c.log.scrollHeight;
 }
 /** A step of the record, where only the most telling argument of the call was kept. */
 function historyLabel(name, summary) {

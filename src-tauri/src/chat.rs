@@ -177,9 +177,16 @@ pub fn chat_kill(id: String) {
     }
 }
 
-/// The most recent messages shown when a conversation is reopened: enough to pick up the
-/// thread, not so many that a long session takes seconds to draw.
+/// The messages drawn at a time when a conversation is reopened: the most recent ones, then
+/// as many older ones each time the user scrolls up. Enough to pick up the thread, not so
+/// many that a long session takes seconds to draw.
 const HISTORY_MAX: usize = 150;
+
+/// The range of the page that ends before message `before` (the end when none), out of `len`.
+fn history_page(len: usize, before: Option<usize>) -> std::ops::Range<usize> {
+    let end = before.map_or(len, |b| b.min(len));
+    end.saturating_sub(HISTORY_MAX)..end
+}
 
 fn history_json(msg: crate::transcript::Message) -> Value {
     use crate::transcript::Block;
@@ -196,8 +203,10 @@ fn history_json(msg: crate::transcript::Message) -> Value {
 
 /// What was said in the session `session` before it is resumed as a chat: Claude Code does not
 /// replay it on the stream. Read from its record (read-only), like the search and the export.
+/// One page, the one ending before message `before` (the latest without it); `hidden` is
+/// where it starts, the number of messages still older.
 #[tauri::command]
-pub async fn chat_history(session: String) -> Result<Value, String> {
+pub async fn chat_history(session: String, before: Option<usize>) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let path = crate::sessions::session_path(&session)?;
         let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
@@ -206,9 +215,15 @@ pub async fn chat_history(session: String) -> Result<Value, String> {
             .filter(|l| crate::transcript::may_hold_message(l))
             .filter_map(crate::transcript::parse_record)
             .collect();
-        let cut = all.len().saturating_sub(HISTORY_MAX);
-        let messages: Vec<Value> = all.into_iter().skip(cut).map(history_json).collect();
-        Ok(serde_json::json!({"messages": messages, "hidden": cut}))
+        let page = history_page(all.len(), before);
+        let hidden = page.start;
+        let messages: Vec<Value> = all
+            .into_iter()
+            .skip(page.start)
+            .take(page.len())
+            .map(history_json)
+            .collect();
+        Ok(serde_json::json!({"messages": messages, "hidden": hidden}))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -218,6 +233,15 @@ pub async fn chat_history(session: String) -> Result<Value, String> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn history_pages_go_back_from_the_end() {
+        assert_eq!(history_page(400, None), 250..400);
+        assert_eq!(history_page(400, Some(250)), 100..250);
+        assert_eq!(history_page(400, Some(100)), 0..100);
+        assert_eq!(history_page(40, None), 0..40);
+        assert_eq!(history_page(40, Some(900)), 0..40);
+    }
 
     #[test]
     fn only_messages_answers_and_interrupts_reach_the_agent() {
