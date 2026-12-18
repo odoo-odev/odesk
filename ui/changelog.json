@@ -12,6 +12,18 @@
         "fr": "« Réglages et aide » passe en bas de la liste (le « ⋯ » en haut sert à la conversation ouverte), avec la part de votre abonnement déjà utilisée par son assistant : session de 5 heures et semaine pour Claude et Antigravity, mois pour Copilot (au survol : quand elle repart)"
       },
       {
+        "en": "Chat: a conversation shows at once, its past messages included, while its folders are checked and it starts; it also starts sooner (its folders are checked once instead of twice)",
+        "fr": "Chat : une conversation s'affiche tout de suite, avec ses messages précédents, pendant la vérification de ses dossiers et son démarrage ; elle démarre aussi plus vite (ses dossiers sont vérifiés une fois au lieu de deux)"
+      },
+      {
+        "en": "Chat: a Claude conversation already open in another window is followed live instead of being started a second time, with “Continue here” once it is closed there",
+        "fr": "Chat : une conversation Claude déjà ouverte dans une autre fenêtre est suivie en direct au lieu d'être lancée une seconde fois, avec « Continuer ici » une fois fermée là-bas"
+      },
+      {
+        "en": "Chat: opening a step no longer folds the “N steps” around it; tabs no longer fade the last group's chip when everything fits",
+        "fr": "Chat : ouvrir une étape ne replie plus les « N étapes » autour ; les onglets n'estompent plus la pastille du dernier groupe quand tout tient"
+      },
+      {
         "en": "Chat: files copied in the file manager can be pasted in the conversation, older messages load as you scroll up, and network questions no longer show twice",
         "fr": "Chat : les fichiers copiés dans le gestionnaire de fichiers se collent dans la conversation, les messages plus anciens se chargent en remontant, et les questions réseau ne s'affichent plus en double"
       },

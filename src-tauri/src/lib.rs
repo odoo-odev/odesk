@@ -8,6 +8,7 @@ mod bookmarklet;
 mod chat;
 mod clip;
 mod config;
+mod elsewhere;
 mod favicon;
 mod feeder;
 mod files;
@@ -262,6 +263,7 @@ pub fn run() {
             chat::chat_protocol,
             chat::chat_kill,
             chat::chat_history,
+            elsewhere::chat_live,
             pty::pty_spawn_shell,
             pty::pty_spawn_template,
             pty::odev_command,

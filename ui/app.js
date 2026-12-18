@@ -1483,9 +1483,14 @@ function toggleTabGroup(id, wasFolded) {
 
 // The scroll bar is hidden: the wheel moves the tabs sideways when they overflow,
 // and fades on the edges tell there are more tabs out of view.
+/** The edges fade only where a tab really goes past them: the scroll width also counts what only
+ * sticks out of the tabs (the active one's line), which faded the last chip with room to spare. */
 function updateStripFades(bar) {
-  bar.classList.toggle("fade-l", bar.scrollLeft > 1);
-  bar.classList.toggle("fade-r", bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 1);
+  const box = bar.getBoundingClientRect();
+  const first = bar.firstElementChild?.getBoundingClientRect();
+  const last = bar.lastElementChild?.getBoundingClientRect();
+  bar.classList.toggle("fade-l", !!first && bar.scrollLeft > 1 && first.left < box.left - 2);
+  bar.classList.toggle("fade-r", !!last && last.right > box.right + 2);
 }
 function wireTabStrip(bar) {
   bar.addEventListener(
@@ -1501,6 +1506,7 @@ function wireTabStrip(bar) {
   new ResizeObserver(() => updateStripFades(bar)).observe(bar);
 }
 wireTabStrip($("#tabbar"));
+document.fonts?.ready.then(() => updateStripFades($("#tabbar")));
 wireTabStrip($("#bpTabs"));
 
 function renderTabs() {
@@ -3625,7 +3631,7 @@ async function launch(cur = state.current, background = false) {
 async function startAgent(key, cur, run, t, cwd, scannedDirs) {
   const blocker = state.prefs.chatView && chatBlocker(cur);
   if (blocker) t.term.write(`\x1b[90m${blocker}\x1b[0m\r\n`);
-  if (wantsChat(cur)) return chatStart(key, t, run, cwd, scannedDirs.length > 0);
+  if (wantsChat(cur)) return chatStart(key, t, run, cwd, scannedDirs);
   const size = { cwd: cur.draft.cwd || null, cols: t.term.cols, rows: t.term.rows };
   if (isDefaultLauncher(cur))
     return call("pty_spawn", {
@@ -3643,6 +3649,14 @@ async function startAgent(key, cur, run, t, cwd, scannedDirs) {
   });
 }
 async function spawnPrepared(key, cur, t) {
+  if (wantsChat(cur)) {
+    const cwd = cur.draft.cwd || cur.session?.cwd;
+    if (cur.session && isClaude(cur.session)) {
+      const live = await call("chat_live", { session: cur.session.id }).catch(() => null);
+      if (live?.elsewhere) return chatFollow(key, t, cur, cwd);
+    }
+    chatEarly(key, t, cur, cwd);
+  }
   if (cur.draft?.dirs?.length) cur.draft.dirs = await safeDirs(cur.draft.dirs);
   // A new conversation got its project's folders in the wizard (and may have dropped some
   // there); a saved one gets them added at each start, its own settings left as they are.
@@ -3668,6 +3682,7 @@ async function spawnPrepared(key, cur, t) {
   } else {
     const gate = await secretsGate(key, folders);
     if (!gate) {
+      chatDropEarly(key);
       t.term.write(`\x1b[33m${T("sec.cancelled")}\x1b[0m\r\n`);
       updateStatus();
       $("#relaunch").disabled = false;
@@ -3679,6 +3694,7 @@ async function spawnPrepared(key, cur, t) {
   writeScanOutcome(t, report, !!run.draft.allowSecrets);
   const scannedDirs = report?.status === "clean" || report?.status === "findings" ? report.scanned || [] : [];
   t.term.write(`\x1b[90m${T("term.starting")}\x1b[0m\r\n`);
+  chatStartLine(key, T("term.starting"));
   // The built-in odev ai launch, or the user's own command for this folder (Settings → Advanced).
   const line = await startAgent(key, cur, run, t, cwd, scannedDirs);
   t.launchCmd = line;
@@ -3730,6 +3746,7 @@ async function launchOnce(cur, background) {
   try {
     await spawnPrepared(key, cur, t);
   } catch (e) {
+    chatDropEarly(key);
     t.term.write(`\x1b[31m${T("term.odev_failed")}\x1b[0m\r\n`);
     if (e) t.term.write(`\x1b[31m${String(e?.message || e)}\x1b[0m\r\n`);
   }
@@ -4934,7 +4951,14 @@ function chatStepsCount(steps) {
 function chatStep(c, cls, label, detail) {
   const steps = chatSteps(c);
   const step = el("details", `cv-step ${cls}`);
-  step.append(el("summary", "", label));
+  const sum = el("summary", "", label);
+  // Toggled here: WebKitGTK also closed the "N steps" around it on a click on a step.
+  sum.onclick = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    step.open = !step.open;
+  };
+  step.append(sum);
   if (detail) step.append(el("pre", "", detail));
   chatAdd(c, steps.querySelector(".cv-steps-list"), step);
   chatStepsCount(steps);
@@ -5464,16 +5488,53 @@ function chatLog(c, text) {
   }
   c.logBox.querySelector("pre").textContent += `${text.replace(/\x1b\[[0-9;]*m/g, "")}\n`; // eslint-disable-line no-control-regex
 }
-async function chatStart(key, t, run, cwd, force) {
-  chats.get(key)?.unlisten?.forEach((u) => u());
-  const c = chatPanel(key, t, cwd);
+/** Who answers in `c`, and the model asked at the start (New conversation), until the agent
+ * says the one it uses. */
+function chatSetup(c, key, run) {
   const agent = agentOf(key) || run.draft?.cli || "claude";
   c.agentName = AGENT_LABEL[agent] || agent;
   c.proto = CHAT_PROTOCOLS[chatProtocolOf(agent)];
-  // The model asked at the start (New conversation), until the agent says the one it uses.
   c.runModel = run.draft?.model || "";
   c.opts.model.current = c.runModel;
   chatChips(c);
+  return agent;
+}
+/** The chat at once, its history drawn, while the folders are checked and the agent starts:
+ * rather than a terminal, which looked like nothing was happening. */
+function chatEarly(key, t, cur, cwd) {
+  const old = chats.get(key);
+  old?.unlisten?.forEach((u) => u());
+  clearInterval(old?.followTimer);
+  const c = chatPanel(key, t, cwd);
+  chatSetup(c, key, cur);
+  c.early = true;
+  chats.set(key, c);
+  c.input.disabled = c.go.disabled = true;
+  c.startLine = el("div", "cv-working", `✶ ${T("term.checking")}`);
+  c.replayed = Promise.resolve(cur.session ? c.proto.replay?.(c, cur.session.id) : null).then(() =>
+    chatAdd(c, c.col, c.startLine),
+  );
+  return c;
+}
+function chatStartLine(key, text) {
+  const c = chats.get(key);
+  if (c?.early && c.startLine) c.startLine.textContent = `✶ ${text}`;
+}
+/** The early chat goes when the start stops short (scan cancelled, odev failing): what happened
+ * is written in the terminal under it. */
+function chatDropEarly(key) {
+  const c = chats.get(key);
+  if (!c?.early) return;
+  clearInterval(c.followTimer);
+  c.root.remove();
+  chats.delete(key);
+}
+async function chatStart(key, t, run, cwd, scannedDirs) {
+  const force = scannedDirs.length > 0;
+  const early = chats.get(key);
+  const c = early?.early ? early : chatPanel(key, t, cwd);
+  if (c !== early) early?.unlisten?.forEach((u) => u());
+  const agent = chatSetup(c, key, run);
   chats.set(key, c);
   // The terminal stays underneath, hidden: wherever Odesk gives it the focus, the chat's box takes it.
   t.term.focus = () => !c.ended && c.input.focus();
@@ -5492,8 +5553,12 @@ async function chatStart(key, t, run, cwd, force) {
     }),
   ];
   t.unlisten.push(...c.unlisten);
-  if (run.session) await c.proto.replay?.(c, run.session.id);
-  const line = await chatSpawn(c, quiet, agent, cwd, force);
+  if (c.early) await c.replayed;
+  else if (run.session) await c.proto.replay?.(c, run.session.id);
+  c.early = false;
+  c.startLine?.remove();
+  c.input.disabled = c.go.disabled = false;
+  const line = await chatSpawn(c, quiet, agent, cwd, force, scannedDirs);
   const started = c.proto.start(c, run);
   if (prompt) chatUser(c, prompt);
   await started;
@@ -5502,8 +5567,9 @@ async function chatStart(key, t, run, cwd, force) {
 }
 /** odev ai as a chat; or the folder's own Sarang command, filled as for the terminal (its
  * values, asked to be trusted the same way: chat.rs renders it and adds --structured). */
-function chatSpawn(c, run, agent, cwd, force) {
-  if (isDefaultLauncher(run)) return call("chat_spawn", { id: c.id, args: argsFor(run, { force }), cwd: cwd || null });
+function chatSpawn(c, run, agent, cwd, force, scannedDirs) {
+  if (isDefaultLauncher(run))
+    return call("chat_spawn", { id: c.id, args: argsFor(run, { force }), cwd: cwd || null, scannedDirs });
   return call("chat_spawn_template", {
     id: c.id,
     template: launcherFor(run.draft.cwd),
@@ -5516,7 +5582,7 @@ function chatSpawn(c, run, agent, cwd, force) {
 /** A resumed conversation: Claude Code does not replay what was said, Odesk reads it from the
  * session's record (chat_history) and draws it like the live thread, its steps done. The latest
  * page only: older ones are drawn above as the user scrolls up (chatOlder). */
-async function chatReplay(c, session) {
+async function chatReplay(c, session, following = false) {
   const past = await call("chat_history", { session }).catch(() => null);
   if (!past?.messages?.length) return;
   c.past = { session, before: past.hidden, loading: false };
@@ -5529,8 +5595,66 @@ async function chatReplay(c, session) {
   }
   chatDrawPast(c, past.messages);
   c.turn = c.steps = c.text = null;
-  chatAdd(c, c.col, el("div", "cv-resumed", T("chat.resumed")));
+  if (!following) chatAdd(c, c.col, el("div", "cv-resumed", T("chat.resumed")));
   c.log.scrollTop = c.log.scrollHeight;
+}
+/* ---- A Claude conversation open in another window (elsewhere.rs): resumed here too, two Claudes
+   would write it. It is drawn here as it goes, and continues here once closed there. */
+const FOLLOW_EVERY_MS = 2000;
+async function chatFollow(key, t, cur, cwd) {
+  const c = chats.get(key)?.early ? chats.get(key) : chatEarly(key, t, cur, cwd);
+  await c.replayed;
+  c.startLine?.remove();
+  c.input.placeholder = T("chat.elsewhere_ph");
+  const here = el("button", "cv-btn", T("chat.continue_here"));
+  here.type = "button";
+  here.hidden = true;
+  here.onclick = () => {
+    clearInterval(c.followTimer);
+    relaunch();
+  };
+  const said = el("span", "", T("chat.elsewhere"));
+  c.note.replaceChildren(`👁 `, said, " ", here);
+  c.follow = { session: cur.session.id, changed: 0, busy: false };
+  const look = async () => {
+    if (!c.root.isConnected) return clearInterval(c.followTimer);
+    if (state.current?.key !== key || c.follow.busy) return;
+    c.follow.busy = true;
+    try {
+      const live = await call("chat_live", { session: c.follow.session });
+      here.hidden = live.elsewhere;
+      said.textContent = T(live.elsewhere ? "chat.elsewhere" : "chat.elsewhere_closed");
+      if (c.follow.changed && live.changed !== c.follow.changed) await chatRedraw(c);
+      c.follow.changed = live.changed;
+    } catch {
+      /* the next look tries again */
+    } finally {
+      c.follow.busy = false;
+    }
+  };
+  await look();
+  c.followTimer = setInterval(look, FOLLOW_EVERY_MS);
+}
+/** The latest page drawn again, off screen then swapped in; the reader kept where they were, or at
+ * the end if they were there. */
+/** What a folded block is, to open it again once drawn anew: its kind and its first line. */
+const foldKey = (d) =>
+  `${d.className.split(" ")[0]}|${(d.querySelector(".cv-steps-list summary") || d.querySelector("summary"))?.textContent}`;
+async function chatRedraw(c) {
+  const log = c.log;
+  const opened = new Set([...c.col.querySelectorAll("details[open]")].map(foldKey));
+  const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  const top = log.scrollTop;
+  const old = c.col;
+  c.col = el("div", "cv-col");
+  c.turn = c.steps = c.text = c.more = null;
+  try {
+    await chatReplay(c, c.follow.session, true);
+  } finally {
+    old.replaceWith(c.col);
+  }
+  for (const d of c.col.querySelectorAll("details")) if (opened.has(foldKey(d))) d.open = true;
+  log.scrollTop = atEnd ? log.scrollHeight : top;
 }
 function chatMoreLabel(c) {
   c.more.textContent = tn("chat.history_hidden", c.past.before, { n: c.past.before });

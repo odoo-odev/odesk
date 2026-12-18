@@ -38,7 +38,7 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   Ce que fait l'assistant se replie en « N étapes » sous sa réponse ; ses demandes d'autorisation (commande, fichier,
   site hors de la liste de l'espace) attendent sur une ligne en haut du champ de saisie, avec Autoriser / Refuser ; les
   sites contactés ou bloqués et les services qu'il lance (`localhost:…`, à ouvrir d'un clic) apparaissent dans le fil.
-  Réponses en markdown. Une conversation reprise affiche ses échanges précédents (lus dans son historique local). Une
+  Réponses en markdown. Une conversation reprise affiche ses échanges précédents (lus dans son historique local) dès le clic, pendant la vérification des dossiers et le démarrage. Une conversation Claude déjà ouverte dans une autre fenêtre (un terminal, une autre app) n'est pas relancée une seconde fois : elle est suivie en direct, en lecture, et « Continuer ici » apparaît une fois fermée là-bas. Une
   image collée part avec le message ; un fichier collé (copié dans le gestionnaire de fichiers) ou glissé est copié
   dans le dossier de la conversation et attend en pastille dans le champ de saisie, jusqu'à l'envoi. Les messages plus
   anciens d'une longue conversation se chargent en remontant. L'interrupteur n'est proposé qu'avec un plugin qui

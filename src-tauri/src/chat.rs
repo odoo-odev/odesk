@@ -129,8 +129,17 @@ pub fn chat_spawn(
     id: String,
     args: Vec<String>,
     cwd: Option<String>,
+    scanned_dirs: Option<Vec<String>>,
 ) -> Result<String, String> {
-    let line = script(&args)?;
+    // The folders Odesk has just checked for secrets: odev does not check them again (as pty.rs).
+    let prefix = match scanned_dirs.filter(|d| !d.is_empty()) {
+        Some(dirs) => format!(
+            "ODEV_SCANNED_DIRS={} ",
+            crate::pty::shell_quote(&dirs.join(":"))
+        ),
+        None => String::new(),
+    };
+    let line = format!("{prefix}{}", script(&args)?);
     let protocol = protocol_of(&args);
     spawn_chat(app, window, id, &line, cwd, protocol)
 }
@@ -243,8 +252,12 @@ fn spawn_chat(
             let _ = app.emit_to(target.as_str(), &exit_ev, code);
         });
     }
-    // As the user would type it: the `exec` only spares a shell.
-    Ok(line.trim_start_matches("exec ").to_string())
+    // As the user would type it: the `exec` only spares a shell, the folders already checked
+    // before it are Odesk's business.
+    Ok(line
+        .split_once("exec ")
+        .map_or(line, |(_, cmd)| cmd)
+        .to_string())
 }
 
 /// Images the user pasted or dropped, sent inline: no file is written, nothing is read on disk.
