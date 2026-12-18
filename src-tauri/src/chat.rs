@@ -18,6 +18,15 @@ struct Chat {
     stdin: ChildStdin,
     child: Child,
     protocol: Protocol,
+    /// This start of the conversation: a restart reuses its id, and the old process, still
+    /// stopping, must neither take the new one out of [`chats`] nor end its panel.
+    run: u64,
+}
+
+/// Whether the start `run` of conversation `key` still owns it: its entry is that start's, or
+/// none is left (stopped on request: its end is still said).
+fn owns(key: &str, run: u64) -> bool {
+    chats().get(key).is_none_or(|c| c.run == run)
 }
 
 /// The JSON lines the agent speaks (odev-plugin-ai's `structured_protocol`), told by the agent
@@ -117,11 +126,30 @@ pub fn chat_spawn(
     let stdin = child.stdin.take().ok_or("no input")?;
     let target = window.label().to_string();
 
+    static RUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let run = RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    // In the table before its output is read: its first lines are its own.
+    chats().insert(
+        id.clone(),
+        Chat {
+            stdin,
+            child,
+            protocol,
+            run,
+        },
+    );
     if let Some(err) = stderr {
-        let (app, target, ev) = (app.clone(), target.clone(), format!("chat-log-{id}"));
+        let (app, target, ev, key) = (
+            app.clone(),
+            target.clone(),
+            format!("chat-log-{id}"),
+            id.clone(),
+        );
         std::thread::spawn(move || {
             for text in BufReader::new(err).lines().map_while(Result::ok) {
-                let _ = app.emit_to(target.as_str(), &ev, text);
+                if owns(&key, run) {
+                    let _ = app.emit_to(target.as_str(), &ev, text);
+                }
             }
         });
     }
@@ -133,23 +161,25 @@ pub fn chat_spawn(
         );
         std::thread::spawn(move || {
             for text in BufReader::new(out).lines().map_while(Result::ok) {
-                let _ = app.emit_to(target.as_str(), &line_ev, text);
+                if owns(&key, run) {
+                    let _ = app.emit_to(target.as_str(), &line_ev, text);
+                }
             }
-            let code = chats()
-                .remove(&key)
+            // Checked and taken under one lock: a newer start of the conversation runs, its
+            // entry and its panel are not this process's.
+            let ours = {
+                let mut all = chats();
+                if all.get(&key).is_some_and(|c| c.run != run) {
+                    return;
+                }
+                all.remove(&key)
+            };
+            let code = ours
                 .and_then(|mut c| c.child.wait().ok())
                 .and_then(|s| s.code());
             let _ = app.emit_to(target.as_str(), &exit_ev, code);
         });
     }
-    chats().insert(
-        id,
-        Chat {
-            stdin,
-            child,
-            protocol,
-        },
-    );
     // As the user would type it: the `exec` only spares a shell.
     Ok(line.trim_start_matches("exec ").to_string())
 }
@@ -369,6 +399,32 @@ pub async fn chat_history(session: String, before: Option<usize>) -> Result<Valu
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_restart_keeps_the_conversation_from_its_old_process() {
+        let mut child = Command::new("sleep")
+            .arg("30")
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let stdin = child.stdin.take().unwrap();
+        let key = "test-restart";
+        let chat = Chat {
+            stdin,
+            child,
+            protocol: Protocol::Claude,
+            run: 2,
+        };
+        chats().insert(key.into(), chat);
+        // The new start (2) owns it; the old one (1), still stopping, does not.
+        assert!(owns(key, 2));
+        assert!(!owns(key, 1));
+        let mut chat = chats().remove(key).unwrap();
+        // Stopped on request: the process that was running says its end.
+        assert!(owns(key, 2));
+        let _ = chat.child.kill();
+        let _ = chat.child.wait();
+    }
 
     #[test]
     fn the_protocol_follows_the_agent_odev_runs() {
