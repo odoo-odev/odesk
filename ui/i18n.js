@@ -955,7 +955,14 @@ const I18N = {
     "chat.approve_cmd": "Allow this command?",
     "chat.approve_file": "Allow this change to {file}?",
     "chat.approve_tool": "Allow {tool}?",
-    "chat.not_cli": "Chat view not used: it is only available with Claude for now, this conversation uses {cli}.",
+    "chat.no_images": "{agent} cannot see pictures: the message goes without them.",
+    "chat.allow_always": "Always allow",
+    "chat.deny_always": "Always refuse",
+    "chat.acp_failed": "{agent} did not start: {error}",
+    "chat.stopped": "Stopped on your request",
+    "chat.agy_denied":
+      "Antigravity could not ask you, so it refused: {actions}. To let it do that, start the conversation in Yolo mode or allow it in Antigravity's own settings.",
+    "chat.not_cli": "Chat view not used: with {cli} it needs a newer odev AI plugin (update odev).",
     "chat.not_plugin": "This conversation opens in the terminal: the chat needs a newer odev AI plugin (update odev).",
     "aisrv.title": "AI server",
     "aisrv.sub":
@@ -2451,8 +2458,15 @@ const I18N = {
     "chat.approve_cmd": "Autoriser cette commande ?",
     "chat.approve_file": "Autoriser cette modification de {file} ?",
     "chat.approve_tool": "Autoriser {tool} ?",
+    "chat.no_images": "{agent} ne voit pas les images : le message part sans elles.",
+    "chat.allow_always": "Toujours autoriser",
+    "chat.deny_always": "Toujours refuser",
+    "chat.acp_failed": "{agent} n'a pas démarré : {error}",
+    "chat.stopped": "Arrêté à votre demande",
+    "chat.agy_denied":
+      "Antigravity n'a pas pu vous demander, il a donc refusé : {actions}. Pour l'autoriser, démarrez la conversation en mode Yolo ou autorisez-le dans les réglages d'Antigravity.",
     "chat.not_cli":
-      "Vue chat non utilisée : elle n'existe pour l'instant qu'avec Claude, cette conversation utilise {cli}.",
+      "Vue chat non utilisée : avec {cli}, elle demande un plugin odev AI plus récent (mettez odev à jour).",
     "chat.not_plugin":
       "Cette conversation s'ouvre dans le terminal : le chat demande un plugin odev AI plus récent (mettez odev à jour).",
     "aisrv.title": "Serveur d'IA",

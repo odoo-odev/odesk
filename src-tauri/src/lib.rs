@@ -255,6 +255,8 @@ pub fn run() {
             pty::pty_spawn,
             chat::chat_spawn,
             chat::chat_send,
+            chat::chat_cwd,
+            chat::chat_protocol,
             chat::chat_kill,
             chat::chat_history,
             pty::pty_spawn_shell,

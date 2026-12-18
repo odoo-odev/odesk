@@ -12,6 +12,8 @@ use std::path::{Path, PathBuf};
 
 /// The plugin file that declares the options of `odev ai`.
 const OPTIONS_FILE: &str = ".config/odev/plugins/odev_plugin_ai/common/mixins.py";
+/// The plugin file where each agent names the JSON lines it speaks with `--structured`.
+const HANDLERS_FILE: &str = ".config/odev/plugins/odev_plugin_ai/common/handlers/base.py";
 const SECTION: &str = "ai";
 const SETTINGS_KEY: &str = "claude_settings";
 
@@ -21,21 +23,24 @@ pub struct AiOptions {
     structured: bool,
     /// `--settings`: a Claude settings file, e.g. another inference server.
     settings: bool,
+    /// `--structured` for the other agents too (Antigravity, Copilot, OpenCode).
+    structured_agents: bool,
 }
 
-fn options_in(src: &str) -> AiOptions {
+fn options_in(src: &str, handlers: &str) -> AiOptions {
+    let structured = src.contains("\"--structured\"");
     AiOptions {
-        structured: src.contains("\"--structured\""),
+        structured,
         settings: src.contains("\"--settings\""),
+        structured_agents: structured && handlers.contains("structured_protocol"),
     }
 }
 
 /// The options of the installed plugin; none when it cannot be read.
 #[tauri::command]
 pub fn ai_options() -> AiOptions {
-    std::fs::read_to_string(home().join(OPTIONS_FILE))
-        .map(|src| options_in(&src))
-        .unwrap_or_default()
+    let read = |file: &str| std::fs::read_to_string(home().join(file)).unwrap_or_default();
+    options_in(&read(OPTIONS_FILE), &read(HANDLERS_FILE))
 }
 
 #[derive(Serialize, Default)]
@@ -120,14 +125,20 @@ mod tests {
     #[test]
     fn options_are_read_from_the_plugin_source() {
         let src = r#"aliases=["--structured"], ... aliases=["--settings"],"#;
+        let all = AiOptions {
+            structured: true,
+            settings: true,
+            structured_agents: true,
+        };
         assert_eq!(
-            options_in(src),
-            AiOptions {
-                structured: true,
-                settings: true
-            }
+            options_in(src, "structured_protocol: str | None = None"),
+            all
         );
-        assert_eq!(options_in("--structured-ish"), AiOptions::default());
+        assert!(!options_in(src, "").structured_agents);
+        assert_eq!(
+            options_in("--structured-ish", "structured_protocol"),
+            AiOptions::default()
+        );
     }
 
     #[test]

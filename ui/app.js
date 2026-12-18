@@ -4528,7 +4528,8 @@ function wantsChat(cur) {
 /** Why a conversation stays in the terminal although the chat view is on, or "". */
 function chatBlocker(cur) {
   const cli = cur.session?.agent || cur.draft?.cli || "claude";
-  if (cli !== "claude") return T("chat.not_cli", { cli: AGENT_LABEL[cli] || cli });
+  if (cli !== "claude" && !state.aiOptions?.structured_agents)
+    return T("chat.not_cli", { cli: AGENT_LABEL[cli] || cli });
   if (!isDefaultLauncher(cur)) return T("chat.not_launcher");
   return "";
 }
@@ -4564,12 +4565,7 @@ function chatComposer(c) {
   box.append(c.approvals, c.thumbs, input, row);
   box.onsubmit = (e) => {
     e.preventDefault();
-    if (c.busy)
-      return chatSend(c, {
-        type: "control_request",
-        request_id: `stop-${Date.now()}`,
-        request: { subtype: "interrupt" },
-      });
+    if (c.busy) return c.proto.stop?.(c);
     const text = input.value.trim();
     if (!text && !c.images.length && !c.files.length) return;
     const images = c.images.splice(0);
@@ -4761,6 +4757,11 @@ function chatTail(c) {
 }
 function chatUser(c, text, images = [], files = []) {
   if (c.ended) return;
+  if (images.length && !c.proto.images(c)) {
+    toast(T("chat.no_images", { agent: c.agentName }), true);
+    images = [];
+    if (!text && !files.length) return;
+  }
   c.turn = c.steps = c.text = null;
   const me = el("div", "cv-me", text);
   if (files.length) {
@@ -4783,9 +4784,7 @@ function chatUser(c, text, images = [], files = []) {
   chatAdd(c, c.col, me);
   c.log.scrollTop = c.log.scrollHeight;
   chatBusy(c, true);
-  chatSend(c, { type: "user", message: { role: "user", content: chatContent(text, images) } }).catch((e) =>
-    chatAdd(c, c.col, el("div", "cv-err", String(e))),
-  );
+  Promise.resolve(c.proto.send(c, text, images)).catch((e) => chatAdd(c, c.col, el("div", "cv-err", String(e))));
 }
 /** The assistant's block of the current answer: avatar, steps and text. */
 function chatTurn(c) {
@@ -4846,19 +4845,11 @@ function stepDetail(name, input) {
   return JSON.stringify(input, null, 2);
 }
 function chatTool(c, block) {
-  const step = chatStep(c, "run", stepLabel(block.name, block.input), stepDetail(block.name, block.input));
-  c.tools.set(block.id, step);
+  chatToolStep(c, block.id, stepLabel(block.name, block.input), stepDetail(block.name, block.input));
 }
 function chatToolResult(c, block) {
-  const step = c.tools.get(block.tool_use_id);
-  if (!step) return;
   const text = typeof block.content === "string" ? block.content : JSON.stringify(block.content, null, 2);
-  let pre = step.querySelector("pre");
-  if (!pre) pre = step.appendChild(el("pre", ""));
-  pre.textContent += `\n\n→ ${text.length > 4000 ? `${text.slice(0, 4000)}…` : text}`;
-  step.classList.remove("run", "ask");
-  step.classList.add(block.is_error ? "err" : "ok");
-  chatStepsCount(step.closest(".cv-steps"));
+  chatToolDone(c, block.tool_use_id, !block.is_error, text);
 }
 /** A yes/no docked in the composer for `step`; the step itself only shows it is waiting, then
  * the answer. */
@@ -4876,7 +4867,7 @@ function stepButtons(c, step, title, detail, choices, onPick) {
   }
   const row = el("div", "cv-approval-actions");
   for (const [label, value, primary] of [...choices].reverse()) {
-    const b = el("button", primary ? "cv-btn primary" : "cv-btn", T(label));
+    const b = el("button", primary ? "cv-btn primary" : "cv-btn", label);
     b.type = "button";
     b.onclick = () => {
       onPick(value);
@@ -4912,8 +4903,8 @@ function chatPermission(c, id, name, input) {
         ? T("chat.approve_file", { file })
         : T("chat.approve_tool", { tool: name });
   const choices = [
-    ["chat.allow", true, true],
-    ["chat.deny", false, false],
+    [T("chat.allow"), true, true],
+    [T("chat.deny"), false, false],
   ];
   stepButtons(c, step, title, stepDetail(name, input), choices, (allow) => {
     const response = allow
@@ -4953,19 +4944,54 @@ function chatRender(c, piece, now) {
   if (now) draw();
   else piece.timer = setTimeout(draw, 150);
 }
-function chatStream(c, e) {
-  if (e.type === "content_block_start" && e.content_block.type === "text") {
+/* ---- What every agent's answer is drawn with, whatever its protocol (CHAT_PROTOCOLS). */
+/** A piece of the answer's text: a new markdown block after steps, else the current one. */
+function chatText(c, delta) {
+  if (!c.text) {
     c.steps = null;
     c.text = chatMarkdown(c);
     chatAdd(c, chatTurn(c), c.text.box);
     chatTail(c);
-  } else if (e.type === "content_block_delta" && e.delta.type === "text_delta" && c.text) {
-    c.text.src += e.delta.text;
-    chatRender(c, c.text, false);
-  } else if (e.type === "content_block_stop" && c.text) {
-    chatRender(c, c.text, true);
-    c.text = null;
   }
+  c.text.src += delta;
+  chatRender(c, c.text, false);
+}
+function chatTextEnd(c) {
+  if (!c.text) return;
+  chatRender(c, c.text, true);
+  c.text = null;
+}
+/** A step of the agent (a tool it uses), known by `id` for its result and its permission. */
+function chatToolStep(c, id, label, detail) {
+  chatTextEnd(c);
+  const step = chatStep(c, "run", label, detail);
+  c.tools.set(id, step);
+  return step;
+}
+/** The step `id` is over: `ok` or failed, with what it gave back (cut). */
+function chatToolDone(c, id, ok, output) {
+  const step = c.tools.get(id);
+  if (!step) return;
+  if (output) {
+    let pre = step.querySelector("pre");
+    if (!pre) pre = step.appendChild(el("pre", ""));
+    pre.textContent += `\n\n→ ${output.length > 4000 ? `${output.slice(0, 4000)}…` : output}`;
+  }
+  step.classList.remove("run", "ask");
+  step.classList.add(ok ? "ok" : "err");
+  chatStepsCount(step.closest(".cv-steps"));
+}
+/** The answer is over: the box is free again, its steps done; rings when not on screen. */
+function chatTurnDone(c, title = "") {
+  chatTextEnd(c);
+  chatBusy(c, false);
+  for (const s of c.col.querySelectorAll(".cv-step.run")) s.classList.replace("run", "ok");
+  if (title) c.turn?.setAttribute("title", title);
+  if (inBackground(c.t.key || c.key)) attention(c.t.key || c.key, c.t);
+}
+function chatStream(c, e) {
+  if (e.type === "content_block_delta" && e.delta.type === "text_delta") chatText(c, e.delta.text);
+  else if (e.type === "content_block_stop") chatTextEnd(c);
 }
 function chatLine(c, line) {
   let ev;
@@ -4977,6 +5003,10 @@ function chatLine(c, line) {
     return;
   }
   c.started = true;
+  c.proto.line(c, ev);
+}
+/** Claude Code's stream-json: its stream of events, its tools, its permission requests. */
+function claudeLine(c, ev) {
   if (ev.type === "system" && ev.subtype === "init") c.model.textContent = `✦ ${ev.model}`;
   else if (ev.type === "stream_event") chatStream(c, ev.event);
   else if (ev.type === "assistant") for (const b of ev.message.content) b.type === "tool_use" && chatTool(c, b);
@@ -4984,13 +5014,223 @@ function chatLine(c, line) {
     for (const b of ev.message.content || []) b.type === "tool_result" && chatToolResult(c, b);
   else if (ev.type === "control_request" && ev.request.subtype === "can_use_tool")
     chatPermission(c, ev.request_id, ev.request.tool_name, ev.request.input);
-  else if (ev.type === "result") {
-    chatBusy(c, false);
-    for (const s of c.col.querySelectorAll(".cv-step.run")) s.classList.replace("run", "ok");
-    c.turn?.setAttribute("title", T("chat.done", { turns: ev.num_turns, cost: (ev.total_cost_usd || 0).toFixed(3) }));
-    if (inBackground(c.t.key || c.key)) attention(c.t.key || c.key, c.t);
-  }
+  else if (ev.type === "result")
+    chatTurnDone(c, T("chat.done", { turns: ev.num_turns, cost: (ev.total_cost_usd || 0).toFixed(3) }));
 }
+/* ---- Each agent's JSON lines (odev ai --structured, chat.rs filters what the page sends). */
+const claudeProto = {
+  images: () => true,
+  start: (c) =>
+    chatSend(c, { type: "control_request", request_id: "init", request: { subtype: "initialize", hooks: null } }),
+  replay: (c, session) => chatReplay(c, session),
+  send: (c, text, images) =>
+    chatSend(c, { type: "user", message: { role: "user", content: chatContent(text, images) } }),
+  line: claudeLine,
+  stop: (c) =>
+    chatSend(c, { type: "control_request", request_id: `stop-${Date.now()}`, request: { subtype: "interrupt" } }),
+};
+
+/** The Agent Client Protocol (Copilot, OpenCode): JSON-RPC. Odesk offers the agent no file nor
+ * terminal of its own: the agent works with its tools, in its sandbox; Odesk shows and asks. */
+function acpRequest(c, method, params) {
+  const id = c.acp.next++;
+  return new Promise((resolve, reject) => {
+    c.acp.pending.set(id, (msg) => (msg.error ? reject(new Error(msg.error.message || "error")) : resolve(msg.result)));
+    chatSend(c, { jsonrpc: "2.0", id, method, params }).catch((e) => {
+      c.acp.pending.delete(id);
+      reject(e);
+    });
+  });
+}
+const acpReply = (c, id, body) => chatSend(c, { jsonrpc: "2.0", id, ...body });
+async function acpStart(c, run) {
+  c.acp = { next: 1, pending: new Map(), sessionId: null, queue: [], caps: {}, asks: new Map() };
+  try {
+    const init = await acpRequest(c, "initialize", {
+      protocolVersion: 1,
+      clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+    });
+    c.acp.caps = init?.agentCapabilities || {};
+    // Where odev put the agent, which may not be the conversation's folder (its playground…).
+    const cwd = (await call("chat_cwd", { id: c.id }).catch(() => null)) || c.cwd;
+    let session;
+    if (run.session && c.acp.caps.loadSession) {
+      // The agent replays the conversation as updates before it answers.
+      c.acp.replaying = true;
+      session = await acpRequest(c, "session/load", { sessionId: run.session.id, cwd, mcpServers: [] });
+      c.acp.replaying = false;
+      c.acp.sessionId = run.session.id;
+      chatTextEnd(c);
+      c.turn = c.steps = c.text = null;
+      chatAdd(c, c.col, el("div", "cv-resumed", T("chat.resumed")));
+    } else {
+      session = await acpRequest(c, "session/new", { cwd, mcpServers: [] });
+      c.acp.sessionId = session.sessionId;
+    }
+    // Copilot names it in models, OpenCode in its config options.
+    const model =
+      session?.models?.currentModelId || session?.configOptions?.find((o) => o.category === "model")?.currentValue;
+    if (model) c.model.textContent = `✦ ${model}`;
+  } catch (e) {
+    c.acp.replaying = false;
+    chatBusy(c, false);
+    chatAdd(c, c.col, el("div", "cv-err", T("chat.acp_failed", { agent: c.agentName, error: e.message || e })));
+    return;
+  }
+  for (const send of c.acp.queue.splice(0)) send();
+}
+function acpSend(c, text, images) {
+  const go = () =>
+    acpRequest(c, "session/prompt", {
+      sessionId: c.acp.sessionId,
+      prompt: [
+        ...(text ? [{ type: "text", text }] : []),
+        ...images.map((img) => ({ type: "image", mimeType: img.type, data: img.data })),
+      ],
+    })
+      .then((r) => chatTurnDone(c, r?.stopReason === "cancelled" ? T("chat.stopped") : ""))
+      .catch((e) => {
+        chatTurnDone(c);
+        chatAdd(c, c.col, el("div", "cv-err", String(e.message || e)));
+      });
+  if (c.acp.sessionId) return go();
+  c.acp.queue.push(go);
+}
+/** A step's text in ACP: its title, else its kind; its input as detail. */
+function acpTool(c, call) {
+  if (c.tools.has(call.toolCallId)) return c.tools.get(call.toolCallId);
+  const where = (call.locations || []).map((l) => l.path).join("\n");
+  const detail = call.rawInput ? JSON.stringify(call.rawInput, null, 2) : where;
+  return chatToolStep(c, call.toolCallId, call.title || call.kind || "…", detail);
+}
+const acpText = (content) =>
+  (Array.isArray(content) ? content : [content])
+    .map((b) => b?.content?.text ?? b?.text ?? (b?.type === "diff" ? `${b.path}\n${b.newText}` : ""))
+    .filter(Boolean)
+    .join("\n");
+function acpUpdate(c, u) {
+  const kind = u.sessionUpdate;
+  if (kind === "agent_message_chunk" && u.content?.type === "text") chatText(c, u.content.text);
+  else if (kind === "user_message_chunk" && c.acp.replaying && u.content?.type === "text") {
+    // A past message of the user, replayed by session/load.
+    chatTextEnd(c);
+    if (!c.acp.me) {
+      c.turn = c.steps = c.text = null;
+      c.acp.me = chatAdd(c, c.col, el("div", "cv-me", ""));
+    }
+    c.acp.me.textContent += u.content.text;
+    return;
+  } else if (kind === "tool_call") {
+    acpTool(c, u);
+    if (u.status === "completed" || u.status === "failed")
+      chatToolDone(c, u.toolCallId, u.status === "completed", acpText(u.content));
+  } else if (kind === "tool_call_update") {
+    if (!c.tools.has(u.toolCallId)) acpTool(c, u);
+    if (u.status === "completed" || u.status === "failed")
+      chatToolDone(c, u.toolCallId, u.status === "completed", acpText(u.content));
+  }
+  c.acp.me = null;
+}
+const ACP_KIND = {
+  allow_once: "chat.allow",
+  allow_always: "chat.allow_always",
+  reject_once: "chat.deny",
+  reject_always: "chat.deny_always",
+};
+function acpPermission(c, id, params) {
+  const step = acpTool(c, params.toolCall || { toolCallId: `ask-${id}` });
+  step.querySelector("summary").dataset.ask = T("chat.waiting_short");
+  c.acp.asks.set(id, step);
+  const choices = (params.options || []).map((o) => [
+    ACP_KIND[o.kind] ? T(ACP_KIND[o.kind]) : o.name,
+    o.optionId,
+    o.kind === "allow_once",
+  ]);
+  const title = T("chat.approve_tool", { tool: params.toolCall?.title || c.agentName });
+  stepButtons(c, step, title, step.querySelector("pre")?.textContent || "", choices, (optionId) => {
+    c.acp.asks.delete(id);
+    const kind = params.options.find((o) => o.optionId === optionId)?.kind || "";
+    if (kind.startsWith("reject")) step.classList.add("no");
+    acpReply(c, id, { result: { outcome: { outcome: "selected", optionId } } });
+  });
+}
+function acpLine(c, msg) {
+  if (msg.method === undefined && msg.id !== undefined) {
+    const done = c.acp.pending.get(msg.id);
+    c.acp.pending.delete(msg.id);
+    return done?.(msg);
+  }
+  if (msg.method === "session/update") return acpUpdate(c, msg.params?.update || {});
+  if (msg.method === "session/request_permission" && msg.id !== undefined) return acpPermission(c, msg.id, msg.params);
+  // Files, terminals: not offered (initialize), refused if asked all the same.
+  if (msg.id !== undefined) acpReply(c, msg.id, { error: { code: -32601, message: "Not offered by Odesk" } });
+}
+function acpStop(c) {
+  // Questions still open are answered "cancelled", as the protocol wants.
+  for (const [id, step] of c.acp.asks) {
+    acpReply(c, id, { result: { outcome: { outcome: "cancelled" } } });
+    chatAnswered(c, step);
+  }
+  c.acp.asks.clear();
+  return chatSend(c, { jsonrpc: "2.0", method: "session/cancel", params: { sessionId: c.acp.sessionId } });
+}
+const acpProto = {
+  images: (c) => !!c.acp?.caps?.promptCapabilities?.image,
+  start: acpStart,
+  send: acpSend,
+  line: acpLine,
+  stop: acpStop,
+};
+
+/** Antigravity's stream-json: its steps as they go, text only, and no question: what its mode
+ * does not allow is refused, listed in its result. */
+const AGY_FILE_TOOLS = {
+  view_file: "chat.step_read",
+  write_to_file: "chat.step_write",
+  write_file: "chat.step_write",
+  replace_file_content: "chat.step_edit",
+  multi_replace_file_content: "chat.step_edit",
+};
+function agyLabel(name, p = {}) {
+  const path = p.AbsolutePath || p.TargetFile || p.Path || p.File || "";
+  if (AGY_FILE_TOOLS[name] && path) return T(AGY_FILE_TOOLS[name], { file: baseName(path) });
+  if (name === "run_command") return p.CommandLine || name;
+  if (name === "grep_search" || name === "find_by_name")
+    return T("chat.step_search", { what: p.Query || p.Pattern || "" });
+  if (name === "read_url_content" || name === "search_web") return T("chat.step_web", { what: p.Url || p.query || "" });
+  return path ? `${name} · ${baseName(path)}` : name;
+}
+function agyLine(c, ev) {
+  if (ev.event === "init" && ev.init?.model) c.model.textContent = `✦ ${ev.init.model}`;
+  const s = ev.step_update;
+  if (s?.step_type === "agent_response") {
+    if (s.text_delta) chatText(c, s.text_delta);
+    if (s.state === "DONE") chatTextEnd(c);
+  } else if (s?.step_type === "tool") {
+    const id = `${s.conversation_id}:${s.step_index}`;
+    const params = s.tool_info?.parameters || {};
+    if (!c.tools.has(id)) chatToolStep(c, id, agyLabel(s.tool_name, params), JSON.stringify(params, null, 2));
+    if (s.state === "DONE") chatToolDone(c, id, true, "");
+    else if (s.state !== "ACTIVE") chatToolDone(c, id, false, s.state?.toLowerCase());
+  }
+  if (ev.event !== "result") return;
+  const r = ev.result || {};
+  chatTurnDone(c);
+  const denied = (r.denied_actions || []).map((a) => a.display_name || a.action);
+  if (denied.length)
+    chatAdd(c, c.col, el("div", "cv-err", T("chat.agy_denied", { actions: [...new Set(denied)].join(", ") })));
+  if (r.status === "ERROR") chatAdd(c, c.col, el("div", "cv-err", r.error || T("chat.failed")));
+}
+const agyProto = {
+  images: () => false,
+  start: () => {},
+  send: (c, text) => chatSend(c, { event: "user", message: { role: "user", content: text } }),
+  line: agyLine,
+};
+const CHAT_PROTOCOLS = { claude: claudeProto, acp: acpProto, agy: agyProto };
+/** The protocol of an agent of Odesk's (chat.rs: protocol_of, from the same --cli). */
+const chatProtocolOf = (agent) =>
+  agent === "copilot" || agent === "opencode" ? "acp" : agent === "agy" ? "agy" : "claude";
 /** odev's messages (stderr): kept, folded, under "Details of the start". */
 function chatLog(c, text) {
   if (!c.logBox) {
@@ -5003,6 +5243,9 @@ function chatLog(c, text) {
 async function chatStart(key, t, run, cwd, force) {
   chats.get(key)?.unlisten?.forEach((u) => u());
   const c = chatPanel(key, t, cwd);
+  const agent = agentOf(key) || run.draft?.cli || "claude";
+  c.agentName = AGENT_LABEL[agent] || agent;
+  c.proto = CHAT_PROTOCOLS[chatProtocolOf(agent)];
   chats.set(key, c);
   // The terminal stays underneath, hidden: wherever Odesk gives it the focus, the chat's box takes it.
   t.term.focus = () => !c.ended && c.input.focus();
@@ -5020,10 +5263,11 @@ async function chatStart(key, t, run, cwd, force) {
     }),
   ];
   t.unlisten.push(...c.unlisten);
-  if (run.session) await chatReplay(c, run.session.id);
+  if (run.session) await c.proto.replay?.(c, run.session.id);
   const line = await call("chat_spawn", { id: c.id, args, cwd: cwd || null });
-  await chatSend(c, { type: "control_request", request_id: "init", request: { subtype: "initialize", hooks: null } });
+  const started = c.proto.start(c, run);
   if (prompt) chatUser(c, prompt);
+  await started;
   setTimeout(() => c.input.focus(), 0);
   return line;
 }
@@ -5157,9 +5401,9 @@ function chatNetAsk(c, session, message) {
   step.querySelector("summary").dataset.ask = T("chat.waiting_short");
   step.netKey = `${session.id}:${message.id}`;
   const choices = [
-    ["net.once", "once", false],
-    ["net.session", "session", true],
-    ["net.deny", "deny", false],
+    [T("net.once"), "once", false],
+    [T("net.session"), "session", true],
+    [T("net.deny"), "deny", false],
   ];
   stepButtons(c, step, `🌐 ${T("net.ask", { host: message.host })}`, T("chat.net_why"), choices, (decision) => {
     step.classList.add(decision === "deny" ? "no" : "ok");

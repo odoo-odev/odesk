@@ -17,6 +17,35 @@ use tauri::{AppHandle, Emitter, Window};
 struct Chat {
     stdin: ChildStdin,
     child: Child,
+    protocol: Protocol,
+}
+
+/// The JSON lines the agent speaks (odev-plugin-ai's `structured_protocol`), told by the agent
+/// odev runs: the page does not choose which messages it may send.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Protocol {
+    /// Claude Code's stream-json.
+    Claude,
+    /// The Agent Client Protocol (JSON-RPC): Copilot, OpenCode.
+    Acp,
+    /// Antigravity's stream-json.
+    Agy,
+}
+
+/// The protocol of the agent `odev ai --cli <agent>` starts (Claude without `--cli`).
+fn protocol_of(args: &[String]) -> Protocol {
+    let cli = args
+        .iter()
+        .position(|a| a == "--cli")
+        .and_then(|i| args.get(i + 1))
+        .map(String::as_str)
+        .or_else(|| args.iter().find_map(|a| a.strip_prefix("--cli=")));
+    match cli {
+        Some("copilot" | "opencode-cli" | "opencode") => Protocol::Acp,
+        Some("agy") => Protocol::Agy,
+        _ => Protocol::Claude,
+    }
 }
 
 fn chats() -> MutexGuard<'static, HashMap<String, Chat>> {
@@ -82,6 +111,7 @@ pub fn chat_spawn(
         }
         cmd.current_dir(dir);
     }
+    let protocol = protocol_of(&args);
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
     let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
     let stdin = child.stdin.take().ok_or("no input")?;
@@ -112,7 +142,14 @@ pub fn chat_spawn(
             let _ = app.emit_to(target.as_str(), &exit_ev, code);
         });
     }
-    chats().insert(id, Chat { stdin, child });
+    chats().insert(
+        id,
+        Chat {
+            stdin,
+            child,
+            protocol,
+        },
+    );
     // As the user would type it: the `exec` only spares a shell.
     Ok(line.trim_start_matches("exec ").to_string())
 }
@@ -141,9 +178,18 @@ fn user_content(content: &Value) -> bool {
         })
 }
 
-/// What the page may send: a message of the user, an answer to a permission request, or a
-/// request to stop the current answer. Nothing else reaches the agent.
-fn allowed(msg: &Value) -> bool {
+/// What the page may send, in the agent's protocol. Nothing else reaches the agent.
+fn allowed(protocol: Protocol, msg: &Value) -> bool {
+    match protocol {
+        Protocol::Claude => claude_allowed(msg),
+        Protocol::Acp => acp_allowed(msg),
+        Protocol::Agy => agy_allowed(msg),
+    }
+}
+
+/// Claude: a message of the user, an answer to a permission request, or a request to stop the
+/// current answer.
+fn claude_allowed(msg: &Value) -> bool {
     match msg["type"].as_str() {
         Some("user") => user_content(&msg["message"]["content"]),
         Some("control_response") => msg["response"]["request_id"].is_string(),
@@ -157,16 +203,106 @@ fn allowed(msg: &Value) -> bool {
     }
 }
 
+/// A prompt of ACP: text and inline images only, as [`user_content`] (no resource, no link: the
+/// agent would read them where the user did not point).
+fn acp_prompt(blocks: &Value) -> bool {
+    blocks.as_array().is_some_and(|b| {
+        !b.is_empty()
+            && b.iter().all(|b| match b["type"].as_str() {
+                Some("text") => b["text"].is_string(),
+                Some("image") => {
+                    b["data"].is_string()
+                        && b["uri"].is_null()
+                        && IMAGE_TYPES.contains(&b["mimeType"].as_str().unwrap_or(""))
+                }
+                _ => false,
+            })
+    })
+}
+
+/// A session of ACP opened or loaded in an absolute folder, with no MCP server of the page's
+/// (odev gives the agent its own).
+fn acp_session(params: &Value) -> bool {
+    params["cwd"].as_str().is_some_and(|d| d.starts_with('/'))
+        && params["mcpServers"].as_array().is_some_and(Vec::is_empty)
+}
+
+/// ACP (JSON-RPC 2.0): the handshake, offering the agent no file nor terminal of Odesk's;
+/// opening or loading a session; a prompt; stopping the answer; and the page's answers to the
+/// agent's requests: an option chosen for a permission, or an error.
+fn acp_allowed(msg: &Value) -> bool {
+    if msg["jsonrpc"] != "2.0" {
+        return false;
+    }
+    let params = &msg["params"];
+    let request = !msg["id"].is_null();
+    match msg["method"].as_str() {
+        Some("initialize") => {
+            let caps = &params["clientCapabilities"];
+            request
+                && caps["fs"]["readTextFile"] != true
+                && caps["fs"]["writeTextFile"] != true
+                && caps["terminal"] != true
+        }
+        Some("session/new") => request && acp_session(params),
+        Some("session/load") => request && params["sessionId"].is_string() && acp_session(params),
+        Some("session/prompt") => {
+            request && params["sessionId"].is_string() && acp_prompt(&params["prompt"])
+        }
+        Some("session/cancel") => !request && params["sessionId"].is_string(),
+        Some(_) => false,
+        None => {
+            let outcome = &msg["result"]["outcome"];
+            let chosen = match outcome["outcome"].as_str() {
+                Some("selected") => outcome["optionId"].is_string(),
+                Some("cancelled") => true,
+                _ => false,
+            };
+            request && (chosen || (msg["result"].is_null() && msg["error"]["code"].is_i64()))
+        }
+    }
+}
+
+/// Antigravity: a message of the user, text only.
+fn agy_allowed(msg: &Value) -> bool {
+    let content = &msg["message"]["content"];
+    msg["event"] == "user"
+        && msg["message"]["role"] == "user"
+        && (content.is_string()
+            || content.as_array().is_some_and(|b| {
+                !b.is_empty()
+                    && b.iter()
+                        .all(|b| b["type"] == "text" && b["text"].is_string())
+            }))
+}
+
 /// Send one JSON message to the conversation `id`.
 #[tauri::command]
 pub fn chat_send(id: String, message: Value) -> Result<(), String> {
-    if !allowed(&message) {
-        return Err("message not allowed".into());
-    }
     let mut all = chats();
     let chat = all.get_mut(&id).ok_or("this conversation has ended")?;
+    if !allowed(chat.protocol, &message) {
+        return Err("message not allowed".into());
+    }
     writeln!(chat.stdin, "{message}").map_err(|e| e.to_string())?;
     chat.stdin.flush().map_err(|e| e.to_string())
+}
+
+/// The folder the agent of conversation `id` works in, as odev gave it (it may not be the one
+/// the conversation was started from): ACP opens its session there. `None` before it starts.
+#[tauri::command]
+pub async fn chat_cwd(id: String) -> Option<String> {
+    let pid = chats().get(&id)?.child.id();
+    tauri::async_runtime::spawn_blocking(move || crate::pty::agent_cwd(pid))
+        .await
+        .ok()
+        .flatten()
+}
+
+/// The protocol of conversation `id`'s agent, as [`chat_spawn`] told it.
+#[tauri::command]
+pub fn chat_protocol(id: String) -> Option<Protocol> {
+    chats().get(&id).map(|c| c.protocol)
 }
 
 #[tauri::command]
@@ -235,6 +371,104 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn the_protocol_follows_the_agent_odev_runs() {
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(protocol_of(&args(&["ai", "-f"])), Protocol::Claude);
+        assert_eq!(
+            protocol_of(&args(&["ai", "--cli", "copilot"])),
+            Protocol::Acp
+        );
+        assert_eq!(
+            protocol_of(&args(&["ai", "--cli=opencode-cli"])),
+            Protocol::Acp
+        );
+        assert_eq!(protocol_of(&args(&["ai", "--cli", "agy"])), Protocol::Agy);
+    }
+
+    #[test]
+    fn acp_lets_through_the_session_and_answers_only() {
+        let rpc = |method: &str, params: Value| json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
+        let session = json!({"cwd": "/home/me/work", "mcpServers": []});
+        assert!(acp_allowed(&rpc(
+            "initialize",
+            json!({"protocolVersion": 1, "clientCapabilities": {"fs": {"readTextFile": false}}})
+        )));
+        assert!(!acp_allowed(&rpc(
+            "initialize",
+            json!({"clientCapabilities": {"terminal": true}})
+        )));
+        assert!(!acp_allowed(&rpc(
+            "initialize",
+            json!({"clientCapabilities": {"fs": {"writeTextFile": true}}})
+        )));
+        assert!(acp_allowed(&rpc("session/new", session.clone())));
+        assert!(!acp_allowed(&rpc(
+            "session/new",
+            json!({"cwd": "work", "mcpServers": []})
+        )));
+        assert!(!acp_allowed(&rpc(
+            "session/new",
+            json!({"cwd": "/w", "mcpServers": [{"name": "x", "command": "sh"}]})
+        )));
+        let mut load = session.clone();
+        load["sessionId"] = json!("s1");
+        assert!(acp_allowed(&rpc("session/load", load)));
+        let prompt = |blocks: Value| {
+            rpc(
+                "session/prompt",
+                json!({"sessionId": "s1", "prompt": blocks}),
+            )
+        };
+        assert!(acp_allowed(&prompt(
+            json!([{"type": "text", "text": "hi"}, {"type": "image", "mimeType": "image/png", "data": "AA=="}])
+        )));
+        assert!(!acp_allowed(&prompt(
+            json!([{"type": "resource_link", "uri": "file:///etc/passwd", "name": "p"}])
+        )));
+        assert!(!acp_allowed(&prompt(
+            json!([{"type": "image", "mimeType": "image/png", "data": "", "uri": "file:///x.png"}])
+        )));
+        assert!(!acp_allowed(&prompt(json!([]))));
+        assert!(acp_allowed(
+            &json!({"jsonrpc": "2.0", "method": "session/cancel", "params": {"sessionId": "s1"}})
+        ));
+        assert!(!acp_allowed(&rpc(
+            "fs/write_text_file",
+            json!({"path": "/x", "content": ""})
+        )));
+        assert!(!acp_allowed(&rpc(
+            "session/set_mode",
+            json!({"sessionId": "s1", "modeId": "yolo"})
+        )));
+        // Answers to the agent's requests.
+        let answer = |result: Value| json!({"jsonrpc": "2.0", "id": 7, "result": result});
+        assert!(acp_allowed(&answer(
+            json!({"outcome": {"outcome": "selected", "optionId": "allow"}})
+        )));
+        assert!(acp_allowed(&answer(
+            json!({"outcome": {"outcome": "cancelled"}})
+        )));
+        assert!(!acp_allowed(&answer(json!({"content": "file text"}))));
+        assert!(acp_allowed(
+            &json!({"jsonrpc": "2.0", "id": 8, "error": {"code": -32601, "message": "no"}})
+        ));
+        assert!(!acp_allowed(
+            &json!({"id": 1, "method": "initialize", "params": {}})
+        ));
+    }
+
+    #[test]
+    fn agy_takes_the_user_text_only() {
+        let msg = |content: Value| json!({"event": "user", "message": {"role": "user", "content": content}});
+        assert!(agy_allowed(&msg(json!("hi"))));
+        assert!(agy_allowed(&msg(json!([{"type": "text", "text": "hi"}]))));
+        assert!(!agy_allowed(&msg(json!([{"type": "image", "source": {}}]))));
+        assert!(!agy_allowed(
+            &json!({"type": "user", "message": {"role": "user", "content": "hi"}})
+        ));
+    }
+
+    #[test]
     fn history_pages_go_back_from_the_end() {
         assert_eq!(history_page(400, None), 250..400);
         assert_eq!(history_page(400, Some(250)), 100..250);
@@ -245,19 +479,19 @@ mod tests {
 
     #[test]
     fn only_messages_answers_and_interrupts_reach_the_agent() {
-        assert!(allowed(
+        assert!(claude_allowed(
             &json!({"type": "user", "message": {"role": "user", "content": "hi"}})
         ));
-        assert!(allowed(
+        assert!(claude_allowed(
             &json!({"type": "control_response", "response": {"request_id": "r1"}})
         ));
-        assert!(allowed(
+        assert!(claude_allowed(
             &json!({"type": "control_request", "request": {"subtype": "interrupt"}})
         ));
-        assert!(!allowed(
+        assert!(!claude_allowed(
             &json!({"type": "control_request", "request": {"subtype": "set_permission_mode"}})
         ));
-        assert!(!allowed(
+        assert!(!claude_allowed(
             &json!({"type": "user", "message": {"content": [{"type": "tool_result"}]}})
         ));
     }
@@ -269,19 +503,19 @@ mod tests {
                 {"type": "text", "text": "look"}, block]}})
         };
         let image = |source: Value| json!({"type": "image", "source": source});
-        assert!(allowed(&msg(image(
+        assert!(claude_allowed(&msg(image(
             json!({"type": "base64", "media_type": "image/png", "data": "iVBOR"})
         ))));
-        assert!(!allowed(&msg(image(
+        assert!(!claude_allowed(&msg(image(
             json!({"type": "url", "url": "https://example.com/a.png"})
         ))));
-        assert!(!allowed(&msg(image(
+        assert!(!claude_allowed(&msg(image(
             json!({"type": "base64", "media_type": "text/html", "data": "PGI+"})
         ))));
-        assert!(!allowed(&msg(
+        assert!(!claude_allowed(&msg(
             json!({"type": "document", "source": {"type": "base64"}})
         )));
-        assert!(!allowed(
+        assert!(!claude_allowed(
             &json!({"type": "user", "message": {"content": []}})
         ));
     }

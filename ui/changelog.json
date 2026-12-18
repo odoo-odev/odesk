@@ -14,6 +14,10 @@
       {
         "en": "AI server (Settings → Advanced): Claude can use another server than Anthropic's, such as Odoo's own, with the settings file your team gives you",
         "fr": "Serveur d'IA (Réglages → Avancé) : Claude peut utiliser un autre serveur que celui d'Anthropic, comme celui d'Odoo, avec le fichier de réglages fourni par votre équipe"
+      },
+      {
+        "en": "Chat: Copilot, OpenCode and Antigravity conversations can be shown as a chat too, with an up-to-date odev",
+        "fr": "Chat : les conversations Copilot, OpenCode et Antigravity peuvent aussi s'afficher en chat, avec un odev à jour"
       }
     ]
   },

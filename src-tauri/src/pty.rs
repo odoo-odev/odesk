@@ -501,7 +501,7 @@ fn agent_pid(root: u32, table: &[(u32, u32, String)]) -> Option<u32> {
 /// Working folder of the agent running under `root`: the folder odev ai actually gave
 /// it, which may differ from the one the conversation was first recorded in (odev falls
 /// back to its playground for a home or personal folder).
-fn agent_cwd(root: u32) -> Option<String> {
+pub(crate) fn agent_cwd(root: u32) -> Option<String> {
     let table = process_table();
     agent_pid(root, &table)
         .and_then(process_cwd)
