@@ -1012,6 +1012,8 @@ const I18N = {
     "aisrv.err_relative": "Choose the file with the button: a full path is needed.",
     "chat.not_launcher":
       "Chat view not used: this folder starts with its own command (Settings → Advanced), the chat needs the standard start.",
+    "chat.not_sarang_cli":
+      "Chat view not used: Sarang cannot show {cli} as a chat (Claude, Antigravity and Copilot only).",
     "chat.failed": "The assistant could not start: see “Details of the start” above.",
     "chat.restart": "Restart",
     "chat.image_type": "Only PNG, JPEG, GIF or WebP pictures can be added to a message.",
@@ -2551,6 +2553,8 @@ const I18N = {
     "aisrv.err_relative": "Choisissez le fichier avec le bouton : un chemin complet est nécessaire.",
     "chat.not_launcher":
       "Vue chat non utilisée : ce dossier démarre avec sa propre commande (Réglages → Avancé), le chat a besoin du démarrage standard.",
+    "chat.not_sarang_cli":
+      "Vue chat non utilisée : Sarang ne peut pas afficher {cli} en chat (Claude, Antigravity et Copilot seulement).",
     "chat.failed": "L'assistant n'a pas pu démarrer : voir « Détails du démarrage » ci-dessus.",
     "chat.restart": "Relancer",
     "chat.image_type": "Seules les images PNG, JPEG, GIF ou WebP peuvent être ajoutées à un message.",

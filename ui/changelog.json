@@ -20,6 +20,10 @@
         "fr": "Chat : la réflexion du modèle (un résumé) s'affiche repliée au-dessus de sa réponse ; Réglages → Chat peut l'ouvrir ou la masquer"
       },
       {
+        "en": "Chat: a space that starts with Sarang opens as a chat too (Claude, Antigravity and Copilot)",
+        "fr": "Chat : un espace qui démarre avec Sarang s'ouvre aussi en chat (Claude, Antigravity et Copilot)"
+      },
+      {
         "en": "Chat: Copilot, OpenCode and Antigravity conversations can be shown as a chat too, with an up-to-date odev",
         "fr": "Chat : les conversations Copilot, OpenCode et Antigravity peuvent aussi s'afficher en chat, avec un odev à jour"
       },

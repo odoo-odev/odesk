@@ -3620,7 +3620,7 @@ async function launch(cur = state.current, background = false) {
 /** Start the agent of `cur`: as a chat, with odev ai in its terminal, or with the folder's own
  * command (Settings → Advanced). Returns the command line, for the record. */
 async function startAgent(key, cur, run, t, cwd, scannedDirs) {
-  const blocker = state.prefs.chatView && (state.aiOptions?.structured ? chatBlocker(cur) : T("chat.not_plugin"));
+  const blocker = state.prefs.chatView && chatBlocker(cur);
   if (blocker) t.term.write(`\x1b[90m${blocker}\x1b[0m\r\n`);
   if (wantsChat(cur)) return chatStart(key, t, run, cwd, scannedDirs.length > 0);
   const size = { cwd: cur.draft.cwd || null, cols: t.term.cols, rows: t.term.rows };
@@ -4547,14 +4547,22 @@ function onNetEvent({ payload: { session, message } }) {
    (netguard.rs: sites reached or blocked, questions, services opened) lands among those steps. */
 const chats = new Map(); // conversation key → chat
 function wantsChat(cur) {
-  return !!state.prefs.chatView && !!state.aiOptions?.structured && !chatBlocker(cur);
+  return !!state.prefs.chatView && !chatBlocker(cur);
 }
+/** The agents Sarang can show as a chat (its --structured), the other launcher that speaks it. */
+const SARANG_CHAT_AGENTS = new Set(["claude", "agy", "copilot"]);
+/** Whether the folder's own command (Settings → Advanced) starts with Sarang (chat.rs checks it too). */
+const isSarangLauncher = (cur) => /(^|\/)sarang$/.test(launcherFor(cur.draft.cwd).trim().split(/\s+/)[0] || "");
 /** Why a conversation stays in the terminal although the chat view is on, or "". */
 function chatBlocker(cur) {
   const cli = cur.session?.agent || cur.draft?.cli || "claude";
-  if (cli !== "claude" && !state.aiOptions?.structured_agents)
-    return T("chat.not_cli", { cli: AGENT_LABEL[cli] || cli });
-  if (!isDefaultLauncher(cur)) return T("chat.not_launcher");
+  const name = AGENT_LABEL[cli] || cli;
+  if (!isDefaultLauncher(cur)) {
+    if (!isSarangLauncher(cur)) return T("chat.not_launcher");
+    return SARANG_CHAT_AGENTS.has(cli) ? "" : T("chat.not_sarang_cli", { cli: name });
+  }
+  if (!state.aiOptions?.structured) return T("chat.not_plugin");
+  if (cli !== "claude" && !state.aiOptions?.structured_agents) return T("chat.not_cli", { cli: name });
   return "";
 }
 function chatSend(c, message) {
@@ -5513,7 +5521,8 @@ async function chatStart(key, t, run, cwd, force) {
   // The terminal stays underneath, hidden: wherever Odesk gives it the focus, the chat's box takes it.
   t.term.focus = () => !c.ended && c.input.focus();
   const prompt = run.draft.prompt?.trim();
-  const args = argsFor({ ...run, draft: { ...run.draft, prompt: "" } }, { force });
+  // The first message goes in the chat, not on the command line.
+  const quiet = { ...run, draft: { ...run.draft, prompt: "" } };
   c.unlisten = [
     await listen(`chat-line-${c.id}`, (e) => chatLine(c, e.payload)),
     await listen(`chat-log-${c.id}`, (e) => chatLog(c, e.payload)),
@@ -5527,12 +5536,25 @@ async function chatStart(key, t, run, cwd, force) {
   ];
   t.unlisten.push(...c.unlisten);
   if (run.session) await c.proto.replay?.(c, run.session.id);
-  const line = await call("chat_spawn", { id: c.id, args, cwd: cwd || null });
+  const line = await chatSpawn(c, quiet, agent, cwd, force);
   const started = c.proto.start(c, run);
   if (prompt) chatUser(c, prompt);
   await started;
   setTimeout(() => c.input.focus(), 0);
   return line;
+}
+/** odev ai as a chat; or the folder's own Sarang command, filled as for the terminal (its
+ * values, asked to be trusted the same way: chat.rs renders it and adds --structured). */
+function chatSpawn(c, run, agent, cwd, force) {
+  if (isDefaultLauncher(run)) return call("chat_spawn", { id: c.id, args: argsFor(run, { force }), cwd: cwd || null });
+  return call("chat_spawn_template", {
+    id: c.id,
+    template: launcherFor(run.draft.cwd),
+    vals: launchVals(run),
+    lang: getLang(),
+    cwd: cwd || null,
+    cli: agent,
+  });
 }
 /** A resumed conversation: Claude Code does not replay what was said, Odesk reads it from the
  * session's record (chat_history) and draws it like the live thread, its steps done. The latest

@@ -42,6 +42,15 @@ pub enum Protocol {
     Agy,
 }
 
+/// The protocol of a named agent CLI (`claude` by default).
+fn protocol_of_cli(cli: Option<&str>) -> Protocol {
+    match cli {
+        Some("copilot" | "opencode-cli" | "opencode") => Protocol::Acp,
+        Some("agy") => Protocol::Agy,
+        _ => Protocol::Claude,
+    }
+}
+
 /// The protocol of the agent `odev ai --cli <agent>` starts (Claude without `--cli`).
 fn protocol_of(args: &[String]) -> Protocol {
     let cli = args
@@ -50,11 +59,31 @@ fn protocol_of(args: &[String]) -> Protocol {
         .and_then(|i| args.get(i + 1))
         .map(String::as_str)
         .or_else(|| args.iter().find_map(|a| a.strip_prefix("--cli=")));
-    match cli {
-        Some("copilot" | "opencode-cli" | "opencode") => Protocol::Acp,
-        Some("agy") => Protocol::Agy,
-        _ => Protocol::Claude,
+    protocol_of_cli(cli)
+}
+
+/// Whether a custom launcher template invokes `sarang` (the only non-`odev` launcher with `--structured`).
+fn is_sarang_launcher(template: &str) -> bool {
+    let Some(first) = template.split_whitespace().next() else {
+        return false;
+    };
+    first == "sarang" || first.ends_with("/sarang")
+}
+
+/// Insert `--structured` right after the `sarang` command token and prepend `exec `.
+fn sarang_structured_script(line: &str) -> Result<String, String> {
+    let trimmed = line.trim();
+    if !is_sarang_launcher(trimmed) {
+        return Err("only odev ai and sarang can be shown as a chat".into());
     }
+    if trimmed.split_whitespace().any(|t| t == "--structured") {
+        return Ok(format!("exec {trimmed}"));
+    }
+    let (cmd, rest) = match trimmed.find(char::is_whitespace) {
+        Some(i) => (&trimmed[..i], &trimmed[i..]),
+        None => (trimmed, ""),
+    };
+    Ok(format!("exec {cmd} --structured{rest}"))
 }
 
 fn chats() -> MutexGuard<'static, HashMap<String, Chat>> {
@@ -105,12 +134,50 @@ pub fn chat_spawn(
     cwd: Option<String>,
 ) -> Result<String, String> {
     let line = script(&args)?;
+    let protocol = protocol_of(&args);
+    spawn_chat(app, window, id, &line, cwd, protocol)
+}
+
+/// Start a custom `sarang` launcher template as a structured chat in `cwd`.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn chat_spawn_template(
+    app: AppHandle,
+    window: Window,
+    id: String,
+    template: String,
+    vals: HashMap<String, String>,
+    lang: Option<String>,
+    cwd: Option<String>,
+    cli: Option<String>,
+) -> Result<String, String> {
+    if !is_sarang_launcher(&template) {
+        return Err("only odev ai and sarang can be shown as a chat".into());
+    }
+    let yolo = vals.get("yolo").is_some_and(|v| !v.is_empty());
+    if yolo && !crate::gates::yolo_authorized() {
+        return Err("Yolo mode is not authorized on this computer (odesk --yolo on).".into());
+    }
+    let rendered =
+        crate::trust::approved_async(app.clone(), "launcher", template, vals, lang).await?;
+    let line = sarang_structured_script(&rendered)?;
+    spawn_chat(app, window, id, &line, cwd, protocol_of_cli(cli.as_deref()))
+}
+
+fn spawn_chat(
+    app: AppHandle,
+    window: Window,
+    id: String,
+    line: &str,
+    cwd: Option<String>,
+    protocol: Protocol,
+) -> Result<String, String> {
     if let Some(old) = chats().remove(&id) {
         stop(old);
     }
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into());
     let mut cmd = Command::new(&shell);
-    cmd.args(["-lc", &crate::login_shell_script(&shell, &line)])
+    cmd.args(["-lc", &crate::login_shell_script(&shell, line)])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -120,7 +187,6 @@ pub fn chat_spawn(
         }
         cmd.current_dir(dir);
     }
-    let protocol = protocol_of(&args);
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
     let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
     let stdin = child.stdin.take().ok_or("no input")?;
@@ -668,5 +734,27 @@ mod tests {
             "exec odev ai --structured --cli claude"
         );
         assert!(script(&args(&["shell"])).is_err());
+    }
+
+    #[test]
+    fn sarang_launcher_gets_structured_flag() {
+        assert!(is_sarang_launcher("sarang -y"));
+        assert!(is_sarang_launcher(
+            "/home/u/perso/Tools/bin/sarang -y claude"
+        ));
+        assert!(!is_sarang_launcher("bash -lc 'claude'"));
+        assert_eq!(
+            sarang_structured_script("sarang -y claude").unwrap(),
+            "exec sarang --structured -y claude"
+        );
+        assert_eq!(
+            sarang_structured_script("sarang").unwrap(),
+            "exec sarang --structured"
+        );
+        assert_eq!(
+            sarang_structured_script("sarang --structured -y").unwrap(),
+            "exec sarang --structured -y"
+        );
+        assert!(sarang_structured_script("other -y").is_err());
     }
 }

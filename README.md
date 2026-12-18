@@ -44,7 +44,8 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   anciens d'une longue conversation se chargent en remontant. L'interrupteur n'est proposé qu'avec un plugin qui
   connaît `--structured`. Avec un plugin plus récent, Copilot et OpenCode s'affichent aussi en chat (protocole ACP :
   mêmes étapes et mêmes demandes d'autorisation, historique repris par l'agent lui-même), ainsi qu'Antigravity, qui ne
-  peut rien demander : ce que son mode n'autorise pas est refusé, et le chat le dit. Un bloc de commande a ses boutons Copier et
+  peut rien demander : ce que son mode n'autorise pas est refusé, et le chat le dit. Un espace qui démarre avec Sarang
+  (sa propre commande, Réglages → Avancé) s'affiche aussi en chat, pour Claude, Antigravity et Copilot. Un bloc de commande a ses boutons Copier et
   Exécuter dans un terminal (demandé d'abord, comme depuis le terminal ; aussi au clic droit sur un texte choisi).
   Réglages → Chat : police, taille, interligne et largeur du texte, et la réflexion du modèle (un résumé de ce qu'il a
   pensé avant de répondre, replié au-dessus de la réponse, affiché ou masqué).

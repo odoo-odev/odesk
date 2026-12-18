@@ -254,6 +254,7 @@ pub fn run() {
             search::save_markdown,
             pty::pty_spawn,
             chat::chat_spawn,
+            chat::chat_spawn_template,
             chat::chat_send,
             chat::chat_cwd,
             chat::chat_protocol,
