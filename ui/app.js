@@ -5204,6 +5204,17 @@ function claudeAnswer(c, r) {
   c.claudeAsks?.delete(r.request_id);
   done?.(r);
 }
+/** A whole message of Claude's: its tools; and the text of a slash command (/usage, /context…),
+ * which Claude writes at once, never streamed: kept as it lays it out, in a block. */
+function claudeMessage(c, message) {
+  for (const b of message.content || []) {
+    if (b.type === "tool_use") chatTool(c, b);
+    else if (b.type === "text" && message.model === "<synthetic>" && b.text) {
+      chatText(c, `\`\`\`text\n${b.text.replace(/`{3,}/g, "´´´")}\n\`\`\``);
+      chatTextEnd(c);
+    }
+  }
+}
 function claudeLine(c, ev) {
   if (ev.type === "system" && ev.subtype === "init") {
     // The model in use: its name in the list when Claude gave one, else as it says it.
@@ -5212,7 +5223,7 @@ function claudeLine(c, ev) {
     claudeEfforts(c);
   } else if (ev.type === "control_response") claudeAnswer(c, ev.response || {});
   else if (ev.type === "stream_event") chatStream(c, ev.event);
-  else if (ev.type === "assistant") for (const b of ev.message.content) b.type === "tool_use" && chatTool(c, b);
+  else if (ev.type === "assistant") claudeMessage(c, ev.message);
   else if (ev.type === "user")
     for (const b of ev.message.content || []) b.type === "tool_result" && chatToolResult(c, b);
   else if (ev.type === "control_request" && ev.request.subtype === "can_use_tool")
