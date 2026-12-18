@@ -6828,20 +6828,21 @@ p.hint.dirs-warn {
 .cv-odev > summary::-webkit-details-marker {
   display: none;
 }
+/* A quiet line, not a button: the answer around it is what the user reads. */
 .cv-steps-sum {
   display: inline-block;
-  padding: 4px 12px;
-  border: 1px solid var(--line);
-  border-radius: 99px;
+  padding: 2px 0;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
+  opacity: 0.75;
 }
 .cv-steps-sum:hover {
   color: var(--fg);
+  opacity: 1;
 }
 .cv-steps.ask > .cv-steps-sum {
   color: var(--warn);
-  border-color: color-mix(in srgb, var(--warn) 50%, var(--line));
+  opacity: 1;
 }
 .cv-steps-list {
   margin: 8px 0 0 6px;
