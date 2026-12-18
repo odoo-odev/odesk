@@ -4450,11 +4450,15 @@ function renderNetDrawer() {
   drawer.replaceChildren(head, ...body);
   positionDrawerAbove(drawer, $("#sbNet"));
 }
+/** A run shown as a chat: its questions and services are in the thread (chatOnNet), the floating
+ * cards would say them twice. */
+const netInChat = (session) => chatsIn(session.cwd).length > 0;
 function renderNet() {
   const panel = netPanel();
   panel.replaceChildren(
-    ...[...net.asks].map(([key, ask]) => netAskCard(key, ask)),
+    ...[...net.asks].filter(([, ask]) => !netInChat(ask.session)).map(([key, ask]) => netAskCard(key, ask)),
     ...[...net.ports]
+      .filter(([, p]) => !netInChat(p.session))
       .filter(([id, p]) => Object.keys(p.ports).length && !net.hidden.has(`${id}:${JSON.stringify(p.ports)}`))
       .map(([id, p]) => netPortsCard(id, p)),
   );
@@ -4495,7 +4499,8 @@ function onNetEvent({ payload: { session, message } }) {
     }
   } else if (message.type === "ask") {
     net.asks.set(key, { ...message, session, at: net.asks.get(key)?.at ?? Date.now() });
-    if (document.hidden || !document.hasFocus()) {
+    // A chat rings itself (stepButtons → attention).
+    if (!netInChat(session) && (document.hidden || !document.hasFocus())) {
       try {
         notifApi()?.sendNotification({ title: "Odesk", body: netAskText(message.host) });
       } catch {
