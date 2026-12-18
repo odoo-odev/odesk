@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.39.0",
+    "date": "2026-12-18",
+    "items": [
+      {
+        "en": "Chat: Copilot, OpenCode and Antigravity conversations can be shown as a chat too, with an up-to-date odev",
+        "fr": "Chat : les conversations Copilot, OpenCode et Antigravity peuvent aussi s'afficher en chat, avec un odev à jour"
+      },
+      {
+        "en": "Chat: a conversation restarted while its previous start was still stopping no longer says \"The assistant could not start\" while it runs",
+        "fr": "Chat : une conversation relancée pendant que son démarrage précédent s'arrêtait encore n'affiche plus « L'assistant n'a pas pu démarrer » alors qu'il tourne"
+      }
+    ]
+  },
+  {
     "version": "0.38.0",
     "date": "2026-12-17",
     "items": [
@@ -14,10 +28,6 @@
       {
         "en": "AI server (Settings → Advanced): Claude can use another server than Anthropic's, such as Odoo's own, with the settings file your team gives you",
         "fr": "Serveur d'IA (Réglages → Avancé) : Claude peut utiliser un autre serveur que celui d'Anthropic, comme celui d'Odoo, avec le fichier de réglages fourni par votre équipe"
-      },
-      {
-        "en": "Chat: Copilot, OpenCode and Antigravity conversations can be shown as a chat too, with an up-to-date odev",
-        "fr": "Chat : les conversations Copilot, OpenCode et Antigravity peuvent aussi s'afficher en chat, avec un odev à jour"
       }
     ]
   },
