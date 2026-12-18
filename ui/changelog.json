@@ -8,6 +8,10 @@
         "fr": "Une liste plus aérée : l'espace se choisit en haut (ou Ctrl+1, Ctrl+2…), et les options d'affichage (groupes, ordre, seulement les ouvertes, déplier ou replier) sont dans un seul bouton à côté de la recherche"
       },
       {
+        "en": "Chat: Copy and Run in a terminal on the commands of an answer (also on a right-click), and Settings → Chat for the font, size, spacing and width of the text",
+        "fr": "Chat : Copier et Exécuter dans un terminal sur les commandes d'une réponse (aussi au clic droit), et Réglages → Chat pour la police, la taille, l'interligne et la largeur du texte"
+      },
+      {
         "en": "Chat: Copilot, OpenCode and Antigravity conversations can be shown as a chat too, with an up-to-date odev",
         "fr": "Chat : les conversations Copilot, OpenCode et Antigravity peuvent aussi s'afficher en chat, avec un odev à jour"
       },

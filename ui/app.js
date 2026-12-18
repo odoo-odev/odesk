@@ -313,6 +313,10 @@ const PREF_DEFAULTS = {
   // Settings → Terminal
   termTheme: "app",
   termFont: "",
+  chatFont: "", // Settings → Chat: "" the interface's, "serif" or "mono"
+  chatSize: "14.5",
+  chatLine: "1.6",
+  chatWidth: "760", // the column's width in px, "full" for the whole window
   termLineHeight: "1.15",
   termCursor: "bar",
   termBlink: true,
@@ -685,7 +689,18 @@ function applyTerminalPrefs() {
   if (font) document.fonts.load(`${opts.fontSize}px "${font}"`).then(apply, apply);
   else apply();
 }
+/** Settings → Chat: how the answers read. */
+const CHAT_FONTS = { serif: 'Georgia, "Noto Serif", "DejaVu Serif", serif', mono: "var(--f-mono)" };
+function applyChatPrefs() {
+  const p = state.prefs;
+  const root = document.documentElement.style;
+  root.setProperty("--cv-font", CHAT_FONTS[p.chatFont] || "var(--f-ui)");
+  root.setProperty("--cv-size", `${Number(p.chatSize) || 14.5}px`);
+  root.setProperty("--cv-line", String(Number(p.chatLine) || 1.6));
+  root.setProperty("--cv-width", p.chatWidth === "full" ? "100%" : `${Number(p.chatWidth) || 760}px`);
+}
 function applyTheme() {
+  applyChatPrefs();
   const t = state.prefs.theme;
   if (t === "system") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = t;
@@ -4733,6 +4748,7 @@ function chatPanel(key, t, cwd) {
   const c = { key, id: safeKey(key), t, cwd, root, log, turn: null, steps: null, text: null, tools: new Map() };
   c.col = el("div", "cv-col");
   log.append(c.col);
+  log.addEventListener("contextmenu", chatContextMenu);
   const foot = el("div", "cv-foot");
   c.note = el("div", "cv-disclaimer", T("chat.disclaimer"));
   foot.append(chatComposer(c), c.note);
@@ -4947,10 +4963,50 @@ function chatRender(c, piece, now) {
   const draw = () => {
     const stick = chatNearBottom(c);
     piece.viewer.setMarkdown(piece.src);
+    chatCodeTools(piece.box);
     if (stick) c.log.scrollTop = c.log.scrollHeight;
   };
   if (now) draw();
   else piece.timer = setTimeout(draw, 150);
+}
+/** Code blocks that read as commands: a shell's, or with no language said. */
+const SHELL_LANGS = new Set(["", "bash", "sh", "shell", "zsh", "console", "shellsession"]);
+/** Copy and, for a command, Run in a terminal (asked first, as from the terminal's menu) on each
+ * code block of an answer; added again after each redraw of the markdown. */
+function chatCodeTools(box) {
+  for (const pre of $$("pre", box)) {
+    if (pre.querySelector(".cv-code-tools")) continue;
+    const code = () => (pre.querySelector("code") || pre).textContent;
+    const lang = (pre.className.match(/lang-([\w-]+)/)?.[1] || "").toLowerCase();
+    const tools = el("div", "cv-code-tools");
+    const copy = el("button", "", T("term.copy"));
+    copy.type = "button";
+    copy.onclick = () => copyText(code());
+    tools.append(copy);
+    if (SHELL_LANGS.has(lang)) {
+      const run = el("button", "", `▶ ${T("term.run")}`);
+      run.type = "button";
+      run.onclick = () => runSelection(code());
+      tools.append(run);
+    }
+    pre.append(tools);
+  }
+}
+/** Right-click on the chat: what the terminal's menu offers for a selection. */
+function chatContextMenu(e) {
+  const sel = window.getSelection()?.toString() || "";
+  if (!sel.trim() || e.target.closest("textarea, input")) return;
+  e.preventDefault();
+  e.stopPropagation();
+  showMenu(
+    [
+      [T("term.copy"), "", () => copyText(sel), "copy"],
+      [T("term.run"), "", () => runSelection(sel), "play"],
+    ],
+    null,
+    e.clientX,
+    e.clientY,
+  );
 }
 /* ---- What every agent's answer is drawn with, whatever its protocol (CHAT_PROTOCOLS). */
 /** A piece of the answer's text: a new markdown block after steps, else the current one. */
@@ -9766,6 +9822,7 @@ const TABS = [
   "ui",
   "profiles",
   "term",
+  "chat",
   "keys",
   "adv",
   "hist",
@@ -9784,6 +9841,7 @@ const TABS = [
 const TAB_LOAD = {
   ui: () => void (syncPrefControls(), loadAiOptions()),
   term: () => (syncPrefControls(), void loadGhosttyThemes()),
+  chat: () => syncPrefControls(),
   profiles: () => loadProfilesEditor(),
   system: () => void (renderCheck(state.check) || runCheck()),
   keys: () => void renderShortcuts(),

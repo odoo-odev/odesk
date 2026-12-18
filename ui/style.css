@@ -6716,7 +6716,7 @@ p.hint.dirs-warn {
 }
 .cv-col,
 .cv-foot {
-  width: min(760px, calc(100% - 48px));
+  width: min(var(--cv-width, 760px), calc(100% - 48px));
   margin: 0 auto;
 }
 .cv-col {
@@ -6806,9 +6806,9 @@ p.hint.dirs-warn {
 }
 /* Toast UI's viewer, made to read like the rest of the chat. */
 .cv-text .toastui-editor-contents {
-  font-family: var(--f-ui);
-  font-size: 14.5px;
-  line-height: 1.6;
+  font-family: var(--cv-font, var(--f-ui));
+  font-size: var(--cv-size, 14.5px);
+  line-height: var(--cv-line, 1.6);
   color: var(--fg);
 }
 .cv-text .toastui-editor-contents > :first-child {
@@ -6838,6 +6838,35 @@ p.hint.dirs-warn {
 }
 .cv-text .toastui-editor-contents pre code {
   background: none;
+}
+/* Copy / Run in a terminal, over a code block's top right corner when it is pointed at. */
+.cv-text .toastui-editor-contents pre {
+  position: relative;
+}
+.cv-code-tools {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.cv-text pre:hover .cv-code-tools,
+.cv-code-tools:focus-within {
+  opacity: 1;
+}
+.cv-code-tools button {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--fg);
+  border-radius: 6px;
+  padding: 2px 8px;
+  font: 500 12px var(--f-ui);
+  cursor: pointer;
+}
+.cv-code-tools button:hover {
+  background: var(--surface-2);
 }
 .cv-text .toastui-editor-contents a {
   color: var(--action);

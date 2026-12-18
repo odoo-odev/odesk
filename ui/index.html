@@ -1035,6 +1035,7 @@
             <button role="tab" data-tab="term">
               <span class="ico" data-icon="terminal"></span><span data-i18n="nav.term">Terminal</span>
             </button>
+            <button role="tab" data-tab="chat"><span class="ico" data-icon="file"></span><span data-i18n="nav.chat">Chat</span></button>
             <button role="tab" data-tab="keys">
               <span class="ico" data-icon="keyboard"></span><span data-i18n="nav.keys">Shortcuts</span>
             </button>
@@ -1600,6 +1601,53 @@
             </div>
           </section>
 
+          <section class="pane" id="pane-chat" hidden>
+            <div class="pane-head">
+              <h3 data-i18n="chatset.title">Chat</h3>
+              <p class="sub" data-i18n="chatset.sub">How the answers read in the chat view. Applied right away.</p>
+            </div>
+            <div class="card">
+              <div class="field">
+                <div><div class="f-lbl" data-i18n="chatset.font">Font</div></div>
+                <select class="input auto" data-pref="chatFont" aria-label="Font" data-i18n-aria="chatset.font">
+                  <option value="" data-i18n="chatset.font_ui">As the interface</option>
+                  <option value="serif" data-i18n="chatset.font_serif">Serif (for reading)</option>
+                  <option value="mono" data-i18n="chatset.font_mono">Monospace (as the terminal)</option>
+                </select>
+              </div>
+              <div class="field">
+                <div><div class="f-lbl" data-i18n="ui.font">Text size</div></div>
+                <select class="input auto" data-pref="chatSize" aria-label="Text size" data-i18n-aria="ui.font">
+                  <option value="13">13</option>
+                  <option value="14">14</option>
+                  <option value="14.5">14.5</option>
+                  <option value="16">16</option>
+                  <option value="17">17</option>
+                  <option value="18">18</option>
+                  <option value="20">20</option>
+                </select>
+              </div>
+              <div class="field">
+                <div><div class="f-lbl" data-i18n="term.line">Line height</div></div>
+                <select class="input auto" data-pref="chatLine" aria-label="Line height" data-i18n-aria="term.line">
+                  <option value="1.4">1.4</option>
+                  <option value="1.5">1.5</option>
+                  <option value="1.6">1.6</option>
+                  <option value="1.8">1.8</option>
+                  <option value="2">2</option>
+                </select>
+              </div>
+              <div class="field">
+                <div><div class="f-lbl" data-i18n="chatset.width">Width of the text</div></div>
+                <select class="input auto" data-pref="chatWidth" aria-label="Width of the text" data-i18n-aria="chatset.width">
+                  <option value="640" data-i18n="chatset.width_narrow">Narrow</option>
+                  <option value="760" data-i18n="chatset.width_medium">Medium</option>
+                  <option value="960" data-i18n="chatset.width_wide">Wide</option>
+                  <option value="full" data-i18n="chatset.width_full">Whole window</option>
+                </select>
+              </div>
+            </div>
+          </section>
           <section class="pane" id="pane-keys" hidden>
             <div class="pane-head">
               <h3 data-i18n="sc.title">Keyboard shortcuts</h3>
