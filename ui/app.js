@@ -290,6 +290,7 @@ const PREF_DEFAULTS = {
   netDefault: "session", // the network question's suggested answer: "session" (this conversation) or "once"
   fontSize: "13",
   listPrs: true, // the list's git badges ask GitHub (gh) for the user's pull requests
+  showQuota: true, // the Claude quota (5-hour session, week) under the list
   uiZoom: "100", // Settings → Interface → Interface size, in percent: the whole window, terminal included
   pinned: [],
   collapsed: {},
@@ -2302,6 +2303,7 @@ function setPref(key, value) {
   if (key === "sbHidden") applySbItems();
   if (key === "uiZoom") applyUiZoom();
   if (key === "listPrs") prCache.clear();
+  if (key === "showQuota") refreshQuota();
   syncPrefControls();
   if (needsAll() !== was) loadPage(true);
   else renderList();
@@ -10789,13 +10791,63 @@ $("#mainMenuBtn").onclick = (e) => {
       "-",
       newWindowEntry(cwd),
       (cwd || PROJECT) && [T("proj.menu"), "", () => openProjectSettings(cwd || PROJECT), "sliders"],
-      [T("menu.settings"), "Ctrl+,", () => openTab("ui"), "settings"],
+      state.prefs.sideHidden && [T("menu.settings"), "Ctrl+,", () => openTab("ui"), "settings"],
       "-",
       usable("#stopBtn") && [T("conv.stop"), "", () => $("#stopBtn").click(), "stop", true],
     ],
     $("#mainMenuBtn"),
   );
 };
+
+/* ---- The Claude quota under the list (quota.rs asks Claude, no message sent). */
+const QUOTA_EVERY_MS = 5 * 60 * 1000;
+function quotaRow(label, w) {
+  const row = el("span", "q-row");
+  row.classList.toggle("warn", w.percent >= 80);
+  row.classList.toggle("full", w.percent >= 100);
+  const bar = el("span", "q-bar");
+  const fill = el("span", "q-fill");
+  fill.style.width = `${Math.min(100, Math.max(0, w.percent))}%`;
+  bar.append(fill);
+  row.append(el("span", "q-l", label), bar, el("span", "q-p", `${Math.round(w.percent)} %`));
+  return row;
+}
+/** When a limit starts again: its time today, else its day and time. */
+function quotaWhen(iso) {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return "";
+  const today = at.toDateString() === new Date().toDateString();
+  const opts = today
+    ? { hour: "2-digit", minute: "2-digit" }
+    : { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" };
+  return at.toLocaleString(getLang(), opts);
+}
+async function refreshQuota() {
+  const box = $("#quotaBox");
+  const claude = !state.installedAgents || state.installedAgents.includes("claude");
+  if (state.prefs.showQuota === false || !claude) {
+    box.hidden = true;
+    return;
+  }
+  const q = await invoke("claude_quota").catch(() => null);
+  box.hidden = !q;
+  if (!q) return;
+  const parts = [
+    ["quota.session", q.session],
+    ["quota.week", q.week],
+  ].filter(([, w]) => w);
+  box.replaceChildren(...parts.map(([k, w]) => quotaRow(T(k), w)));
+  box.title = [
+    T("quota.tip_head"),
+    ...parts.map(([k, w]) =>
+      T("quota.tip_line", { what: T(k), n: Math.round(w.percent), when: quotaWhen(w.resets_at) }),
+    ),
+    T("quota.tip_click"),
+  ].join("\n");
+}
+$("#quotaBox").onclick = () => refreshQuota();
+setTimeout(refreshQuota, 4000);
+setInterval(refreshQuota, QUOTA_EVERY_MS);
 
 // List hidden: a click on the handle at the window's left edge (or the pointer on it, with Settings →
 // Interface → Open the list on hover) slides the list over the terminal, for a quick switch; it goes

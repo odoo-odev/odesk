@@ -750,6 +750,15 @@ const I18N = {
     "ui.lang": "Language",
     "ui.zoom": "Interface size",
     "ui.list_prs": "Pull requests in the list",
+    "quota.aria": "Claude usage",
+    "quota.session": "Session",
+    "quota.week": "Week",
+    "quota.tip_head": "Your Claude subscription:",
+    "quota.tip_line": "{what}: {n} % used, starts again {when}",
+    "quota.tip_click": "Click to refresh.",
+    "ui.quota": "Claude usage under the list",
+    "ui.quota_sub":
+      "How much of your Claude subscription is used: this 5-hour session and the week. Asked of Claude every 5 minutes, with no message sent.",
     "ui.list_prs_sub":
       "Shows the pull request of each conversation's branch and its checks, asked of GitHub (gh) or Forgejo (tea) every 5 minutes, every 30 seconds while checks run.",
     "ui.zoom_sub": "Everything in the window, the conversation included.",
@@ -2274,6 +2283,15 @@ const I18N = {
     "ui.lang": "Langue",
     "ui.zoom": "Taille de l'interface",
     "ui.list_prs": "Pull requests dans la liste",
+    "quota.aria": "Utilisation de Claude",
+    "quota.session": "Session",
+    "quota.week": "Semaine",
+    "quota.tip_head": "Votre abonnement Claude :",
+    "quota.tip_line": "{what} : {n} % utilisé, repart {when}",
+    "quota.tip_click": "Cliquez pour actualiser.",
+    "ui.quota": "Utilisation de Claude sous la liste",
+    "ui.quota_sub":
+      "La part de votre abonnement Claude déjà utilisée : la session de 5 heures et la semaine. Demandé à Claude toutes les 5 minutes, sans envoyer de message.",
     "ui.list_prs_sub":
       "Montre la pull request de la branche de chaque conversation et ses vérifications, demandées à GitHub (gh) ou Forgejo (tea) toutes les 5 minutes, toutes les 30 secondes pendant que des vérifications tournent.",
     "ui.zoom_sub": "Tout ce qui est dans la fenêtre, conversation comprise.",

@@ -267,6 +267,91 @@ kbd {
   border-top: 1px solid var(--line);
   margin: 4px 6px;
 }
+/* The bottom of the list, as in claude.ai: Settings, and how much of Claude is used. */
+.side-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
+}
+.side-settings {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 0.86rem;
+  cursor: pointer;
+  flex: none;
+}
+.side-settings:hover {
+  background: var(--surface-2);
+  border-color: var(--line);
+  color: var(--fg);
+}
+.side-settings svg {
+  width: 16px;
+  height: 16px;
+}
+.quota {
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 2px 0;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.quota[hidden] {
+  display: none;
+}
+.q-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.q-l {
+  width: 52px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.q-bar {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+.q-fill {
+  display: block;
+  height: 100%;
+  background: var(--muted);
+}
+.q-row.warn .q-fill {
+  background: var(--warn);
+}
+.q-row.full .q-fill {
+  background: var(--danger);
+}
+.q-p {
+  width: 34px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
 /* Right above the list: the space shown and how the list is laid out. */
 .list-bar {
   display: flex;

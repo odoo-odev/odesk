@@ -22,6 +22,7 @@ mod odev;
 mod profiles;
 mod projects;
 mod pty;
+mod quota;
 mod search;
 mod secrets;
 mod sessions;
@@ -255,6 +256,7 @@ pub fn run() {
             pty::pty_spawn,
             chat::chat_spawn,
             chat::chat_spawn_template,
+            quota::claude_quota,
             chat::chat_send,
             chat::chat_cwd,
             chat::chat_protocol,

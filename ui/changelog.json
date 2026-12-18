@@ -8,6 +8,10 @@
         "fr": "Expérimental : une conversation Claude peut s'afficher comme un chat au lieu d'un terminal (Réglages → Interface). Réponses en markdown, ce que fait l'assistant replié en quelques étapes, ses demandes d'autorisation en haut de la zone de saisie ; les images collées partent avec le message, les fichiers collés ou glissés attendent dans la zone ; une conversation reprise affiche ses échanges ; les sites contactés et les services lancés apparaissent dans la conversation"
       },
       {
+        "en": "Settings move to the bottom of the list, with how much of your Claude subscription is used: this 5-hour session and the week (hover for when it starts again)",
+        "fr": "Les Réglages passent en bas de la liste, avec la part déjà utilisée de votre abonnement Claude : la session de 5 heures et la semaine (au survol : quand elle repart)"
+      },
+      {
         "en": "Chat: files copied in the file manager can be pasted in the conversation, older messages load as you scroll up, and network questions no longer show twice",
         "fr": "Chat : les fichiers copiés dans le gestionnaire de fichiers se collent dans la conversation, les messages plus anciens se chargent en remontant, et les questions réseau ne s'affichent plus en double"
       },

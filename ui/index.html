@@ -73,31 +73,6 @@
               data-i18n-title="list.search_tip"
               data-i18n-aria="list.search_aria"
             ></button>
-            <button
-              class="icon-btn gear"
-              id="openSettings"
-              title="Settings (Ctrl+,)"
-              aria-label="Settings"
-              data-i18n-title="app.settings"
-              data-i18n-aria="set.title"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                width="20"
-                height="20"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="12" r="3" />
-                <path
-                  d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.830 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
-                />
-              </svg>
-            </button>
           </div>
           <div class="new-split" id="newConvWrap">
             <button class="btn primary" id="newConv" title="Ctrl+N" data-i18n="list.new">+ New conversation</button
@@ -186,6 +161,35 @@
           </div>
         </div>
         <ul class="convs" id="convs" role="listbox" aria-label="Conversations" data-i18n-aria="list.conversations"></ul>
+        <div class="side-foot">
+          <button
+            class="side-settings"
+            id="openSettings"
+            title="Settings (Ctrl+,)"
+            aria-label="Settings"
+            data-i18n-title="app.settings"
+            data-i18n-aria="set.title"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="20"
+              height="20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="3" />
+              <path
+                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.830 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+              />
+            </svg>
+            <span data-i18n="set.title">Settings</span>
+          </button>
+          <button class="quota" id="quotaBox" type="button" hidden aria-label="Claude usage" data-i18n-aria="quota.aria"></button>
+        </div>
         <div
           class="resizer"
           id="resizer"
@@ -1228,6 +1232,22 @@
                   data-pref-bool="listPrs"
                   aria-label="Pull requests in the list"
                   data-i18n-aria="ui.list_prs"
+                />
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.quota">Claude usage under the list</div>
+                  <div class="f-sub" data-i18n="ui.quota_sub">
+                    How much of your Claude subscription is used: this 5-hour session and the week. Asked of Claude every 5 minutes, with no
+                    message sent.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  class="switch"
+                  data-pref-bool="showQuota"
+                  aria-label="Claude usage under the list"
+                  data-i18n-aria="ui.quota"
                 />
               </div>
             </div>
