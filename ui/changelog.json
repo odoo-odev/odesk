@@ -16,6 +16,10 @@
         "fr": "Chat : changez le modèle et son temps de réflexion depuis la zone de saisie, et ajoutez un fichier ou une image avec le trombone"
       },
       {
+        "en": "Chat: the model's thinking (a summary) shows folded above its answer; Settings → Chat can open or hide it",
+        "fr": "Chat : la réflexion du modèle (un résumé) s'affiche repliée au-dessus de sa réponse ; Réglages → Chat peut l'ouvrir ou la masquer"
+      },
+      {
         "en": "Chat: Copilot, OpenCode and Antigravity conversations can be shown as a chat too, with an up-to-date odev",
         "fr": "Chat : les conversations Copilot, OpenCode et Antigravity peuvent aussi s'afficher en chat, avec un odev à jour"
       },

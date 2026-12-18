@@ -227,6 +227,14 @@ fn claude_allowed(msg: &Value) -> bool {
         Some("control_request") => match request["subtype"].as_str() {
             Some("interrupt" | "initialize") => true,
             Some("set_model") => request["model"].as_str().is_some_and(model_name),
+            // Only whether its thinking is summarized for the chat, not how much it may think.
+            Some("set_max_thinking_tokens") => request.as_object().is_some_and(|r| {
+                r.len() == 2
+                    && matches!(
+                        r.get("thinking_display").and_then(Value::as_str),
+                        Some("summarized" | "omitted")
+                    )
+            }),
             // Flag settings can change anything (permissions, hooks…): only the thinking level.
             Some("apply_flag_settings") => request["settings"].as_object().is_some_and(|s| {
                 s.len() == 1
@@ -455,6 +463,16 @@ mod tests {
             json!({"effortLevel": "low", "permissions": {}})
         )));
         assert!(!claude_allowed(&effort(json!({"hooks": {}}))));
+        let think = |r: Value| ctl(r);
+        assert!(claude_allowed(&think(
+            json!({"subtype": "set_max_thinking_tokens", "thinking_display": "summarized"})
+        )));
+        assert!(!claude_allowed(&think(
+            json!({"subtype": "set_max_thinking_tokens", "thinking_display": "loud"})
+        )));
+        assert!(!claude_allowed(&think(
+            json!({"subtype": "set_max_thinking_tokens", "thinking_display": "omitted", "max_thinking_tokens": 99999})
+        )));
 
         let set = |id: &str, value: &str| {
             json!({"jsonrpc": "2.0", "id": 5, "method": "session/set_config_option",

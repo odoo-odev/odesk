@@ -317,6 +317,7 @@ const PREF_DEFAULTS = {
   chatSize: "14.5",
   chatLine: "1.6",
   chatWidth: "760", // the column's width in px, "full" for the whole window
+  chatThinking: "folded", // the model's thinking: "folded", "open" or "off"
   termLineHeight: "1.15",
   termCursor: "bar",
   termBlink: true,
@@ -5084,8 +5085,28 @@ function chatContextMenu(e) {
   );
 }
 /* ---- What every agent's answer is drawn with, whatever its protocol (CHAT_PROTOCOLS). */
+/** What the model thought before answering (a summary of it, as the agent gives it): a folded
+ * line above the answer, open or left out as Settings → Chat says. */
+function chatThought(c, delta) {
+  const how = state.prefs.chatThinking || "folded";
+  if (how === "off" || !delta) return;
+  if (!c.thought) {
+    chatTextEnd(c);
+    const box = el("details", "cv-thought");
+    box.open = how === "open";
+    box.append(el("summary", "", `💭 ${T("chat.thought_now")}`), el("div", "cv-thought-text"));
+    c.thought = chatAdd(c, chatTurn(c), box);
+  }
+  c.thought.lastChild.textContent += delta;
+}
+function chatThoughtEnd(c) {
+  if (!c.thought) return;
+  c.thought.firstChild.textContent = `💭 ${T("chat.thought")}`;
+  c.thought = null;
+}
 /** A piece of the answer's text: a new markdown block after steps, else the current one. */
 function chatText(c, delta) {
+  chatThoughtEnd(c);
   if (!c.text) {
     c.steps = null;
     c.text = chatMarkdown(c);
@@ -5122,6 +5143,7 @@ function chatToolDone(c, id, ok, output) {
 }
 /** The answer is over: the box is free again, its steps done; rings when not on screen. */
 function chatTurnDone(c, title = "") {
+  chatThoughtEnd(c);
   chatTextEnd(c);
   chatBusy(c, false);
   for (const s of c.col.querySelectorAll(".cv-step.run")) s.classList.replace("run", "ok");
@@ -5130,7 +5152,11 @@ function chatTurnDone(c, title = "") {
 }
 function chatStream(c, e) {
   if (e.type === "content_block_delta" && e.delta.type === "text_delta") chatText(c, e.delta.text);
-  else if (e.type === "content_block_stop") chatTextEnd(c);
+  else if (e.type === "content_block_delta" && e.delta.type === "thinking_delta") chatThought(c, e.delta.thinking);
+  else if (e.type === "content_block_stop") {
+    chatThoughtEnd(c);
+    chatTextEnd(c);
+  }
 }
 function chatLine(c, line) {
   let ev;
@@ -5196,8 +5222,16 @@ function claudeLine(c, ev) {
 /* ---- Each agent's JSON lines (odev ai --structured, chat.rs filters what the page sends). */
 const claudeProto = {
   images: () => true,
-  start: (c) =>
-    chatSend(c, { type: "control_request", request_id: "init", request: { subtype: "initialize", hooks: null } }),
+  start: (c) => {
+    chatSend(c, { type: "control_request", request_id: "init", request: { subtype: "initialize", hooks: null } });
+    // Claude leaves its thinking out unless asked: a summary of it, for the chat to show.
+    const display = state.prefs.chatThinking === "off" ? "omitted" : "summarized";
+    return chatSend(c, {
+      type: "control_request",
+      request_id: "thinking",
+      request: { subtype: "set_max_thinking_tokens", thinking_display: display },
+    });
+  },
   replay: (c, session) => chatReplay(c, session),
   send: (c, text, images) =>
     chatSend(c, { type: "user", message: { role: "user", content: chatContent(text, images) } }),
@@ -5316,6 +5350,8 @@ const acpText = (content) =>
     .join("\n");
 function acpUpdate(c, u) {
   const kind = u.sessionUpdate;
+  if (kind === "agent_thought_chunk") return chatThought(c, u.content?.text);
+  chatThoughtEnd(c);
   if (kind === "agent_message_chunk" && u.content?.type === "text") chatText(c, u.content.text);
   else if (kind === "user_message_chunk" && c.acp.replaying && u.content?.type === "text") {
     // A past message of the user, replayed by session/load.

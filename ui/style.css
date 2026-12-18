@@ -6873,9 +6873,30 @@ p.hint.dirs-warn {
 }
 .cv-steps-sum,
 .cv-step > summary,
-.cv-odev > summary {
+.cv-odev > summary,
+.cv-thought > summary {
   cursor: pointer;
   list-style: none;
+}
+.cv-thought > summary::-webkit-details-marker {
+  display: none;
+}
+/* The model's thinking: quieter than the answer it leads to. */
+.cv-thought > summary {
+  font-size: 12px;
+  color: var(--muted);
+  opacity: 0.75;
+  padding: 2px 0;
+}
+.cv-thought-text {
+  margin: 4px 0 2px;
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
+  color: var(--muted);
+  font-style: italic;
+  font-size: calc(var(--cv-size, 14.5px) - 1px);
+  line-height: var(--cv-line, 1.6);
+  white-space: pre-wrap;
 }
 .cv-steps-sum::-webkit-details-marker,
 .cv-step > summary::-webkit-details-marker,
