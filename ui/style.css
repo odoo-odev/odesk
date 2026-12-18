@@ -198,7 +198,6 @@ kbd {
 }
 /* The space picked, in the window's header: its menu lists the others. */
 .space-wrap {
-  flex: 1;
   min-width: 0;
 }
 .space-btn {
@@ -267,6 +266,28 @@ kbd {
 .menu-sep {
   border-top: 1px solid var(--line);
   margin: 4px 6px;
+}
+/* Right above the list: the space shown and how the list is laid out. */
+.list-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 -4px -4px;
+}
+.list-bar .grow {
+  flex: 1;
+}
+.search-row[hidden] {
+  display: none;
+}
+#searchBtn[aria-expanded="true"] {
+  background: var(--surface-2);
+  border-color: var(--line);
+  color: var(--fg);
+}
+/* With "Icons in the header", its + starts a conversation: the list's button would repeat it. */
+body.head-icons #newConvWrap {
+  display: none;
 }
 /* Search and the list's display share one row. */
 .search-row {

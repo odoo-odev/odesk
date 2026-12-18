@@ -71,10 +71,10 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   certains dossiers (travail, perso, un client…). Une conversation va d'elle-même dans l'espace de son dossier (le
   dossier le plus précis l'emporte) et en prend la couleur, la section dans la liste et les réglages : IA de départ,
   autres dossiers ouverts à ses conversations, mode yolo ; la commande, le navigateur, le prompt de commit et les
-  motifs sont sous « Avancé ». L'espace affiché se choisit en haut de la liste, à la place du nom d'Odesk (ou Ctrl+1 pour
-  Tous, Ctrl+2 pour le premier espace…). Le bouton à droite de la recherche règle l'affichage : grouper par dossier,
+  motifs sont sous « Avancé ». L'espace affiché se choisit sur la barre juste au-dessus de la liste (ou Ctrl+1 pour Tous,
+  Ctrl+2 pour le premier espace…) ; le bouton au bout de cette barre règle l'affichage : grouper par dossier,
   date ou IA, l'ordre, seulement les conversations ouvertes, déplier ou replier d'un niveau ; il porte un point quand la
-  liste n'est pas affichée comme d'habitude. Clic droit sur un
+  liste n'est pas affichée comme d'habitude. La loupe en haut (ou Ctrl+K) ouvre la recherche ; Échap la referme. Clic droit sur un
   dossier ou une conversation → **Ranger dans l'espace** : le dossier (et tout ce qu'il contient) y passe, ou dans un
   nouvel espace. Sans « Travail Odoo », Nouvelle conversation ne propose pas de base. Clic droit sur un espace du menu :
   n'afficher que lui, l'ouvrir dans une fenêtre, modifier les espaces. Les anciens groupes deviennent des espaces au

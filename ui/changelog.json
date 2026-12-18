@@ -16,8 +16,8 @@
         "fr": "Chat : les conversations Copilot, OpenCode et Antigravity peuvent aussi s'afficher en chat, avec un odev à jour : elles demandent avant de modifier ou d'exécuter, et laissent choisir leur modèle"
       },
       {
-        "en": "A tidier list: the space is picked in the header (or Ctrl+1, Ctrl+2…), and the display options (groups, order, only the open ones, expand or collapse) sit in one button next to the search",
-        "fr": "Une liste plus aérée : l'espace se choisit en haut (ou Ctrl+1, Ctrl+2…), et les options d'affichage (groupes, ordre, seulement les ouvertes, déplier ou replier) sont dans un seul bouton à côté de la recherche"
+        "en": "A tidier list: the search opens from the 🔍 at the top (or Ctrl+K); the space shown (or Ctrl+1, Ctrl+2…) and the display options (groups, order, only the open ones) sit on a bar right above the list",
+        "fr": "Une liste plus aérée : la recherche s'ouvre avec la loupe en haut (ou Ctrl+K) ; l'espace affiché (ou Ctrl+1, Ctrl+2…) et les options d'affichage (groupes, ordre, seulement les ouvertes) sont sur une barre juste au-dessus de la liste"
       },
       {
         "en": "Chat: Copy and Run in a terminal on the commands of an answer (also on a right-click), and Settings → Chat for the font, size, spacing and width of the text",

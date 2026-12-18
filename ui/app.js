@@ -141,6 +141,7 @@ const ICONS = {
   terminal: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 9l4 3-4 3M12 15h5"/>',
   play: '<circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l5.5-3.5z" fill="currentColor"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/>',
   grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
   chevron: '<path d="M7 10l5 5 5-5"/>',
@@ -2709,12 +2710,11 @@ function fillSpaceMenu() {
   );
 }
 
-/** The header shows the space picked: the window's name gives way to it while there are spaces. */
+/** The bar over the list shows the space picked, while there are spaces. */
 function renderProfileSwitch() {
   const wrap = $("#spaceWrap");
   const on = state.profiles.length > 0 && !PROJECT && !PROFILE_WIN;
   wrap.hidden = !on;
-  $("#brandName").hidden = on;
   const prof = on ? activeProfileObj() : null;
   document.body.classList.toggle("profile-all", on && !prof);
   if (!on) return;
@@ -10851,11 +10851,32 @@ $(".side").onmouseleave = (e) => {
   peekTimer = setTimeout(() => setPeek(false), 250);
 };
 $("#showSide").onclick = toggleSidebar;
+/** The search field, under the header's 🔍: open while asked for or while it holds a search. */
+function setSearchOpen(on) {
+  $("#searchRow").hidden = !on;
+  $("#searchBtn").setAttribute("aria-expanded", String(on));
+}
 const focusSearch = () => {
   if (state.prefs.sideHidden) toggleSidebar();
+  setSearchOpen(true);
   $("#q").focus();
   $("#q").select();
 };
+$("#searchBtn").onclick = () => ($("#searchRow").hidden ? focusSearch() : closeSearch());
+/** Closed, the search is cleared: a hidden filter would leave the list short for no visible reason. */
+function closeSearch() {
+  if ($("#q").value) {
+    $("#q").value = "";
+    $("#q").dispatchEvent(new Event("input"));
+  }
+  setSearchOpen(false);
+}
+$("#q").addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  e.stopPropagation();
+  closeSearch();
+});
+$("#q").addEventListener("blur", () => !$("#q").value && setSearchOpen(false));
 // [group, label key, keys shown, keys accepted outside a terminal, keys accepted in a terminal, action]
 const SHORTCUTS = [
   ["sc.g_conv", "sc.new", "Ctrl+N", ["ctrl+n"], ["ctrl+shift+n"], () => openWizard()],

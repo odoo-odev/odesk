@@ -61,21 +61,18 @@
             ></button>
             <svg class="logo-img" aria-hidden="true"><use href="#logo" /></svg>
             <span class="name" id="brandName">Odesk</span>
-            <div class="menu-wrap space-wrap" id="spaceWrap" hidden>
-              <button
-                class="space-btn"
-                id="spaceBtn"
-                type="button"
-                aria-haspopup="menu"
-                aria-expanded="false"
-                title="Space: the conversations shown (Ctrl+1…9)"
-                data-i18n-title="profile.switch_tip"
-              >
-                <span class="profile-dot"></span><span class="space-name"></span><span class="bi" data-icon="chevron"></span>
-              </button>
-              <div class="menu sm left" id="spaceMenu" role="menu" aria-label="Space" data-i18n-aria="profile.aria" hidden></div>
-            </div>
             <span class="profile-badge" id="profileBadge" hidden></span>
+            <button
+              class="icon-btn"
+              id="searchBtn"
+              type="button"
+              data-icon="search"
+              aria-expanded="false"
+              title="Search the conversations (Ctrl+K)"
+              aria-label="Search the conversations"
+              data-i18n-title="list.search_tip"
+              data-i18n-aria="list.search_aria"
+            ></button>
             <button
               class="icon-btn gear"
               id="openSettings"
@@ -116,7 +113,7 @@
               <span class="bi" data-icon="chevron"></span>
             </button>
           </div>
-          <div class="search-row">
+          <div class="search-row" id="searchRow" hidden>
             <input
               class="input"
               id="q"
@@ -126,6 +123,23 @@
               data-i18n-placeholder="list.search"
               data-i18n-aria="list.search_aria"
             />
+          </div>
+          <div class="list-bar">
+            <div class="menu-wrap space-wrap" id="spaceWrap" hidden>
+              <button
+                class="space-btn"
+                id="spaceBtn"
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded="false"
+                title="Space: the conversations shown (Ctrl+1…9)"
+                data-i18n-title="profile.switch_tip"
+              >
+                <span class="profile-dot"></span><span class="space-name"></span><span class="bi" data-icon="chevron"></span>
+              </button>
+              <div class="menu sm left" id="spaceMenu" role="menu" aria-label="Space" data-i18n-aria="profile.aria" hidden></div>
+            </div>
+            <span class="grow"></span>
             <div class="menu-wrap" id="viewWrap">
               <button
                 class="icon-btn view-btn"
