@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.38.0",
+    "date": "2026-12-17",
+    "items": [
+      {
+        "en": "Experimental: a Claude conversation can be shown as a chat instead of a terminal (Settings → Interface). Answers in markdown, what the assistant does folded into a few steps, its requests for permission on top of the text box; pasted pictures go with the message, pasted or dropped files wait in the box; a resumed conversation shows what was said; the sites it reaches and the services it starts appear in the conversation",
+        "fr": "Expérimental : une conversation Claude peut s'afficher comme un chat au lieu d'un terminal (Réglages → Interface). Réponses en markdown, ce que fait l'assistant replié en quelques étapes, ses demandes d'autorisation en haut de la zone de saisie ; les images collées partent avec le message, les fichiers collés ou glissés attendent dans la zone ; une conversation reprise affiche ses échanges ; les sites contactés et les services lancés apparaissent dans la conversation"
+      }
+    ]
+  },
+  {
     "version": "0.37.7",
     "date": "2026-12-17",
     "items": [
