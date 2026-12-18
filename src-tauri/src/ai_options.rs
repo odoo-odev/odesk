@@ -46,7 +46,7 @@ pub fn ai_options() -> AiOptions {
 #[derive(Serialize, Default)]
 pub struct ClaudeSettings {
     /// The file odev passes to Claude, "" when none.
-    path: String,
+    pub(crate) path: String,
     /// The host of its `env.ANTHROPIC_BASE_URL`, when it names one.
     server: Option<String>,
 }

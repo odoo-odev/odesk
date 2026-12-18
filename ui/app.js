@@ -3049,6 +3049,7 @@ function showCurrent() {
 
 /** Header of the conversation shown: title, pills and the buttons that depend on it. */
 function syncHeader(cur) {
+  refreshQuota();
   $("#ttl").textContent = cur.task ? cur.task.title : cur.session ? cur.session.title : T("head.new");
   $("#renameBtn").hidden = !cur.session || !isClaude(cur.session);
   $("#yoloPill").hidden = !(
@@ -10050,7 +10051,10 @@ async function openTab(tab) {
   refreshGithubTab(tab === "github");
 }
 $$("#overlay nav [data-tab]").forEach((b) => (b.onclick = () => openTab(b.dataset.tab)));
-$("#openSettings").onclick = () => openTab("ui");
+$("#openSettings").onclick = (e) => {
+  e.stopPropagation();
+  showMenu(appMenuEntries(), $("#openSettings"));
+};
 /** Hide overlay `o`, unless it holds unsaved edits the user chooses to keep. */
 async function closeOverlay(o) {
   if (o.hidden) return true;
@@ -10788,10 +10792,9 @@ $("#mainMenuBtn").onclick = (e) => {
         "Ctrl+Alt+T",
       ),
       (cwd || PROJECT) && [T("editor.open"), "Ctrl+Alt+E", () => openInEditor(cwd || PROJECT), "code"],
-      "-",
-      newWindowEntry(cwd),
       (cwd || PROJECT) && [T("proj.menu"), "", () => openProjectSettings(cwd || PROJECT), "sliders"],
-      state.prefs.sideHidden && [T("menu.settings"), "Ctrl+,", () => openTab("ui"), "settings"],
+      // The list hidden, its "Settings & help" is too: Odesk's own entries come here.
+      ...(state.prefs.sideHidden ? ["-", ...appMenuEntries()] : []),
       "-",
       usable("#stopBtn") && [T("conv.stop"), "", () => $("#stopBtn").click(), "stop", true],
     ],
@@ -10799,7 +10802,19 @@ $("#mainMenuBtn").onclick = (e) => {
   );
 };
 
-/* ---- The Claude quota under the list (quota.rs asks Claude, no message sent). */
+/** Odesk's own entries, under "Settings & help" at the bottom of the list. */
+function appMenuEntries() {
+  return [
+    [T("menu.settings"), "Ctrl+,", () => openTab("ui"), "settings"],
+    newWindowEntry(currentCwd()),
+    [T("sc.palette"), "Ctrl+P", () => openPalette(), "search"],
+    "-",
+    [T("nav.keys"), "F1", () => openTab("keys"), "keyboard"],
+    [T("nav.news"), "", () => openTab("news"), "sparkles"],
+  ];
+}
+
+/* ---- The quota of the open conversation's agent, under the list (quota.rs asks the agent). */
 const QUOTA_EVERY_MS = 5 * 60 * 1000;
 function quotaRow(label, w) {
   const row = el("span", "q-row");
@@ -10822,32 +10837,70 @@ function quotaWhen(iso) {
     : { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" };
   return at.toLocaleString(getLang(), opts);
 }
-async function refreshQuota() {
+const quota = { cache: new Map(), asking: new Set() }; // agent → { at, limits }
+const quotaAgent = () => (state.current ? agentOf(state.current.key) : "claude");
+/** The model of the conversation in front of the user, by its name, for Antigravity's families. */
+function quotaModel() {
+  const key = state.current?.key;
+  const m = chats.get(key)?.opts?.model;
+  const picked = m?.list?.find((x) => x.value === m.current);
+  return picked?.label || m?.current || state.current?.draft?.model || "";
+}
+/** Antigravity counts per model family: the family of the model in use, else the most used. */
+function quotaFamily(limits) {
+  const groups = [...new Set(limits.map((l) => l.group))];
+  if (groups.length < 2) return limits;
+  const model = quotaModel().toLowerCase();
+  const word = (g) =>
+    g
+      .toLowerCase()
+      .split(/\W+/)
+      .filter((w) => w.length > 2 && w !== "models" && w !== "and");
+  const mine = groups.find((g) => model && word(g).some((w) => model.includes(w)));
+  const top = (g) => Math.max(...limits.filter((l) => l.group === g).map((l) => l.percent));
+  const group = mine || groups.reduce((x, y) => (top(y) > top(x) ? y : x));
+  return limits.filter((l) => l.group === group);
+}
+const QUOTA_ORDER = ["session", "week", "month"];
+function drawQuota(agent, limits) {
   const box = $("#quotaBox");
-  const claude = !state.installedAgents || state.installedAgents.includes("claude");
-  if (state.prefs.showQuota === false || !claude) {
-    box.hidden = true;
-    return;
-  }
-  const q = await invoke("claude_quota").catch(() => null);
-  box.hidden = !q;
-  if (!q) return;
-  const parts = [
-    ["quota.session", q.session],
-    ["quota.week", q.week],
-  ].filter(([, w]) => w);
-  box.replaceChildren(...parts.map(([k, w]) => quotaRow(T(k), w)));
+  box.hidden = !limits.length;
+  if (!limits.length) return;
+  const shown = quotaFamily(limits).sort((x, y) => QUOTA_ORDER.indexOf(x.window) - QUOTA_ORDER.indexOf(y.window));
+  box.replaceChildren(...shown.map((l) => quotaRow(T(`quota.${l.window}`), l)));
+  const family = shown[0].group ? ` (${shown[0].group})` : "";
   box.title = [
-    T("quota.tip_head"),
-    ...parts.map(([k, w]) =>
-      T("quota.tip_line", { what: T(k), n: Math.round(w.percent), when: quotaWhen(w.resets_at) }),
+    T("quota.tip_head", { agent: `${AGENT_LABEL[agent] || agent}${family}` }),
+    ...shown.map((l) =>
+      T(l.resets_at ? "quota.tip_line" : "quota.tip_line_full", {
+        what: T(`quota.${l.window}`),
+        n: Math.round(l.percent),
+        when: quotaWhen(l.resets_at),
+      }),
     ),
     T("quota.tip_click"),
   ].join("\n");
 }
-$("#quotaBox").onclick = () => refreshQuota();
+/** The quota of the open conversation's agent: what is known at once, asked again past 5 minutes. */
+async function refreshQuota(force = false) {
+  const agent = quotaAgent();
+  const installed = !state.installedAgents || state.installedAgents.includes(agent);
+  if (state.prefs.showQuota === false || !installed) {
+    $("#quotaBox").hidden = true;
+    return;
+  }
+  const known = quota.cache.get(agent);
+  drawQuota(agent, known?.limits || []);
+  if ((!force && known && Date.now() - known.at < QUOTA_EVERY_MS) || quota.asking.has(agent)) return;
+  quota.asking.add(agent);
+  const limits = await invoke("agent_quota", { agent }).catch(() => []);
+  quota.asking.delete(agent);
+  quota.cache.set(agent, { at: Date.now(), limits });
+  if (quotaAgent() === agent) drawQuota(agent, limits);
+}
+$("#quotaBox").onclick = () => refreshQuota(true);
 setTimeout(refreshQuota, 4000);
-setInterval(refreshQuota, QUOTA_EVERY_MS);
+setInterval(() => refreshQuota(true), QUOTA_EVERY_MS);
 
 // List hidden: a click on the handle at the window's left edge (or the pointer on it, with Settings →
 // Interface → Open the list on hover) slides the list over the terminal, for a quick switch; it goes

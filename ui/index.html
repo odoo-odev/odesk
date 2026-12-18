@@ -165,10 +165,11 @@
           <button
             class="side-settings"
             id="openSettings"
-            title="Settings (Ctrl+,)"
-            aria-label="Settings"
-            data-i18n-title="app.settings"
-            data-i18n-aria="set.title"
+            title="Settings, shortcuts, what's new…"
+            aria-label="Settings &amp; help"
+            aria-haspopup="menu"
+            data-i18n-title="app.menu_tip"
+            data-i18n-aria="app.menu"
           >
             <svg
               viewBox="0 0 24 24"
@@ -186,7 +187,7 @@
                 d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.830 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
               />
             </svg>
-            <span data-i18n="set.title">Settings</span>
+            <span data-i18n="app.menu">Settings &amp; help</span>
           </button>
           <button class="quota" id="quotaBox" type="button" hidden aria-label="Claude usage" data-i18n-aria="quota.aria"></button>
         </div>
@@ -329,12 +330,12 @@
           <button
             class="icon-btn head-only"
             id="mainMenuBtn"
-            data-icon="menu"
+            data-icon="more"
             aria-haspopup="menu"
-            title="Main menu"
-            aria-label="Main menu"
-            data-i18n-title="head.menu"
-            data-i18n-aria="head.menu"
+            title="This conversation"
+            aria-label="This conversation"
+            data-i18n-title="head.conv_menu"
+            data-i18n-aria="head.conv_menu"
           ></button>
           <button
             class="icon-btn csd-only win-close"

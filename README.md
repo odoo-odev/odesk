@@ -74,7 +74,7 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   motifs sont sous « Avancé ». L'espace affiché se choisit sur la barre juste au-dessus de la liste (ou Ctrl+1 pour Tous,
   Ctrl+2 pour le premier espace…) ; le bouton au bout de cette barre règle l'affichage : grouper par dossier,
   date ou IA, l'ordre, seulement les conversations ouvertes, déplier ou replier d'un niveau ; il porte un point quand la
-  liste n'est pas affichée comme d'habitude. La loupe en haut (ou Ctrl+K) ouvre la recherche ; Échap la referme. En bas de la liste : les Réglages (Ctrl+,) et, avec un abonnement Claude, la part déjà utilisée de la session de 5 heures et de la semaine (survol : quand elle repart ; Réglages → Interface pour la masquer). Clic droit sur un
+  liste n'est pas affichée comme d'habitude. La loupe en haut (ou Ctrl+K) ouvre la recherche ; Échap la referme. En bas de la liste : « Réglages et aide » (Réglages, nouvelle fenêtre, raccourcis, nouveautés) et la part de votre abonnement déjà utilisée par l'assistant de la conversation ouverte : session de 5 heures et semaine pour Claude et Antigravity (pour la famille du modèle choisi), mois pour Copilot (demandé à GitHub) ; au survol, quand elle repart ; Réglages → Interface pour la masquer. Le « ⋯ » en haut à droite regroupe ce qui touche la conversation ouverte. Clic droit sur un
   dossier ou une conversation → **Ranger dans l'espace** : le dossier (et tout ce qu'il contient) y passe, ou dans un
   nouvel espace. Sans « Travail Odoo », Nouvelle conversation ne propose pas de base. Clic droit sur un espace du menu :
   n'afficher que lui, l'ouvrir dans une fenêtre, modifier les espaces. Les anciens groupes deviennent des espaces au
