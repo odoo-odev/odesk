@@ -4990,6 +4990,9 @@ async function chatClear(c) {
   c.turn = c.steps = c.text = c.thought = c.more = c.past = c.plan = null;
   c.acpUsage = null;
   c.queued = [];
+  c.lastAnswer = "";
+  c.pendingQuestions = null;
+  chatQuestionClear(c);
   chatQueueDraw(c);
   c.tools.clear();
   try {
@@ -5419,8 +5422,9 @@ function chatPanel(key, t, cwd) {
   c.cmdMenu.hidden = true;
   c.infoPop = el("div", "cv-info-pop");
   c.infoPop.hidden = true;
+  c.qBox = el("div", "cv-qbox");
   c.note = chatNote(c);
-  foot.append(c.infoPop, c.cmdMenu, chatComposer(c), c.note);
+  foot.append(c.infoPop, c.cmdMenu, c.qBox, chatComposer(c), c.note);
   root.append(log, foot);
   root.addEventListener("click", () => chatSlashClose(c));
   t.el.append(root);
@@ -5490,6 +5494,9 @@ function chatUser(c, text, images = [], files = []) {
     if (!text && !files.length) return;
   }
   c.turn = c.steps = c.text = c.plan = null;
+  c.lastAnswer = "";
+  c.pendingQuestions = null;
+  chatQuestionClear(c);
   const me = el("div", "cv-me", text);
   if (files.length) {
     const row = el("div", "cv-me-files");
@@ -5616,6 +5623,7 @@ function stepLabel(name, input) {
     return `${T("chat.step_edit", { file })} · ${stepCount(stepEdits(name, input))}`;
   if (name === "Glob" || name === "Grep") return T("chat.step_search", { what: input.pattern || "" });
   if (name === "WebFetch" || name === "WebSearch") return T("chat.step_web", { what: input.url || input.query || "" });
+  if (name === "AskUserQuestion") return T("chat.step_question");
   return name;
 }
 function stepDetail(name, input) {
@@ -5773,13 +5781,331 @@ function chatAnswered(c, step) {
   step.card = null;
   step.classList.remove("ask");
   delete step.querySelector("summary").dataset.ask;
-  c.waiting = !!c.approvals.childElementCount;
+  c.waiting = !!(c.approvals.childElementCount || c.qBox?.childElementCount);
   if (!c.waiting) setWaiting(c.t, false);
-  chatStepsCount(step.closest(".cv-steps"));
+  const group = step.closest(".cv-steps");
+  if (group) chatStepsCount(group);
+}
+/* ---- Interactive multiple-choice questions (Claude AskUserQuestion & ACP ask_question). */
+const Q_REC_RE = /^\((?:Recommended|Recommand[eé])\)\s*|\s*\((?:Recommended|Recommand[eé])\)\s*$/i;
+const Q_OPT_RE = /^\s*[-*]\s+\[(\d+)\]\s+(.+)$/;
+const Q_MULTI_RE = /\b(select all|multiple|plusieurs|quelles options|which options|check all)\b/i;
+function parseQuestionOption(opt) {
+  const raw = typeof opt === "string" ? opt : String(opt?.label || opt?.text || "");
+  const recommended = Q_REC_RE.test(raw);
+  const label = raw.replace(Q_REC_RE, "").trim() || raw.trim();
+  const description = typeof opt === "object" && opt?.description ? String(opt.description).trim() : "";
+  return { rawLabel: raw.trim(), label, description, recommended };
+}
+function normalizeQuestions(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((q) => q && typeof q.question === "string" && Array.isArray(q.options) && q.options.length >= 2)
+    .map((q) => ({
+      header: String(q.header || "").trim(),
+      question: q.question.trim(),
+      multi: !!(q.multiSelect ?? q.is_multi_select),
+      options: q.options.map(parseQuestionOption),
+    }));
+}
+function collectBracketOptions(lines, start) {
+  const opts = [];
+  let i = start;
+  while (i < lines.length) {
+    const line = lines[i];
+    const m = Q_OPT_RE.exec(line);
+    if (m) {
+      opts.push(m[2].trim());
+      i++;
+    } else if (!line.trim()) {
+      if (i + 1 < lines.length && Q_OPT_RE.test(lines[i + 1])) i++;
+      else break;
+    } else if (/^\s{2,}\S/.test(line) && opts.length) {
+      opts[opts.length - 1] += ` ${line.trim()}`;
+      i++;
+    } else {
+      break;
+    }
+  }
+  return { opts, next: i };
+}
+function cleanQuestionPrompt(line) {
+  return line
+    .trim()
+    .replace(/^#+\s+/, "")
+    .replace(/^\d+[.)]\s+/, "")
+    .replace(/^\*\*(.+)\*\*$/, "$1")
+    .replace(/^__(.+)__$/, "$1")
+    .trim();
+}
+function parseMarkdownQuestions(src) {
+  if (!src || !/\[\s*1\s*\]/.test(src)) return [];
+  const lines = src.split(/\r?\n/);
+  const out = [];
+  let inFence = false;
+  let prompt = "";
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^\s*```/.test(line)) {
+      inFence = !inFence;
+      prompt = "";
+      continue;
+    }
+    if (inFence) continue;
+    const m = Q_OPT_RE.exec(line);
+    if (m && m[1] === "1" && prompt) {
+      const { opts, next } = collectBracketOptions(lines, i);
+      if (opts.length >= 2) {
+        const parsed = opts.map(parseQuestionOption);
+        const recCount = parsed.filter((o) => o.recommended).length;
+        out.push({ header: "", question: prompt, multi: recCount > 1 || Q_MULTI_RE.test(prompt), options: parsed });
+      }
+      prompt = "";
+      i = next - 1;
+      continue;
+    }
+    if (line.trim() && !/^\s*[-*]\s+/.test(line)) prompt = cleanQuestionPrompt(line);
+  }
+  return out;
+}
+function chatInlineNode(text) {
+  const frag = document.createDocumentFragment();
+  const parts = String(text || "").split(/`([^`]+)`/);
+  for (let i = 0; i < parts.length; i++) {
+    if (!parts[i]) continue;
+    frag.append(i % 2 === 1 ? el("code", "cv-q-code", parts[i]) : document.createTextNode(parts[i]));
+  }
+  return frag;
+}
+function chatQuestionClear(c) {
+  if (c.qBox) c.qBox.replaceChildren();
+  c.qCancel = null;
+}
+const chatQuestionAnswered = (st) => st.picked.size > 0 || !!st.other.trim();
+function chatQuestionAnswer(q, st, raw) {
+  const vals = [...st.picked]
+    .sort((a, b) => a - b)
+    .map((idx) => (raw ? q.options[idx].rawLabel : q.options[idx].label));
+  if (st.other.trim()) vals.push(st.other.trim());
+  return vals.join(", ");
+}
+function chatQuestionOptEl(q, opt, oi, st, onPick) {
+  const sel = st.picked.has(oi);
+  const btn = el("button", sel ? "cv-q-opt sel" : "cv-q-opt");
+  btn.type = "button";
+  btn.dataset.oi = String(oi);
+  const mark = el("span", "cv-q-mark", q.multi ? (sel ? "☑" : "☐") : sel ? "●" : "○");
+  const body = el("span", "cv-q-opt-body");
+  const main = el("span", "cv-q-opt-main");
+  main.append(chatInlineNode(opt.label));
+  if (opt.recommended) main.append(el("span", "cv-q-rec", T("chat.q_recommended")));
+  body.append(main);
+  if (opt.description) body.append(el("span", "cv-q-opt-desc", opt.description));
+  btn.append(mark, body);
+  btn.onclick = () => onPick(oi);
+  return btn;
+}
+function chatQuestionShow(c, questions, { onSubmit, onCancel } = {}) {
+  if (!c.qBox || !questions.length) return;
+  const states = questions.map(() => ({ picked: new Set(), other: "" }));
+  let active = 0;
+  const hasRec = questions.some((q) => q.options.some((o) => o.recommended));
+  const cancel = () => {
+    chatQuestionClear(c);
+    onCancel?.();
+  };
+  c.qCancel = cancel;
+  const submit = () => {
+    const map = {};
+    const list = [];
+    questions.forEach((q, i) => {
+      if (!chatQuestionAnswered(states[i])) return;
+      map[q.question] = chatQuestionAnswer(q, states[i], true);
+      list.push({ index: i, question: q.question, answer: chatQuestionAnswer(q, states[i], false) });
+    });
+    if (!list.length) return;
+    chatQuestionClear(c);
+    onSubmit?.({ map, list });
+  };
+  const applyRec = () => {
+    questions.forEach((q, i) => {
+      const rec = q.options.map((o, idx) => (o.recommended ? idx : -1)).filter((idx) => idx >= 0);
+      if (!rec.length) return;
+      states[i].picked = new Set(q.multi ? rec : [rec[0]]);
+      states[i].other = "";
+    });
+    draw();
+  };
+  const syncLive = (card) => {
+    const q = questions[active];
+    const st = states[active];
+    for (const btn of card.querySelectorAll(".cv-q-opt")) {
+      const sel = st.picked.has(Number(btn.dataset.oi));
+      btn.classList.toggle("sel", sel);
+      btn.querySelector(".cv-q-mark").textContent = q.multi ? (sel ? "☑" : "☐") : sel ? "●" : "○";
+    }
+    card
+      .querySelectorAll(".cv-q-tab")
+      .forEach((tab, i) => tab.classList.toggle("done", chatQuestionAnswered(states[i])));
+    const done = states.filter(chatQuestionAnswered).length;
+    const send = card.querySelector(".cv-q-send");
+    send.disabled = done === 0;
+    send.textContent =
+      questions.length > 1 ? T("chat.q_send_many", { done, total: questions.length }) : T("chat.q_send_one");
+  };
+  const draw = () => {
+    const q = questions[active];
+    const st = states[active];
+    const card = el("div", "cv-qcard");
+    const head = el("div", "cv-q-head");
+    const title = questions.length > 1 ? T("chat.q_title_many", { n: questions.length }) : T("chat.q_title_one");
+    head.append(el("span", "cv-q-title", `❓ ${title}`));
+    if (hasRec) {
+      const recBtn = el("button", "cv-btn cv-q-rec-all", T("chat.q_use_rec"));
+      recBtn.type = "button";
+      recBtn.onclick = applyRec;
+      head.append(recBtn);
+    }
+    const close = el("button", "cv-info-close", "×");
+    close.type = "button";
+    close.title = T("chat.q_dismiss");
+    close.setAttribute("aria-label", T("chat.q_dismiss"));
+    close.onclick = cancel;
+    head.append(close);
+    card.append(head);
+    if (questions.length > 1) {
+      const tabs = el("div", "cv-q-tabs");
+      questions.forEach((item, i) => {
+        const lbl = item.header ? `${i + 1} · ${item.header}` : `${i + 1}`;
+        const tab = el(
+          "button",
+          `cv-q-tab${i === active ? " on" : ""}${chatQuestionAnswered(states[i]) ? " done" : ""}`,
+          lbl,
+        );
+        tab.type = "button";
+        tab.onclick = () => {
+          active = i;
+          draw();
+        };
+        tabs.append(tab);
+      });
+      card.append(tabs);
+    }
+    const body = el("div", "cv-q-body");
+    const prompt = el("div", "cv-q-prompt");
+    prompt.append(
+      chatInlineNode(q.question),
+      el("span", "cv-q-mode", T(q.multi ? "chat.q_pick_many" : "chat.q_pick_one")),
+    );
+    const opts = el("div", "cv-q-opts");
+    const onPick = (oi) => {
+      if (q.multi) {
+        if (st.picked.has(oi)) st.picked.delete(oi);
+        else st.picked.add(oi);
+      } else {
+        const had = st.picked.has(oi);
+        st.picked.clear();
+        if (!had) {
+          st.picked.add(oi);
+          st.other = "";
+          other.value = "";
+        }
+      }
+      syncLive(card);
+    };
+    q.options.forEach((opt, oi) => opts.append(chatQuestionOptEl(q, opt, oi, st, onPick)));
+    const other = el("input", "cv-q-other");
+    other.type = "text";
+    other.value = st.other;
+    other.placeholder = T("chat.q_other_ph");
+    other.oninput = () => {
+      st.other = other.value;
+      if (!q.multi && st.other.trim()) st.picked.clear();
+      syncLive(card);
+    };
+    other.onkeydown = (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      if (active < questions.length - 1) {
+        active++;
+        draw();
+      } else submit();
+    };
+    body.append(prompt, opts, other);
+    const foot = el("div", "cv-q-foot");
+    if (questions.length > 1) {
+      const nav = el("div", "cv-q-nav");
+      const prev = el("button", "cv-btn", `← ${T("chat.q_prev")}`);
+      prev.type = "button";
+      prev.disabled = active === 0;
+      prev.onclick = () => {
+        active--;
+        draw();
+      };
+      const next = el("button", "cv-btn", `${T("chat.q_next")} →`);
+      next.type = "button";
+      next.disabled = active === questions.length - 1;
+      next.onclick = () => {
+        active++;
+        draw();
+      };
+      nav.append(prev, next);
+      foot.append(nav);
+    }
+    const actions = el("div", "cv-q-actions");
+    const dismiss = el("button", "cv-btn", T("chat.q_dismiss"));
+    dismiss.type = "button";
+    dismiss.onclick = cancel;
+    const send = el("button", "cv-btn primary cv-q-send", "");
+    send.type = "button";
+    send.onclick = submit;
+    actions.append(dismiss, send);
+    foot.append(actions);
+    card.append(body, foot);
+    syncLive(card);
+    c.qBox.replaceChildren(card);
+  };
+  draw();
+}
+function chatClaudeQuestion(c, id, step, input) {
+  const questions = normalizeQuestions(input.questions);
+  if (!questions.length) return false;
+  step.classList.add("ask");
+  step.querySelector("summary").dataset.ask = T("chat.waiting_short");
+  const group = step.closest(".cv-steps");
+  if (group) chatStepsCount(group);
+  c.waiting = true;
+  attention(c.t.key || c.key, c.t);
+  const finish = (response, denied) => {
+    chatSend(c, { type: "control_response", response: { subtype: "success", request_id: id, response } });
+    if (denied) step.classList.add("no");
+    chatAnswered(c, step);
+  };
+  chatQuestionShow(c, questions, {
+    onSubmit: ({ map }) => finish({ behavior: "allow", updatedInput: { ...input, answers: map } }, false),
+    onCancel: () => finish({ behavior: "deny", message: "The user dismissed these questions." }, true),
+  });
+  return true;
+}
+function chatFormatAnswers(questions, list) {
+  if (questions.length === 1) return list[0]?.answer || "";
+  return list.map((x) => `${x.index + 1}. ${x.question}\n→ ${x.answer}`).join("\n\n");
+}
+function chatMaybeQuestions(c) {
+  const qs = c.pendingQuestions?.length ? c.pendingQuestions : parseMarkdownQuestions(c.lastAnswer);
+  c.pendingQuestions = null;
+  if (!qs.length) return;
+  chatQuestionShow(c, qs, {
+    onSubmit: ({ list }) => {
+      const text = chatFormatAnswers(qs, list);
+      if (text) chatUser(c, text);
+    },
+  });
 }
 function chatPermission(c, id, name, input) {
   const tool = [...c.tools.entries()].reverse().find(([, s]) => s.classList.contains("run"))?.[1];
   const step = tool || chatStep(c, "run", stepLabel(name, input), stepDetail(name, input));
+  if (name === "AskUserQuestion" && chatClaudeQuestion(c, id, step, input || {})) return;
   const respond = (allow) => {
     const response = allow
       ? { behavior: "allow", updatedInput: input }
@@ -6001,6 +6327,7 @@ function chatText(c, delta) {
 }
 function chatTextEnd(c) {
   if (!c.text) return;
+  c.lastAnswer = c.text.src;
   chatRender(c, c.text, true);
   c.text = null;
 }
@@ -6030,12 +6357,25 @@ function chatToolDone(c, id, ok, output) {
   const group = step.closest(".cv-steps");
   if (group) chatStepsCount(group);
 }
+/** Mark any running steps finished and refresh their group headers so none stay "in progress". */
+function chatFinishSteps(c) {
+  const groups = new Set();
+  for (const s of c.col.querySelectorAll(".cv-step.run")) {
+    s.classList.replace("run", "ok");
+    const g = s.closest(".cv-steps");
+    if (g) groups.add(g);
+  }
+  for (const g of groups) {
+    if (g.since && !g.until) g.until = Date.now();
+    chatStepsCount(g);
+  }
+}
 /** The answer is over: the box is free again, its steps done; rings when not on screen. */
 function chatTurnDone(c, title = "") {
   chatThoughtEnd(c);
   chatTextEnd(c);
+  chatFinishSteps(c);
   chatBusy(c, false);
-  for (const s of c.col.querySelectorAll(".cv-step.run")) s.classList.replace("run", "ok");
   if (title) c.turn?.setAttribute("title", title);
   const autoSend = c.sendNowPending || !c.manualStop;
   c.sendNowPending = false;
@@ -6044,6 +6384,7 @@ function chatTurnDone(c, title = "") {
     setTimeout(() => chatQueueFlush(c), 0);
     return;
   }
+  if (!c.ended) chatMaybeQuestions(c);
   if (inBackground(c.t.key || c.key)) attention(c.t.key || c.key, c.t);
 }
 function chatStream(c, e) {
@@ -6200,8 +6541,14 @@ const claudeProto = {
   send: (c, text, images) =>
     chatSend(c, { type: "user", message: { role: "user", content: chatContent(text, images) } }),
   line: claudeLine,
-  stop: (c) =>
-    chatSend(c, { type: "control_request", request_id: `stop-${Date.now()}`, request: { subtype: "interrupt" } }),
+  stop: (c) => {
+    c.qCancel?.();
+    return chatSend(c, {
+      type: "control_request",
+      request_id: `stop-${Date.now()}`,
+      request: { subtype: "interrupt" },
+    });
+  },
   // chat.rs lets through a model's name and a thinking level, no other setting.
   choose: async (c, kind, value) => {
     if (kind === "model") {
@@ -6380,7 +6727,11 @@ function acpPlan(c, entries) {
 /** Apply live updates to an existing or newly arrived ACP tool call (title, input, diffs, status). */
 function acpToolApply(c, u) {
   const step = acpTool(c, u);
-  if (u.title && !step.isSubagent && !step.hasDiff) step.querySelector(":scope > summary").textContent = u.title;
+  if (!c.acp?.replaying && Array.isArray(u.rawInput?.questions) && u.rawInput.questions.length) {
+    c.pendingQuestions = normalizeQuestions(u.rawInput.questions);
+  }
+  const title = u.title === "ask_question" ? T("chat.step_question") : u.title;
+  if (title && !step.isSubagent && !step.hasDiff) step.querySelector(":scope > summary").textContent = title;
   if (u.rawInput && !step.isSubagent && !step.hasDiff && !step.querySelector(":scope > pre")) {
     step.append(el("pre", "", JSON.stringify(u.rawInput, null, 2)));
   }
@@ -6865,6 +7216,7 @@ function chatEnded(c, code) {
   c.input.disabled = true;
   c.go.disabled = true;
   for (const card of c.approvals.querySelectorAll(".cv-approval")) card.remove();
+  chatQuestionClear(c);
   if (!c.started) chatFailedWhy(c, code);
   const end = el("div", "cv-end", T(c.started ? "chat.ended" : "chat.failed"));
   const again = el("button", "cv-btn", T("chat.restart"));

@@ -32,6 +32,10 @@
         "fr": "Chat : un lien vers un fichier dans une réponse l'ouvre, comme depuis le panneau Fichiers (une image dans Odesk) ; un lien hors des dossiers de la conversation n'est pas suivi"
       },
       {
+        "en": "Chat: multiple-choice questions asked by the assistant appear as clickable cards above the text box (single or multi-select, Recommended badge, “Other…” field, and one-click “Use recommended”)",
+        "fr": "Chat : les questions à choix multiples posées par l'assistant s'affichent dans une carte cliquable au-dessus de la zone de saisie (choix unique ou multiple, pastille Recommandé, champ « Autre… » et « Choisir les recommandés » en un clic)"
+      },
+      {
         "en": "Chat: messages sent while the assistant is working stack in a queue above the text box (sent automatically next), with “Send now”, Edit and Remove",
         "fr": "Chat : les messages envoyés pendant que l'assistant travaille s'empilent en file au-dessus de la zone de saisie (envoyés automatiquement ensuite), avec « Envoyer maintenant », Modifier et Retirer"
       },
