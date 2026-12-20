@@ -7948,6 +7948,11 @@ p.hint.dirs-warn {
 .cv-info-pop {
   overflow: hidden;
 }
+/* Under the list, inset like the usage card: at left: 0 the window edge cut its border and corners. */
+#quotaPop {
+  left: 10px;
+  right: 10px;
+}
 .cv-info-head {
   display: flex;
   align-items: center;
