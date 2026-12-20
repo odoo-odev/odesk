@@ -12495,8 +12495,17 @@ function quotaModel() {
   const picked = m?.list?.find((x) => x.value === m.current);
   return picked?.label || m?.current || state.current?.draft?.model || "";
 }
-/** Antigravity counts per model family: the family of the model in use, else the most used. */
+/** Limits without a family apply to every model; Claude adds the week of a model with its own (Fable),
+ * shown when that model is in use or nearly used up. */
 function quotaFamily(limits) {
+  const shared = limits.filter((l) => !l.group);
+  const own = limits.filter((l) => l.group);
+  if (!shared.length) return quotaPickFamily(own);
+  const model = quotaModel().toLowerCase();
+  return [...shared, ...own.filter((l) => l.percent >= 75 || model.includes(l.group.toLowerCase()))];
+}
+/** Antigravity counts per model family: the family of the model in use, else the most used. */
+function quotaPickFamily(limits) {
   const groups = [...new Set(limits.map((l) => l.group))];
   if (groups.length < 2) return limits;
   const model = quotaModel().toLowerCase();
@@ -12515,8 +12524,12 @@ function drawQuota(agent, limits) {
   const box = $("#quotaBox");
   box.hidden = !limits.length;
   if (!limits.length) return;
-  const shown = quotaFamily(limits).sort((x, y) => QUOTA_ORDER.indexOf(x.window) - QUOTA_ORDER.indexOf(y.window));
+  const shown = quotaFamily(limits).sort(
+    (x, y) => !!x.group - !!y.group || QUOTA_ORDER.indexOf(x.window) - QUOTA_ORDER.indexOf(y.window),
+  );
   const family = shown[0].group ? ` (${shown[0].group})` : "";
+  // Next to the shared limits, a model's own week is named after the model.
+  const what = (l) => (l.group && !family ? l.group : T(`quota.${l.window}`));
   const head = el("span", "q-head");
   const who = el("span", "q-head-who");
   if (agent in ICONS) who.append(icon(agent, `a-${agent}`));
@@ -12524,12 +12537,12 @@ function drawQuota(agent, limits) {
   head.append(who);
   const firstReset = shown.find((l) => l.resets_at)?.resets_at;
   if (firstReset) head.append(el("span", "q-head-when", T("chat.usage_reset", { when: quotaWhen(firstReset) })));
-  box.replaceChildren(head, ...shown.map((l) => quotaRow(T(`quota.${l.window}`), l)));
+  box.replaceChildren(head, ...shown.map((l) => quotaRow(what(l), l)));
   box.title = [
     T("quota.tip_head", { agent: `${AGENT_LABEL[agent] || agent}${family}` }),
     ...shown.map((l) =>
       T(l.resets_at ? "quota.tip_line" : "quota.tip_line_full", {
-        what: T(`quota.${l.window}`),
+        what: what(l),
         n: Math.round(l.percent),
         when: quotaWhen(l.resets_at),
       }),

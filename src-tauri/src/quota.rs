@@ -1,8 +1,9 @@
 //! How much of their subscription the user has used with the agent of the conversation in front
 //! of them, for the bottom of the list. Each agent is asked the way it reports it itself:
 //!
-//! - Claude: `get_usage` on its JSON stream (the figures of `/usage`): the 5-hour session and the
-//!   week. Started for the question only: no message is sent, nothing is saved.
+//! - Claude: `get_usage` on its JSON stream (the figures of `/usage`): the 5-hour session, the
+//!   week and the weekly limit of a model that has its own (Fable). Started for the question
+//!   only: no message is sent, nothing is saved.
 //! - Antigravity: `agy usage --json`: the same two windows, per model family.
 //! - Copilot: GitHub's account answer (`gh api`), the monthly premium requests.
 //!
@@ -25,7 +26,7 @@ const CLAUDE_QUESTION: &str = concat!(
     "\n",
 );
 
-/// One limit: its model family (Antigravity's, else empty), its window (`session`, `week` or
+/// One limit: its model family (Antigravity's, or the model a Claude limit is kept to, else empty), its window (`session`, `week` or
 /// `month`), how much of it is used in percent and when it starts again (ISO 8601, or empty).
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Limit {
@@ -52,7 +53,31 @@ fn claude_window(v: &Value, window: &'static str) -> Option<Limit> {
     Some(limit("", window, percent, &v["resets_at"]))
 }
 
-/// The two limits out of Claude's answer; none for an account without them (an API key).
+/// The weekly limits kept to one model (`model_scoped`), else the older per-model fields.
+fn claude_model_limits(limits: &Value) -> Vec<Limit> {
+    let scoped = limits["model_scoped"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let named: Vec<(String, &Value)> = if scoped.is_empty() {
+        [("Opus", "seven_day_opus"), ("Sonnet", "seven_day_sonnet")]
+            .into_iter()
+            .map(|(name, key)| (name.to_string(), &limits[key]))
+            .collect()
+    } else {
+        scoped
+            .iter()
+            .filter_map(|m| Some((m["display_name"].as_str()?.to_string(), m)))
+            .collect()
+    };
+    named
+        .into_iter()
+        .filter_map(|(name, v)| claude_window(v, "week").map(|l| Limit { group: name, ..l }))
+        .collect()
+}
+
+/// Claude's limits: the session, the week, then each model's own week; none for an account
+/// without them (an API key).
 fn claude_limits(answer: &Value) -> Vec<Limit> {
     if answer["rate_limits_available"] != true {
         return vec![];
@@ -64,6 +89,7 @@ fn claude_limits(answer: &Value) -> Vec<Limit> {
     ]
     .into_iter()
     .flatten()
+    .chain(claude_model_limits(limits))
     .collect()
 }
 
@@ -207,7 +233,7 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn claude_gives_its_two_windows_only() {
+    fn claude_gives_its_windows_and_model_weeks() {
         let line = json!({"type": "control_response", "response": {"subtype": "success", "request_id": "quota",
             "response": {"rate_limits_available": true, "account": {"email": "x@y.z"}, "rate_limits": {
                 "five_hour": {"utilization": 2, "utilization_precise": 1.5, "resets_at": "2026-12-18T15:40:00+00:00"},
@@ -222,6 +248,21 @@ mod tests {
             ]
         );
         assert!(!serde_json::to_string(&limits).unwrap().contains("x@y.z"));
+        let fable = json!({"rate_limits_available": true, "rate_limits": {
+            "seven_day_opus": {"utilization": 9, "resets_at": "x"},
+            "model_scoped": [{"display_name": "Fable", "utilization": 20, "utilization_precise": 19.9,
+                "resets_at": "2026-12-24T23:00:00+00:00"}]}});
+        assert_eq!(
+            claude_limits(&fable),
+            vec![Limit {
+                group: "Fable".into(),
+                ..limit("", "week", 19.9, &json!("2026-12-24T23:00:00+00:00"))
+            }]
+        );
+        let older = json!({"rate_limits_available": true, "rate_limits": {
+            "seven_day_opus": {"utilization": 9, "resets_at": "x"}, "seven_day_sonnet": null}});
+        assert_eq!(claude_limits(&older)[0].group, "Opus");
+        assert_eq!(claude_limits(&older).len(), 1);
         assert!(claude_limits(&json!({"rate_limits_available": false})).is_empty());
         assert!(claude_answer_in(
             r#"{"type":"control_response","response":{"request_id":"init"}}"#
