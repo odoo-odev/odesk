@@ -6,6 +6,14 @@
       {
         "en": "Usage: Claude's separate weekly limit for a model (Fable) is now shown, and the usage window lines up its bars without cutting labels or splitting “100 %” over two lines",
         "fr": "Utilisation : la limite hebdomadaire propre à un modèle de Claude (Fable) s'affiche désormais, et la fenêtre d'utilisation aligne ses barres sans couper les libellés ni couper « 100 % » sur deux lignes"
+      },
+      {
+        "en": "Usage: clicking the usage card under the list always opens its details, also from a terminal conversation",
+        "fr": "Utilisation : un clic sur la carte d'utilisation sous la liste en ouvre toujours le détail, aussi depuis une conversation en terminal"
+      },
+      {
+        "en": "Resizing the list and the side panels follows the mouse again without lagging",
+        "fr": "Redimensionner la liste et les panneaux latéraux suit à nouveau la souris sans retard"
       }
     ]
   },

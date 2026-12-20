@@ -269,6 +269,7 @@ kbd {
 }
 /* The bottom of the list, as in claude.ai: full-width usage card over a clean Settings & help row. */
 .side-foot {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -7999,7 +8000,7 @@ p.hint.dirs-warn {
    same place whatever the length of its label or reset time. */
 .cv-usage-groups {
   display: grid;
-  grid-template-columns: max-content minmax(60px, 1fr) max-content max-content;
+  grid-template-columns: max-content minmax(60px, 1fr) max-content auto;
   align-items: center;
   gap: 8px 10px;
 }
@@ -8019,8 +8020,8 @@ p.hint.dirs-warn {
   font-weight: 600;
   color: var(--muted);
 }
+/* On one line when there is room; in the narrow list, the reset time wraps rather than the bars. */
 .cv-usage-reset {
-  white-space: nowrap;
   font-size: 11.5px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;

@@ -12580,11 +12580,20 @@ async function refreshQuota(force = false) {
   quota.cache.set(agent, { at: Date.now(), limits });
   if (quotaAgent() === agent) drawQuota(agent, limits);
 }
+/** The details above the card when no chat is open to show them in: the same window as /usage. */
+const quotaPop = { infoPop: $("#quotaPop") };
 $("#quotaBox").onclick = () => {
   const c = state.current && chats.get(state.current.key);
-  if (c && !c.ended) chatUsagePop(c, true);
-  else refreshQuota(true);
+  if (c && !c.ended) return void chatUsagePop(c, true);
+  if (!quotaPop.infoPop.hidden) return chatInfoHide(quotaPop);
+  const agent = quotaAgent();
+  Object.assign(quotaPop, { agent, agentName: AGENT_LABEL[agent] || agent, acpUsage: null });
+  chatUsagePop(quotaPop, true);
 };
+document.addEventListener("pointerdown", (e) => {
+  if (!quotaPop.infoPop.hidden && !e.target.closest("#quotaPop, #quotaBox")) chatInfoHide(quotaPop);
+});
+document.addEventListener("keydown", (e) => e.key === "Escape" && !quotaPop.infoPop.hidden && chatInfoHide(quotaPop));
 setTimeout(refreshQuota, 4000);
 setInterval(() => refreshQuota(true), QUOTA_EVERY_MS);
 
