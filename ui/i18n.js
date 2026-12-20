@@ -1049,6 +1049,7 @@ const I18N = {
     "chat.auto_tip_on": "Auto mode is on for this conversation — click to ask before commands again",
     "chat.auto_tip_off": "Switch this conversation to auto mode (tools run without asking; network still asks)",
     "chat.mode_tip": "Permission mode for this conversation",
+    "chat.mode_tip_keys": "Shift+Tab in the message box switches to the next mode",
     "chat.mode_ask": "Ask",
     "chat.mode_ask_hint": "Ask before editing files or running commands",
     "chat.mode_edit": "Auto-edit",
@@ -1279,6 +1280,7 @@ const I18N = {
     "sc.settings": "Settings",
     "sc.help": "This list",
     "sc.close": "Close a dialog or a menu",
+    "sc.chat_mode": "Switch the mode of a chat (Ask, Auto-edit, Plan…), in its message box",
     // git
     "git.btn": "Git",
     "git.wt_label": "Worktree",
@@ -2698,6 +2700,7 @@ const I18N = {
     "chat.auto_tip_off":
       "Passer cette conversation en mode auto (les outils tournent sans demander ; le réseau demande toujours)",
     "chat.mode_tip": "Mode d'autorisation pour cette conversation",
+    "chat.mode_tip_keys": "Maj+Tab dans la zone de message passe au mode suivant",
     "chat.mode_ask": "Demander",
     "chat.mode_ask_hint": "Demander avant de modifier un fichier ou lancer une commande",
     "chat.mode_edit": "Édition auto",
@@ -2937,6 +2940,7 @@ const I18N = {
     "sc.settings": "Réglages",
     "sc.help": "Cette liste",
     "sc.close": "Fermer une fenêtre ou un menu",
+    "sc.chat_mode": "Changer le mode d'une conversation (Demander, Édition auto, Plan…), dans sa zone de message",
     "git.btn": "Git",
     "git.wt_label": "Worktree",
     "git.wt_used": "Utilisés par cette conversation",

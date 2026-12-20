@@ -4755,6 +4755,12 @@ function chatComposer(c) {
       chatInfoHide(c);
       return;
     }
+    // Shift+Tab cycles the modes, as in Claude Code in a terminal.
+    if (e.key === "Tab" && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault();
+      chatCycleMode(c);
+      return;
+    }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       if (c.busy) chatQueueAdd(c);
@@ -5235,7 +5241,7 @@ function chatAutoChip(c) {
   c.autoChip.classList.toggle("auto-on", ACP_YOLO_MODES.has(String(c.mode || "").toLowerCase()));
   c.autoChip.classList.toggle("plan-on", String(c.mode || "").toLowerCase() === "plan");
   $(".cv-chip-n", c.autoChip).textContent = cur.label;
-  c.autoChip.title = `${T("chat.mode_tip")} — ${cur.hint}`;
+  c.autoChip.title = `${T("chat.mode_tip")} — ${cur.hint}\n${T("chat.mode_tip_keys")}`;
 }
 async function chatSetMode(c, mode) {
   const isAuto = ACP_YOLO_MODES.has(String(mode || "").toLowerCase());
@@ -5264,6 +5270,12 @@ async function chatSetMode(c, mode) {
   } catch (e) {
     toast(T("chat.choose_failed", { error: e.message || e }));
   }
+}
+function chatCycleMode(c) {
+  const modes = chatModeList(c);
+  if (modes.length < 2) return;
+  const i = modes.findIndex((m) => m.value === c.mode);
+  void chatSetMode(c, modes[(i + 1) % modes.length].value);
 }
 function chatSetAuto(c, on) {
   return chatSetMode(c, on ? "auto" : c.proto === claudeProto ? "acceptEdits" : "default");
@@ -12756,6 +12768,7 @@ const SHORTCUTS = [
   ["sc.g_app", "sc.settings", "Ctrl+,", ["ctrl+,"], ["ctrl+,"], () => openTab("ui")],
   ["sc.g_app", "sc.help", "F1 · Ctrl+/", ["f1", "ctrl+/"], ["f1", "ctrl+/"], () => openTab("keys")],
   ["sc.g_app", "sc.close", "Esc", [], [], null],
+  ["sc.g_app", "sc.chat_mode", "Shift+Tab", [], [], null],
 ];
 /** "ctrl+shift+n" for a key event. On macOS "ctrl" is Cmd, except for Ctrl+Tab and Ctrl+PageUp/Down
  * (see IS_MAC): Ctrl+W, Ctrl+N... reach the terminal. */
