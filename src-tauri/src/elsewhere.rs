@@ -62,9 +62,17 @@ fn records() -> Vec<Value> {
         .collect()
 }
 
+/// Asked every 2 s by a page following a conversation: off the main thread, which also draws the
+/// window, so that reading Claude's records never holds a click or a drag.
 #[tauri::command]
-pub fn chat_live(session: String) -> Result<Live, String> {
-    let path = crate::sessions::session_path(&session)?;
+pub async fn chat_live(session: String) -> Result<Live, String> {
+    tauri::async_runtime::spawn_blocking(move || live(&session))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn live(session: &str) -> Result<Live, String> {
+    let path = crate::sessions::session_path(session)?;
     let changed = std::fs::metadata(&path)
         .and_then(|m| m.modified())
         .ok()
@@ -76,7 +84,7 @@ pub fn chat_live(session: String) -> Result<Live, String> {
         .then(|| {
             running(
                 records().into_iter(),
-                &session,
+                session,
                 own_pid_domain().as_deref(),
                 alive,
             )
