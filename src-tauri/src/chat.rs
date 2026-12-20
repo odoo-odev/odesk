@@ -310,6 +310,11 @@ fn claude_allowed(msg: &Value) -> bool {
                         Some("summarized" | "omitted")
                     )
             }),
+            // Permission mode: safe modes always, checked "auto" only when yolo is authorized;
+            // never bypassPermissions from the page.
+            Some("set_permission_mode") => {
+                permission_mode_allowed(request, crate::gates::yolo_authorized())
+            }
             // Flag settings can change anything (permissions, hooks…): only the thinking level.
             Some("apply_flag_settings") => request["settings"].as_object().is_some_and(|s| {
                 s.len() == 1
@@ -338,14 +343,39 @@ fn effort_level(level: &str) -> bool {
     matches!(level, "low" | "medium" | "high" | "xhigh" | "max")
 }
 
-/// The options of an ACP session the page may set: the model and how long it thinks, never its
-/// mode nor its permissions (Copilot's "Allow All" is one of them).
-fn acp_option(params: &Value) -> bool {
+/// Claude's permission modes the page may pick: safe ones always, checked `auto` only when
+/// `odesk --yolo on` authorized yolo on this machine; never unchecked `bypassPermissions`.
+fn permission_mode_allowed(request: &Value, yolo_ok: bool) -> bool {
+    request.as_object().is_some_and(|r| {
+        r.len() == 2
+            && match r.get("mode").and_then(Value::as_str) {
+                Some("default" | "acceptEdits" | "plan") => true,
+                Some("auto") => yolo_ok,
+                _ => false,
+            }
+    })
+}
+
+/// ACP modes the page may pick: safe modes always, auto/autopilot only when `odesk --yolo on`
+/// authorized yolo on this computer; never arbitrary or unchecked modes.
+fn acp_mode_allowed(mode: &str, yolo_ok: bool) -> bool {
+    match mode.to_ascii_lowercase().as_str() {
+        "default" | "ask" | "plan" | "code" | "architect" | "edit" | "acceptedits"
+        | "accept_edits" | "normal" | "build" | "agent" | "read-only" | "readonly" => true,
+        "auto" | "autopilot" | "allow_all" => yolo_ok,
+        _ => false,
+    }
+}
+
+/// The options of an ACP session the page may set: the model, how long it thinks, and a safe
+/// (or yolo-authorized) mode.
+fn acp_option(params: &Value, yolo_ok: bool) -> bool {
     let value = params["value"].as_str().unwrap_or("");
     params["sessionId"].is_string()
         && match params["configId"].as_str() {
             Some("model") => model_name(value),
             Some("reasoning_effort" | "thought_level" | "effort") => effort_level(value),
+            Some("mode") => acp_mode_allowed(value, yolo_ok),
             _ => false,
         }
 }
@@ -377,27 +407,39 @@ fn acp_session(params: &Value) -> bool {
 /// ACP (JSON-RPC 2.0): the handshake, offering the agent no file nor terminal of Odesk's;
 /// opening or loading a session; a prompt; stopping the answer; and the page's answers to the
 /// agent's requests: an option chosen for a permission, or an error.
+fn acp_init_allowed(params: &Value) -> bool {
+    let caps = &params["clientCapabilities"];
+    caps["fs"]["readTextFile"] != true
+        && caps["fs"]["writeTextFile"] != true
+        && caps["terminal"] != true
+}
+
 fn acp_allowed(msg: &Value) -> bool {
+    acp_allowed_with(msg, crate::gates::yolo_authorized())
+}
+
+fn acp_allowed_with(msg: &Value, yolo_ok: bool) -> bool {
     if msg["jsonrpc"] != "2.0" {
         return false;
     }
     let params = &msg["params"];
     let request = !msg["id"].is_null();
     match msg["method"].as_str() {
-        Some("initialize") => {
-            let caps = &params["clientCapabilities"];
-            request
-                && caps["fs"]["readTextFile"] != true
-                && caps["fs"]["writeTextFile"] != true
-                && caps["terminal"] != true
-        }
+        Some("initialize") => request && acp_init_allowed(params),
         Some("session/new") => request && acp_session(params),
         Some("session/load") => request && params["sessionId"].is_string() && acp_session(params),
         Some("session/prompt") => {
             request && params["sessionId"].is_string() && acp_prompt(&params["prompt"])
         }
         Some("session/cancel") => !request && params["sessionId"].is_string(),
-        Some("session/set_config_option") => request && acp_option(params),
+        Some("session/set_config_option") => request && acp_option(params, yolo_ok),
+        Some("session/set_mode") => {
+            request
+                && params["sessionId"].is_string()
+                && params["modeId"]
+                    .as_str()
+                    .is_some_and(|m| acp_mode_allowed(m, yolo_ok))
+        }
         Some(_) => false,
         None => request && acp_answer(msg),
     }
@@ -469,10 +511,38 @@ fn history_json(msg: crate::transcript::Message) -> Value {
         .into_iter()
         .map(|b| match b {
             Block::Text(text) => serde_json::json!({"text": text}),
-            Block::Tool { name, summary } => serde_json::json!({"tool": name, "summary": summary}),
+            Block::Thought(text) => serde_json::json!({"thought": text}),
+            Block::Tool {
+                id,
+                name,
+                summary,
+                input,
+            } => serde_json::json!({"tool": name, "summary": summary, "id": id, "input": input}),
+            Block::Result { id, ok, output } => {
+                serde_json::json!({"result": id, "ok": ok, "output": output})
+            }
         })
         .collect();
     serde_json::json!({"user": msg.user, "blocks": blocks})
+}
+
+/// The messages of a record, what each tool gave back joined to the answer that called it:
+/// they are no message of the user's, and the pages count messages.
+fn with_results(
+    msgs: impl Iterator<Item = crate::transcript::Message>,
+) -> Vec<crate::transcript::Message> {
+    use crate::transcript::Block;
+    let mut all: Vec<crate::transcript::Message> = Vec::new();
+    for msg in msgs {
+        let results = msg.user && msg.blocks.iter().all(|b| matches!(b, Block::Result { .. }));
+        match all.last_mut() {
+            Some(last) if results && !last.user => last.blocks.extend(msg.blocks),
+            // A result with no call before it on record: nothing to show it under.
+            _ if results => {}
+            _ => all.push(msg),
+        }
+    }
+    all
 }
 
 /// What was said in the session `session` before it is resumed as a chat: Claude Code does not
@@ -484,11 +554,11 @@ pub async fn chat_history(session: String, before: Option<usize>) -> Result<Valu
     tauri::async_runtime::spawn_blocking(move || {
         let path = crate::sessions::session_path(&session)?;
         let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-        let all: Vec<_> = text
-            .lines()
-            .filter(|l| crate::transcript::may_hold_message(l))
-            .filter_map(crate::transcript::parse_record)
-            .collect();
+        let all = with_results(
+            text.lines()
+                .filter(|l| crate::transcript::may_hold_message(l))
+                .filter_map(crate::transcript::parse_record_steps),
+        );
         let page = history_page(all.len(), before);
         let hidden = page.start;
         let messages: Vec<Value> = all
@@ -540,10 +610,13 @@ mod tests {
             json!({"jsonrpc": "2.0", "id": 5, "method": "session/set_config_option",
                    "params": {"sessionId": "s", "configId": id, "value": value}})
         };
-        assert!(acp_allowed(&set("model", "claude-sonnet-5.5")));
-        assert!(acp_allowed(&set("reasoning_effort", "high")));
-        assert!(!acp_allowed(&set("allow_all", "on")));
-        assert!(!acp_allowed(&set("mode", "autopilot")));
+        assert!(acp_allowed_with(&set("model", "claude-sonnet-5.5"), false));
+        assert!(acp_allowed_with(&set("reasoning_effort", "high"), false));
+        assert!(acp_allowed_with(&set("mode", "plan"), false));
+        assert!(!acp_allowed_with(&set("allow_all", "on"), false));
+        assert!(!acp_allowed_with(&set("mode", "autopilot"), false));
+        assert!(acp_allowed_with(&set("mode", "autopilot"), true));
+        assert!(!acp_allowed_with(&set("mode", "yolo"), true));
     }
 
     #[test]
@@ -638,10 +711,34 @@ mod tests {
             "fs/write_text_file",
             json!({"path": "/x", "content": ""})
         )));
-        assert!(!acp_allowed(&rpc(
-            "session/set_mode",
-            json!({"sessionId": "s1", "modeId": "yolo"})
-        )));
+        assert!(acp_allowed_with(
+            &rpc(
+                "session/set_mode",
+                json!({"sessionId": "s1", "modeId": "plan"})
+            ),
+            false
+        ));
+        assert!(!acp_allowed_with(
+            &rpc(
+                "session/set_mode",
+                json!({"sessionId": "s1", "modeId": "yolo"})
+            ),
+            true
+        ));
+        assert!(!acp_allowed_with(
+            &rpc(
+                "session/set_mode",
+                json!({"sessionId": "s1", "modeId": "auto"})
+            ),
+            false
+        ));
+        assert!(acp_allowed_with(
+            &rpc(
+                "session/set_mode",
+                json!({"sessionId": "s1", "modeId": "auto"})
+            ),
+            true
+        ));
         // Answers to the agent's requests.
         let answer = |result: Value| json!({"jsonrpc": "2.0", "id": 7, "result": result});
         assert!(acp_allowed(&answer(
@@ -657,6 +754,20 @@ mod tests {
         assert!(!acp_allowed(
             &json!({"id": 1, "method": "initialize", "params": {}})
         ));
+    }
+
+    #[test]
+    fn history_joins_results_to_their_call() {
+        use crate::transcript::{parse_record_steps, Block};
+        let lines = [
+            r#"{"type":"user","message":{"content":"Go"}}"#,
+            r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls"}}]}}"#,
+            r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"a b"}]}}"#,
+            r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Done"}]}}"#,
+        ];
+        let all = with_results(lines.iter().filter_map(|l| parse_record_steps(l)));
+        assert_eq!(all.len(), 3);
+        assert!(matches!(&all[1].blocks[1], Block::Result { id, .. } if id == "t1"));
     }
 
     #[test]
@@ -681,6 +792,25 @@ mod tests {
         ));
         assert!(!claude_allowed(
             &json!({"type": "control_request", "request": {"subtype": "set_permission_mode"}})
+        ));
+        assert!(!claude_allowed(
+            &json!({"type": "control_request", "request": {"subtype": "set_permission_mode", "mode": "bypassPermissions"}})
+        ));
+        assert!(permission_mode_allowed(
+            &json!({"subtype": "set_permission_mode", "mode": "acceptEdits"}),
+            false
+        ));
+        assert!(!permission_mode_allowed(
+            &json!({"subtype": "set_permission_mode", "mode": "auto"}),
+            false
+        ));
+        assert!(permission_mode_allowed(
+            &json!({"subtype": "set_permission_mode", "mode": "auto"}),
+            true
+        ));
+        assert!(!permission_mode_allowed(
+            &json!({"subtype": "set_permission_mode", "mode": "bypassPermissions"}),
+            true
         ));
         assert!(!claude_allowed(
             &json!({"type": "user", "message": {"content": [{"type": "tool_result"}]}})

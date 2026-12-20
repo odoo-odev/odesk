@@ -401,13 +401,6 @@
                       </div>
                       <div class="choices" id="wizCwds"></div>
                       <div class="choices wiz-cwd-actions" id="wizCwdActions"></div>
-                      <div class="task-url-panel" id="wizNewWsPanel" hidden>
-                        <div class="row">
-                          <input class="input" id="wizNewWsName" type="text" autocomplete="off" data-i18n-placeholder="wiz.new_ws_ph" />
-                          <button class="btn sm primary" id="wizNewWsCreate" type="button" data-i18n="wiz.new_ws_create">Create</button>
-                        </div>
-                        <p class="hint" id="wizNewWsHint"></p>
-                      </div>
                       <div class="task-url-panel wiz-drive-panel" id="wizDrivePanel" hidden>
                         <div id="wizDriveSetup" hidden>
                           <p class="hint" id="wizDriveSetupMsg"></p>
@@ -882,6 +875,7 @@
         <span class="sb" id="sbActivity" hidden></span>
         <button class="sb mono" id="sbTokens" hidden title="Tokens of this conversation (estimate)" data-i18n-title="tok.tip"></button>
         <button class="sb" id="sbOut" hidden title="Output (Ctrl+J)" data-i18n-title="sb.out_tip"></button>
+        <button class="sb" id="sbTerms" hidden title="Terminals of the bottom panel" data-i18n-title="sb.terms_tip"></button>
         <span class="sb-gap"></span>
         <button class="sb" id="sbServices" hidden title="Running services" data-i18n-title="svc.pill_tip"></button>
         <button class="sb" id="sbNet" hidden title="Sandbox network" data-i18n-title="net.pill_tip"></button>
@@ -1381,6 +1375,21 @@
               </div>
               <div class="field">
                 <div>
+                  <div class="f-lbl" data-i18n="ui.space_accordion">One space open at a time</div>
+                  <div class="f-sub" data-i18n="ui.space_accordion_sub">
+                    With spaces: opening one folds the others. Folded spaces stay in sight at the top and bottom of the list.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  class="switch"
+                  data-pref-bool="spaceAccordion"
+                  aria-label="One space open at a time"
+                  data-i18n-aria="ui.space_accordion"
+                />
+              </div>
+              <div class="field">
+                <div>
                   <div class="f-lbl" data-i18n="ui.side_peek">Open the list on hover</div>
                   <div class="f-sub" data-i18n="ui.side_peek_sub">
                     List hidden (Ctrl+B): pointing at the handle on the left edge shows it over the terminal, without a click.
@@ -1772,6 +1781,18 @@
 
               <div class="card adv-card">
                 <h4 class="adv-card-title" data-i18n="adv.scope_secrets">Secret scanning (gitleaks)</h4>
+                <label class="f-lbl" for="scanMode" data-i18n="adv.scan_mode">What to scan</label>
+                <select class="input" id="scanMode">
+                  <option value="default" data-i18n="adv.scan_mode_default">Full scan (fast on Odoo repositories)</option>
+                  <option value="uncommitted" data-i18n="adv.scan_mode_uncommitted">
+                    In git folders, only new, changed and ignored files
+                  </option>
+                  <option value="off" data-i18n="adv.scan_mode_off">Off (skip check before starting)</option>
+                </select>
+                <p class="hint" data-i18n="adv.scan_mode_hint">
+                  Full scan already skips committed Odoo source in odev worktrees and Odoo repositories. Turning it off skips the check
+                  before starting a conversation.
+                </p>
                 <label class="f-lbl" for="scanCmd" data-i18n="adv.scan_cmd">Scan command</label>
                 <div class="row">
                   <input class="input mono" id="scanCmd" placeholder="odev ai-scan --format json {dirs}" />

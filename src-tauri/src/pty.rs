@@ -376,12 +376,42 @@ pub fn pty_owner(state: State<PtyState>, id: String) -> Option<String> {
 
 /// Kill a terminal's process, silencing its reader, and reap it once it is gone: a killed
 /// child that is never waited for stays a zombie until the app exits.
+/// How long the programs of a closed terminal have to stop before they are killed.
+const STOP_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Stop a terminal and every program started in it: closing it must not leave a server or a
+/// job running unseen. They are found while the shell still lives (once it is gone they belong
+/// to no one), asked to stop, then killed if still there. Off the calling thread: it runs `ps`.
 fn stop(mut pty: Pty) {
     pty.replaced.store(true, Ordering::SeqCst);
-    let _ = pty.child.kill();
+    let root = pty.child.process_id();
     std::thread::spawn(move || {
+        let started: Vec<u32> = root
+            .map(|r| descendants(r, &process_table()).split_off(1))
+            .unwrap_or_default();
+        signal_all(&started, libc::SIGTERM);
+        let _ = pty.child.kill();
         let _ = pty.child.wait();
+        if started.is_empty() {
+            return;
+        }
+        std::thread::sleep(STOP_GRACE);
+        // Only those still there: two seconds are too short for a freed pid to be given again.
+        let alive = process_table();
+        let left: Vec<u32> = started
+            .into_iter()
+            .filter(|p| alive.iter().any(|(pid, _, _)| pid == p))
+            .collect();
+        signal_all(&left, libc::SIGKILL);
     });
+}
+
+fn signal_all(pids: &[u32], signal: libc::c_int) {
+    for pid in pids {
+        if let Ok(pid) = libc::pid_t::try_from(*pid) {
+            unsafe { libc::kill(pid, signal) };
+        }
+    }
 }
 
 /// Stop the terminals of a window that was closed: nothing would show them any more.

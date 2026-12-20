@@ -12,6 +12,50 @@
         "fr": "« Réglages et aide » passe en bas de la liste (le « ⋯ » en haut sert à la conversation ouverte), avec la part de votre abonnement déjà utilisée par son assistant : session de 5 heures et semaine pour Claude et Antigravity, mois pour Copilot (au survol : quand elle repart)"
       },
       {
+        "en": "With spaces, the list works like an accordion: opening a space folds the others, and the folded ones stay in sight at the top and bottom of the list while only the open one scrolls (Settings → Interface → One space open at a time)",
+        "fr": "Avec des espaces, la liste fonctionne en accordéon : ouvrir un espace replie les autres, et ceux qui sont repliés restent visibles en haut et en bas de la liste pendant que seul l'espace ouvert défile (Réglages → Interface → Un seul espace ouvert à la fois)"
+      },
+      {
+        "en": "Chat: a file change shows as in the terminal, removed lines in red and added ones in green, with “+3 −1” in its step; every step keeps what it gave back, in a resumed conversation too; a diff in an answer is coloured the same way",
+        "fr": "Chat : une modification de fichier s'affiche comme dans le terminal, lignes retirées en rouge et ajoutées en vert, avec « +3 −1 » dans son étape ; chaque étape garde ce qu'elle a donné, aussi dans une conversation reprise ; un diff dans une réponse est coloré de la même façon"
+      },
+      {
+        "en": "Chat: when the assistant is no longer signed in, a card says so, with “Sign in again” (its sign-in opens in a terminal of this computer) and “Restart”",
+        "fr": "Chat : quand l'assistant n'est plus connecté, une carte le dit, avec « Se reconnecter » (sa connexion s'ouvre dans un terminal de cet ordinateur) et « Relancer »"
+      },
+      {
+        "en": "Terminals of the bottom panel: they open in the open conversation's folder (chat included); closing one stops what runs in it, after asking if a command is still running; the status bar counts them, and those running a command, even with the panel hidden",
+        "fr": "Terminaux du panneau du bas : ils s'ouvrent dans le dossier de la conversation ouverte (chat compris) ; en fermer un arrête ce qui y tourne, après confirmation si une commande est en cours ; la barre d'état les compte, et ceux où une commande tourne, même panneau masqué"
+      },
+      {
+        "en": "Chat: a link to a file in an answer opens it, as from the Files panel (a picture in Odesk); a link outside the conversation's folders is not followed",
+        "fr": "Chat : un lien vers un fichier dans une réponse l'ouvre, comme depuis le panneau Fichiers (une image dans Odesk) ; un lien hors des dossiers de la conversation n'est pas suivi"
+      },
+      {
+        "en": "Chat (Antigravity, Copilot, OpenCode): live task plan checklist, coloured red/green file diffs, live step updates while running, native agent modes (such as Plan) and context usage in /usage",
+        "fr": "Chat (Antigravity, Copilot, OpenCode) : checklist du plan en direct, vrais diffs rouge/vert sur les fichiers, mise à jour des étapes en cours, modes natifs de l'agent (comme Plan) et contexte dans /usage"
+      },
+      {
+        "en": "Chat: subagents appear as expandable cards showing their task, nested steps and readable answer; clicking a desktop notification brings Odesk forward and opens the tab that sent it",
+        "fr": "Chat : les sous-agents s'affichent dans une carte dépliable avec leur consigne, leurs étapes imbriquées et leur réponse lisible ; cliquer sur une notification ramène Odesk au premier plan sur l'onglet concerné"
+      },
+      {
+        "en": "Chat: type / to pick a command for any agent (Claude, Antigravity, Copilot, OpenCode); /usage and info commands (/context, /cost…) open in a dismissible popover above the box instead of cluttering the thread",
+        "fr": "Chat : tapez / pour choisir une commande quel que soit l'assistant (Claude, Antigravity, Copilot, OpenCode) ; /usage et les commandes d'info (/context, /cost…) s'ouvrent dans une carte fermable au-dessus de la zone de saisie sans encombrer la conversation"
+      },
+      {
+        "en": "Chat: network questions now offer “Everywhere”, long approval commands stay inside the box and expand on click, expanding a step or thinking at the bottom keeps the bottom in sight, and auto mode can be switched on or off for a conversation",
+        "fr": "Chat : les questions réseau proposent maintenant « Partout », les commandes longues d'autorisation restent dans le cadre et s'ouvrent au clic, ouvrir une étape ou une réflexion en bas garde le bas visible, et le mode auto peut être activé ou désactivé pour une conversation"
+      },
+      {
+        "en": "Secret check: choose what to scan in Settings → Advanced (full scan — fast on Odoo folders, only local and ignored files in git folders, or off)",
+        "fr": "Vérification des secrets : choisissez quoi analyser dans Réglages → Avancé (scan complet — rapide sur les dossiers Odoo, seulement les fichiers locaux et ignorés dans les dossiers git, ou désactivé)"
+      },
+      {
+        "en": "Chat: while a conversation gets ready, one card lists its steps (folders checked, workspace prepared, assistant started), ticks each one done, fills a bar and counts the seconds, then says when you can write",
+        "fr": "Chat : pendant qu'une conversation se prépare, une carte en liste les étapes (dossiers vérifiés, espace de travail préparé, assistant démarré), coche chacune une fois faite, remplit une barre et compte les secondes, puis dit quand vous pouvez écrire"
+      },
+      {
         "en": "Chat: a conversation shows at once, its past messages included, while its folders are checked and it starts; it also starts sooner (its folders are checked once instead of twice)",
         "fr": "Chat : une conversation s'affiche tout de suite, avec ses messages précédents, pendant la vérification de ses dossiers et son démarrage ; elle démarre aussi plus vite (ses dossiers sont vérifiés une fois au lieu de deux)"
       },

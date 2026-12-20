@@ -115,9 +115,13 @@ fn ask_claude() -> Vec<Limit> {
     };
     // stdin stays open while Claude answers: closed, it would end before asking its server.
     let Some(mut stdin) = child.stdin.take() else {
+        let _ = child.kill();
+        let _ = child.wait();
         return vec![];
     };
     if stdin.write_all(CLAUDE_QUESTION.as_bytes()).is_err() {
+        let _ = child.kill();
+        let _ = child.wait();
         return vec![];
     }
     let answer = within_timeout(child, |out| {

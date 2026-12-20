@@ -410,6 +410,11 @@ body.head-icons #newConvWrap {
 .view-menu {
   width: 250px;
 }
+/* A button in a plain block is only as wide as its label: its highlight stopped short. */
+.menu [data-menu-pref] {
+  display: flex;
+  flex-direction: column;
+}
 .menu [role="menuitemcheckbox"] {
   flex-direction: row;
   align-items: center;
@@ -3697,6 +3702,25 @@ body.tabs-mode .chat-head .ttl-wrap:has(.ttl-edit:not([hidden])) {
 .tab.ended .tab-t {
   opacity: 0.5;
 }
+/* Deferred tab (not started yet): greyed LLM icon until clicked. */
+.tab.deferred .tab-ic {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+.tab.deferred .tab-t {
+  opacity: 0.72;
+}
+/* Loading tab (clicked, starting): spinner in place of the LLM icon until ready. */
+.tab-spin {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  box-sizing: border-box;
+  border: 2px solid color-mix(in srgb, var(--muted) 35%, transparent);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
 /* tab groups, one per profile (as Chrome's): a chip in the profile's colour folds its tabs,
    underlined by one continuous bar with the active tab rising over it; folded, the chip counts
    them and lights up when one waits */
@@ -4935,6 +4959,18 @@ body.csd .win-resize {
 .group.space:first-child {
   border-top: 0;
 }
+/* Held at the top or the bottom of the list (offsets set by stickSpaces): folded spaces stay in sight. */
+.convs.spaced {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.group.space {
+  position: sticky;
+  z-index: 2;
+  background: var(--side);
+  /* Square corners: rounded ones let the rows scrolling under them show through. */
+  border-radius: 0;
+}
 
 /* a group's colour, on its header and its folders' (Group settings → Colour) */
 .group.tinted .gl,
@@ -5561,6 +5597,9 @@ body.resizing-v .bp-body {
   flex: 1;
   min-height: 0;
   position: relative;
+}
+#sbTerms.busy {
+  color: var(--action);
 }
 #sbOut.err {
   color: var(--danger, #d9534f);
@@ -6951,6 +6990,19 @@ p.hint.dirs-warn {
 .cv-text .toastui-editor-contents pre {
   position: relative;
 }
+/* A diff in an answer: lines coloured as in a terminal. */
+.cv-diff-block .cv-dl-add {
+  color: var(--ok);
+}
+.cv-diff-block .cv-dl-del {
+  color: var(--danger);
+}
+.cv-diff-block .cv-dl-hunk {
+  color: var(--accent);
+}
+.cv-diff-block .cv-dl-file {
+  font-weight: 600;
+}
 .cv-code-tools {
   position: absolute;
   top: 6px;
@@ -7095,6 +7147,108 @@ p.hint.dirs-warn {
   max-height: 200px;
   overflow: auto;
 }
+/* A subagent call: grouped with its prompt, nested internal steps and full readable answer. */
+.cv-sub-body {
+  margin: 6px 0 4px 15px;
+  padding: 8px 10px;
+  border-left: 2px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--fg) 3%, var(--bg));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cv-sub-prompt > summary {
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.cv-sub-prompt pre {
+  margin: 4px 0 0;
+  max-height: 160px;
+}
+.cv-sub-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.cv-sub-steps:empty {
+  display: none;
+}
+.cv-sub-out {
+  max-height: 460px;
+  overflow: auto;
+  font-size: 13px;
+}
+.cv-sub-out:empty {
+  display: none;
+}
+.cv-sub-out .cv-text .toastui-editor-contents {
+  font-size: 13px;
+  line-height: 1.5;
+}
+/* Live ACP task plan checklist (sessionUpdate: "plan"). */
+.cv-plan {
+  margin: 4px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--fg) 3%, var(--bg));
+  font-size: 13px;
+}
+.cv-plan > summary {
+  list-style: none;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.cv-plan > summary::-webkit-details-marker {
+  display: none;
+}
+.cv-plan-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.cv-plan-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.cv-plan-item::before {
+  content: "○";
+  flex: none;
+  width: 14px;
+  text-align: center;
+  opacity: 0.6;
+}
+.cv-plan-item.completed {
+  color: var(--muted);
+}
+.cv-plan-item.completed::before {
+  content: "✓";
+  color: var(--ok);
+  opacity: 1;
+}
+.cv-plan-item.in_progress {
+  color: var(--fg);
+  font-weight: 500;
+}
+.cv-plan-item.in_progress::before {
+  content: "▸";
+  color: var(--accent);
+  opacity: 1;
+}
+.cv-plan-item.failed::before {
+  content: "✗";
+  color: var(--danger);
+  opacity: 1;
+}
 .cv-approvals:empty {
   display: none;
 }
@@ -7108,6 +7262,8 @@ p.hint.dirs-warn {
   align-items: center;
   gap: 9px;
   padding: 3px 4px 3px 8px;
+  min-width: 0;
+  overflow: hidden;
   font-size: 13px;
 }
 .cv-approval-dot {
@@ -7126,7 +7282,12 @@ p.hint.dirs-warn {
   gap: 8px;
 }
 .cv-approval-title {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
 }
 .cv-approval-code {
   min-width: 0;
@@ -7143,6 +7304,28 @@ p.hint.dirs-warn {
 .cv-approval.open .cv-approval-text {
   flex-direction: column;
   gap: 4px;
+}
+.cv-approval.open .cv-approval-title {
+  white-space: normal;
+  word-break: break-word;
+}
+/* Network ask: full host/URL always visible on the first line, action buttons neatly below. */
+.cv-approval.cv-approval-net {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.cv-approval.cv-approval-net .cv-approval-text {
+  flex: 1 1 calc(100% - 20px);
+  flex-direction: column;
+  gap: 2px;
+}
+.cv-approval.cv-approval-net .cv-approval-title {
+  white-space: normal;
+  word-break: break-word;
+  font-weight: 500;
+}
+.cv-approval.cv-approval-net .cv-approval-actions {
+  margin-left: auto;
 }
 .cv-approval.open .cv-approval-code {
   white-space: pre-wrap;
@@ -7210,6 +7393,154 @@ p.hint.dirs-warn {
   color: var(--muted);
   font-size: 13px;
 }
+/* Getting a conversation ready: its steps, ticked as they are done, and a bar that fills. */
+.cv-boot {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.cv-boot-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--fg);
+}
+.cv-boot-secs {
+  font-variant-numeric: tabular-nums;
+}
+.cv-boot-bar {
+  height: 4px;
+  margin: 8px 0;
+  border-radius: 2px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--muted) 25%, transparent);
+}
+.cv-boot-bar > span {
+  display: block;
+  height: 100%;
+  width: var(--p, 0%);
+  border-radius: 2px;
+  background: var(--accent);
+  transition: width 0.6s ease;
+  animation: pulse 1.6s ease-in-out infinite;
+}
+.cv-boot-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 3px;
+}
+.cv-boot-detail {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cv-boot-detail:empty {
+  display: none;
+}
+.cv-boot-steps li::before {
+  content: "○";
+  display: inline-block;
+  width: 18px;
+  opacity: 0.6;
+}
+.cv-boot-steps li.done::before {
+  content: "✓";
+  color: var(--ok);
+  opacity: 1;
+}
+.cv-boot-steps li.now {
+  color: var(--fg);
+}
+/* The step under way: a turning ring in place of its circle. */
+.cv-boot-steps li.now::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  vertical-align: -1px;
+  border: 2px solid color-mix(in srgb, var(--muted) 35%, transparent);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  opacity: 1;
+  animation: spin 0.9s linear infinite;
+}
+.cv-boot.ready {
+  animation: cv-fade 4s ease-in forwards;
+}
+.cv-boot.ready .cv-boot-title {
+  color: var(--ok);
+}
+.cv-boot.ready .cv-boot-bar > span {
+  background: var(--ok);
+  animation: none;
+}
+@keyframes cv-fade {
+  70% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+/* The agent's login is lost: what to do, with the buttons that do it. */
+.cv-login {
+  align-self: center;
+  max-width: 560px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--warn) 8%, var(--bg));
+  font-size: 13px;
+}
+.cv-login-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+/* An Edit or Write step: the change itself, as Claude Code shows it. */
+.cv-diff {
+  margin: 4px 0 4px 15px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--fg) 5%, var(--bg));
+  font: 11.5px/1.45 var(--f-mono);
+  max-height: 320px;
+  overflow: auto;
+}
+.cv-diff-file {
+  padding: 5px 9px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+  word-break: break-all;
+}
+.cv-diff-hunk {
+  padding: 4px 0;
+}
+.cv-diff-hunk + .cv-diff-hunk {
+  border-top: 1px dashed var(--line);
+}
+.cv-diff-hunk > div {
+  padding: 0 9px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.cv-diff .del {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+}
+.cv-diff .add {
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+}
 .cv-end,
 .cv-err {
   align-self: center;
@@ -7241,7 +7572,129 @@ p.hint.dirs-warn {
   align-self: stretch;
 }
 .cv-foot {
+  position: relative;
   padding: 4px 0 10px;
+}
+/* Slash-command palette and dismissible info popover (/usage, /context…): anchored above the box. */
+.cv-slash-pop,
+.cv-info-pop {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 2px);
+  z-index: 15;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+.cv-slash-pop {
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 5px;
+}
+.cv-slash-item {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.cv-slash-item:hover,
+.cv-slash-item.on {
+  background: var(--surface-2);
+}
+.cv-slash-name {
+  flex: none;
+  font-family: var(--f-mono);
+  font-size: 12.5px;
+  color: var(--accent);
+}
+.cv-slash-hint {
+  flex: none;
+  font-family: var(--f-mono);
+  font-size: 11.5px;
+  color: var(--faint);
+}
+.cv-slash-desc {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.cv-slash-empty {
+  padding: 8px 10px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.cv-info-pop {
+  overflow: hidden;
+}
+.cv-info-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 8px 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 600;
+}
+.cv-info-head > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cv-info-body {
+  padding: 12px 14px;
+  max-height: 320px;
+  overflow: auto;
+  font-size: 13px;
+}
+.cv-info-pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font: 12px/1.5 var(--f-mono);
+}
+.cv-usage-groups {
+  display: grid;
+  gap: 12px;
+}
+.cv-usage-group {
+  display: grid;
+  gap: 6px;
+}
+.cv-usage-gname {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.cv-usage-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.cv-usage-line .q-row {
+  flex: 1;
+}
+.cv-usage-reset {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 .cv-composer {
   border: 1px solid var(--line);
@@ -7333,6 +7786,16 @@ p.hint.dirs-warn {
 }
 .cv-chip[hidden] {
   display: none;
+}
+.cv-chip.auto-on {
+  border-color: color-mix(in srgb, var(--warn) 55%, var(--line));
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  color: var(--warn);
+}
+.cv-chip.plan-on {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
 }
 .cv-folder {
   border: 0;

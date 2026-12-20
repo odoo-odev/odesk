@@ -279,6 +279,7 @@ const PREF_DEFAULTS = {
   editorCmd: "code {dir}",
   folderCmd: "", // empty: the system's file manager
   scanCmd: "", // empty: odev ai-scan --format json {dirs}
+  scanMode: "default", // "default" (fast on Odoo repos), "uncommitted" (git: local/ignored only), "off"
   browser: "", // empty: the system's default browser
   browserDev: "", // for links to services on this computer (localhost); empty: same as browser
   pickDir: "~", // where the folder picker opens
@@ -306,6 +307,7 @@ const PREF_DEFAULTS = {
   tabPath: true, // the folder name under each tab's title
   sidePeekHover: true, // list hidden: pointing at the handle on the left edge slides it in, without a click
   sidePeekDelay: "400", // ms the pointer stays on that handle before the list slides in
+  spaceAccordion: true, // one space open at a time in the list: opening one folds the others
   chatView: false, // experimental: Claude conversations as a chat (chat.rs) instead of a terminal
   headIcons: true, // GNOME-style header: + and ▾ on the left, overview and ☰ menu on the right
   sbHidden: [], // status bar items turned off from its right-click menu
@@ -1117,6 +1119,7 @@ function groupHeader(g, closed) {
     if (!closed) forgetShown(g);
     state.prefs.collapsed[g.key] = !closed;
     if (closed) delete state.prefs.collapsed[g.key];
+    if (closed && g.space) foldOtherSpaces(g.key);
     savePrefs();
     renderList();
   };
@@ -1148,6 +1151,30 @@ function appendGroupRows(ul, g, showPath) {
   if (shown.length < g.items.length) ul.append(moreRow(g.key, limit, g.items.length - shown.length));
 }
 
+function listFooter() {
+  const l = el("li", "loader");
+  const activeProfile = activeProfileObj();
+  if (state.listFailed >= 2) {
+    l.textContent = T("list.failed");
+    l.classList.add("failed");
+    l.onclick = () => loadPage(true).catch(() => {});
+  } else if (!state.loaded) {
+    l.textContent = T("list.loading");
+  } else if (state.prefs.activeOnly) {
+    const count = state.sessions.filter((s) => sessionMatchesProfile(s, activeProfile) && state.terms.has(s.id)).length;
+    l.textContent = count ? tn("list.count", count) : T("list.active_empty");
+  } else if (activeProfile) {
+    const count = state.sessions.filter((s) => sessionMatchesProfile(s, activeProfile)).length;
+    l.textContent = count ? tn("list.count", count) : T("list.profile_empty", { name: activeProfile.name });
+  } else {
+    l.textContent =
+      state.sessions.length < state.total
+        ? T("list.more", { n: state.sessions.length, total: state.total })
+        : tn("list.count", state.total);
+  }
+  return l;
+}
+
 function renderList() {
   rememberOpenSet();
   const ul = $("#convs");
@@ -1173,33 +1200,48 @@ function renderList() {
   // this one was shown (hundreds of rows, kept until the app restarts). Those are clicked.
   const last = ul.lastElementChild;
   if (last?.classList.contains("more")) requestAnimationFrame(() => last.isConnected && moreObserver.observe(last));
-  const l = el("li", "loader");
-  const activeProfile = activeProfileObj();
-  if (state.listFailed >= 2) {
-    l.textContent = T("list.failed");
-    l.classList.add("failed");
-    l.onclick = () => loadPage(true).catch(() => {});
-  } else if (!state.loaded) {
-    l.textContent = T("list.loading");
-  } else if (state.prefs.activeOnly) {
-    const count = state.sessions.filter((s) => sessionMatchesProfile(s, activeProfile) && state.terms.has(s.id)).length;
-    l.textContent = count ? tn("list.count", count) : T("list.active_empty");
-  } else if (activeProfile) {
-    const count = state.sessions.filter((s) => sessionMatchesProfile(s, activeProfile)).length;
-    l.textContent = count ? tn("list.count", count) : T("list.profile_empty", { name: activeProfile.name });
-  } else {
-    l.textContent =
-      state.sessions.length < state.total
-        ? T("list.more", { n: state.sessions.length, total: state.total })
-        : tn("list.count", state.total);
-  }
-  ul.append(l);
+  // With spaces, each header gives its own count and the last one belongs at the very bottom: the
+  // list's total, once all is there, would sit under it.
+  const spaces = ul.querySelector(".group.space");
+  if (!spaces || state.listFailed >= 2 || !state.loaded || state.sessions.length < state.total) ul.append(listFooter());
+  stickSpaces(ul);
   ul.scrollTop = scroll;
   renderTabs();
   updateStatusbar();
   requestGitInfo();
 }
 
+/**
+ * Space headers stay in sight, folded ones too: those above the space being read hold at the top
+ * of the list, those after it at the bottom, so only that space scrolls between them. Hidden (list
+ * closed), nothing has a height yet: the list's resize does it again once shown.
+ */
+function stickSpaces(ul) {
+  const heads = [...ul.querySelectorAll(".group.space")];
+  // No margin above the first header or under the last: held 6 px apart from where they sit at
+  // the ends of the list, they moved by that much as the list started to scroll.
+  ul.classList.toggle("spaced", heads.length > 0);
+  const heights = heads.map((h) => h.offsetHeight);
+  let below = heights.reduce((a, b) => a + b, 0);
+  if (!below) return;
+  // Held at the list's padding edge, the headers left a strip where the rows showed through:
+  // they hold at its very edge instead.
+  const { paddingTop, paddingBottom } = getComputedStyle(ul);
+  const [padTop, padBottom] = [parseFloat(paddingTop) || 0, parseFloat(paddingBottom) || 0];
+  let above = 0;
+  let pad = [0, 0];
+  heads.forEach((h, i) => {
+    below -= heights[i];
+    h.style.top = `${above - padTop}px`;
+    h.style.bottom = `${below - padBottom}px`;
+    above += heights[i];
+    // A conversation brought into view lands clear of the headers around its space.
+    if (!h.classList.contains("closed") && !pad[0]) pad = [above, below];
+  });
+  ul.style.scrollPaddingTop = `${pad[0]}px`;
+  ul.style.scrollPaddingBottom = `${pad[1]}px`;
+}
+new ResizeObserver(() => stickSpaces($("#convs"))).observe($("#convs"));
 /** "N more" at the end of a group: loads the next ones when scrolled into view, or on click. */
 const moreObserver = new IntersectionObserver(
   (entries) => entries.forEach((e) => e.isIntersecting && e.target.click()),
@@ -1614,13 +1656,18 @@ function tabEl(key, group) {
   tab.role = "tab";
   tab.tabIndex = 0;
   tab.setAttribute("aria-selected", !wiz.active && state.current?.key === key);
-  tab.classList.toggle("ended", !t.alive);
+  const loading = !!(t.starting || chats.get(key)?.boot);
+  const deferred = !!t.deferred && !loading;
+  const ended = !t.alive && !deferred && !loading;
+  tab.classList.toggle("deferred", deferred);
+  tab.classList.toggle("starting", loading);
+  tab.classList.toggle("ended", ended);
   if (t.waiting) tab.classList.add("waiting");
   tab.dataset.key = key;
   tab.classList.toggle("working", !!t.working);
   const s = sessionOf(key);
   const ic = termIcon(key);
-  tab.append(icon(ic.name, ic.cls));
+  tab.append(loading ? el("span", "tab-spin") : icon(ic.name, ic.cls));
   tab.title = tabTitle(key);
   appendTabLabel(tab, key, s);
   const x = el("button", "tab-x", "✕");
@@ -1640,7 +1687,7 @@ function tabEl(key, group) {
       t.rang = true;
     }
     tab.append(bell);
-  } else if (!t.alive) {
+  } else if (ended) {
     const done = el("span", "tab-done", "✓");
     done.title = T("conv.ended");
     tab.append(done);
@@ -3149,7 +3196,17 @@ function unfoldTo(key) {
   const folded = keys.filter((k) => state.prefs.collapsed[k]);
   if (!folded.length) return;
   for (const k of folded) delete state.prefs.collapsed[k];
+  if (space && folded.includes(space.key)) foldOtherSpaces(space.key);
   savePrefs();
+}
+/** One space open at a time (Settings → the list): opening `key` folds the other spaces. */
+function foldOtherSpaces(key) {
+  if (!state.prefs.spaceAccordion) return;
+  for (const g of groups()) {
+    if (!g.space || g.key === key || state.prefs.collapsed[g.key]) continue;
+    forgetShown(g);
+    state.prefs.collapsed[g.key] = true;
+  }
 }
 
 function rememberOpen(id) {
@@ -3442,6 +3499,9 @@ function readClip() {
     .catch(() => (toast(T("paste.failed"), true), { text: "", image: false }));
 }
 
+/** An event of the chat drawn over a conversation's terminal, in the same box: the terminal's own
+ * keys, paste and menu leave it to the chat. */
+const inChat = (e) => !!e.target.closest?.(".cv");
 async function ensureTerm(key, onExit) {
   let t = state.terms.get(key);
   if (t) {
@@ -3486,7 +3546,7 @@ async function ensureTerm(key, onExit) {
   box.addEventListener(
     "keydown",
     (e) => {
-      if (!e.ctrlKey || e.shiftKey || e.altKey || e.metaKey || e.key.toLowerCase() !== "v") return;
+      if (inChat(e) || !e.ctrlKey || e.shiftKey || e.altKey || e.metaKey || e.key.toLowerCase() !== "v") return;
       e.stopPropagation();
     },
     true,
@@ -3498,7 +3558,7 @@ async function ensureTerm(key, onExit) {
     "paste",
     (e) => {
       const text = e.clipboardData?.getData("text/plain");
-      if (text && !IMAGE_PATH.test(text.trim())) return;
+      if (inChat(e) || (text && !IMAGE_PATH.test(text.trim()))) return;
       e.stopPropagation();
       if (text) pasteText(text);
       else sendImageKey();
@@ -3507,6 +3567,7 @@ async function ensureTerm(key, onExit) {
   );
   // The webview's own menu copies the page's selection, and xterm's is not one: nothing was copied.
   box.addEventListener("contextmenu", (e) => {
+    if (inChat(e)) return;
     e.preventDefault();
     e.stopPropagation();
     const sel = term.getSelection() || box.rightSel;
@@ -3648,6 +3709,34 @@ async function startAgent(key, cur, run, t, cwd, scannedDirs) {
     ...size,
   });
 }
+/** Run or reuse the pre-launch secret scan for `folders`; returns the scanned dirs or `null` if cancelled. */
+async function prepareScan(key, cur, run, t, folders) {
+  if (state.prefs.scanMode === "off") return [];
+  const preScan = cur.draft?.preScan;
+  const preMatched = preScan && wizScanSig(preScan.paths) === wizScanSig(folders);
+  // The scan can take a while on big folders: say so rather than leave an empty terminal.
+  if (!preMatched) t.term.write(`\x1b[90m${T("term.checking")}\x1b[0m\r\n`);
+  if (preMatched) {
+    secrets.reports.set(key, preScan.report);
+    if (preScan.allowed) run.draft.allowSecrets = true;
+    renderTabs();
+    renderSecrets();
+  } else {
+    chatScanning(key);
+    const gate = await secretsGate(key, folders);
+    if (!gate) {
+      chatDropEarly(key);
+      t.term.write(`\x1b[33m${T("sec.cancelled")}\x1b[0m\r\n`);
+      updateStatus();
+      $("#relaunch").disabled = false;
+      return null;
+    }
+    if (gate === "override") run.draft.allowSecrets = true;
+  }
+  const report = secrets.reports.get(key);
+  writeScanOutcome(t, report, !!run.draft.allowSecrets);
+  return report?.status === "clean" || report?.status === "findings" ? report.scanned || [] : [];
+}
 async function spawnPrepared(key, cur, t) {
   if (wantsChat(cur)) {
     const cwd = cur.draft.cwd || cur.session?.cwd;
@@ -3669,32 +3758,10 @@ async function spawnPrepared(key, cur, t) {
   const run = { ...cur, draft: { ...cur.draft, dirs, yolo } };
   // Where a pasted image reaches the agent, which cannot read the clipboard (see clip.rs).
   run.clipDir = t.clipDir = await invoke("clip_folder", { key: safeKey(key) }).catch(() => null);
-  const folders = [cwd, ...dirs];
-  const preScan = cur.draft?.preScan;
-  const preMatched = preScan && wizScanSig(preScan.paths) === wizScanSig(folders);
-  // The scan can take a while on big folders: say so rather than leave an empty terminal.
-  if (!preMatched) t.term.write(`\x1b[90m${T("term.checking")}\x1b[0m\r\n`);
-  if (preMatched) {
-    secrets.reports.set(key, preScan.report);
-    if (preScan.allowed) run.draft.allowSecrets = true;
-    renderTabs();
-    renderSecrets();
-  } else {
-    const gate = await secretsGate(key, folders);
-    if (!gate) {
-      chatDropEarly(key);
-      t.term.write(`\x1b[33m${T("sec.cancelled")}\x1b[0m\r\n`);
-      updateStatus();
-      $("#relaunch").disabled = false;
-      return;
-    }
-    if (gate === "override") run.draft.allowSecrets = true;
-  }
-  const report = secrets.reports.get(key);
-  writeScanOutcome(t, report, !!run.draft.allowSecrets);
-  const scannedDirs = report?.status === "clean" || report?.status === "findings" ? report.scanned || [] : [];
+  const scannedDirs = await prepareScan(key, cur, run, t, [cwd, ...dirs]);
+  if (scannedDirs === null) return;
   t.term.write(`\x1b[90m${T("term.starting")}\x1b[0m\r\n`);
-  chatStartLine(key, T("term.starting"));
+  chatSpacing(key);
   // The built-in odev ai launch, or the user's own command for this folder (Settings → Advanced).
   const line = await startAgent(key, cur, run, t, cwd, scannedDirs);
   t.launchCmd = line;
@@ -3739,10 +3806,12 @@ async function launchOnce(cur, background) {
   if (background && !t.alive) {
     t.deferred = true;
     t.term.write(`\x1b[90m${T("term.deferred")}\x1b[0m\r\n`);
+    renderTabs();
     return;
   }
   t.starting = true;
   updateStatus();
+  renderTabs();
   try {
     await spawnPrepared(key, cur, t);
   } catch (e) {
@@ -3982,6 +4051,12 @@ function moveTerm(from, t, s) {
   // Event names keep the original key: the PTY was spawned under it.
   t.respawnKey ||= from;
   t.key = s.id;
+  // Its chat too: the paste, the model and the questions look it up by the conversation's key.
+  const chat = chats.get(from);
+  if (chat) {
+    chats.delete(from);
+    chats.set(s.id, chat);
+  }
   const kept = state.settings[from];
   if (kept) {
     invoke("set_conv_settings", { id: s.id, settings: kept }).catch(() => {});
@@ -4012,6 +4087,14 @@ function adoptClearedSessions() {
     for (const [key, t] of state.terms) {
       const old = state.sessions.find((x) => x.id === key);
       if (!t.alive || !old || old.agent !== "claude" || old.cwd !== s.cwd) continue;
+      // A chat is told its session by Claude itself: no guess, which could take another
+      // terminal's /clear in the same folder for its own.
+      const chat = chats.get(key);
+      if (chat) {
+        if (chat.sessionId !== s.id) continue;
+        best = { key, t, old };
+        break;
+      }
       // Still written to after the /clear: another Claude is running it.
       if (old.mtime > at + 5 || old.mtime < at - 3600) continue;
       if (!best || old.mtime > best.old.mtime) best = { key, t, old };
@@ -4545,11 +4628,8 @@ function onNetEvent({ payload: { session, message } }) {
     net.asks.set(key, { ...message, session, at: net.asks.get(key)?.at ?? Date.now() });
     // A chat rings itself (stepButtons → attention).
     if (!netInChat(session) && (document.hidden || !document.hasFocus())) {
-      try {
-        notifApi()?.sendNotification({ title: "Odesk", body: netAskText(message.host) });
-      } catch {
-        /* notifications unavailable */
-      }
+      const tabKey = tabKeyForCwd(session.cwd);
+      sendDesktopNotif(tabKey, "Odesk", netAskText(message.host));
     }
   } else if (message.type === "settled") {
     net.asks.delete(key);
@@ -4612,9 +4692,10 @@ function chatComposer(c) {
   c.opts = { model: { current: "", list: [] }, effort: { current: "", list: [] } };
   c.model = chatChip(c, "model");
   c.effort = chatChip(c, "effort");
+  c.autoChip = chatAutoButton(c);
   c.go = el("button", "cv-go", "↑");
   c.go.type = "submit";
-  row.append(attach, c.model, c.effort, el("span", "cv-spacer"), c.go);
+  row.append(attach, c.model, c.effort, c.autoChip, el("span", "cv-spacer"), c.go);
   chatChips(c);
   // Pending approvals dock on top of the text area, in the same frame: the next thing to answer.
   c.approvals = el("div", "cv-approvals");
@@ -4625,8 +4706,14 @@ function chatComposer(c) {
   box.onsubmit = (e) => {
     e.preventDefault();
     if (c.busy) return c.proto.stop?.(c);
+    chatSlashClose(c);
     const text = input.value.trim();
     if (!text && !c.images.length && !c.files.length) return;
+    if (chatTrySlash(c, text, c.images, c.files)) {
+      input.value = "";
+      input.style.height = "";
+      return;
+    }
     const images = c.images.splice(0);
     const files = c.files.splice(0);
     chatThumbs(c);
@@ -4634,9 +4721,18 @@ function chatComposer(c) {
     input.style.height = "";
     chatUser(c, text, images, files);
   };
-  input.oninput = () => chatGrow(input);
+  input.oninput = () => {
+    chatGrow(input);
+    chatSlashSync(c);
+  };
   input.addEventListener("paste", (e) => chatPaste(c, e));
   input.onkeydown = (e) => {
+    if (chatSlashKey(c, e)) return;
+    if (e.key === "Escape" && c.infoPop && !c.infoPop.hidden) {
+      e.preventDefault();
+      chatInfoHide(c);
+      return;
+    }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       if (!c.busy) box.requestSubmit();
@@ -4644,6 +4740,264 @@ function chatComposer(c) {
   };
   c.input = input;
   return box;
+}
+/* ---- Unified slash-command palette and dismissible info popovers (/usage, /context…) for all 4 LLMs. */
+const CHAT_CMD_SKIP = new Set([
+  "usage",
+  "quota",
+  "model",
+  "thinking",
+  "effort",
+  "auto",
+  "login",
+  "logout",
+  "clear",
+  "new",
+  "vim",
+  "theme",
+  "terminal-setup",
+  "config",
+  "statusline",
+  "keybindings",
+  "permissions",
+  "exit",
+  "quit",
+  "mcp",
+  "ide",
+  "release-notes",
+  "bug",
+]);
+const CHAT_INFO_CMDS = new Set(["context", "cost", "doctor", "status", "stats", "help"]);
+function chatBuiltinCmds(c) {
+  const list = [{ name: "usage", desc: T("chat.cmd_usage"), run: () => chatUsagePop(c) }];
+  if (c.opts.model.list.length > 1) list.push({ name: "model", desc: T("chat.cmd_model"), run: () => c.model.click() });
+  if (c.opts.effort.list.length)
+    list.push({ name: "thinking", desc: T("chat.cmd_thinking"), run: () => c.effort.click() });
+  if (chatModeList(c).length > 1) list.push({ name: "mode", desc: T("chat.cmd_mode"), run: () => c.autoChip.click() });
+  if (c.proto === claudeProto) list.push({ name: "plan", desc: T("chat.cmd_plan"), run: () => chatSetMode(c, "plan") });
+  if (state.yoloOk) list.push({ name: "auto", desc: T("chat.cmd_auto"), run: () => chatSetAuto(c, !c.autoMode) });
+  if (LOGIN_COMMAND[c.agent]) {
+    list.push({
+      name: "login",
+      desc: T("chat.cmd_login", { agent: c.agentName }),
+      run: () => openBpTerm(termDir(), LOGIN_COMMAND[c.agent]),
+    });
+  }
+  list.push(
+    { name: "clear", desc: T("chat.cmd_clear"), run: () => void chatClear(c) },
+    { name: "new", desc: T("chat.cmd_new"), run: () => openWizard(c.cwd) },
+  );
+  return list;
+}
+function chatAllCmds(c) {
+  const builtins = chatBuiltinCmds(c);
+  const seen = new Set(builtins.map((x) => x.name));
+  const extra = [];
+  for (const x of c.agentCmds || []) {
+    const name = String(x.name || "").replace(/^\//, "");
+    if (!name || seen.has(name) || CHAT_CMD_SKIP.has(name)) continue;
+    seen.add(name);
+    extra.push({ name, desc: x.desc || "", hint: x.hint || "" });
+  }
+  return [...builtins, ...extra];
+}
+function chatSlashClose(c) {
+  if (!c.cmdMenu) return;
+  c.cmdMenu.hidden = true;
+  c.cmdItems = [];
+  c.cmdIdx = 0;
+}
+function chatSlashDraw(c, items) {
+  c.cmdItems = items;
+  c.cmdIdx = Math.min(c.cmdIdx || 0, Math.max(0, items.length - 1));
+  if (!items.length) {
+    c.cmdMenu.replaceChildren(el("div", "cv-slash-empty", T("chat.slash_empty")));
+  } else {
+    c.cmdMenu.replaceChildren(
+      ...items.map((item, i) => {
+        const b = el("button", i === c.cmdIdx ? "cv-slash-item on" : "cv-slash-item");
+        b.type = "button";
+        b.append(el("span", "cv-slash-name", `/${item.name}`));
+        if (item.hint) b.append(el("span", "cv-slash-hint", item.hint));
+        if (item.desc) b.append(el("span", "cv-slash-desc", item.desc));
+        b.onmousedown = (e) => {
+          e.preventDefault();
+          chatSlashPick(c, item);
+        };
+        return b;
+      }),
+    );
+  }
+  c.cmdMenu.hidden = false;
+}
+function chatSlashSync(c) {
+  const m = /^\/([^\s]*)$/.exec(c.input.value);
+  if (!m) return chatSlashClose(c);
+  const q = m[1].toLowerCase();
+  const items = chatAllCmds(c).filter(
+    (x) => !q || x.name.toLowerCase().includes(q) || x.desc.toLowerCase().includes(q),
+  );
+  c.cmdIdx = 0;
+  chatSlashDraw(c, items);
+}
+function chatSlashPick(c, item) {
+  chatSlashClose(c);
+  if (item.run) {
+    c.input.value = "";
+    chatGrow(c.input);
+    item.run();
+    return;
+  }
+  c.input.value = item.hint ? `/${item.name} ` : `/${item.name}`;
+  chatGrow(c.input);
+  c.input.focus();
+  if (!item.hint && !c.busy) c.input.form.requestSubmit();
+}
+function chatSlashKey(c, e) {
+  if (!c.cmdMenu || c.cmdMenu.hidden) return false;
+  if (e.key === "Escape") {
+    e.preventDefault();
+    chatSlashClose(c);
+    return true;
+  }
+  if (!c.cmdItems?.length) return false;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    const n = c.cmdItems.length;
+    c.cmdIdx = (c.cmdIdx + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
+    chatSlashDraw(c, c.cmdItems);
+    c.cmdMenu.querySelector(".cv-slash-item.on")?.scrollIntoView({ block: "nearest" });
+    return true;
+  }
+  if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
+    e.preventDefault();
+    chatSlashPick(c, c.cmdItems[c.cmdIdx]);
+    return true;
+  }
+  return false;
+}
+/** Clear the current conversation in place: resets the thread and starts a fresh session on the running agent. */
+async function chatClear(c) {
+  chatInfoHide(c);
+  chatSlashClose(c);
+  const keep = c.logBox;
+  c.col.replaceChildren(...(keep ? [keep] : []));
+  c.turn = c.steps = c.text = c.thought = c.more = c.past = c.plan = null;
+  c.acpUsage = null;
+  c.tools.clear();
+  try {
+    if (c.proto === acpProto && c.acp) {
+      const cwd = (await call("chat_cwd", { id: c.id }).catch(() => null)) || c.cwd;
+      const session = await acpRequest(c, "session/new", { cwd, mcpServers: [] });
+      c.acp.sessionId = session.sessionId;
+      acpOptions(c, session?.configOptions, session?.models, session?.modes);
+    } else if (c.proto === claudeProto) {
+      await claudeProto.send(c, "/clear", []);
+    }
+    chatAdd(c, c.col, el("div", "cv-resumed", T("chat.cleared")));
+  } catch (e) {
+    toast(T("chat.choose_failed", { error: e.message || e }));
+  }
+}
+function chatInfoHide(c) {
+  if (!c.infoPop) return;
+  c.infoPop.hidden = true;
+  c.infoPop.replaceChildren();
+  c.ephemeralCmd = null;
+  c.ephemeralBuf = "";
+  c.ephemeralMd = null;
+}
+function chatInfoShow(c, title, bodyNode, onRefresh = null) {
+  if (!c.infoPop) return;
+  const head = el("div", "cv-info-head");
+  head.append(el("span", "", title));
+  if (onRefresh) {
+    const ref = el("button", "cv-btn", T("chat.cmd_refresh"));
+    ref.type = "button";
+    ref.onclick = () => onRefresh();
+    head.append(ref);
+  }
+  const close = el("button", "net-close", "×");
+  close.type = "button";
+  close.title = T("chat.cmd_close");
+  close.setAttribute("aria-label", T("chat.cmd_close"));
+  close.onclick = () => chatInfoHide(c);
+  head.append(close);
+  const body = el("div", "cv-info-body");
+  body.append(bodyNode);
+  c.infoPop.replaceChildren(head, body);
+  c.infoPop.hidden = false;
+}
+function chatUsageBody(c, limits) {
+  const wrap = el("div", "cv-usage-groups");
+  if (c.acpUsage?.size) {
+    const pct = Math.min(100, (c.acpUsage.used / c.acpUsage.size) * 100);
+    const block = el("div", "cv-usage-group");
+    const line = el("div", "cv-usage-line");
+    line.append(quotaRow(T("chat.usage_context"), { percent: pct }));
+    const tok = `${Math.round(c.acpUsage.used / 1000)}k / ${Math.round(c.acpUsage.size / 1000)}k`;
+    line.append(el("span", "cv-usage-reset", tok));
+    block.append(line);
+    wrap.append(block);
+  }
+  if (!limits.length) {
+    if (wrap.childElementCount) return wrap;
+    return el("p", "hint", T("chat.usage_none", { agent: c.agentName }));
+  }
+  const groups = [...new Set(limits.map((l) => l.group || ""))];
+  for (const g of groups) {
+    const block = el("div", "cv-usage-group");
+    if (g) block.append(el("div", "cv-usage-gname", g));
+    const rows = limits
+      .filter((l) => (l.group || "") === g)
+      .sort((a, b) => QUOTA_ORDER.indexOf(a.window) - QUOTA_ORDER.indexOf(b.window));
+    for (const l of rows) {
+      const line = el("div", "cv-usage-line");
+      line.append(quotaRow(T(`quota.${l.window}`), l));
+      const when = l.resets_at ? quotaWhen(l.resets_at) : "";
+      if (when) line.append(el("span", "cv-usage-reset", T("chat.usage_reset", { when })));
+      block.append(line);
+    }
+    wrap.append(block);
+  }
+  return wrap;
+}
+async function chatUsagePop(c, force = false) {
+  const title = T("chat.usage_title", { agent: c.agentName });
+  const refresh = () => void chatUsagePop(c, true);
+  const cached = quota.cache.get(c.agent);
+  if (cached?.limits?.length) chatInfoShow(c, title, chatUsageBody(c, cached.limits), refresh);
+  else chatInfoShow(c, title, el("p", "hint", T("chat.usage_loading")), refresh);
+  if (!force && cached && Date.now() - cached.at < QUOTA_EVERY_MS) return;
+  const limits = await invoke("agent_quota", { agent: c.agent }).catch(() => []);
+  quota.cache.set(c.agent, { at: Date.now(), limits });
+  if (quotaAgent() === c.agent) drawQuota(c.agent, limits);
+  if (!c.infoPop.hidden) chatInfoShow(c, title, chatUsageBody(c, limits), refresh);
+}
+function chatTrySlash(c, text, images, files) {
+  if (!text.startsWith("/") || images.length || files.length) return false;
+  const [raw, ...rest] = text.slice(1).split(/\s+/);
+  const cmd = (raw || "").toLowerCase();
+  if (!cmd) return false;
+  const alias = { quota: "usage", effort: "thinking" }[cmd] || cmd;
+  const builtin = chatBuiltinCmds(c).find((x) => x.name === alias);
+  if (builtin && !rest.length) {
+    builtin.run();
+    return true;
+  }
+  if (CHAT_INFO_CMDS.has(cmd)) {
+    c.ephemeralCmd = cmd;
+    c.ephemeralBuf = "";
+    c.ephemeralMd = null;
+    chatInfoShow(c, `/${cmd}`, el("p", "hint", T("chat.cmd_loading", { cmd })));
+    chatBusy(c, true);
+    c.proto.send(c, text, []).catch((e) => {
+      chatBusy(c, false);
+      chatInfoShow(c, `/${cmd}`, el("p", "hint", String(e.message || e)));
+    });
+    return true;
+  }
+  return false;
 }
 /** 📎: files of the computer, copied into the conversation's folder as a paste does. */
 async function chatPickFiles(c) {
@@ -4692,6 +5046,106 @@ function chatChips(c) {
   c.effort.hidden = !effort.list.length;
   $(".cv-chip-n", c.effort).textContent = effort.current ? effortName(effort.current) : T("chat.effort_default");
   c.effort.title = T("chat.effort_tip");
+  chatAutoChip(c);
+}
+const ACP_YOLO_MODES = new Set(["auto", "autopilot", "yolo", "allow_all"]);
+const ACP_SAFE_MODES = new Set([
+  "default",
+  "ask",
+  "plan",
+  "code",
+  "architect",
+  "edit",
+  "acceptedits",
+  "accept_edits",
+  "normal",
+  "build",
+  "agent",
+  "read-only",
+  "readonly",
+]);
+function acpModeAllowed(id) {
+  const low = String(id || "").toLowerCase();
+  return ACP_SAFE_MODES.has(low) || (state.yoloOk && ACP_YOLO_MODES.has(low));
+}
+/** Available permission modes for this conversation: Claude supports Ask / Auto-edit / Plan (+ Auto),
+ * ACP agents expose their own safe modes (e.g. Plan, Code, Ask) plus Auto when yolo is authorized. */
+function chatModeList(c) {
+  if (c.proto === acpProto && c.acp?.modes?.length) {
+    const list = c.acp.modes
+      .filter((m) => acpModeAllowed(m.value))
+      .map((m) => ({ value: m.value, label: m.label || m.value, hint: m.hint || "" }));
+    if (state.yoloOk && !list.some((m) => ACP_YOLO_MODES.has(m.value.toLowerCase()))) {
+      list.push({ value: "auto", label: T("chat.mode_auto"), hint: T("chat.mode_auto_hint") });
+    }
+    return list;
+  }
+  const list = [{ value: "default", label: T("chat.mode_ask"), hint: T("chat.mode_ask_hint") }];
+  if (c.proto === claudeProto) {
+    list.push(
+      { value: "acceptEdits", label: T("chat.mode_edit"), hint: T("chat.mode_edit_hint") },
+      { value: "plan", label: T("chat.mode_plan"), hint: T("chat.mode_plan_hint") },
+    );
+  }
+  if (state.yoloOk) list.push({ value: "auto", label: T("chat.mode_auto"), hint: T("chat.mode_auto_hint") });
+  return list;
+}
+/** Composer chip for permission mode (Ask, Auto-edit, Plan, Auto); dropdown menu like Model / Thinking. */
+function chatAutoButton(c) {
+  const chip = el("button", "cv-pill cv-chip");
+  chip.type = "button";
+  chip.append(icon("zap"), el("span", "cv-chip-n"), icon("chevron", "ic cv-chip-v"));
+  chip.onclick = (e) => {
+    e.stopPropagation();
+    const modes = chatModeList(c);
+    if (modes.length < 2) return;
+    showMenu(
+      modes.map((m) => [m.label, m.hint, () => chatSetMode(c, m.value), m.value === c.mode ? "tick" : ""]),
+      chip,
+    );
+  };
+  return chip;
+}
+function chatAutoChip(c) {
+  if (!c.autoChip) return;
+  const modes = chatModeList(c);
+  c.autoChip.hidden = modes.length < 2;
+  const cur = modes.find((m) => m.value === c.mode) || modes[0];
+  c.autoChip.classList.toggle("auto-on", ACP_YOLO_MODES.has(String(c.mode || "").toLowerCase()));
+  c.autoChip.classList.toggle("plan-on", String(c.mode || "").toLowerCase() === "plan");
+  $(".cv-chip-n", c.autoChip).textContent = cur.label;
+  c.autoChip.title = `${T("chat.mode_tip")} — ${cur.hint}`;
+}
+async function chatSetMode(c, mode) {
+  const isAuto = ACP_YOLO_MODES.has(String(mode || "").toLowerCase());
+  if (isAuto && !state.yoloOk) return;
+  try {
+    if (c.proto === claudeProto) {
+      await claudeControl(c, { subtype: "set_permission_mode", mode });
+    } else if (c.proto === acpProto && c.acp?.sessionId && c.acp.modes?.some((m) => m.value === mode)) {
+      if (c.acp.modeConfigId) {
+        const r = await acpRequest(c, "session/set_config_option", {
+          sessionId: c.acp.sessionId,
+          configId: c.acp.modeConfigId,
+          value: mode,
+        });
+        if (r?.configOptions) acpOptions(c, r.configOptions);
+      } else {
+        await acpRequest(c, "session/set_mode", { sessionId: c.acp.sessionId, modeId: mode });
+      }
+    }
+    c.mode = mode;
+    c.autoMode = isAuto;
+    chatAutoChip(c);
+    if (c.autoMode && c.toolAsks?.size) {
+      for (const allow of [...c.toolAsks]) allow();
+    }
+  } catch (e) {
+    toast(T("chat.choose_failed", { error: e.message || e }));
+  }
+}
+function chatSetAuto(c, on) {
+  return chatSetMode(c, on ? "auto" : c.proto === claudeProto ? "acceptEdits" : "default");
 }
 async function chatChoose(c, kind, value) {
   try {
@@ -4716,12 +5170,17 @@ function chatPaste(c, e, elsewhere = false) {
   const paths = images.length ? [] : pastedPaths(data);
   // Files from the file manager: WebKitGTK names the type text/uri-list but hands it over empty
   // (or as nameless Files), and would type the bare path instead. Odesk reads the paths itself.
+  const text = data?.getData("text/plain") || "";
   const hidden =
     data?.types?.includes("Files") || (data?.types?.includes("text/uri-list") && !data.getData("text/uri-list"));
   if (!images.length && !paths.length && hidden) {
     e.preventDefault();
-    const text = data.getData("text/plain");
-    return invoke("pasted_files").then((found) => (found.length ? chatPasteFiles(c, found, text) : chatType(c, text)));
+    c.input.focus();
+    return invoke("pasted_files").then((found) => {
+      if (found.length) return chatPasteFiles(c, found, text);
+      if (text) return chatType(c, text);
+      toast(T("chat.paste_none"), true);
+    });
   }
   if (!images.length && !paths.length && !elsewhere) return; // plain text: the box takes it
   e.preventDefault();
@@ -4740,9 +5199,13 @@ function chatType(c, text) {
  * (the agent sees no other), shown as chips. A path that is no file stays text. */
 async function chatPasteFiles(c, paths, text) {
   const dir = await conversationDir();
+  if (!dir) toast(T("file.no_dir"), true);
   const names = [];
   for (const src of dir ? paths : []) {
-    const name = await invoke("add_file", { src, dir }).catch(() => null);
+    const name = await invoke("add_file", { src, dir }).catch((error) => {
+      toast(T("chat.paste_failed", { file: baseName(src), error }), true);
+      return null;
+    });
     if (name) names.push(name);
   }
   if (!names.length) return chatType(c, text);
@@ -4842,12 +5305,32 @@ function chatPanel(key, t, cwd) {
   c.col = el("div", "cv-col");
   log.append(c.col);
   log.addEventListener("contextmenu", chatContextMenu);
+  chatKeepEnd(c);
   const foot = el("div", "cv-foot");
+  c.cmdMenu = el("div", "cv-slash-pop");
+  c.cmdMenu.hidden = true;
+  c.infoPop = el("div", "cv-info-pop");
+  c.infoPop.hidden = true;
   c.note = chatNote(c);
-  foot.append(chatComposer(c), c.note);
+  foot.append(c.infoPop, c.cmdMenu, chatComposer(c), c.note);
   root.append(log, foot);
+  root.addEventListener("click", () => chatSlashClose(c));
   t.el.append(root);
   return c;
+}
+/**
+ * The box under the thread grows (an approval docked on it, a longer message): the thread loses
+ * that height at its end, which hid the last lines, and its scroll stayed where it was, so what came
+ * after the answer no longer followed. A reader at the end stays there whatever the thread's height.
+ */
+function chatKeepEnd(c) {
+  c.atEnd = true;
+  // Hidden (another tab), the log has no height and WebKit resets its scroll: not the reader's doing.
+  c.log.addEventListener("scroll", () => c.log.clientHeight && (c.atEnd = chatNearBottom(c)), { passive: true });
+  // Follow viewport resizes (composer growing) and <details> expanding, without layout thrash per token.
+  const stick = () => c.atEnd && c.log.clientHeight && (c.log.scrollTop = c.log.scrollHeight);
+  new ResizeObserver(stick).observe(c.log);
+  c.log.addEventListener("toggle", () => c.atEnd && requestAnimationFrame(stick), true);
 }
 /** Under the box: where the assistant works (its folders, a click away) and what to keep in mind. */
 function chatNote(c, key = "chat.disclaimer_in", profile = "") {
@@ -4869,12 +5352,18 @@ function chatBusy(c, busy) {
   clearInterval(c.timer);
   c.working?.remove();
   c.working = null;
-  if (!busy) return;
+  if (!busy) {
+    // Stopped or gone as well as done: no thought or time left running.
+    chatThoughtEnd(c);
+    chatStepsEnd(c);
+    return;
+  }
   const since = Date.now();
   c.working = el("div", "cv-working");
   const tick = () => {
     const s = Math.round((Date.now() - since) / 1000);
     c.working.textContent = `✶ ${T(c.waiting ? "chat.waiting" : "chat.thinking", { s })}`;
+    if (c.steps?.since) chatStepsCount(c.steps);
   };
   tick();
   c.timer = setInterval(tick, 1000);
@@ -4891,7 +5380,7 @@ function chatUser(c, text, images = [], files = []) {
     images = [];
     if (!text && !files.length) return;
   }
-  c.turn = c.steps = c.text = null;
+  c.turn = c.steps = c.text = c.plan = null;
   const me = el("div", "cv-me", text);
   if (files.length) {
     const row = el("div", "cv-me-files");
@@ -4928,23 +5417,37 @@ function chatTurn(c) {
   chatTail(c);
   return c.turn;
 }
-/** The folded list of steps the text is preceded by; a new one after each piece of text. */
+/** The folded list of what the agent did and thought before the text; a new one after each piece
+ * of text. Timed while it is live (not when drawn from the record), so a long think shows it goes on. */
 function chatSteps(c) {
   if (c.steps) return c.steps;
   const d = el("details", "cv-steps");
   d.append(el("summary", "cv-steps-sum"), el("div", "cv-steps-list"));
+  d.since = c.busy && c.col.isConnected && !c.acp?.replaying ? Date.now() : 0;
   c.steps = d;
   c.text = null;
   chatAdd(c, chatTurn(c), d);
   chatTail(c);
   return d;
 }
+/** The current list of steps is over: its time stops. */
+function chatStepsEnd(c) {
+  const steps = c.steps;
+  c.steps = null;
+  if (!steps?.since || steps.until) return;
+  steps.until = Date.now();
+  chatStepsCount(steps);
+}
 function chatStepsCount(steps) {
   const n = steps.querySelectorAll(".cv-step").length;
   const pending = steps.querySelector(".cv-step.ask");
   const running = !!steps.querySelector(".cv-step.run");
   const label = pending ? "chat.steps_ask" : running ? "chat.steps_running" : "chat.steps";
-  steps.querySelector("summary").textContent = `✶ ${tn(label, n, { n })}`;
+  // Only thoughts so far: the line says the model is thinking, not "0 steps".
+  const live = steps.since && !steps.until;
+  const what = n ? `✶ ${tn(label, n, { n })}` : `💭 ${T(live ? "chat.thought_now" : "chat.thought")}`;
+  const s = steps.since ? Math.round(((steps.until || Date.now()) - steps.since) / 1000) : -1;
+  steps.querySelector("summary").textContent = s < 0 ? what : `${what} · ${T("chat.seconds", { s })}`;
   steps.classList.toggle("ask", !!pending);
   if (pending) steps.open = true;
 }
@@ -4959,29 +5462,159 @@ function chatStep(c, cls, label, detail) {
     step.open = !step.open;
   };
   step.append(sum);
-  if (detail) step.append(el("pre", "", detail));
+  if (detail) step.append(typeof detail === "string" ? el("pre", "", detail) : detail);
   chatAdd(c, steps.querySelector(".cv-steps-list"), step);
   chatStepsCount(steps);
   return step;
+}
+/** Tools whose step shows the change made, not what the tool said back ("file updated"). */
+const EDIT_TOOLS = new Set(["Edit", "MultiEdit", "Write"]);
+/** The changes of an Edit, MultiEdit or Write call, as pairs of old and new text. */
+function stepEdits(name, input) {
+  if (name === "Write") return [["", input.content || ""]];
+  const edits = name === "MultiEdit" ? input.edits || [] : [input];
+  return edits.map((e) => [e.old_string || "", e.new_string || ""]);
+}
+const textLines = (text) => (text ? text.replace(/\n$/, "").split("\n") : []);
+/** "+3 −1": how many lines a change adds and removes. */
+function stepCount(edits) {
+  let added = 0;
+  let removed = 0;
+  for (const [before, after] of edits) {
+    added += textLines(after).length;
+    removed += textLines(before).length;
+  }
+  return removed ? `+${added} −${removed}` : `+${added}`;
+}
+/** The change as Claude Code shows it: removed lines in red, added ones in green. */
+function stepDiff(name, input) {
+  const box = el("div", "cv-diff");
+  box.append(el("div", "cv-diff-file", input.file_path || ""));
+  for (const [before, after] of stepEdits(name, input)) {
+    const hunk = el("div", "cv-diff-hunk");
+    for (const line of textLines(before)) hunk.append(el("div", "del", `− ${line}`));
+    for (const line of textLines(after)) hunk.append(el("div", "add", `+ ${line}`));
+    box.append(hunk);
+  }
+  return box;
 }
 function stepLabel(name, input) {
   const file = input.file_path ? baseName(input.file_path) : "";
   if (name === "Bash") return input.description || input.command;
   if (name === "Read") return T("chat.step_read", { file });
-  if (name === "Write") return T("chat.step_write", { file });
-  if (name === "Edit") return T("chat.step_edit", { file });
+  if (name === "Write") return `${T("chat.step_write", { file })} · ${stepCount(stepEdits(name, input))}`;
+  if (name === "Edit" || name === "MultiEdit")
+    return `${T("chat.step_edit", { file })} · ${stepCount(stepEdits(name, input))}`;
   if (name === "Glob" || name === "Grep") return T("chat.step_search", { what: input.pattern || "" });
   if (name === "WebFetch" || name === "WebSearch") return T("chat.step_web", { what: input.url || input.query || "" });
   return name;
 }
 function stepDetail(name, input) {
   if (name === "Bash") return input.command;
-  if (name === "Write") return `${input.file_path}\n\n${input.content || ""}`;
-  if (name === "Edit") return `${input.file_path}\n\n− ${input.old_string}\n+ ${input.new_string}`;
+  if (EDIT_TOOLS.has(name)) return stepDiff(name, input);
   return JSON.stringify(input, null, 2);
 }
+/** A short change is shown open in its list of steps: it is what the user wants to see. */
+const DIFF_OPEN_MAX = 30;
+/** Whether a tool call launches a subagent (Claude Agent/Task, Antigravity invoke_subagent, Copilot/OpenCode task). */
+const SUBAGENT_TOOLS = new Set(["Agent", "Task", "Subagent", "invoke_subagent", "subagent", "task"]);
+function isSubagentTool(name, input) {
+  const n = String(name || "");
+  if (SUBAGENT_TOOLS.has(n) || /subagent/i.test(n)) return true;
+  return !!(input && typeof input === "object" && (input.subagent_type || input.Role || input.TypeName));
+}
+function subagentTitle(name, input) {
+  const obj = input && typeof input === "object" ? input : {};
+  const role = obj.Role || obj.subagent_type || obj.TypeName || "";
+  const rawDesc = obj.description || (obj.Prompt || obj.prompt || "").split("\n")[0] || "";
+  const desc = rawDesc.length > 72 ? `${rawDesc.slice(0, 72)}…` : rawDesc;
+  const base = role && desc ? `${role} · ${desc}` : role || desc || name;
+  return `🤖 ${base}`;
+}
+function subagentStep(c, cls, id, name, input) {
+  const obj = input && typeof input === "object" ? input : {};
+  const body = el("div", "cv-sub-body");
+  const promptText = obj.Prompt || obj.prompt || "";
+  if (promptText) {
+    const pd = el("details", "cv-sub-prompt");
+    const ps = el("summary", "", T("chat.subagent_prompt"));
+    ps.onclick = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      pd.open = !pd.open;
+    };
+    pd.append(ps, el("pre", "", promptText));
+    body.append(pd);
+  }
+  const subSteps = el("div", "cv-sub-steps");
+  const subOut = el("div", "cv-sub-out");
+  body.append(subSteps, subOut);
+  const baseLabel = subagentTitle(name, obj);
+  const step = chatStep(c, `${cls} cv-subagent`, baseLabel, body);
+  step.tool = name;
+  step.isSubagent = true;
+  step.subBase = baseLabel;
+  step.subSteps = subSteps;
+  step.subOut = subOut;
+  if (id) c.tools.set(id, step);
+  return step;
+}
+function subagentUpdateCount(parent) {
+  if (!parent?.isSubagent) return;
+  const n = parent.subSteps.querySelectorAll(":scope > .cv-step").length;
+  parent.querySelector(":scope > summary").textContent = n
+    ? `${parent.subBase} (${tn("chat.subagent_steps", n, { n })})`
+    : parent.subBase;
+}
+function subagentSetOut(c, parent, text) {
+  if (!parent?.subOut || !text) return;
+  if (!parent.subMd) {
+    parent.subMd = chatMarkdown(c);
+    parent.subOut.replaceChildren(parent.subMd.box);
+  }
+  parent.subMd.viewer.setMarkdown(text);
+}
+function claudeSubEvent(c, pid, ev) {
+  const parent = c.tools.get(pid);
+  if (!parent?.isSubagent) return;
+  if (ev.type === "assistant") {
+    for (const b of ev.message?.content || []) {
+      if (b.type === "tool_use") {
+        const child = el("details", "cv-step run");
+        const sum = el("summary", "", stepLabel(b.name, b.input || {}));
+        sum.onclick = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          child.open = !child.open;
+        };
+        child.append(sum);
+        const det = stepDetail(b.name, b.input || {});
+        if (det) child.append(typeof det === "string" ? el("pre", "", det) : det);
+        child.tool = b.name;
+        if (b.id) c.tools.set(b.id, child);
+        parent.subSteps.append(child);
+        subagentUpdateCount(parent);
+      } else if (b.type === "text" && b.text?.trim()) {
+        parent.subText = parent.subText ? `${parent.subText}\n\n${b.text}` : b.text;
+        subagentSetOut(c, parent, parent.subText);
+      }
+    }
+  } else if (ev.type === "user") {
+    for (const b of ev.message?.content || []) b.type === "tool_result" && chatToolResult(c, b);
+  }
+}
+/** A step for call `id` of tool `name`, its change open when short. */
+function stepFor(c, cls, id, name, input) {
+  if (isSubagentTool(name, input)) return subagentStep(c, cls, id, name, input);
+  const step = chatStep(c, cls, stepLabel(name, input), stepDetail(name, input));
+  step.tool = name;
+  if (id) c.tools.set(id, step);
+  if (EDIT_TOOLS.has(name) && step.querySelectorAll(".cv-diff-hunk > div").length <= DIFF_OPEN_MAX) step.open = true;
+  return step;
+}
 function chatTool(c, block) {
-  chatToolStep(c, block.id, stepLabel(block.name, block.input), stepDetail(block.name, block.input));
+  chatTextEnd(c);
+  stepFor(c, "run", block.id, block.name, block.input);
 }
 function chatToolResult(c, block) {
   const text = typeof block.content === "string" ? block.content : JSON.stringify(block.content, null, 2);
@@ -4993,7 +5626,10 @@ function stepButtons(c, step, title, detail, choices, onPick) {
   step.classList.add("ask");
   const card = el("div", "cv-approval");
   const text = el("div", "cv-approval-text");
-  text.append(el("span", "cv-approval-title", title));
+  const head = el("span", "cv-approval-title", title);
+  head.title = T("chat.approval_more");
+  head.onclick = () => card.classList.toggle("open");
+  text.append(head);
   if (detail) {
     // One line, cut; a click shows it whole.
     const code = el("code", "cv-approval-code", detail);
@@ -5002,9 +5638,10 @@ function stepButtons(c, step, title, detail, choices, onPick) {
     text.append(code);
   }
   const row = el("div", "cv-approval-actions");
-  for (const [label, value, primary] of [...choices].reverse()) {
+  for (const [label, value, primary, tip] of [...choices].reverse()) {
     const b = el("button", primary ? "cv-btn primary" : "cv-btn", label);
     b.type = "button";
+    if (tip) b.title = tip;
     b.onclick = () => {
       onPick(value);
       chatAnswered(c, step);
@@ -5019,6 +5656,10 @@ function stepButtons(c, step, title, detail, choices, onPick) {
   attention(c.t.key || c.key, c.t);
 }
 function chatAnswered(c, step) {
+  if (step.autoAllow) {
+    c.toolAsks?.delete(step.autoAllow);
+    step.autoAllow = null;
+  }
   step.card?.remove();
   step.card = null;
   step.classList.remove("ask");
@@ -5030,6 +5671,14 @@ function chatAnswered(c, step) {
 function chatPermission(c, id, name, input) {
   const tool = [...c.tools.entries()].reverse().find(([, s]) => s.classList.contains("run"))?.[1];
   const step = tool || chatStep(c, "run", stepLabel(name, input), stepDetail(name, input));
+  const respond = (allow) => {
+    const response = allow
+      ? { behavior: "allow", updatedInput: input }
+      : { behavior: "deny", message: "The user refused this action." };
+    chatSend(c, { type: "control_response", response: { subtype: "success", request_id: id, response } });
+    if (!allow) step.classList.add("no");
+  };
+  if (c.autoMode && state.yoloOk) return respond(true);
   step.querySelector("summary").dataset.ask = T("chat.waiting_short");
   const file = baseName(input.file_path || "");
   const title =
@@ -5039,15 +5688,19 @@ function chatPermission(c, id, name, input) {
         ? T("chat.approve_file", { file })
         : T("chat.approve_tool", { tool: name });
   const choices = [
-    [T("chat.allow"), true, true],
-    [T("chat.deny"), false, false],
+    [T("chat.allow"), "allow", true],
+    ...(state.yoloOk ? [[T("chat.auto_btn"), "auto", false, T("chat.auto_btn_tip")]] : []),
+    [T("chat.deny"), "deny", false],
   ];
-  stepButtons(c, step, title, stepDetail(name, input), choices, (allow) => {
-    const response = allow
-      ? { behavior: "allow", updatedInput: input }
-      : { behavior: "deny", message: "The user refused this action." };
-    chatSend(c, { type: "control_response", response: { subtype: "success", request_id: id, response } });
-    if (!allow) step.classList.add("no");
+  const autoAllow = () => {
+    respond(true);
+    chatAnswered(c, step);
+  };
+  step.autoAllow = autoAllow;
+  (c.toolAsks ||= new Set()).add(autoAllow);
+  stepButtons(c, step, title, stepDetail(name, input), choices, (pick) => {
+    respond(pick !== "deny");
+    if (pick === "auto") void chatSetAuto(c, true);
   });
 }
 /** A piece of the answer, as markdown: Toast UI's viewer (it cleans the HTML out), redrawn at
@@ -5060,15 +5713,54 @@ function chatMarkdown(c) {
     usageStatistics: false,
     theme: isDark() ? "dark" : "light",
     initialValue: "",
+    customHTMLRenderer: {
+      link(node, { entering }) {
+        if (!entering) return { type: "closeTag", tagName: "a" };
+        // DOMPurify drops `file://` hrefs; stripping the scheme keeps local paths safe and clickable.
+        const href = (node.destination || "").replace(/^file:\/\//i, "");
+        return { type: "openTag", tagName: "a", attributes: { href, ...(node.title ? { title: node.title } : {}) } };
+      },
+    },
   });
-  // A link opens in the browser: followed in place, it would replace Odesk's own page.
+  // A link opens in the browser, a file in its usual app: followed in place, it would replace
+  // Odesk's own page.
   box.addEventListener("click", (e) => {
     const a = e.target.closest("a[href]");
     if (!a) return;
     e.preventDefault();
-    if (/^https?:/i.test(a.href)) openUrl(a.href, c.cwd).catch(() => {});
+    chatOpenLink(c, a.getAttribute("href") || "");
   });
   return { box, viewer, src: "", timer: 0 };
+}
+/** A file a link of an answer points to, as a path: "file:///x", "/x", "x" (in the conversation's
+ * folder), without the line it may name ("app.js:12", "app.js#L12"). */
+function linkPath(href) {
+  let path = href.replace(/^file:\/\//i, "");
+  try {
+    path = decodeURI(path);
+  } catch {
+    /* kept as written */
+  }
+  return path.replace(/#.*$/, "").replace(/:\d+(:\d+)?$/, "");
+}
+/** A link of an answer: a site in the browser; a file of the conversation's folders opened as
+ * from the Files panel (an image in Odesk, a script shown in its folder); nothing outside them. */
+async function chatOpenLink(c, href) {
+  if (/^https?:/i.test(href)) return openUrl(href, c.cwd).catch(() => {});
+  // Another scheme (mailto:, vscode:…) is not followed; "app.js:12" is a file and its line.
+  if (!href || href.startsWith("#") || /^(?!file:)[a-z][a-z0-9+-]*:(?!\d)/i.test(href)) return;
+  const path = linkPath(href);
+  const { main, roots } = await filesRoots();
+  const all = [...new Set([c.cwd, main, ...roots].filter(Boolean))].map((r) => r.replace(/\/+$/, ""));
+  const root = path.startsWith("/") ? all.find((r) => path.startsWith(`${r}/`)) : all[0];
+  if (!root) return toast(T("chat.link_outside"), true);
+  const relPath = path.startsWith("/") ? path.slice(root.length + 1) : path.replace(/^\.\//, "");
+  const name = baseName(relPath);
+  if (/\.(png|jpe?g|gif|webp|svg)$/i.test(name)) {
+    setFilesDock(true);
+    return previewWorkspaceImage({ root, relPath, name });
+  }
+  openWorkspaceFileExternally({ root, relPath });
 }
 function chatRender(c, piece, now) {
   clearTimeout(piece.timer);
@@ -5079,10 +5771,29 @@ function chatRender(c, piece, now) {
     if (stick) c.log.scrollTop = c.log.scrollHeight;
   };
   if (now) draw();
-  else piece.timer = setTimeout(draw, 150);
+  else if (c.log.clientHeight) piece.timer = setTimeout(draw, 250);
 }
 /** Code blocks that read as commands: a shell's, or with no language said. */
 const SHELL_LANGS = new Set(["", "bash", "sh", "shell", "zsh", "console", "shellsession"]);
+/** A block of a diff: said so, or unnamed but made of hunks ("@@ -1,3 +1,4 @@"). */
+const isDiffBlock = (lang, text) => lang === "diff" || lang === "patch" || (!lang && /^@@ .* @@/m.test(text));
+const DIFF_LINE = [
+  [/^(\+\+\+|---) /, "cv-dl-file"],
+  [/^@@/, "cv-dl-hunk"],
+  [/^\+/, "cv-dl-add"],
+  [/^-/, "cv-dl-del"],
+];
+/** Each line of a diff coloured as in a terminal; the text stays the same (Copy gives it whole). */
+function colorDiff(code) {
+  const lines = code.textContent.split("\n");
+  code.replaceChildren(
+    ...lines.map((line, i) => {
+      const cls = DIFF_LINE.find(([re]) => re.test(line))?.[1];
+      const text = i < lines.length - 1 ? `${line}\n` : line;
+      return cls ? el("span", cls, text) : document.createTextNode(text);
+    }),
+  );
+}
 /** Copy and, for a command, Run in a terminal (asked first, as from the terminal's menu) on each
  * code block of an answer; added again after each redraw of the markdown. */
 function chatCodeTools(box) {
@@ -5090,12 +5801,17 @@ function chatCodeTools(box) {
     if (pre.querySelector(".cv-code-tools")) continue;
     const code = () => (pre.querySelector("code") || pre).textContent;
     const lang = (pre.className.match(/lang-([\w-]+)/)?.[1] || "").toLowerCase();
+    const codeEl = pre.querySelector("code") || pre;
+    if (isDiffBlock(lang, codeEl.textContent)) {
+      colorDiff(codeEl);
+      pre.classList.add("cv-diff-block");
+    }
     const tools = el("div", "cv-code-tools");
     const copy = el("button", "", T("term.copy"));
     copy.type = "button";
     copy.onclick = () => copyText(code());
     tools.append(copy);
-    if (SHELL_LANGS.has(lang)) {
+    if (SHELL_LANGS.has(lang) && !pre.classList.contains("cv-diff-block")) {
       const run = el("button", "", `▶ ${T("term.run")}`);
       run.type = "button";
       run.onclick = () => runSelection(code());
@@ -5121,19 +5837,41 @@ function chatContextMenu(e) {
   );
 }
 /* ---- What every agent's answer is drawn with, whatever its protocol (CHAT_PROTOCOLS). */
-/** What the model thought before answering (a summary of it, as the agent gives it): a folded
- * line above the answer, open or left out as Settings → Chat says. */
+/** What the model thought before answering (a summary of it, as the agent gives it): an entry of
+ * the steps around it, open or left out as Settings → Chat says. Thoughts in a row are one entry. */
 function chatThought(c, delta) {
   const how = state.prefs.chatThinking || "folded";
   if (how === "off" || !delta) return;
   if (!c.thought) {
     chatTextEnd(c);
-    const box = el("details", "cv-thought");
-    box.open = how === "open";
-    box.append(el("summary", "", `💭 ${T("chat.thought_now")}`), el("div", "cv-thought-text"));
-    c.thought = chatAdd(c, chatTurn(c), box);
+    c.thought = chatThoughtBox(c, how === "open");
+    c.thought.firstChild.textContent = `💭 ${T("chat.thought_now")}`;
+    chatStepsCount(c.steps);
   }
   c.thought.lastChild.textContent += delta;
+}
+/** The thought entry at the end of the current steps, in the order things happened: the one
+ * before it when nothing came in between, else a new one. */
+function chatThoughtBox(c, open) {
+  const steps = chatSteps(c);
+  const list = steps.querySelector(".cv-steps-list");
+  const last = list.lastElementChild;
+  if (last?.classList.contains("cv-thought")) {
+    last.lastChild.textContent += "\n\n";
+    return last;
+  }
+  const box = el("details", "cv-thought");
+  box.open = open;
+  if (open) steps.open = true;
+  const sum = el("summary", "", `💭 ${T("chat.thought")}`);
+  // Toggled here, as a step's: WebKitGTK also closed the list around it.
+  sum.onclick = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    box.open = !box.open;
+  };
+  box.append(sum, el("div", "cv-thought-text"));
+  return chatAdd(c, list, box);
 }
 function chatThoughtEnd(c) {
   if (!c.thought) return;
@@ -5144,7 +5882,7 @@ function chatThoughtEnd(c) {
 function chatText(c, delta) {
   chatThoughtEnd(c);
   if (!c.text) {
-    c.steps = null;
+    chatStepsEnd(c);
     c.text = chatMarkdown(c);
     chatAdd(c, chatTurn(c), c.text.box);
     chatTail(c);
@@ -5168,14 +5906,20 @@ function chatToolStep(c, id, label, detail) {
 function chatToolDone(c, id, ok, output) {
   const step = c.tools.get(id);
   if (!step) return;
-  if (output) {
-    let pre = step.querySelector("pre");
+  if (step.isSubagent) {
+    if (output) subagentSetOut(c, step, output);
+    for (const child of step.subSteps.querySelectorAll(".cv-step.run")) child.classList.replace("run", "ok");
+  } else if (output && !(ok && (EDIT_TOOLS.has(step.tool) || step.hasDiff))) {
+    // A change that went through: its diff says it all, "The file was updated" adds nothing.
+    let pre = step.querySelector(":scope > pre");
     if (!pre) pre = step.appendChild(el("pre", ""));
-    pre.textContent += `\n\n→ ${output.length > 4000 ? `${output.slice(0, 4000)}…` : output}`;
+    const text = output.length > 4000 ? `${output.slice(0, 4000)}…` : output;
+    pre.textContent += pre.textContent ? `\n\n→ ${text}` : `→ ${text}`;
   }
   step.classList.remove("run", "ask");
   step.classList.add(ok ? "ok" : "err");
-  chatStepsCount(step.closest(".cv-steps"));
+  const group = step.closest(".cv-steps");
+  if (group) chatStepsCount(group);
 }
 /** The answer is over: the box is free again, its steps done; rings when not on screen. */
 function chatTurnDone(c, title = "") {
@@ -5234,24 +5978,38 @@ function claudeControl(c, request) {
   });
 }
 function claudeAnswer(c, r) {
-  if (r.request_id === "init") return claudeModels(c, r.response?.models);
+  if (r.request_id === "init") {
+    chatReady(c);
+    return claudeModels(c, r.response?.models);
+  }
   const done = c.claudeAsks?.get(r.request_id);
   c.claudeAsks?.delete(r.request_id);
   done?.(r);
 }
-/** A whole message of Claude's: its tools; and the text of a slash command (/usage, /context…),
- * which Claude writes at once, never streamed: kept as it lays it out, in a block. */
+/** A whole message of Claude's: its tools; and the text of a slash command (/context, /cost…),
+ * shown in a dismissible popover above the box instead of cluttering the conversation. */
 function claudeMessage(c, message) {
   for (const b of message.content || []) {
     if (b.type === "tool_use") chatTool(c, b);
     else if (b.type === "text" && message.model === "<synthetic>" && b.text) {
-      chatText(c, `\`\`\`text\n${b.text.replace(/`{3,}/g, "´´´")}\n\`\`\``);
-      chatTextEnd(c);
+      const title = c.ephemeralCmd ? `/${c.ephemeralCmd}` : c.agentName;
+      c.ephemeralCmd = null;
+      chatInfoShow(c, title, el("pre", "cv-info-pre", b.text));
+      chatLoginLost(c, b.text);
     }
   }
 }
 function claudeLine(c, ev) {
+  if (ev.parent_tool_use_id) return claudeSubEvent(c, ev.parent_tool_use_id, ev);
   if (ev.type === "system" && ev.subtype === "init") {
+    chatReady(c);
+    if (ev.session_id) c.sessionId = ev.session_id;
+    const rawCmds = [...(ev.slash_commands || []), ...(ev.skills || [])];
+    if (rawCmds.length) {
+      c.agentCmds = rawCmds.map((x) =>
+        typeof x === "string" ? { name: x, desc: "", hint: "" } : { name: x.name, desc: x.description || "", hint: "" },
+      );
+    }
     // The model in use: its name in the list when Claude gave one, else as it says it.
     const known = (c.claudeModels || []).find((m) => m.value === c.opts.model.current);
     if (!known || (known.resolvedModel && known.resolvedModel !== ev.model)) c.opts.model.current = ev.model;
@@ -5263,8 +6021,51 @@ function claudeLine(c, ev) {
     for (const b of ev.message.content || []) b.type === "tool_result" && chatToolResult(c, b);
   else if (ev.type === "control_request" && ev.request.subtype === "can_use_tool")
     chatPermission(c, ev.request_id, ev.request.tool_name, ev.request.input);
-  else if (ev.type === "result")
+  else if (ev.type === "result") {
+    c.ephemeralCmd = null;
     chatTurnDone(c, T("chat.done", { turns: ev.num_turns, cost: (ev.total_cost_usd || 0).toFixed(3) }));
+    if (ev.is_error) chatLoginLost(c, ev.result);
+  }
+}
+/* ---- The agent's login lost (expired, revoked, never made): the chat cannot log in (Claude's
+   /login needs its own screen, ACP's authenticate is not let through), a terminal on this
+   machine can. Odesk only types the agent's own sign-in command there, in sight. */
+const LOGIN_LOST =
+  /failed to authenticate|oauth (session|token) (has )?expired|please run \/login|not logged in|log ?in again|invalid api key|authentication required|unauthori[sz]ed/i;
+/** Each agent's own sign-in, run on this machine (its login then reaches the sessions). */
+const LOGIN_COMMAND = {
+  claude: "claude auth login",
+  copilot: "copilot login",
+  agy: "agy login",
+  opencode: "opencode auth login",
+};
+/** `error` (a text or an Error) says the agent is not logged in: a card offers to sign in again,
+ * then to restart; once per chat until it restarts. Said in words: ACP's -32000 is any error. */
+function chatLoginLost(c, error) {
+  const text = typeof error === "string" ? error : error?.message || "";
+  if (!LOGIN_LOST.test(text) || c.loginCard?.isConnected) return false;
+  const cmd = LOGIN_COMMAND[c.agent];
+  const card = el("div", "cv-login");
+  card.append(el("span", "", T(cmd ? "chat.login_lost" : "chat.login_lost_manual", { agent: c.agentName })));
+  const row = el("div", "cv-login-actions");
+  if (cmd) {
+    const login = el("button", "cv-btn primary", T("chat.login_again"));
+    login.type = "button";
+    login.title = cmd;
+    login.onclick = () => {
+      openBpTerm(termDir(), cmd);
+      login.classList.remove("primary");
+      again.classList.add("primary");
+    };
+    row.append(login);
+  }
+  const again = el("button", "cv-btn", T("chat.restart"));
+  again.type = "button";
+  again.onclick = () => relaunch();
+  row.append(again);
+  card.append(row);
+  c.loginCard = chatAdd(c, c.col, card);
+  return true;
 }
 /* ---- Each agent's JSON lines (odev ai --structured, chat.rs filters what the page sends). */
 const claudeProto = {
@@ -5321,6 +6122,7 @@ async function acpStart(c, run) {
     let session;
     if (run.session && c.acp.caps.loadSession) {
       // The agent replays the conversation as updates before it answers.
+      chatBootDetail(c, T("chat.boot_loading_history"));
       c.acp.replaying = true;
       session = await acpRequest(c, "session/load", { sessionId: run.session.id, cwd, mcpServers: [] });
       c.acp.replaying = false;
@@ -5329,24 +6131,27 @@ async function acpStart(c, run) {
       c.turn = c.steps = c.text = null;
       chatAdd(c, c.col, el("div", "cv-resumed", T("chat.resumed")));
     } else {
+      chatBootDetail(c, T("chat.boot_opening_session", { agent: c.agentName }));
       session = await acpRequest(c, "session/new", { cwd, mcpServers: [] });
       c.acp.sessionId = session.sessionId;
     }
-    acpOptions(c, session?.configOptions, session?.models);
+    acpOptions(c, session?.configOptions, session?.models, session?.modes);
     // The model asked in New conversation: ACP agents take it from the app, not at their start.
     const asked = c.runModel && c.opts.model.list.find((x) => x.value === c.runModel || x.label === c.runModel);
     if (asked && asked.value !== c.opts.model.current) await chatChoose(c, "model", asked.value);
+    chatReady(c);
   } catch (e) {
     c.acp.replaying = false;
+    chatStartGone(c);
     chatBusy(c, false);
-    chatAdd(c, c.col, el("div", "cv-err", T("chat.acp_failed", { agent: c.agentName, error: e.message || e })));
+    if (!chatLoginLost(c, e))
+      chatAdd(c, c.col, el("div", "cv-err", T("chat.acp_failed", { agent: c.agentName, error: e.message || e })));
     return;
   }
   for (const send of c.acp.queue.splice(0)) send();
 }
-/** The session's model and thinking level, from its config options (Copilot also says its
- * model apart, OpenCode only there). */
-function acpOptions(c, options, models) {
+/** The session's model, thinking level and modes, from config options or session.modes. */
+function acpOptions(c, options, models, modes) {
   const opt = (cat) => (options || []).find((o) => o.category === cat && Array.isArray(o.options));
   const seen = new Set();
   const list = (o) =>
@@ -5355,12 +6160,22 @@ function acpOptions(c, options, models) {
       .map((x) => ({ value: x.value, label: x.name || x.value, hint: x.description || "" }));
   const model = opt("model");
   const effort = opt("thought_level");
+  const modeOpt = opt("mode");
   c.acp.optionIds = { model: model?.id, effort: effort?.id };
   if (model) c.opts.model = { current: model.currentValue, list: list(model) };
   else if (models?.currentModelId) c.opts.model.current = models.currentModelId;
   c.opts.effort = effort
     ? { current: effort.currentValue, list: list(effort).map((x) => ({ ...x, label: effortName(x.value) })) }
     : { current: "", list: [] };
+  if (modeOpt) {
+    c.acp.modeConfigId = modeOpt.id;
+    c.acp.modes = list(modeOpt);
+    if (!c.autoMode && modeOpt.currentValue) c.mode = modeOpt.currentValue;
+  } else if (Array.isArray(modes?.availableModes) && modes.availableModes.length) {
+    c.acp.modeConfigId = null;
+    c.acp.modes = modes.availableModes.map((m) => ({ value: m.id, label: m.name || m.id, hint: m.description || "" }));
+    if (!c.autoMode && modes.currentModeId) c.mode = modes.currentModeId;
+  }
   chatChips(c);
 }
 async function acpChoose(c, kind, value) {
@@ -5378,10 +6193,14 @@ function acpSend(c, text, images) {
         ...images.map((img) => ({ type: "image", mimeType: img.type, data: img.data })),
       ],
     })
-      .then((r) => chatTurnDone(c, r?.stopReason === "cancelled" ? T("chat.stopped") : ""))
+      .then((r) => {
+        c.ephemeralCmd = null;
+        chatTurnDone(c, r?.stopReason === "cancelled" ? T("chat.stopped") : "");
+      })
       .catch((e) => {
+        c.ephemeralCmd = null;
         chatTurnDone(c);
-        chatAdd(c, c.col, el("div", "cv-err", String(e.message || e)));
+        if (!chatLoginLost(c, e)) chatAdd(c, c.col, el("div", "cv-err", String(e.message || e)));
       });
   if (c.acp.sessionId) return go();
   c.acp.queue.push(go);
@@ -5389,21 +6208,106 @@ function acpSend(c, text, images) {
 /** A step's text in ACP: its title, else its kind; its input as detail. */
 function acpTool(c, call) {
   if (c.tools.has(call.toolCallId)) return c.tools.get(call.toolCallId);
+  const name = call.title || call.kind || "…";
+  if (isSubagentTool(name, call.rawInput)) return subagentStep(c, "run", call.toolCallId, name, call.rawInput);
   const where = (call.locations || []).map((l) => l.path).join("\n");
   const detail = call.rawInput ? JSON.stringify(call.rawInput, null, 2) : where;
-  return chatToolStep(c, call.toolCallId, call.title || call.kind || "…", detail);
+  return chatToolStep(c, call.toolCallId, name, detail);
 }
+const acpDiffs = (content) =>
+  (Array.isArray(content) ? content : [content]).filter((b) => b?.type === "diff" && (b.oldText || b.newText));
 const acpText = (content) =>
   (Array.isArray(content) ? content : [content])
-    .map((b) => b?.content?.text ?? b?.text ?? (b?.type === "diff" ? `${b.path}\n${b.newText}` : ""))
+    .filter((b) => b?.type !== "diff")
+    .map((b) => b?.content?.text ?? b?.text ?? "")
     .filter(Boolean)
     .join("\n");
+/** Render ACP diff blocks (`{ type: "diff", path, oldText, newText }`) with the same red/green diff view as Claude. */
+function acpApplyDiffs(step, diffs) {
+  if (!diffs.length || step.isSubagent) return;
+  const edits = diffs.map((d) => [d.oldText || "", d.newText || ""]);
+  const box = el("div", "cv-diff");
+  for (const d of diffs) {
+    box.append(el("div", "cv-diff-file", d.path || ""));
+    const hunk = el("div", "cv-diff-hunk");
+    for (const line of textLines(d.oldText || "")) hunk.append(el("div", "del", `− ${line}`));
+    for (const line of textLines(d.newText || "")) hunk.append(el("div", "add", `+ ${line}`));
+    box.append(hunk);
+  }
+  step.querySelector(":scope > .cv-diff")?.remove();
+  step.querySelector(":scope > pre")?.remove();
+  step.append(box);
+  step.hasDiff = true;
+  const name = baseName(diffs[0].path || "");
+  if (name) {
+    const label = diffs[0].oldText ? T("chat.step_edit", { file: name }) : T("chat.step_write", { file: name });
+    step.querySelector(":scope > summary").textContent = `${label} · ${stepCount(edits)}`;
+  }
+  if (box.querySelectorAll(".cv-diff-hunk > div").length <= DIFF_OPEN_MAX) step.open = true;
+}
+/** Live ACP task checklist (`sessionUpdate: "plan"`), updated in place inside the current turn. */
+function acpPlan(c, entries) {
+  if (!Array.isArray(entries) || !entries.length) return;
+  if (!c.plan?.isConnected) {
+    const box = el("details", "cv-plan");
+    box.open = true;
+    box.append(el("summary", ""), el("ul", "cv-plan-list"));
+    c.plan = chatAdd(c, chatTurn(c), box);
+    chatTail(c);
+  }
+  const done = entries.filter((e) => e.status === "completed").length;
+  c.plan.querySelector("summary").textContent = `📋 ${T("chat.plan_head", { done, total: entries.length })}`;
+  c.plan
+    .querySelector(".cv-plan-list")
+    .replaceChildren(...entries.map((e) => el("li", `cv-plan-item ${e.status || "pending"}`, e.content || "")));
+}
+/** Apply live updates to an existing or newly arrived ACP tool call (title, input, diffs, status). */
+function acpToolApply(c, u) {
+  const step = acpTool(c, u);
+  if (u.title && !step.isSubagent && !step.hasDiff) step.querySelector(":scope > summary").textContent = u.title;
+  if (u.rawInput && !step.isSubagent && !step.hasDiff && !step.querySelector(":scope > pre")) {
+    step.append(el("pre", "", JSON.stringify(u.rawInput, null, 2)));
+  }
+  const diffs = acpDiffs(u.content);
+  if (diffs.length) acpApplyDiffs(step, diffs);
+  if (u.status === "completed" || u.status === "failed") {
+    chatToolDone(c, u.toolCallId, u.status === "completed", acpText(u.content));
+  }
+}
 function acpUpdate(c, u) {
   const kind = u.sessionUpdate;
+  if (kind === "available_commands_update" && Array.isArray(u.availableCommands)) {
+    c.agentCmds = u.availableCommands.map((x) => ({
+      name: x.name,
+      desc: x.description || "",
+      hint: x.input?.hint || "",
+    }));
+    return;
+  }
+  if (kind === "plan") return acpPlan(c, u.entries);
+  if (kind === "current_mode_update" && u.currentModeId) {
+    c.mode = u.currentModeId;
+    c.autoMode = ACP_YOLO_MODES.has(String(u.currentModeId).toLowerCase());
+    return chatAutoChip(c);
+  }
+  if (kind === "usage_update" && u.size) {
+    c.acpUsage = { used: u.used || 0, size: u.size, cost: u.cost };
+    return;
+  }
   if (kind === "agent_thought_chunk") return chatThought(c, u.content?.text);
   chatThoughtEnd(c);
-  if (kind === "agent_message_chunk" && u.content?.type === "text") chatText(c, u.content.text);
-  else if (kind === "user_message_chunk" && c.acp.replaying && u.content?.type === "text") {
+  if (kind === "agent_message_chunk" && u.content?.type === "text") {
+    if (c.ephemeralCmd) {
+      c.ephemeralBuf = (c.ephemeralBuf || "") + u.content.text;
+      if (!c.ephemeralMd) {
+        c.ephemeralMd = chatMarkdown(c);
+        chatInfoShow(c, `/${c.ephemeralCmd}`, c.ephemeralMd.box);
+      }
+      c.ephemeralMd.viewer.setMarkdown(c.ephemeralBuf);
+      return;
+    }
+    chatText(c, u.content.text);
+  } else if (kind === "user_message_chunk" && c.acp.replaying && u.content?.type === "text") {
     // A past message of the user, replayed by session/load.
     chatTextEnd(c);
     if (!c.acp.me) {
@@ -5412,15 +6316,10 @@ function acpUpdate(c, u) {
     }
     c.acp.me.textContent += u.content.text;
     return;
-  } else if (kind === "tool_call") {
-    acpTool(c, u);
-    if (u.status === "completed" || u.status === "failed")
-      chatToolDone(c, u.toolCallId, u.status === "completed", acpText(u.content));
-  } else if (kind === "config_option_update") acpOptions(c, u.configOptions);
-  else if (kind === "tool_call_update") {
-    if (!c.tools.has(u.toolCallId)) acpTool(c, u);
-    if (u.status === "completed" || u.status === "failed")
-      chatToolDone(c, u.toolCallId, u.status === "completed", acpText(u.content));
+  } else if (kind === "tool_call" || kind === "tool_call_update") {
+    acpToolApply(c, u);
+  } else if (kind === "config_option_update") {
+    acpOptions(c, u.configOptions);
   }
   c.acp.me = null;
 }
@@ -5432,19 +6331,38 @@ const ACP_KIND = {
 };
 function acpPermission(c, id, params) {
   const step = acpTool(c, params.toolCall || { toolCallId: `ask-${id}` });
+  const options = params.options || [];
+  const allowOpt = options.find((o) => o.kind === "allow_once") || options.find((o) => o.kind === "allow_always");
+  const pickOption = (optionId) => {
+    c.acp.asks.delete(id);
+    const kind = options.find((o) => o.optionId === optionId)?.kind || "";
+    if (kind.startsWith("reject")) step.classList.add("no");
+    acpReply(c, id, { result: { outcome: { outcome: "selected", optionId } } });
+  };
+  if (c.autoMode && state.yoloOk && allowOpt) return pickOption(allowOpt.optionId);
   step.querySelector("summary").dataset.ask = T("chat.waiting_short");
   c.acp.asks.set(id, step);
-  const choices = (params.options || []).map((o) => [
+  const choices = options.map((o) => [
     ACP_KIND[o.kind] ? T(ACP_KIND[o.kind]) : o.name,
     o.optionId,
     o.kind === "allow_once",
   ]);
-  const title = T("chat.approve_tool", { tool: params.toolCall?.title || c.agentName });
-  stepButtons(c, step, title, step.querySelector("pre")?.textContent || "", choices, (optionId) => {
-    c.acp.asks.delete(id);
-    const kind = params.options.find((o) => o.optionId === optionId)?.kind || "";
-    if (kind.startsWith("reject")) step.classList.add("no");
-    acpReply(c, id, { result: { outcome: { outcome: "selected", optionId } } });
+  if (state.yoloOk && allowOpt) choices.push([T("chat.auto_btn"), "__auto__", false, T("chat.auto_btn_tip")]);
+  const rawTitle = (params.toolCall?.title || c.agentName).replace(/\s+/g, " ").trim();
+  const title = T("chat.approve_tool", { tool: rawTitle });
+  if (allowOpt) {
+    const autoAllow = () => {
+      pickOption(allowOpt.optionId);
+      chatAnswered(c, step);
+    };
+    step.autoAllow = autoAllow;
+    (c.toolAsks ||= new Set()).add(autoAllow);
+  }
+  stepButtons(c, step, title, step.querySelector("pre")?.textContent || "", choices, (value) => {
+    if (value === "__auto__" && allowOpt) {
+      pickOption(allowOpt.optionId);
+      void chatSetAuto(c, true);
+    } else pickOption(value);
   });
 }
 function acpLine(c, msg) {
@@ -5486,16 +6404,23 @@ function chatLog(c, text) {
     c.logBox.append(el("summary", "", T("chat.odev_log")), el("pre", ""));
     c.col.prepend(c.logBox);
   }
-  c.logBox.querySelector("pre").textContent += `${text.replace(/\x1b\[[0-9;]*m/g, "")}\n`; // eslint-disable-line no-control-regex
+  const clean = text.replace(/\x1b\[[0-9;]*m/g, ""); // eslint-disable-line no-control-regex
+  c.logBox.querySelector("pre").textContent += `${clean}\n`;
+  // Show odev's live progress line (PostgreSQL, sandbox, skills…) inside the boot card while starting.
+  const line = clean.replace(/^\[[i+*!-]\]\s*/i, "").trim();
+  if (c.boot && line && !/^[-\\|/\u2800-\u28ff]+$/.test(line)) chatBootDetail(c, line);
 }
 /** Who answers in `c`, and the model asked at the start (New conversation), until the agent
  * says the one it uses. */
 function chatSetup(c, key, run) {
   const agent = agentOf(key) || run.draft?.cli || "claude";
   c.agentName = AGENT_LABEL[agent] || agent;
+  c.agent = agent;
   c.proto = CHAT_PROTOCOLS[chatProtocolOf(agent)];
   c.runModel = run.draft?.model || "";
   c.opts.model.current = c.runModel;
+  c.autoMode = !!(state.yoloOk && run.draft?.yolo);
+  c.mode = c.autoMode ? "auto" : c.proto === claudeProto ? "acceptEdits" : "default";
   chatChips(c);
   return agent;
 }
@@ -5510,15 +6435,87 @@ function chatEarly(key, t, cur, cwd) {
   c.early = true;
   chats.set(key, c);
   c.input.disabled = c.go.disabled = true;
-  c.startLine = el("div", "cv-working", `✶ ${T("term.checking")}`);
-  c.replayed = Promise.resolve(cur.session ? c.proto.replay?.(c, cur.session.id) : null).then(() =>
-    chatAdd(c, c.col, c.startLine),
+  chatBoot(c, !cur.draft?.preScan && state.prefs.scanMode !== "off");
+  chatBootStep(c, c.boot.steps[0]);
+  c.replayed = Promise.resolve(cur.session ? c.proto.replay?.(c, cur.session.id) : null).then(
+    () => c.startLine && chatAdd(c, c.col, c.startLine),
   );
   return c;
 }
-function chatStartLine(key, text) {
+/** Getting a conversation ready takes from a few seconds to a minute: one card that names its
+ * steps, ticks those done and fills a bar, rather than lines that come and go. Folders already
+ * checked in New conversation are not a step: they are not checked again. */
+function chatBoot(c, scan = true) {
+  if (c.boot) return c.boot;
+  const card = el("div", "cv-boot");
+  card.setAttribute("role", "status");
+  const title = el("span", "cv-boot-title", T("chat.boot_title"));
+  const secs = el("span", "cv-boot-secs");
+  const head = el("div", "cv-boot-head");
+  head.append(title, secs);
+  const bar = el("div", "cv-boot-bar");
+  bar.append(el("span"));
+  const list = el("ol", "cv-boot-steps");
+  const detail = el("div", "cv-boot-detail");
+  card.append(head, bar, list, detail);
+  const since = Date.now();
+  const tick = () => (secs.textContent = T("chat.boot_secs", { s: Math.round((Date.now() - since) / 1000) }));
+  tick();
+  c.startTimer = setInterval(tick, 1000);
+  c.boot = { card, title, bar, list, detail, steps: scan ? ["scan", "space", "agent"] : ["space", "agent"], step: "" };
+  c.startLine = card;
+  return c.boot;
+}
+function chatBootDetail(c, text) {
+  if (c.boot?.detail) c.boot.detail.textContent = text;
+}
+/** Step `name` under way (`done`: all done): those before it ticked, the bar halfway through it.
+ * A scan the card left out, because New conversation had done it, comes back if it runs after all. */
+function chatBootStep(c, name) {
+  const b = chatBoot(c);
+  if (name === "scan" && !b.steps.includes(name)) b.steps.unshift(name);
+  const n = b.steps.length;
+  const i = name === "done" ? n : b.steps.indexOf(name);
+  b.step = name;
+  b.list.replaceChildren(
+    ...b.steps.map((k, j) =>
+      el("li", j < i ? "done" : j === i ? "now" : "", T(`chat.boot_${k}`, { agent: c.agentName })),
+    ),
+  );
+  b.bar.style.setProperty("--p", `${i >= n ? 100 : Math.round(((i + 0.5) / n) * 100)}%`);
+}
+/** odev is starting the agent itself: the last step, until it first answers. */
+function chatStarting(c) {
+  chatBootStep(c, "agent");
+  if (!c.startLine.isConnected) chatAdd(c, c.col, c.startLine);
+}
+/** The agent answered: the card says so for a moment, then goes. */
+function chatReady(c) {
+  const b = c.boot;
+  if (b?.step !== "agent") return;
+  clearInterval(c.startTimer);
+  chatBootStep(c, "done");
+  b.card.classList.add("ready");
+  b.detail.textContent = "";
+  b.title.textContent = `✓ ${T("chat.ready", { agent: c.agentName })}`;
+  c.boot = c.startLine = null;
+  renderTabs();
+  setTimeout(() => b.card.remove(), 4000);
+}
+function chatStartGone(c) {
+  clearInterval(c.startTimer);
+  c.startLine?.remove();
+  c.boot = c.startLine = null;
+  renderTabs();
+}
+function chatScanning(key) {
   const c = chats.get(key);
-  if (c?.early && c.startLine) c.startLine.textContent = `✶ ${text}`;
+  if (c?.early && c.boot) chatBootStep(c, "scan");
+}
+/** The folders are checked: odev prepares the agent's space. */
+function chatSpacing(key) {
+  const c = chats.get(key);
+  if (c?.early && c.boot) chatBootStep(c, "space");
 }
 /** The early chat goes when the start stops short (scan cancelled, odev failing): what happened
  * is written in the terminal under it. */
@@ -5526,6 +6523,7 @@ function chatDropEarly(key) {
   const c = chats.get(key);
   if (!c?.early) return;
   clearInterval(c.followTimer);
+  chatStartGone(c);
   c.root.remove();
   chats.delete(key);
 }
@@ -5544,8 +6542,8 @@ async function chatStart(key, t, run, cwd, scannedDirs) {
   c.unlisten = [
     await listen(`chat-line-${c.id}`, (e) => chatLine(c, e.payload)),
     await listen(`chat-log-${c.id}`, (e) => chatLog(c, e.payload)),
-    await listen(`chat-exit-${c.id}`, () => {
-      chatEnded(c);
+    await listen(`chat-exit-${c.id}`, (e) => {
+      chatEnded(c, e.payload);
       t.alive = false;
       t.exited = true;
       renderList();
@@ -5556,9 +6554,12 @@ async function chatStart(key, t, run, cwd, scannedDirs) {
   if (c.early) await c.replayed;
   else if (run.session) await c.proto.replay?.(c, run.session.id);
   c.early = false;
-  c.startLine?.remove();
   c.input.disabled = c.go.disabled = false;
-  const line = await chatSpawn(c, quiet, agent, cwd, force, scannedDirs);
+  chatStarting(c);
+  const line = await chatSpawn(c, quiet, agent, cwd, force, scannedDirs).catch((e) => {
+    chatStartGone(c);
+    throw e;
+  });
   const started = c.proto.start(c, run);
   if (prompt) chatUser(c, prompt);
   await started;
@@ -5604,7 +6605,7 @@ const FOLLOW_EVERY_MS = 2000;
 async function chatFollow(key, t, cur, cwd) {
   const c = chats.get(key)?.early ? chats.get(key) : chatEarly(key, t, cur, cwd);
   await c.replayed;
-  c.startLine?.remove();
+  chatStartGone(c);
   c.input.placeholder = T("chat.elsewhere_ph");
   const here = el("button", "cv-btn", T("chat.continue_here"));
   here.type = "button";
@@ -5677,6 +6678,7 @@ async function chatOlder(c) {
   } finally {
     Object.assign(c, live);
   }
+  c.atEnd = false;
   const height = c.log.scrollHeight;
   c.more.after(...col.childNodes);
   c.log.scrollTop += c.log.scrollHeight - height;
@@ -5696,7 +6698,9 @@ function chatDrawPast(c, messages) {
       continue;
     }
     for (const b of msg.blocks) {
-      if (b.tool) chatStep(c, "ok", historyLabel(b.tool, b.summary), b.summary);
+      if (b.tool) chatPastStep(c, b);
+      else if (b.result !== undefined) chatToolDone(c, b.result, b.ok, b.output);
+      else if (b.thought) chatPastThought(c, b.thought);
       else if (b.text) {
         c.steps = null;
         const piece = chatMarkdown(c);
@@ -5706,6 +6710,20 @@ function chatDrawPast(c, messages) {
       }
     }
   }
+}
+/** A thought of the record, where the model's thinking was kept (as Settings → Chat says). */
+function chatPastThought(c, text) {
+  const how = state.prefs.chatThinking || "folded";
+  if (how === "off") return;
+  chatThoughtBox(c, how === "open").lastChild.textContent += text;
+  chatStepsCount(c.steps);
+}
+/** A step of the record, drawn as it was live when its arguments were kept. */
+function chatPastStep(c, b) {
+  if (b.input && stepLabel(b.tool, b.input) !== b.tool) return stepFor(c, "ok", b.id, b.tool, b.input);
+  const step = chatStep(c, "ok", historyLabel(b.tool, b.summary), b.summary);
+  if (b.id) c.tools.set(b.id, step);
+  return step;
 }
 /** A step of the record, where only the most telling argument of the call was kept. */
 function historyLabel(name, summary) {
@@ -5717,19 +6735,27 @@ function historyLabel(name, summary) {
   return summary ? `${name} · ${summary}` : name;
 }
 /** The agent is gone: no more typing; say so, with odev's words open when it never started. */
-function chatEnded(c) {
+/** The agent stopped before it answered: why, right above the message that says so, not at the
+ * top of a long resumed conversation; its exit code when odev said nothing. */
+function chatFailedWhy(c, code) {
+  if (!c.logBox) chatLog(c, T("chat.failed_silent", { code: code ?? "?" }));
+  c.logBox.open = true;
+  chatAdd(c, c.col, c.logBox);
+}
+function chatEnded(c, code) {
+  chatStartGone(c);
   chatBusy(c, false);
   c.ended = true;
   c.input.disabled = true;
   c.go.disabled = true;
   for (const card of c.approvals.querySelectorAll(".cv-approval")) card.remove();
+  if (!c.started) chatFailedWhy(c, code);
   const end = el("div", "cv-end", T(c.started ? "chat.ended" : "chat.failed"));
   const again = el("button", "cv-btn", T("chat.restart"));
   again.type = "button";
   again.onclick = () => relaunch();
   end.append(" ", again);
   chatAdd(c, c.col, end);
-  if (!c.started && c.logBox) c.logBox.open = true;
   c.log.scrollTop = c.log.scrollHeight;
 }
 /* The sandbox's network, in the chat of the conversation it belongs to (same folder). */
@@ -5740,11 +6766,12 @@ function chatsIn(cwd) {
 /** Sites reached or blocked: one "Internet" step per list of steps, its hosts counted. */
 function chatNetEvent(c, ev) {
   const steps = chatSteps(c);
-  let step = steps.querySelector(".cv-step.net");
+  let step = steps.querySelector(".cv-step.net-log");
   if (!step) {
-    step = chatStep(c, "net ok", "");
+    step = chatStep(c, "net net-log ok", "");
     step.hosts = new Map();
   }
+  step.hosts ||= new Map();
   const kind = ev.kind === "deny" ? "no" : ev.kind === "error" ? "err" : "ok";
   const k = `${kind}:${ev.host}`;
   step.hosts.set(k, (step.hosts.get(k) || 0) + 1);
@@ -5766,15 +6793,15 @@ function chatNetAsk(c, session, message) {
   const step = chatStep(c, "net", `🌐 ${message.host}`);
   step.querySelector("summary").dataset.ask = T("chat.waiting_short");
   step.netKey = `${session.id}:${message.id}`;
-  const choices = [
-    [T("net.once"), "once", false],
-    [T("net.session"), "session", true],
-    [T("net.deny"), "deny", false],
-  ];
-  stepButtons(c, step, `🌐 ${T("net.ask", { host: message.host })}`, T("chat.net_why"), choices, (decision) => {
+  const primary = state.prefs.netDefault === "once" ? "once" : "session";
+  // An organisation's GitHub token is granted to one conversation at a time, never for good.
+  const decisions = githubOrgOf(message.host) ? ["once", "session", "deny"] : ["once", "session", "everywhere", "deny"];
+  const choices = decisions.map((d) => [T(`net.${d}`), d, d === primary, T(`net.${d}_tip`)]);
+  stepButtons(c, step, `🌐 ${netAskText(message.host)}`, T("chat.net_why"), choices, (decision) => {
     step.classList.add(decision === "deny" ? "no" : "ok");
     netDecide({ ...message, session }, decision).catch(() => {});
   });
+  step.card?.classList.add("cv-approval-net");
 }
 /** Answered elsewhere (the floating card, another window) or refused by odev after a minute. */
 function chatNetSettled(c, session, message) {
@@ -5817,17 +6844,39 @@ function setWaiting(t, waiting) {
   renderList();
   updateStatusbar();
 }
+/** Find the open tab whose folder matches `cwd`, for focusing on notification click. */
+function tabKeyForCwd(cwd) {
+  const norm = (p) => (p || "").replace(/\/+$/, "");
+  const want = norm(cwd);
+  if (!want) return "";
+  for (const [k, t] of state.terms) {
+    if (!t.alive) continue;
+    const d = sessionOf(k)?.cwd || state.drafts.get(k)?.cwd || "";
+    if (norm(d) === want) return k;
+  }
+  return "";
+}
+/** Send a desktop notification that focuses Odesk and switches to `key` when clicked (notify-send on Linux, fallback to Tauri plugin). */
+function sendDesktopNotif(key, title, body) {
+  invoke("notify_tab", { key: key || "", title, body })
+    .then((sent) => {
+      if (!sent) notifApi()?.sendNotification({ title, body });
+    })
+    .catch(() => {
+      try {
+        notifApi()?.sendNotification({ title, body });
+      } catch {
+        /* notifications unavailable */
+      }
+    });
+}
 function attention(key, t) {
   if (!t.alive || !inBackground(key)) return;
   setWaiting(t, true);
   if (state.prefs.notify === "off" || t.notified) return;
   t.notified = true;
-  try {
-    const agent = AGENT_LABEL[agentOf(key)] || agentOf(key);
-    notifApi()?.sendNotification({ title: titleOf(key), body: T("notify.waiting", { agent }) });
-  } catch {
-    /* notifications unavailable */
-  }
+  const agent = AGENT_LABEL[agentOf(key)] || agentOf(key);
+  sendDesktopNotif(key, titleOf(key), T("notify.waiting", { agent }));
 }
 /** Output flowing in a tab: its icon breathes until the terminal has been quiet for WORKING_MS. */
 const WORKING_MS = 2500;
@@ -6850,8 +7899,11 @@ async function openFolder(dir) {
 }
 /** A shell on this machine in `dir`, in the bottom panel: for what the conversation cannot do. */
 function openTerminalIn(dir) {
-  if (dir) openBpTerm(dir);
+  openBpTerm(dir);
 }
+/** Where a terminal opens: the open conversation's folder (a chat's too, before its record
+ * exists), else the window's project; never the home folder by default. */
+const termDir = () => curCwd() || chats.get(state.current?.key)?.cwd || PROJECT || "";
 
 // ------------------------------------------------------------------ bottom panel
 // Under the conversation's terminal, as in VS Code: Output, a terminal on this machine where
@@ -6930,7 +7982,7 @@ function outTerm() {
 function renderBpTabs() {
   const tabs = [
     { key: "out", name: T("bp.out"), busy: !!bp.run },
-    ...bp.terms.map((t) => ({ key: t.key, name: t.name, title: t.cwd, ended: !t.alive, close: true })),
+    ...bp.terms.map((t) => ({ key: t.key, name: t.name, title: t.cwd, ended: !t.alive, busy: t.busy, close: true })),
   ];
   const bar = $("#bpTabs");
   bar.replaceChildren(
@@ -6946,10 +7998,10 @@ function renderBpTabs() {
         c.title = T("bp.close");
         c.onclick = (e) => {
           e.stopPropagation();
-          closeBpTerm(x.key);
+          askCloseBpTerm(x.key);
         };
         b.append(c);
-        b.onauxclick = (e) => e.button === 1 && closeBpTerm(x.key);
+        b.onauxclick = (e) => e.button === 1 && askCloseBpTerm(x.key);
       }
       b.onclick = () => showBp(x.key);
       return b;
@@ -7104,7 +8156,7 @@ const commandOf = (sel) => {
  * user's own rights, not in the conversation's sandbox: asked first, the command shown in full. */
 async function runSelection(sel) {
   const cmd = commandOf(sel);
-  const dir = curCwd();
+  const dir = termDir();
   if (!cmd) return;
   const where = shortPath(dir) || "~";
   const open = await idleBpTerm(dir);
@@ -7158,11 +8210,55 @@ async function openBpTerm(dir, input = "") {
     });
     // Waits in the terminal until the shell is ready to read it.
     if (input) invoke("pty_write", { id: key, data: `${input}\r` }).catch(() => {});
+    bpWatchBusy();
   } catch {
     term.write(`\x1b[31m${T("term.cmd_failed")}\x1b[0m\r\n`);
   }
   term.focus();
 }
+/** Closing a terminal stops what runs in it: asked first when a command is still running. */
+async function askCloseBpTerm(key) {
+  const t = bp.terms.find((x) => x.key === key);
+  if (!t) return;
+  await bpBusyRefresh();
+  if (t.busy && !(await confirmAction(T("bp.close_busy", { name: t.name }), T("bp.close_stop")))) return;
+  closeBpTerm(key);
+}
+/** Which shells of the panel have a command running (a server, a job): their tab shows a dot and
+ * the status bar counts them, so a terminal hidden with the panel is not forgotten. */
+async function bpBusyRefresh() {
+  const alive = bp.terms.filter((t) => t.alive);
+  const idle = await Promise.all(alive.map((t) => invoke("pty_idle_cwd", { id: t.key }).catch(() => "")));
+  let changed = false;
+  alive.forEach((t, i) => {
+    const busy = idle[i] == null;
+    changed ||= busy !== !!t.busy;
+    t.busy = busy;
+  });
+  if (changed && bpOpen()) renderBpTabs();
+  renderSbTerms();
+}
+const BP_BUSY_EVERY_MS = 3000;
+function bpWatchBusy() {
+  clearInterval(bp.busyTimer);
+  bp.busyTimer = bp.terms.length ? setInterval(() => !document.hidden && bpBusyRefresh(), BP_BUSY_EVERY_MS) : 0;
+  bpBusyRefresh();
+}
+/** The status bar's terminal button: how many shells are open and how many run a command. */
+function renderSbTerms() {
+  const b = $("#sbTerms");
+  const n = bp.terms.length;
+  b.hidden = !n;
+  if (!n) return;
+  const busy = bp.terms.filter((t) => t.alive && t.busy).length;
+  b.textContent = `⌨ ${tn("sb.terms", n)}${busy ? ` · ${tn("sb.terms_busy", busy)}` : ""}`;
+  b.classList.toggle("busy", !!busy);
+}
+$("#sbTerms").onclick = () => {
+  if (bpOpen() && bp.tab !== "out") return hideBp();
+  const t = bp.terms.find((x) => x.busy) || bp.terms.at(-1);
+  if (t) showBp(t.key).term.focus();
+};
 function closeBpTerm(key) {
   const t = bp.terms.find((x) => x.key === key);
   if (!t) return;
@@ -7172,12 +8268,13 @@ function closeBpTerm(key) {
   t.term.dispose();
   t.box.remove();
   bp.terms = bp.terms.filter((x) => x !== t);
+  bpWatchBusy();
   // The last shell closed: the panel goes too, rather than stay open on the output.
   if (!bp.terms.length) hideBp();
   else if (bp.tab === key) showBp(bp.terms.at(-1).key);
   else renderBpTabs();
 }
-$("#bpNew").onclick = () => openBpTerm(curCwd());
+$("#bpNew").onclick = () => openBpTerm(termDir());
 $("#bpHide").onclick = hideBp;
 $("#bpResizer").addEventListener("pointerdown", (e) => {
   const r = e.currentTarget;
@@ -7321,7 +8418,7 @@ async function previewWorkspaceImage(item) {
   }
 }
 async function deleteWorkspaceItem(item) {
-  if (!window.confirm(T("files.delete_confirm", { name: item.name }))) return;
+  if (!(await confirmAction(T("files.delete_confirm", { name: item.name }), T("files.delete")))) return;
   try {
     await invoke("delete_workspace_file", { dir: item.root, relPath: item.relPath });
     refreshFilesPanel();
@@ -7476,7 +8573,8 @@ async function removeConvDir(dir) {
   const cur = state.current;
   if (!cur) return;
   const running = !!(cur.session || state.terms.get(cur.key)?.alive);
-  if (running && !window.confirm(T("files.remove_dir_confirm", { name: baseName(dir) }))) return;
+  const text = T("files.remove_dir_confirm", { name: baseName(dir) });
+  if (running && !(await confirmAction(text, T("files.remove_dir")))) return;
   await applyConvDirs(cur.draft.dirs.filter((d) => d !== dir));
   refreshFilesPanel();
 }
@@ -8955,7 +10053,6 @@ function fillFromTaskCopy(d) {
   if (db && hasHostedInfo() && !d.taskDbUrl?.trim()) {
     d.taskDbUrl = db;
     d.taskUrlOpen = true;
-    d.newWsOpen = false;
     d.driveOpen = false;
     resetTaskDb(d);
   }
@@ -9035,7 +10132,6 @@ function initWizDraft(cwd) {
     dbConfirm: "",
     version: "",
     prompt: "",
-    newWsOpen: false,
     taskUrlOpen: false,
     taskDbUrl: "",
     taskDb: { status: "idle", info: null, error: "", auth: false, seq: 0 },
@@ -9335,7 +10431,7 @@ function renderWizSecrets() {
   box.replaceChildren(card);
 }
 function scheduleWizScan(d, risky) {
-  const paths = risky || wiz.mode !== "conv" ? [] : wizScanFolders(d);
+  const paths = risky || wiz.mode !== "conv" || state.prefs.scanMode === "off" ? [] : wizScanFolders(d);
   const sig = wizScanSig(paths);
   if (!sig) {
     resetWizScan();
@@ -9626,7 +10722,6 @@ function renderWizCwd(d) {
   box.innerHTML = "";
   const task = isTaskMode();
   $("#wizCwdHint").textContent = T(task ? "wiz.cwd_hint_task" : "wiz.cwd_hint");
-  const projectsLabel = shortPath(effectiveProjectsDir() || "~/Documents/Odesk");
   const options = [];
   if (d.cwd && isStandaloneCwd(d.cwd)) d.cwd = "";
   for (const f of recentFolders(6)) options.push({ v: f, b: baseName(f), s: shortPath(f) });
@@ -9647,7 +10742,6 @@ function renderWizCwd(d) {
     c.title = o.s;
     c.onclick = () => {
       setWizCwd(d, !task && o.v === d.cwd ? "" : o.v);
-      d.newWsOpen = false;
       d.taskUrlOpen = false;
       wiz.dirty = true;
       if (wiz.panel === "folder") wiz.panel = "";
@@ -9666,27 +10760,16 @@ function renderWizCwd(d) {
     box.append(c);
   }
   if (!task) {
-    const create = el("button", "choice other", T("wiz.new_ws"));
-    create.setAttribute("aria-expanded", String(!!d.newWsOpen));
-    create.classList.toggle("active", !!d.newWsOpen);
-    create.onclick = () => {
-      d.newWsOpen = !d.newWsOpen;
-      d.driveOpen = false;
-      d.taskUrlOpen = false;
-      renderWizard();
-      if (d.newWsOpen) $("#wizNewWsName").focus();
-    };
     const drive = el("button", "choice other", T("drive.btn"));
     drive.setAttribute("aria-expanded", String(!!d.driveOpen));
     drive.classList.toggle("active", !!d.driveOpen);
     drive.onclick = () => {
       d.driveOpen = !d.driveOpen;
-      d.newWsOpen = false;
       d.taskUrlOpen = false;
       renderWizard();
       if (d.driveOpen) refreshWizDriveStatus(true);
     };
-    actions.append(create, drive);
+    actions.append(drive);
   }
   const other = el("button", "choice other", T("wiz.other_folder"));
   other.onclick = () => $("#wizPickCwd").click();
@@ -9697,44 +10780,14 @@ function renderWizCwd(d) {
     byUrl.classList.toggle("active", !!d.taskUrlOpen);
     byUrl.onclick = () => {
       d.taskUrlOpen = !d.taskUrlOpen;
-      d.newWsOpen = false;
       d.driveOpen = false;
       renderWizard();
       if (d.taskUrlOpen) $("#taskDbUrl").focus();
     };
     actions.append(byUrl);
   }
-  $("#wizNewWsPanel").hidden = task || !d.newWsOpen;
   $("#wizDrivePanel").hidden = task || !d.driveOpen;
-  $("#wizNewWsHint").textContent = T("wiz.new_ws_hint", { projects: projectsLabel });
 }
-async function createNewWorkspaceFromWiz() {
-  const d = wiz.draft;
-  const input = $("#wizNewWsName");
-  const name = input.value.trim();
-  if (!d || !name) return;
-  try {
-    const path = await invoke("create_conv_folder", {
-      projectsDir: state.prefs.projectsDir || null,
-      name,
-    });
-    input.value = "";
-    d.newWsOpen = false;
-    setWizCwd(d, path);
-    wiz.dirty = true;
-    renderWizard();
-    renderTabs();
-  } catch (e) {
-    toast(String(e), true);
-  }
-}
-$("#wizNewWsCreate").onclick = () => createNewWorkspaceFromWiz();
-$("#wizNewWsName").onkeydown = (e) => {
-  if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) {
-    e.preventDefault();
-    createNewWorkspaceFromWiz();
-  }
-};
 function renderWizAccess(d) {
   // Same grid of pills as Working folder, with multi-select (dashed accent border when active).
   renderDirChoices($("#wizOtherDirs"), {
@@ -9781,9 +10834,9 @@ $("#wizYolo").onchange = (e) => {
   wiz.draft.yolo = e.target.checked;
   wiz.dirty = true;
 };
-$("#wizNet").onchange = (e) => {
+$("#wizNet").onchange = async (e) => {
   // Off lets the AI reach any site: asked first, as in Settings.
-  if (!e.target.checked && !window.confirm(T("dom.filter_off_confirm"))) {
+  if (!e.target.checked && !(await confirmAction(T("dom.filter_off_confirm"), T("dom.filter_off_ok")))) {
     e.target.checked = true;
     return;
   }
@@ -11159,7 +12212,7 @@ const SHORTCUTS = [
     () => (dockOpen() || !$("#gitBtn").disabled) && $("#gitBtn").click(),
   ],
   ["sc.g_conv", "sc.editor", "Ctrl+Alt+E", ["ctrl+alt+e"], ["ctrl+alt+e"], () => openInEditor(curCwd())],
-  ["sc.g_conv", "sc.terminal", "Ctrl+Alt+T", ["ctrl+alt+t"], ["ctrl+alt+t"], () => openTerminalIn(curCwd() || PROJECT)],
+  ["sc.g_conv", "sc.terminal", "Ctrl+Alt+T", ["ctrl+alt+t"], ["ctrl+alt+t"], () => openTerminalIn(termDir())],
   [
     "sc.g_conv",
     "sc.push",
@@ -12710,6 +13763,7 @@ async function runSecretScan(key, paths, { useCache = false } = {}) {
 }
 /** Background pre-scan of deferred tabs restored at startup so clicking one starts immediately. */
 async function preScanDeferred(curs) {
+  if (state.prefs.scanMode === "off") return;
   for (const c of curs) {
     const t = state.terms.get(c.key);
     if (!t?.deferred) continue;
@@ -13433,12 +14487,25 @@ $("#saveCfg").onclick = async () => {
   loadCfg();
 };
 
-// ------------------------------------------------------------------ odev update channel
+// ------------------------------------------------------------------ odev update channel & secret scan mode
 async function loadUpdateChannel() {
   const sections = await invoke("read_odev_cfg").catch(() => []);
   const entries = sections.find((x) => x.name === "update")?.entries ?? [];
   $("#updateChannel").value = entries.find(([k]) => k === "release")?.[1] || "main";
+  const aiEntries = sections.find((x) => x.name === "ai")?.entries ?? [];
+  const cfgMode = aiEntries.find(([k]) => k === "scan_mode")?.[1];
+  const mode = ["default", "uncommitted", "off"].includes(cfgMode) ? cfgMode : state.prefs.scanMode || "default";
+  state.prefs.scanMode = mode;
+  $("#scanMode").value = mode;
 }
+$("#scanMode").onchange = async (e) => {
+  const mode = e.target.value;
+  state.prefs.scanMode = mode;
+  secrets.cache.clear();
+  savePrefs();
+  await call("set_odev_cfg", { section: "ai", key: "scan_mode", value: mode }).catch(() => {});
+  toast(T("adv.scan_mode_saved"));
+};
 $("#updateChannel").onchange = async (e) => {
   await call("set_odev_cfg", { section: "update", key: "release", value: e.target.value });
   toast(T("adv.channel_saved", { channel: e.target.value }));
@@ -13526,7 +14593,8 @@ $("#netFilter").onchange = async (e) => {
   const select = e.target;
   const mode = select.value;
   // Turning the filter off lets the AI reach any site: asked first.
-  if (select.dataset.mode === "on" && mode !== "on" && !window.confirm(T("dom.filter_off_confirm"))) {
+  const off = select.dataset.mode === "on" && mode !== "on";
+  if (off && !(await confirmAction(T("dom.filter_off_confirm"), T("dom.filter_off_ok")))) {
     select.value = select.dataset.mode;
     return;
   }
@@ -14207,6 +15275,7 @@ window.addEventListener("unhandledrejection", (e) =>
   };
   listen("sessions-changed", refreshSoon);
   listen("net-event", onNetEvent);
+  listen("notif-clicked", ({ payload: key }) => key && openTabKey(key));
   // odesk://task, opened by the browser button: the task is on the clipboard (bookmarklet.rs).
   listen("task-link", () => checkTaskCopy());
   window.addEventListener("focus", () => {

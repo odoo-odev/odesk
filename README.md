@@ -35,8 +35,18 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   raccourci est écrit sur Démarrer), avec « Le saviez-vous ? » en dessous.
 - **Conversations en chat** (expérimental, Réglages → Interface) : une conversation Claude s'affiche comme un chat au
   lieu d'un terminal, toujours dans la sandbox d'odev (`odev ai --structured`, avec un odev-plugin-ai qui le connaît).
-  Ce que fait l'assistant se replie en « N étapes » sous sa réponse ; ses demandes d'autorisation (commande, fichier,
-  site hors de la liste de l'espace) attendent sur une ligne en haut du champ de saisie, avec Autoriser / Refuser ; les
+  Ce que fait l'assistant se replie en « N étapes » sous sa réponse, chaque étape avec ce qu'elle a donné (une
+  modification de fichier : les lignes retirées en rouge, ajoutées en vert, « +3 −1 » dans son titre ; un sous-agent :
+  carte dépliable avec sa consigne, ses étapes imbriquées et sa réponse en markdown), aussi dans une
+  conversation reprise ; un diff dans une réponse est coloré de la même façon. Quand l'assistant n'est plus connecté (connexion
+  expirée), une carte le dit : **Se reconnecter** ouvre sa connexion dans un terminal de cet ordinateur (hors sandbox),
+  puis **Relancer**. Un lien vers un fichier
+  dans une réponse l'ouvre comme depuis le panneau Fichiers (une image dans Odesk), seulement dans les dossiers de la
+  conversation. Au démarrage, une carte liste les étapes (vérification des dossiers,
+  espace de travail, démarrage de l'assistant), coche chacune, remplit une barre et compte les secondes, puis dit
+  quand vous pouvez écrire ; ses demandes d'autorisation (commande, fichier,
+  site hors de la liste de l'espace) attendent sur une ligne en haut du champ de saisie, avec Autoriser / Refuser (et
+  Partout pour les sites ; Passer en auto si le mode auto est autorisé) ; les
   sites contactés ou bloqués et les services qu'il lance (`localhost:…`, à ouvrir d'un clic) apparaissent dans le fil.
   Réponses en markdown. Une conversation reprise affiche ses échanges précédents (lus dans son historique local) dès le clic, pendant la vérification des dossiers et le démarrage. Une conversation Claude déjà ouverte dans une autre fenêtre (un terminal, une autre app) n'est pas relancée une seconde fois : elle est suivie en direct, en lecture, et « Continuer ici » apparaît une fois fermée là-bas. Une
   image collée part avec le message ; un fichier collé (copié dans le gestionnaire de fichiers) ou glissé est copié
@@ -49,8 +59,8 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   Exécuter dans un terminal (demandé d'abord, comme depuis le terminal ; aussi au clic droit sur un texte choisi).
   Réglages → Chat : police, taille, interligne et largeur du texte, et la réflexion du modèle (un résumé de ce qu'il a
   pensé avant de répondre, replié au-dessus de la réponse, affiché ou masqué).
-  Sous la zone de saisie : le trombone ajoute un fichier ou une image, la pastille du modèle le change en cours de
-  conversation, et celle de la réflexion règle le temps que le modèle prend pour répondre (Claude et Copilot). Le dossier
+  Sous la zone de saisie : le trombone ajoute un fichier ou une image, taper `/` ouvre le menu des commandes (dont `/usage` en carte au-dessus du champ, ainsi que les commandes et skills annoncés par l'agent ; les réponses d'info comme `/context` s'affichent dans une carte fermable sans polluer le fil), la pastille du modèle le change en cours de
+  conversation, celle de la réflexion règle le temps que le modèle prend pour répondre (Claude et Copilot), et celle du mode bascule entre Demander, Édition auto, Plan et Auto. Le dossier
   où travaille l'assistant est rappelé dessous ; un clic montre les dossiers qu'il voit.
 - **Serveur d'IA** (Réglages → Avancé) : Claude utilise les serveurs d'Anthropic ; pour en utiliser un autre (celui
   d'Odoo par exemple), choisir le fichier de réglages Claude fourni par l'équipe. Odesk l'écrit dans la config d'odev
@@ -74,7 +84,7 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   motifs sont sous « Avancé ». L'espace affiché se choisit sur la barre juste au-dessus de la liste (ou Ctrl+1 pour Tous,
   Ctrl+2 pour le premier espace…) ; le bouton au bout de cette barre règle l'affichage : grouper par dossier,
   date ou IA, l'ordre, seulement les conversations ouvertes, déplier ou replier d'un niveau ; il porte un point quand la
-  liste n'est pas affichée comme d'habitude. La loupe en haut (ou Ctrl+K) ouvre la recherche ; Échap la referme. En bas de la liste : « Réglages et aide » (Réglages, nouvelle fenêtre, raccourcis, nouveautés) et la part de votre abonnement déjà utilisée par l'assistant de la conversation ouverte : session de 5 heures et semaine pour Claude et Antigravity (pour la famille du modèle choisi), mois pour Copilot (demandé à GitHub) ; au survol, quand elle repart ; Réglages → Interface pour la masquer. Le « ⋯ » en haut à droite regroupe ce qui touche la conversation ouverte. Clic droit sur un
+  liste n'est pas affichée comme d'habitude. Avec « Tous », la liste fonctionne en accordéon : ouvrir un espace replie les autres, et les espaces repliés restent visibles en haut et en bas de la liste pendant que seul l'espace ouvert défile (Réglages → Interface → « Un seul espace ouvert à la fois » pour en garder plusieurs ouverts). La loupe en haut (ou Ctrl+K) ouvre la recherche ; Échap la referme. En bas de la liste : « Réglages et aide » (Réglages, nouvelle fenêtre, raccourcis, nouveautés) et la part de votre abonnement déjà utilisée par l'assistant de la conversation ouverte : session de 5 heures et semaine pour Claude et Antigravity (pour la famille du modèle choisi), mois pour Copilot (demandé à GitHub) ; au survol, quand elle repart ; Réglages → Interface pour la masquer. Le « ⋯ » en haut à droite regroupe ce qui touche la conversation ouverte. Clic droit sur un
   dossier ou une conversation → **Ranger dans l'espace** : le dossier (et tout ce qu'il contient) y passe, ou dans un
   nouvel espace. Sans « Travail Odoo », Nouvelle conversation ne propose pas de base. Clic droit sur un espace du menu :
   n'afficher que lui, l'ouvrir dans une fenêtre, modifier les espaces. Les anciens groupes deviennent des espaces au
@@ -115,6 +125,10 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   entier, Entrée confirme), elle tourne dans le terminal du panneau du bas déjà ouvert dans ce dossier s'il attend
   une commande, sinon dans un nouveau, sur l'ordinateur et avec les droits de l'utilisateur, hors du sandbox de la
   conversation (un `git push` que l'agent ne peut pas faire, par exemple).
+  Un terminal du panneau du bas (Ctrl+Alt+T, le « + » du panneau, Exécuter dans un terminal) s'ouvre dans le dossier
+  de la conversation ouverte, en chat aussi. Fermer un terminal arrête tout ce qui y tourne (demandé d'abord si une
+  commande est en cours). En bas de la fenêtre, **⌨ N terminaux · N en cours** compte les terminaux ouverts, même
+  panneau masqué ; un clic les affiche.
 - **Contrôle de source** : changements (un bouton par fichier supprime un nouveau fichier ou annule ses
   modifications, après confirmation), diff, commit, push, pull (**⤓ Pull** quand il y a des commits à récupérer, en avance rapide seulement : rien n'est fusionné tout seul), pull request (titre et description écrits par l'IA depuis
   les commits de la branche, via `odev ai --headless`), changement de branche (un clic sur son nom : branches locales
@@ -157,7 +171,9 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   (`secrets.scan`). Sans gitleaks ou avec un odev trop ancien, la barre d'état l'indique sans erreur.
   Au démarrage (au clic pour un onglet différé, pas à la restauration), l'analyse se termine avant le terminal : s'il y
   a des résultats, une fenêtre les liste et le démarrage attend « Lancer quand même » (journalisé `secrets.override`,
-  règles et nombre seulement) ou « Annuler ». Odesk n'ajoute jamais `--allow-secrets` : `odev ai` refait sa propre
+  règles et nombre seulement) ou « Annuler ». L'étendue du scan se règle dans Réglages → Avancé (scan complet — rapide
+  sur les dépôts Odoo, seulement les fichiers locaux et ignorés dans les dossiers git, ou désactivé, écrit dans
+  `ai.scan_mode` d'`odev.cfg`). Odesk n'ajoute jamais `--allow-secrets` : `odev ai` refait sa propre
   analyse et peut redemander dans le terminal.
 - **Consignes d'une conversation** (bouton « Consignes ») : la liste de tous les fichiers de consignes que l'IA lit,
   dans l'ordre (consignes générales `~/.claude/CLAUDE.md`, `CLAUDE.md` des dossiers parents, imports `@`, sous-dossiers

@@ -100,3 +100,56 @@ pub fn set_ui_zoom(window: tauri::WebviewWindow, scale: f64) -> Result<(), Strin
         .set_zoom(scale.clamp(0.8, 1.6))
         .map_err(|e| e.to_string())
 }
+
+/// Desktop notification on Linux via `notify-send --action=default=Open`: clicking the
+/// notification brings this window forward and emits `notif-clicked` with `key` so the UI
+/// opens the tab that asked for attention. Returns `false` when `notify-send` is unavailable
+/// (or on non-Linux), so the UI falls back to Tauri's notification plugin.
+#[tauri::command]
+pub fn notify_tab(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    key: String,
+    title: String,
+    body: String,
+) -> bool {
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (app, window, key, title, body);
+        false
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use std::process::{Command, Stdio};
+        use tauri::Emitter;
+        let Ok(child) = Command::new("notify-send")
+            .args([
+                "--app-name=Odesk",
+                "--action=default=Open",
+                "--",
+                &title,
+                &body,
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+        else {
+            return false;
+        };
+        std::thread::spawn(move || {
+            let Ok(out) = child.wait_with_output() else {
+                return;
+            };
+            if String::from_utf8_lossy(&out.stdout).trim() == "default" {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+                if !key.is_empty() {
+                    let _ = app.emit_to(window.label(), "notif-clicked", key);
+                }
+            }
+        });
+        true
+    }
+}

@@ -60,11 +60,18 @@ fn server_of(settings: &Value) -> Option<String> {
     (!host.is_empty()).then(|| host.to_string())
 }
 
+/// Maximum size of a Claude settings JSON file we will read into memory (1 MiB).
+const MAX_SETTINGS_BYTES: u64 = 1 << 20;
+
 /// A settings file Odesk accepts: an existing JSON object, outside Odesk's own folder. The error
 /// is a code the page words (`desk`, `unreadable`, `invalid`).
 fn checked(path: &Path) -> Result<Value, String> {
     if crate::workdir::is_desk_config_path(&path.to_string_lossy()) {
         return Err("desk".into());
+    }
+    let meta = std::fs::metadata(path).map_err(|_| "unreadable".to_string())?;
+    if !meta.is_file() || meta.len() > MAX_SETTINGS_BYTES {
+        return Err("invalid".into());
     }
     let text = std::fs::read_to_string(path).map_err(|_| "unreadable".to_string())?;
     serde_json::from_str::<Value>(&text)
