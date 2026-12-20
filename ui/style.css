@@ -402,7 +402,9 @@ kbd {
   background: var(--danger);
 }
 .q-p {
-  width: 36px;
+  flex: none;
+  min-width: 36px;
+  white-space: nowrap;
   text-align: right;
   font-weight: 600;
   color: var(--fg);
@@ -7993,29 +7995,32 @@ p.hint.dirs-warn {
   word-break: break-word;
   font: 12px/1.5 var(--f-mono);
 }
+/* One grid for the whole popup (label, bar, percent, reset), so every bar starts and ends at the
+   same place whatever the length of its label or reset time. */
 .cv-usage-groups {
   display: grid;
-  gap: 12px;
+  grid-template-columns: max-content minmax(60px, 1fr) max-content max-content;
+  align-items: center;
+  gap: 8px 10px;
 }
-.cv-usage-group {
-  display: grid;
-  gap: 6px;
+.cv-usage-group,
+.cv-usage-line,
+.cv-usage-line .q-row {
+  display: contents;
+}
+.cv-usage-line .q-l {
+  width: auto;
+  overflow: visible;
 }
 .cv-usage-gname {
+  grid-column: 1 / -1;
+  margin-top: 6px;
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
 }
-.cv-usage-line {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.cv-usage-line .q-row {
-  flex: 1;
-}
 .cv-usage-reset {
-  flex: none;
+  white-space: nowrap;
   font-size: 11.5px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;

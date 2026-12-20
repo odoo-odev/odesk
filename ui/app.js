@@ -5065,7 +5065,8 @@ function chatUsageBody(c, limits) {
       const line = el("div", "cv-usage-line");
       line.append(quotaRow(T(`quota.${l.window}`), l));
       const when = l.resets_at ? quotaWhen(l.resets_at) : "";
-      if (when) line.append(el("span", "cv-usage-reset", T("chat.usage_reset", { when })));
+      // Always there, even empty: the popup is one grid, a missing cell would shift the next row.
+      line.append(el("span", "cv-usage-reset", when ? T("chat.usage_reset", { when }) : ""));
       block.append(line);
     }
     wrap.append(block);
@@ -12469,9 +12470,12 @@ function quotaRow(label, w) {
   const fill = el("span", "q-fill");
   fill.style.width = `${Math.min(100, Math.max(0, w.percent))}%`;
   bar.append(fill);
-  row.append(el("span", "q-l", label), bar, el("span", "q-p", `${Math.round(w.percent)} %`));
+  row.append(el("span", "q-l", label), bar, el("span", "q-p", quotaPercent(w.percent)));
   return row;
 }
+/** "44%" in English, "44 %" in French, never split over two lines. */
+const quotaPercent = (n) =>
+  new Intl.NumberFormat(getLang(), { style: "percent", maximumFractionDigits: 0 }).format(n / 100);
 /** When a limit starts again: its time today, else its day and time. */
 function quotaWhen(iso) {
   const at = new Date(iso);
