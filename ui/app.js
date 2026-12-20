@@ -2488,6 +2488,15 @@ function togglePinFolder(folder) {
   renderList();
 }
 
+/** `fn` at most once per frame, with the latest event: a drag's pointer moves come faster than
+ * the page can lay itself out again, and each one waiting its turn made the handle lag behind. */
+function perFrame(fn) {
+  let last = null;
+  return (ev) => {
+    if (!last) requestAnimationFrame(() => (fn(last), (last = null)));
+    last = ev;
+  };
+}
 // Sidebar width: drag the handle between the list and the terminal; double-click resets it.
 const SIDE_MIN = 200,
   SIDE_MAX = 700;
@@ -2503,17 +2512,18 @@ $("#resizer").addEventListener("pointerdown", (e) => {
   e.preventDefault();
   r.setPointerCapture(e.pointerId);
   document.body.classList.add("resizing");
-  const move = (ev) => {
+  const move = perFrame((ev) => {
     state.prefs.sideWidth = Math.round(ev.clientX);
     applySideWidth();
-  };
+  });
   r.addEventListener("pointermove", move);
   r.addEventListener(
     "pointerup",
     () => {
       r.removeEventListener("pointermove", move);
       document.body.classList.remove("resizing");
-      savePrefs();
+      // After the last move still waiting for its frame.
+      requestAnimationFrame(() => savePrefs());
     },
     { once: true },
   );
@@ -7578,20 +7588,21 @@ $("#gitResizer").addEventListener("pointerdown", (e) => {
   e.preventDefault();
   r.setPointerCapture(e.pointerId);
   document.body.classList.add("resizing");
-  const move = (ev) => {
+  const move = perFrame((ev) => {
     const total = Math.round(window.innerWidth - ev.clientX);
     if ($("#gitPanel").classList.contains("diff-open") && !$("#gitPanel").classList.contains("diff-max"))
       state.prefs.gitDiffWidth = total - (state.prefs.gitWidth || GIT_W);
     else state.prefs.gitWidth = total;
     applyGitWidth();
-  };
+  });
   r.addEventListener("pointermove", move);
   r.addEventListener(
     "pointerup",
     () => {
       r.removeEventListener("pointermove", move);
       document.body.classList.remove("resizing");
-      savePrefs();
+      // After the last move still waiting for its frame.
+      requestAnimationFrame(() => savePrefs());
     },
     { once: true },
   );
@@ -8751,17 +8762,18 @@ $("#bpResizer").addEventListener("pointerdown", (e) => {
   r.setPointerCapture(e.pointerId);
   document.body.classList.add("resizing-v");
   const bottom = $("#bpanel").getBoundingClientRect().bottom;
-  const move = (ev) => {
+  const move = perFrame((ev) => {
     state.prefs.bpHeight = Math.round(bottom - ev.clientY);
     applyBpHeight();
-  };
+  });
   r.addEventListener("pointermove", move);
   r.addEventListener(
     "pointerup",
     () => {
       r.removeEventListener("pointermove", move);
       document.body.classList.remove("resizing-v");
-      savePrefs();
+      // After the last move still waiting for its frame.
+      requestAnimationFrame(() => savePrefs());
     },
     { once: true },
   );
@@ -9173,17 +9185,18 @@ $("#filesResizer").addEventListener("pointerdown", (e) => {
   const startX = e.clientX;
   const startW = state.prefs.gitWidth || GIT_W;
   document.body.classList.add("resizing");
-  const move = (ev) => {
+  const move = perFrame((ev) => {
     state.prefs.gitWidth = Math.min(900, Math.max(260, startW + (startX - ev.clientX)));
     applyGitWidth();
-  };
+  });
   r.addEventListener("pointermove", move);
   r.addEventListener(
     "pointerup",
     () => {
       r.removeEventListener("pointermove", move);
       document.body.classList.remove("resizing");
-      savePrefs();
+      // After the last move still waiting for its frame.
+      requestAnimationFrame(() => savePrefs());
     },
     { once: true },
   );
