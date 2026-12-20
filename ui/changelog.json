@@ -32,6 +32,10 @@
         "fr": "Chat : un lien vers un fichier dans une réponse l'ouvre, comme depuis le panneau Fichiers (une image dans Odesk) ; un lien hors des dossiers de la conversation n'est pas suivi"
       },
       {
+        "en": "Chat: messages sent while the assistant is working stack in a queue above the text box (sent automatically next), with “Send now”, Edit and Remove",
+        "fr": "Chat : les messages envoyés pendant que l'assistant travaille s'empilent en file au-dessus de la zone de saisie (envoyés automatiquement ensuite), avec « Envoyer maintenant », Modifier et Retirer"
+      },
+      {
         "en": "Chat (Antigravity, Copilot, OpenCode): live task plan checklist, coloured red/green file diffs, live step updates while running, native agent modes (such as Plan) and context usage in /usage",
         "fr": "Chat (Antigravity, Copilot, OpenCode) : checklist du plan en direct, vrais diffs rouge/vert sur les fichiers, mise à jour des étapes en cours, modes natifs de l'agent (comme Plan) et contexte dans /usage"
       },

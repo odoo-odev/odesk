@@ -4693,19 +4693,29 @@ function chatComposer(c) {
   c.model = chatChip(c, "model");
   c.effort = chatChip(c, "effort");
   c.autoChip = chatAutoButton(c);
+  c.queueBtn = el("button", "cv-go queue", "↑");
+  c.queueBtn.type = "button";
+  c.queueBtn.title = T("chat.queue_tip");
+  c.queueBtn.hidden = true;
+  c.queueBtn.onclick = () => chatQueueAdd(c);
   c.go = el("button", "cv-go", "↑");
   c.go.type = "submit";
-  row.append(attach, c.model, c.effort, c.autoChip, el("span", "cv-spacer"), c.go);
+  row.append(attach, c.model, c.effort, c.autoChip, el("span", "cv-spacer"), c.queueBtn, c.go);
   chatChips(c);
-  // Pending approvals dock on top of the text area, in the same frame: the next thing to answer.
+  // Pending approvals and queued follow-up messages dock on top of the text area, in the same frame.
   c.approvals = el("div", "cv-approvals");
+  c.queueBox = el("div", "cv-queue");
+  c.queued = [];
   c.images = [];
   c.files = []; // names of the files copied into the conversation's folder for the next message
   c.thumbs = el("div", "cv-thumbs");
-  box.append(c.approvals, c.thumbs, input, row);
+  box.append(c.approvals, c.queueBox, c.thumbs, input, row);
   box.onsubmit = (e) => {
     e.preventDefault();
-    if (c.busy) return c.proto.stop?.(c);
+    if (c.busy) {
+      c.manualStop = true;
+      return c.proto.stop?.(c);
+    }
     chatSlashClose(c);
     const text = input.value.trim();
     if (!text && !c.images.length && !c.files.length) return;
@@ -4719,11 +4729,13 @@ function chatComposer(c) {
     chatThumbs(c);
     input.value = "";
     input.style.height = "";
+    chatQueueSyncBtn(c);
     chatUser(c, text, images, files);
   };
   input.oninput = () => {
     chatGrow(input);
     chatSlashSync(c);
+    chatQueueSyncBtn(c);
   };
   input.addEventListener("paste", (e) => chatPaste(c, e));
   input.onkeydown = (e) => {
@@ -4735,11 +4747,104 @@ function chatComposer(c) {
     }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      if (!c.busy) box.requestSubmit();
+      if (c.busy) chatQueueAdd(c);
+      else box.requestSubmit();
     }
   };
   c.input = input;
   return box;
+}
+/* ---- Stacked follow-up messages queued while the agent is busy, with Send now / Edit / Remove. */
+function chatQueueSyncBtn(c) {
+  if (!c.queueBtn) return;
+  const hasDraft = !!(c.input?.value.trim() || c.images?.length || c.files?.length);
+  c.queueBtn.hidden = !c.busy || !hasDraft;
+}
+function chatQueueAdd(c) {
+  chatSlashClose(c);
+  const text = c.input.value.trim();
+  if (!text && !c.images.length && !c.files.length) return;
+  // Local slash popovers (/usage, /model…) still run right away even while busy.
+  if (!c.images.length && !c.files.length && text.startsWith("/")) {
+    const cmd = text.slice(1).split(/\s+/)[0]?.toLowerCase() || "";
+    const alias = { quota: "usage", effort: "thinking" }[cmd] || cmd;
+    const builtin = chatBuiltinCmds(c).find((x) => x.name === alias);
+    if (builtin && !text.includes(" ")) {
+      c.input.value = "";
+      c.input.style.height = "";
+      chatQueueSyncBtn(c);
+      builtin.run();
+      return;
+    }
+  }
+  c.queued.push({ text, images: c.images.splice(0), files: c.files.splice(0) });
+  chatThumbs(c);
+  c.input.value = "";
+  c.input.style.height = "";
+  chatQueueSyncBtn(c);
+  chatQueueDraw(c);
+}
+function chatQueueDraw(c) {
+  if (!c.queueBox) return;
+  c.queueBox.replaceChildren(
+    ...c.queued.map((item, idx) => {
+      const row = el("div", "cv-queue-item");
+      const extra = item.images.length + item.files.length;
+      const summary = [item.text.replace(/\s+/g, " "), extra ? `📎 ${extra}` : ""].filter(Boolean).join(" · ");
+      const label = el("span", "cv-queue-text", `⏳ ${summary}`);
+      label.title = item.text || summary;
+      const actions = el("div", "cv-queue-actions");
+      const now = el("button", "cv-btn primary", T("chat.queue_send_now"));
+      now.type = "button";
+      now.title = T("chat.queue_send_now_tip");
+      now.onclick = () => chatQueueSendNow(c, idx);
+      const edit = el("button", "cv-btn", "✎");
+      edit.type = "button";
+      edit.title = T("chat.queue_edit");
+      edit.setAttribute("aria-label", T("chat.queue_edit"));
+      edit.onclick = () => chatQueueEdit(c, idx);
+      const rm = el("button", "cv-btn", "×");
+      rm.type = "button";
+      rm.title = T("chat.queue_remove");
+      rm.setAttribute("aria-label", T("chat.queue_remove"));
+      rm.onclick = () => {
+        c.queued.splice(idx, 1);
+        chatQueueDraw(c);
+      };
+      actions.append(now, edit, rm);
+      row.append(label, actions);
+      return row;
+    }),
+  );
+}
+function chatQueueEdit(c, idx) {
+  const [item] = c.queued.splice(idx, 1);
+  if (!item) return;
+  c.input.value = c.input.value ? `${item.text}\n${c.input.value}` : item.text;
+  c.images.unshift(...item.images);
+  c.files.unshift(...item.files);
+  chatThumbs(c);
+  chatGrow(c.input);
+  chatQueueSyncBtn(c);
+  chatQueueDraw(c);
+  c.input.focus();
+}
+function chatQueueSendNow(c, idx) {
+  const [item] = c.queued.splice(idx, 1);
+  if (!item) return;
+  c.queued.unshift(item);
+  chatQueueDraw(c);
+  if (!c.busy) return chatQueueFlush(c);
+  c.sendNowPending = true;
+  c.manualStop = false;
+  c.proto.stop?.(c);
+}
+function chatQueueFlush(c) {
+  if (c.busy || c.ended || !c.queued?.length) return false;
+  const next = c.queued.shift();
+  chatQueueDraw(c);
+  chatUser(c, next.text, next.images, next.files);
+  return true;
 }
 /* ---- Unified slash-command palette and dismissible info popovers (/usage, /context…) for all 4 LLMs. */
 const CHAT_CMD_SKIP = new Set([
@@ -4884,6 +4989,8 @@ async function chatClear(c) {
   c.col.replaceChildren(...(keep ? [keep] : []));
   c.turn = c.steps = c.text = c.thought = c.more = c.past = c.plan = null;
   c.acpUsage = null;
+  c.queued = [];
+  chatQueueDraw(c);
   c.tools.clear();
   try {
     if (c.proto === acpProto && c.acp) {
@@ -5287,6 +5394,7 @@ function chatThumbs(c) {
       return box;
     }),
   );
+  chatQueueSyncBtn(c);
 }
 /** The message as Claude reads it: plain text, or text and inline images. */
 function chatContent(text, images) {
@@ -5349,6 +5457,7 @@ function chatBusy(c, busy) {
   c.go.textContent = busy ? "■" : "↑";
   c.go.title = T(busy ? "chat.stop" : "chat.send");
   c.go.classList.toggle("stop", busy);
+  chatQueueSyncBtn(c);
   clearInterval(c.timer);
   c.working?.remove();
   c.working = null;
@@ -5928,6 +6037,13 @@ function chatTurnDone(c, title = "") {
   chatBusy(c, false);
   for (const s of c.col.querySelectorAll(".cv-step.run")) s.classList.replace("run", "ok");
   if (title) c.turn?.setAttribute("title", title);
+  const autoSend = c.sendNowPending || !c.manualStop;
+  c.sendNowPending = false;
+  c.manualStop = false;
+  if (autoSend && c.queued?.length && !c.ended) {
+    setTimeout(() => chatQueueFlush(c), 0);
+    return;
+  }
   if (inBackground(c.t.key || c.key)) attention(c.t.key || c.key, c.t);
 }
 function chatStream(c, e) {

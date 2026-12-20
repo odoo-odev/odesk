@@ -60,7 +60,7 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   Réglages → Chat : police, taille, interligne et largeur du texte, et la réflexion du modèle (un résumé de ce qu'il a
   pensé avant de répondre, replié au-dessus de la réponse, affiché ou masqué).
   Sous la zone de saisie : le trombone ajoute un fichier ou une image, taper `/` ouvre le menu des commandes (dont `/usage` en carte au-dessus du champ, ainsi que les commandes et skills annoncés par l'agent ; les réponses d'info comme `/context` s'affichent dans une carte fermable sans polluer le fil), la pastille du modèle le change en cours de
-  conversation, celle de la réflexion règle le temps que le modèle prend pour répondre (Claude et Copilot), et celle du mode bascule entre Demander, Édition auto, Plan et Auto. Le dossier
+  conversation, celle de la réflexion règle le temps que le modèle prend pour répondre (Claude et Copilot), et celle du mode bascule entre Demander, Édition auto, Plan et Auto. Envoyer un message pendant que l'assistant travaille l'empile en file au-dessus de la zone (envoyé automatiquement ensuite, ou tout de suite avec **Envoyer maintenant**). Le dossier
   où travaille l'assistant est rappelé dessous ; un clic montre les dossiers qu'il voit.
 - **Serveur d'IA** (Réglages → Avancé) : Claude utilise les serveurs d'Anthropic ; pour en utiliser un autre (celui
   d'Odoo par exemple), choisir le fichier de réglages Claude fourni par l'équipe. Odesk l'écrit dans la config d'odev
