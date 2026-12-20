@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.39.2",
+    "date": "2026-12-20",
+    "items": [
+      {
+        "en": "Chat: Shift+Tab in the message box switches to the next mode (Ask, Auto-edit, Plan…), as in Claude Code",
+        "fr": "Conversation : Maj+Tab dans la zone de message passe au mode suivant (Demander, Édition auto, Plan…), comme dans Claude Code"
+      },
+      {
+        "en": "Usage: the usage window under the list lines up with the usage card and is no longer cut at the edge of the window",
+        "fr": "Utilisation : la fenêtre d'utilisation sous la liste s'aligne sur la carte d'utilisation et n'est plus coupée au bord de la fenêtre"
+      }
+    ]
+  },
+  {
     "version": "0.39.1",
     "date": "2026-12-20",
     "items": [
