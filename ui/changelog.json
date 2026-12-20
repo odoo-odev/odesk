@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.39.1",
+    "date": "2026-12-20",
+    "items": [
+      {
+        "en": "Usage: Claude's separate weekly limit for a model (Fable) is now shown, and the usage window lines up its bars without cutting labels or splitting “100 %” over two lines",
+        "fr": "Utilisation : la limite hebdomadaire propre à un modèle de Claude (Fable) s'affiche désormais, et la fenêtre d'utilisation aligne ses barres sans couper les libellés ni couper « 100 % » sur deux lignes"
+      }
+    ]
+  },
+  {
     "version": "0.39.0",
     "date": "2026-12-20",
     "items": [
