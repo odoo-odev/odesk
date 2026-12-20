@@ -267,28 +267,33 @@ kbd {
   border-top: 1px solid var(--line);
   margin: 4px 6px;
 }
-/* The bottom of the list, as in claude.ai: Settings, and how much of Claude is used. */
+/* The bottom of the list, as in claude.ai: full-width usage card over a clean Settings & help row. */
 .side-foot {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px 10px;
   border-top: 1px solid var(--line);
 }
 .side-settings {
   appearance: none;
-  display: inline-flex;
+  width: 100%;
+  display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--muted);
-  border-radius: 6px;
-  padding: 4px 8px;
+  border-radius: 8px;
+  padding: 7px 10px;
   font: inherit;
-  font-size: 0.86rem;
+  font-size: 0.85rem;
+  font-weight: 500;
   cursor: pointer;
-  flex: none;
+  transition:
+    background 0.12s,
+    border-color 0.12s,
+    color 0.12s;
 }
 .side-settings:hover {
   background: var(--surface-2);
@@ -296,50 +301,99 @@ kbd {
   color: var(--fg);
 }
 .side-settings svg {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.side-settings-kbd {
+  margin-left: auto;
+  font-size: 11px;
+  font-family: var(--f-mono);
+  color: var(--faint);
 }
 .quota {
   appearance: none;
-  flex: 1;
+  width: 100%;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  border: 0;
-  background: transparent;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--fg) 3%, var(--bg));
   color: var(--muted);
-  padding: 2px 0;
+  padding: 8px 10px;
   font: inherit;
-  font-size: 11px;
+  font-size: 11.5px;
   cursor: pointer;
+  text-align: left;
+  transition:
+    background 0.12s,
+    border-color 0.12s;
+}
+.quota:hover {
+  background: var(--surface-2);
+  border-color: var(--line-strong);
 }
 .quota[hidden] {
   display: none;
 }
+.q-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--fg);
+}
+.q-head-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.q-head-who svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+.q-head-when {
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 400;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
 .q-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 .q-l {
-  width: 52px;
+  width: 54px;
   text-align: left;
+  color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .q-bar {
   flex: 1;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--line);
+  height: 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fg) 10%, transparent);
   overflow: hidden;
 }
 .q-fill {
   display: block;
   height: 100%;
-  background: var(--muted);
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.35s ease;
 }
 .q-row.warn .q-fill {
   background: var(--warn);
@@ -348,9 +402,17 @@ kbd {
   background: var(--danger);
 }
 .q-p {
-  width: 34px;
+  width: 36px;
   text-align: right;
+  font-weight: 600;
+  color: var(--fg);
   font-variant-numeric: tabular-nums;
+}
+.q-row.warn .q-p {
+  color: var(--warn);
+}
+.q-row.full .q-p {
+  color: var(--danger);
 }
 /* Right above the list: the space shown and how the list is laid out. */
 .list-bar {
@@ -7644,7 +7706,7 @@ p.hint.dirs-warn {
 .cv-info-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   padding: 8px 10px 8px 14px;
   border-bottom: 1px solid var(--line);
   font-size: 13px;
@@ -7656,6 +7718,26 @@ p.hint.dirs-warn {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.cv-info-close {
+  appearance: none;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.cv-info-close:hover {
+  background: var(--surface-2);
+  border-color: var(--line);
+  color: var(--fg);
 }
 .cv-info-body {
   padding: 12px 14px;

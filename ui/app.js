@@ -4917,7 +4917,7 @@ function chatInfoShow(c, title, bodyNode, onRefresh = null) {
     ref.onclick = () => onRefresh();
     head.append(ref);
   }
-  const close = el("button", "net-close", "×");
+  const close = el("button", "cv-info-close", "×");
   close.type = "button";
   close.title = T("chat.cmd_close");
   close.setAttribute("aria-label", T("chat.cmd_close"));
@@ -11995,8 +11995,8 @@ function appMenuEntries() {
 const QUOTA_EVERY_MS = 5 * 60 * 1000;
 function quotaRow(label, w) {
   const row = el("span", "q-row");
-  row.classList.toggle("warn", w.percent >= 80);
-  row.classList.toggle("full", w.percent >= 100);
+  row.classList.toggle("warn", w.percent >= 75 && w.percent < 95);
+  row.classList.toggle("full", w.percent >= 95);
   const bar = el("span", "q-bar");
   const fill = el("span", "q-fill");
   fill.style.width = `${Math.min(100, Math.max(0, w.percent))}%`;
@@ -12044,8 +12044,15 @@ function drawQuota(agent, limits) {
   box.hidden = !limits.length;
   if (!limits.length) return;
   const shown = quotaFamily(limits).sort((x, y) => QUOTA_ORDER.indexOf(x.window) - QUOTA_ORDER.indexOf(y.window));
-  box.replaceChildren(...shown.map((l) => quotaRow(T(`quota.${l.window}`), l)));
   const family = shown[0].group ? ` (${shown[0].group})` : "";
+  const head = el("span", "q-head");
+  const who = el("span", "q-head-who");
+  if (agent in ICONS) who.append(icon(agent, `a-${agent}`));
+  who.append(el("span", "", `${AGENT_LABEL[agent] || agent}${family}`));
+  head.append(who);
+  const firstReset = shown.find((l) => l.resets_at)?.resets_at;
+  if (firstReset) head.append(el("span", "q-head-when", T("chat.usage_reset", { when: quotaWhen(firstReset) })));
+  box.replaceChildren(head, ...shown.map((l) => quotaRow(T(`quota.${l.window}`), l)));
   box.title = [
     T("quota.tip_head", { agent: `${AGENT_LABEL[agent] || agent}${family}` }),
     ...shown.map((l) =>
@@ -12075,7 +12082,11 @@ async function refreshQuota(force = false) {
   quota.cache.set(agent, { at: Date.now(), limits });
   if (quotaAgent() === agent) drawQuota(agent, limits);
 }
-$("#quotaBox").onclick = () => refreshQuota(true);
+$("#quotaBox").onclick = () => {
+  const c = state.current && chats.get(state.current.key);
+  if (c && !c.ended) chatUsagePop(c, true);
+  else refreshQuota(true);
+};
 setTimeout(refreshQuota, 4000);
 setInterval(() => refreshQuota(true), QUOTA_EVERY_MS);
 
