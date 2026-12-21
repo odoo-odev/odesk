@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.41.0",
+    "date": "2026-12-21",
+    "items": [
+      {
+        "en": "Tasks: with the chat view on, analysing a task or writing its module (from the browser button too) opens as a chat; the task is handed to the AI as a document to read, not as your instructions",
+        "fr": "Tâches : avec l'affichage en chat, l'analyse d'une tâche ou l'écriture de son module (depuis le bouton du navigateur aussi) s'ouvre en chat ; la tâche est donnée à l'IA comme un document à lire, pas comme vos instructions"
+      },
+      {
+        "en": "Writing a module with Claude Code: \"Show me the plan of the module before it is written\" (ticked by default) has the AI show what it intends to build, and write nothing until you approve it",
+        "fr": "Écrire un module avec Claude Code : « Me montrer le plan du module avant de l'écrire » (coché par défaut) fait présenter à l'IA ce qu'elle compte construire, sans rien écrire avant votre accord"
+      }
+    ]
+  },
+  {
     "version": "0.40.0",
     "date": "2026-12-21",
     "items": [
