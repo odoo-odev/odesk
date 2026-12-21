@@ -6,6 +6,10 @@
       {
         "en": "Chat: Claude Code's extensions (installed mods, such as an Odoo task tracker) now show in the chat too: their panels beside the conversation (drag their edge to widen them), their row above the message box, their messages; their buttons (with their keyboard shortcut), links and fields work",
         "fr": "Chat : les extensions de Claude Code (les mods installés, comme un suivi de tâche Odoo) s'affichent aussi en chat : leurs panneaux à côté de la conversation (leur bord se tire pour les élargir), leur ligne au-dessus de la zone de saisie, leurs messages ; leurs boutons (avec leur raccourci clavier), liens et champs fonctionnent"
+      },
+      {
+        "en": "Chat: the red \"message not allowed\" no longer shows after each answer of Claude (the conversation's Context bar now fills in)",
+        "fr": "Chat : le message rouge « message not allowed » n'apparaît plus après chaque réponse de Claude (la barre Contexte de la conversation se remplit enfin)"
       }
     ]
   },

@@ -308,6 +308,8 @@ fn claude_allowed(msg: &Value) -> bool {
         Some("control_response") => msg["response"]["request_id"].is_string(),
         Some("control_request") => match request["subtype"].as_str() {
             Some("interrupt" | "initialize") => true,
+            // How full the conversation is (the Context bar, /context): read only, no field.
+            Some("get_context_usage") => request.as_object().is_some_and(|r| r.len() == 1),
             // The mods' panels and the row above the box, drawn by the page (chat_mods).
             Some(s) if s.starts_with("ui_") => crate::chat_mods::allowed(request),
             Some("set_model") => request["model"].as_str().is_some_and(model_name),
@@ -604,6 +606,12 @@ mod tests {
             json!({"effortLevel": "low", "permissions": {}})
         )));
         assert!(!claude_allowed(&effort(json!({"hooks": {}}))));
+        assert!(claude_allowed(&ctl(
+            json!({"subtype": "get_context_usage"})
+        )));
+        assert!(!claude_allowed(&ctl(
+            json!({"subtype": "get_context_usage", "settings": {}})
+        )));
         let think = |r: Value| ctl(r);
         assert!(claude_allowed(&think(
             json!({"subtype": "set_max_thinking_tokens", "thinking_display": "summarized"})
