@@ -3368,6 +3368,19 @@ function createTerminal(parent) {
       if (e.button !== 2) return;
       box.rightSel = term.getSelection() || "";
       e.stopPropagation();
+      // As xterm does for its own clicks: the focus stays in the terminal, or the program is
+      // told it lost it, and WebKit runs its own right-click handling on the page.
+      e.preventDefault();
+    },
+    true,
+  );
+  // When the program tracks the mouse (Claude Code in full screen), xterm reports every move to
+  // it as typing, and typing clears the selection: a Shift+drag selection vanished as soon as
+  // the pointer moved toward the right-click. Moves are not reported while a selection is shown.
+  box.addEventListener(
+    "mousemove",
+    (e) => {
+      if (!e.buttons && term.hasSelection() && term.modes.mouseTrackingMode !== "none") e.stopPropagation();
     },
     true,
   );
