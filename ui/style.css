@@ -6924,7 +6924,6 @@ p.hint.dirs-warn {
   inset: 0;
   z-index: 5;
   display: flex;
-  flex-direction: column;
   background: var(--bg);
   font-family: var(--f-ui);
   font-size: 14.5px;
@@ -6932,6 +6931,183 @@ p.hint.dirs-warn {
 .cv-log {
   flex: 1;
   overflow: auto;
+}
+/* The conversation, and beside it the panels Claude's mods open (modsFrame). */
+.cv-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cv-mods {
+  flex: none;
+  width: min(380px, 42%);
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+}
+.cv-mods[hidden] {
+  display: none;
+}
+.cv-mods-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 6px 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.cv-mods-tab {
+  display: flex;
+  align-items: center;
+  border-radius: 7px 7px 0 0;
+  color: var(--muted);
+}
+.cv-mods-tab.on {
+  color: var(--fg);
+  background: var(--bg);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.cv-mods-name,
+.cv-mods-x {
+  font: inherit;
+  font-size: 12.5px;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  padding: 5px 4px 5px 10px;
+}
+.cv-mods-x {
+  padding: 5px 8px 5px 4px;
+  opacity: 0.6;
+}
+.cv-mods-x:hover {
+  opacity: 1;
+}
+.cv-mods-body {
+  flex: 1;
+  overflow: auto;
+  padding: 12px;
+  font-size: 13.5px;
+}
+.cv-mods-band {
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: 13.5px;
+}
+.cv-mods-band[hidden],
+.cv-mods-status[hidden] {
+  display: none;
+}
+.cv-mods-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: -2px 4px 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+/* A mod's drawing: Claude Code lays it out as a terminal does, boxes side by side by default. */
+.md-box {
+  display: flex;
+  flex-direction: row;
+  min-width: 0;
+}
+.md-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.md-link {
+  color: var(--action);
+  cursor: pointer;
+}
+.md-btn {
+  align-self: flex-start;
+}
+.md-code {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg);
+  font: 12.5px var(--f-mono);
+  overflow-x: auto;
+}
+.md-markdown {
+  min-width: 0;
+}
+.md-dim {
+  color: var(--muted);
+}
+.md-img {
+  max-width: 100%;
+  object-fit: contain;
+}
+.md-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+.md-progress-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.md-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+.md-fill {
+  height: 100%;
+  background: var(--action);
+}
+.md-bar.busy .md-fill {
+  width: 30%;
+  animation: md-busy 1.2s ease-in-out infinite alternate;
+}
+@keyframes md-busy {
+  to {
+    transform: translateX(233%);
+  }
+}
+.md-input {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+.md-label {
+  width: 100%;
+  color: var(--muted);
+  font-size: 12px;
+}
+.md-field,
+.md-select {
+  font: inherit;
+  font-size: 13px;
+  padding: 4px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--fg);
+}
+.md-field {
+  flex: 1;
+  min-width: 0;
+  resize: vertical;
+}
+.md-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
 .cv-col,
 .cv-foot {

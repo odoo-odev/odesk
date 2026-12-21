@@ -6,6 +6,7 @@ mod attachments;
 mod audit;
 mod bookmarklet;
 mod chat;
+mod chat_mods;
 mod clip;
 mod config;
 mod elsewhere;

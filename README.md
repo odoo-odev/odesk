@@ -61,6 +61,10 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   Exécuter dans un terminal (demandé d'abord, comme depuis le terminal ; aussi au clic droit sur un texte choisi).
   Réglages → Chat : police, taille, interligne et largeur du texte, et la réflexion du modèle (un résumé de ce qu'il a
   pensé avant de répondre, replié au-dessus de la réponse, affiché ou masqué).
+  Les extensions de Claude Code (les « mods » installés, comme un suivi de tâche Odoo) s'affichent aussi en chat : leurs
+  panneaux à droite de la conversation, un onglet chacun (× pour le fermer), leur ligne au-dessus de la zone de saisie,
+  leurs messages et leur ligne d'état ; boutons, liens, champs et listes y répondent comme dans l'app de Claude. Odesk
+  n'exécute aucun code d'une extension dans sa fenêtre : il dessine ce qu'elle décrit et lui transmet vos clics.
   Sous la zone de saisie : le trombone ajoute un fichier ou une image, taper `/` ouvre le menu des commandes (dont `/usage` en carte au-dessus du champ, ainsi que les commandes et skills annoncés par l'agent ; les réponses d'info s'affichent, mises en forme, dans une carte fermable sans polluer le fil ; `/context` et `/usage` répondent tout de suite, même pendant que l'assistant travaille), la pastille du modèle le change en cours de
   conversation, celle de la réflexion règle le temps que le modèle prend pour répondre (Claude et Copilot), et celle du mode bascule entre Demander, Édition auto, Plan et Auto (Maj+Tab dans la zone de message passe au suivant, comme dans Claude Code). Envoyer un message pendant que l'assistant travaille l'empile en file au-dessus de la zone (envoyé automatiquement ensuite, ou tout de suite avec **Envoyer maintenant**). Quand l'assistant pose des questions à choix multiples (Claude ou ACP), une carte interactive au-dessus de la zone de saisie permet de cliquer ses choix (ou d'écrire dans « Autre… ») et d'envoyer les réponses en un clic. Le dossier
   où travaille l'assistant est rappelé dessous ; un clic montre les dossiers qu'il voit.

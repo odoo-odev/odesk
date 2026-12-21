@@ -300,7 +300,7 @@ fn allowed(protocol: Protocol, msg: &Value) -> bool {
 }
 
 /// Claude: a message of the user, an answer to a permission request, or a request to stop the
-/// current answer.
+/// current answer; and what draws its mods (chat_mods).
 fn claude_allowed(msg: &Value) -> bool {
     let request = &msg["request"];
     match msg["type"].as_str() {
@@ -308,6 +308,8 @@ fn claude_allowed(msg: &Value) -> bool {
         Some("control_response") => msg["response"]["request_id"].is_string(),
         Some("control_request") => match request["subtype"].as_str() {
             Some("interrupt" | "initialize") => true,
+            // The mods' panels and the row above the box, drawn by the page (chat_mods).
+            Some(s) if s.starts_with("ui_") => crate::chat_mods::allowed(request),
             Some("set_model") => request["model"].as_str().is_some_and(model_name),
             // Only whether its thinking is summarized for the chat, not how much it may think.
             Some("set_max_thinking_tokens") => request.as_object().is_some_and(|r| {

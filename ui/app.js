@@ -5570,8 +5570,11 @@ function chatPanel(key, t, cwd) {
   c.infoPop.hidden = true;
   c.qBox = el("div", "cv-qbox");
   c.note = chatNote(c);
-  foot.append(c.infoPop, c.cmdMenu, c.qBox, chatComposer(c), c.note);
-  root.append(log, foot);
+  modsFrame(c);
+  foot.append(c.infoPop, c.cmdMenu, c.qBox, c.mods.band, c.mods.statusRow, chatComposer(c), c.note);
+  const main = el("div", "cv-main");
+  main.append(log, foot);
+  root.append(main, c.mods.side);
   root.addEventListener("click", () => chatSlashClose(c));
   t.el.append(root);
   return c;
@@ -6594,6 +6597,7 @@ function claudeControl(c, request) {
 function claudeAnswer(c, r) {
   if (r.request_id === "init") {
     chatReady(c);
+    void modsAttach(c);
     void claudeContextRefresh(c);
     return claudeModels(c, r.response?.models);
   }
@@ -6631,7 +6635,8 @@ function claudeLine(c, ev) {
     const known = (c.claudeModels || []).find((m) => m.value === c.opts.model.current);
     if (!known || (known.resolvedModel && known.resolvedModel !== ev.model)) c.opts.model.current = ev.model;
     claudeEfforts(c);
-  } else if (ev.type === "control_response") claudeAnswer(c, ev.response || {});
+  } else if (ev.type === "system" && String(ev.subtype).startsWith("ui_")) modsEvent(c, ev);
+  else if (ev.type === "control_response") claudeAnswer(c, ev.response || {});
   else if (ev.type === "stream_event") chatStream(c, ev.event);
   else if (ev.type === "assistant") claudeMessage(c, ev.message);
   else if (ev.type === "user")
@@ -6719,6 +6724,475 @@ const claudeProto = {
     } else await claudeControl(c, { subtype: "apply_flag_settings", settings: { effortLevel: value } });
   },
 };
+
+/* ---- Claude Code's mods (plugins that draw): Odesk attaches as Claude's desktop app does, draws
+   their panels beside the conversation and their row above the box, and passes on clicks, typing
+   and picks. chat_mods.rs says what may reach Claude; a mod's own code (Client) never runs here. */
+const MOD_ID = { surface: "desktop", client_id: "odesk" };
+const MOD_CELL = 8; // px of one cell of spacing
+const MOD_STEPS = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 };
+const MOD_TONES = { accent: "var(--accent)", danger: "var(--danger)", success: "var(--ok)", warning: "var(--warn)" };
+/** Claude Code's theme keys (terminal) and design tokens (desktop), in Odesk's colours. */
+const MOD_COLORS = {
+  text: "var(--fg)",
+  inverseText: "var(--bg)",
+  inactive: "var(--faint)",
+  subtle: "var(--muted)",
+  suggestion: "var(--action)",
+  remember: "var(--action)",
+  success: "var(--ok)",
+  error: "var(--danger)",
+  warning: "var(--warn)",
+  merged: "#a371f7",
+  claude: "var(--ai-claude)",
+  permission: "var(--action)",
+  planMode: "var(--action)",
+  autoAccept: "var(--accent-text)",
+  promptBorder: "var(--line-strong)",
+  bashBorder: "var(--accent)",
+  ide: "var(--action)",
+  diffAdded: "var(--ok)",
+  diffRemoved: "var(--danger)",
+  diffAddedDimmed: "var(--ok)",
+  diffRemovedDimmed: "var(--danger)",
+  diffAddedWord: "var(--ok)",
+  diffRemovedWord: "var(--danger)",
+  "surface-0": "var(--bg)",
+  "surface-1": "var(--surface)",
+  "surface-2": "var(--side)",
+  "surface-3": "var(--line)",
+  "text-primary": "var(--fg)",
+  "text-secondary": "var(--muted)",
+  "text-muted": "var(--muted)",
+  "text-disabled": "var(--faint)",
+  "fill-primary": "var(--fg)",
+  "on-primary": "var(--bg)",
+  border: "var(--line)",
+  "border-strong": "var(--line-strong)",
+  "border-stronger": "var(--faint)",
+  ...Object.fromEntries(
+    Object.entries({ ...MOD_TONES, pro: "#a371f7" }).flatMap(([tone, v]) => [
+      [`fill-${tone}`, v],
+      [`text-${tone}`, v],
+      [`border-${tone}`, v],
+      [`bg-${tone}`, `color-mix(in srgb, ${v} 14%, var(--bg))`],
+      [`on-${tone}`, "#ffffff"],
+    ]),
+  ),
+};
+const MOD_RAW_COLOR = /^(#[0-9a-f]{3,8}|(rgb|hsl)a?\([\d\s.,%/-]+\)|transparent)$/i;
+const modColor = (v) => MOD_COLORS[v] || (MOD_RAW_COLOR.test(String(v)) ? v : "");
+const modSpace = (v) => (typeof v === "number" ? `${v * MOD_CELL}px` : MOD_STEPS[v] ? `${MOD_STEPS[v]}px` : "");
+/** A width in cells (characters), a height in lines, or a percentage. */
+const modSize = (v, unit) => {
+  if (typeof v === "number") return unit === 1 ? `${v}ch` : `${v * unit}em`;
+  return /^\d+(\.\d+)?%$/.test(v) ? v : "";
+};
+const MOD_SIDES = { "": ["Top", "Right", "Bottom", "Left"], X: ["Left", "Right"], Y: ["Top", "Bottom"] };
+const MOD_FLEX = ["flexDirection", "flexGrow", "flexShrink", "flexWrap", "alignItems", "alignSelf", "justifyContent"];
+
+/** Spacing (gap, margins, paddings) and size, in cells or as a percentage. */
+function modBoxRoom(s, p) {
+  for (const k of ["gap", "columnGap", "rowGap"]) if (p[k] != null) s[k] = modSpace(p[k]);
+  for (const [k, v] of Object.entries(p)) {
+    const m = /^(margin|padding)(X|Y|Top|Bottom|Left|Right)?$/.exec(k);
+    if (m) for (const side of MOD_SIDES[m[2] || ""] || [m[2]]) s[`${m[1]}${side}`] = modSpace(v);
+  }
+  for (const [k, unit] of [
+    ["width", 1],
+    ["height", 1.4],
+    ["minWidth", 1],
+    ["minHeight", 1.4],
+  ])
+    if (p[k] != null) s[k] = modSize(p[k], unit);
+}
+function modBoxStyle(s, p) {
+  for (const k of MOD_FLEX) if (p[k] != null) s[k] = String(p[k]);
+  modBoxRoom(s, p);
+  if (p.borderStyle && p.borderStyle !== "none") {
+    s.border = `1px solid ${modColor(p.borderColor) || "var(--line-strong)"}`;
+    s.borderRadius = p.borderStyle === "round" ? "8px" : "2px";
+  }
+  if (p.backgroundColor) s.background = modColor(p.backgroundColor);
+  if (p.overflow === "hidden") s.overflow = "hidden";
+  if (p.overflowX === "scroll") s.overflowX = "auto";
+  if (p.overflowY === "scroll") s.overflowY = "auto";
+  if (p.display === "none") s.display = "none";
+  if (p.mono) s.fontFamily = "var(--f-mono)";
+}
+const MOD_SIZES = { caption: "0.8em", footnote: "0.88em", heading: "1.15em", title: "1.35em" };
+const MOD_WEIGHTS = { regular: "400", medium: "500", semibold: "600", bold: "700" };
+const MOD_TEXT = [
+  ["color", (s, v) => (s.color = modColor(v))],
+  ["backgroundColor", (s, v) => (s.background = modColor(v))],
+  ["dimColor", (s) => (s.opacity = "0.65")],
+  ["size", (s, v) => (s.fontSize = MOD_SIZES[v] || "")],
+  ["bold", (s) => (s.fontWeight = "600")],
+  ["weight", (s, v) => (s.fontWeight = MOD_WEIGHTS[v] || "")],
+  ["italic", (s) => (s.fontStyle = "italic")],
+  ["underline", (s) => (s.textDecoration += " underline")],
+  ["strikethrough", (s) => (s.textDecoration += " line-through")],
+  ["mono", (s) => (s.fontFamily = "var(--f-mono)")],
+  ["tabular", (s) => (s.fontVariantNumeric = "tabular-nums")],
+  ["inverse", (s) => ((s.color = "var(--bg)"), (s.background = "var(--fg)"))],
+  [
+    "maxLines",
+    (s, v) => ((s.webkitLineClamp = String(v)), (s.display = "-webkit-box"), (s.webkitBoxOrient = "vertical")),
+  ],
+  [
+    "wrap",
+    (s, v) => /^truncate|^clip|^end|^middle/.test(v) && ((s.whiteSpace = "nowrap"), (s.textOverflow = "ellipsis")),
+  ],
+];
+function modTextStyle(s, p) {
+  s.textDecoration = "";
+  for (const [k, set] of MOD_TEXT) if (p[k] != null && p[k] !== false) set(s, p[k]);
+  if (s.whiteSpace === "nowrap" || s.display === "-webkit-box") s.overflow = "hidden";
+}
+
+/** A node of a mod's drawing as the page shows it; `at` is the site it is drawn in. */
+function modNode(c, n, at) {
+  if (typeof n === "string" || typeof n === "number") return document.createTextNode(String(n));
+  if (!n || typeof n !== "object") return null;
+  const draw = MOD_DRAW[n.type];
+  return draw ? draw(c, n, n.props || {}, at) : modKids(c, el("span"), n, at);
+}
+function modKids(c, box, n, at) {
+  for (const k of [n.children].flat(Infinity)) {
+    const d = modNode(c, k, at);
+    if (d) box.append(d);
+  }
+  return box;
+}
+/** What a click, an edit or a pick names: the element's mod, its handle, its key. */
+function modEl(n, p) {
+  return { plugin: n.press?.plugin, handle: n.press?.handle, ...(p.key != null && { key: String(p.key) }), ...MOD_ID };
+}
+const modLabel = (c, n, at, box, fallback) =>
+  [n.children].flat(Infinity).some((k) => k != null) ? modKids(c, box, n, at) : ((box.textContent = fallback), box);
+const MOD_DRAW = {
+  engine: () => null,
+  Shader: () => null,
+  Client: () => null,
+  Box: (c, n, p, at) => {
+    const box = el("div", "md-box");
+    modBoxStyle(box.style, p);
+    return modKids(c, box, n, at);
+  },
+  Text: (c, n, p, at) => {
+    const span = el("span", "md-text");
+    modTextStyle(span.style, p);
+    return modKids(c, span, n, at);
+  },
+  Button: (c, n, p, at) => {
+    const b = modLabel(
+      c,
+      n,
+      at,
+      el("button", `cv-btn md-btn${p.variant === "primary" ? " primary" : ""}`),
+      p.label || "",
+    );
+    b.type = "button";
+    if (p.dimColor) b.style.opacity = "0.65";
+    if (n.press) b.onclick = () => modCall(c, { subtype: "ui_press", ...modEl(n, p) });
+    return b;
+  },
+  Link: (c, n, p, at) => {
+    const a = modLabel(c, n, at, el("a", "md-link"), p.label || p.href || "");
+    a.href = p.href || "#";
+    a.title = p.href || "";
+    a.onclick = (e) => {
+      e.preventDefault();
+      if (/^https?:\/\//i.test(p.href || "")) void openUrl(p.href, c.cwd).catch(() => {});
+    };
+    return a;
+  },
+  Markdown: (c, n, p, at) => modMarkdown(c, n, p, at),
+  Code: (c, n, p) => {
+    const pre = el("pre", "md-code");
+    pre.append(el("code", "", p.source || ""));
+    if (p.wrap === "wrap") pre.style.whiteSpace = "pre-wrap";
+    return pre;
+  },
+  Progress: (c, n, p) => modProgress(p),
+  Input: (c, n, p, at) => modInput(c, n, p, at),
+  Select: (c, n, p, at) => modSelect(c, n, p, at),
+  Svg: (c, n, p) => modPicture(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(p.source || "")}`, p.alt, p),
+  Image: (c, n, p) =>
+    p.source?.png ? modPicture(`data:image/png;base64,${p.source.png}`, p.alt, p) : el("span", "md-dim", p.alt || ""),
+};
+function modPicture(src, alt, p) {
+  const img = el("img", "md-img");
+  img.src = src;
+  img.alt = alt || "";
+  const w = p.width ?? p.columns;
+  const h = p.height ?? p.rows;
+  if (w) img.style.width = `${w}ch`;
+  if (h) img.style.height = `${h * 1.4}em`;
+  return img;
+}
+function modProgress(p) {
+  const box = el("div", "md-progress");
+  const head = el("div", "md-progress-head");
+  head.append(el("span", "", p.label || ""), el("span", "md-dim", p.valueText || ""));
+  const bar = el("div", "md-bar");
+  const fill = el("div", "md-fill");
+  if (p.value == null) bar.classList.add("busy");
+  else fill.style.width = `${Math.max(0, Math.min(1, p.value / (p.max || 1))) * 100}%`;
+  if (p.color) fill.style.background = modColor(p.color);
+  bar.append(fill);
+  box.append(head, bar);
+  return box;
+}
+/** A mod's text, drawn as Claude's answers are; a viewer is kept while its text stays the same
+ * (a panel redraws often). Links it asked to answer itself go back to it. */
+function modMarkdown(c, n, p, at) {
+  const key = `${at.site}:${at.id}:${p.text}`;
+  let md = c.mods.md.get(key);
+  if (!md) {
+    md = chatMarkdown(c);
+    md.viewer.setMarkdown(p.text || "");
+    md.box.classList.add("md-markdown");
+    c.mods.md.set(key, md);
+  }
+  at.used.add(key);
+  md.box.style.opacity = p.dimColor ? "0.65" : "";
+  md.press = n.press && { n, p };
+  if (!md.hooked) {
+    md.hooked = true;
+    md.box.addEventListener("click", (e) => modLinkPress(c, md, e), true);
+  }
+  return md.box;
+}
+function modLinkPress(c, md, e) {
+  const href = e.target.closest("a[href]")?.getAttribute("href");
+  const { n, p } = md.press || {};
+  if (!href || !n || (p.pressableLinks && !p.pressableLinks.includes(href))) return;
+  e.preventDefault();
+  e.stopPropagation();
+  void modCall(c, { subtype: "ui_press", ...modEl(n, p), href });
+}
+function modInput(c, n, p, at) {
+  const form = el("form", "md-input");
+  const field = el(p.rows > 1 ? "textarea" : "input", "md-field");
+  if (p.rows > 1) field.rows = p.rows;
+  field.placeholder = p.placeholder || "";
+  field.value = p.value ?? "";
+  field.dataset.modKey = `${n.press?.plugin}:${p.key}`;
+  const send = (kind) =>
+    modCall(c, {
+      subtype: "ui_input",
+      ...modEl(n, p),
+      kind,
+      value: field.value,
+      component: at.site,
+      instance_id: at.id,
+    });
+  let timer = 0;
+  field.oninput = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => send("change"), 400);
+  };
+  field.onkeydown = (e) => e.key === "Enter" && !e.shiftKey && (e.preventDefault(), form.requestSubmit());
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    clearTimeout(timer);
+    void send("submit");
+  };
+  const go = el("button", "cv-btn", p.submitLabel || T("mods.send"));
+  go.type = "submit";
+  if (p.label) form.append(el("label", "md-label", p.label));
+  form.append(field, go);
+  return form;
+}
+function modSelect(c, n, p, at) {
+  const box = el("label", "md-pick");
+  const pick = el("select", "md-select");
+  for (const o of p.options || []) {
+    const opt = el("option", "", o.label ?? o.value);
+    opt.value = o.value;
+    pick.append(opt);
+  }
+  pick.value = p.value ?? "";
+  pick.dataset.modKey = `${n.press?.plugin}:${p.key}`;
+  pick.onchange = () =>
+    modCall(c, { subtype: "ui_select", ...modEl(n, p), value: pick.value, component: at.site, instance_id: at.id });
+  if (p.label) box.append(el("span", "md-label", p.label));
+  box.append(pick);
+  return box;
+}
+/** A request to Claude about its mods; a refusal is said, the drawing stays as it was. */
+function modCall(c, request) {
+  return claudeControl(c, request)
+    .then((r) => r.response)
+    .catch((e) => (toast(T("mods.failed", { error: e.message }), true), null));
+}
+
+/** The field being typed in survives a redraw: same value, same caret. */
+function modKeep(box) {
+  const f = document.activeElement;
+  if (!f?.dataset?.modKey || !box.contains(f)) return null;
+  return { key: f.dataset.modKey, value: f.value, start: f.selectionStart, end: f.selectionEnd };
+}
+function modRestore(box, kept) {
+  const f = kept && [...box.querySelectorAll("[data-mod-key]")].find((x) => x.dataset.modKey === kept.key);
+  if (!f) return;
+  if (f.tagName !== "SELECT") {
+    f.value = kept.value;
+    f.setSelectionRange?.(kept.start, kept.end);
+  }
+  f.focus();
+}
+/** The room `box` gives, in cells, as Claude's mods read it to fit their drawing. */
+function modViewport(box) {
+  const columns = Math.min(2000, Math.max(20, Math.floor((box.clientWidth || 480) / MOD_CELL)));
+  const rows = Math.min(2000, Math.max(1, Math.floor((box.clientHeight || 400) / 18)));
+  return { columns, rows, isFullscreen: true };
+}
+/** Asks Claude to draw one site and shows the answer in `box`; one request per site at a time,
+ * a change during it draws again once it is in. */
+async function modDraw(c, site, id, box) {
+  const m = c.mods;
+  const k = `${site}:${id}`;
+  if (m.busy.has(k)) return void m.again.add(k);
+  m.busy.add(k);
+  const at = { site, id, used: new Set() };
+  const r = await modCall(c, {
+    subtype: "ui_render",
+    component: site,
+    instance_id: id,
+    props: {},
+    viewport: modViewport(site === "Pane" ? m.body : m.band),
+    ...MOD_ID,
+  });
+  m.busy.delete(k);
+  if (r) modPut(c, box, r.tree, at);
+  for (const key of m.md.keys()) if (key.startsWith(`${k}:`) && !at.used.has(key)) m.md.delete(key);
+  if (m.again.delete(k)) void modDraw(c, site, id, box);
+}
+function modPut(c, box, tree, at) {
+  const kept = modKeep(box);
+  const node = modNode(c, tree, at);
+  box.replaceChildren(...(node ? [node] : []));
+  box.hidden = !node && box === c.mods.band;
+  modRestore(box, kept);
+}
+
+/** The panels' frame (tabs over the shown one) and the row above the box, empty until a mod
+ * opens one. */
+function modsFrame(c) {
+  const m = { panes: [], shown: null, attached: false, busy: new Set(), again: new Set(), md: new Map() };
+  m.side = el("aside", "cv-mods");
+  m.side.setAttribute("aria-label", T("mods.panels"));
+  m.side.hidden = true;
+  m.tabs = el("div", "cv-mods-tabs");
+  m.body = el("div", "cv-mods-body");
+  m.side.append(m.tabs, m.body);
+  m.band = el("div", "cv-mods-band");
+  m.band.hidden = true;
+  m.status = new Map();
+  m.statusRow = el("div", "cv-mods-status");
+  m.statusRow.hidden = true;
+  c.mods = m;
+}
+function modsTabs(c) {
+  const m = c.mods;
+  m.side.hidden = !m.attached || !m.panes.length;
+  m.tabs.replaceChildren(...m.panes.map((p) => modTab(c, p)));
+}
+function modTab(c, p) {
+  const tab = el("div", `cv-mods-tab${p.id === c.mods.shown ? " on" : ""}`);
+  const name = el("button", "cv-mods-name", p.title || p.id);
+  name.type = "button";
+  name.title = T("mods.from", { plugin: p.plugin || "" });
+  name.onclick = () => modsShow(c, p.id);
+  const close = el("button", "cv-mods-x", "×");
+  close.type = "button";
+  close.title = T("mods.close");
+  close.setAttribute("aria-label", T("mods.close"));
+  close.onclick = () => modCall(c, { subtype: "ui_close", id: p.id });
+  tab.append(name, close);
+  return tab;
+}
+function modsShow(c, id) {
+  c.mods.shown = id;
+  modsTabs(c);
+  modsDrawPane(c);
+  void modCall(c, { subtype: "ui_pane_show", id });
+}
+function modsDrawPane(c) {
+  const { shown, body } = c.mods;
+  if (shown) void modDraw(c, "Pane", shown, body);
+  else body.replaceChildren();
+}
+const modsDrawBand = (c) => modDraw(c, "AbovePrompt", "band", c.mods.band);
+/** The panels the mods hold open, as Claude pushes or answers them. */
+function modsPanes(c, roster) {
+  const m = c.mods;
+  m.panes = Array.isArray(roster.panes) ? roster.panes : [];
+  const keep = m.panes.some((p) => p.id === m.shown);
+  m.shown = roster.shown_id || (keep ? m.shown : m.panes[0]?.id) || null;
+  modsTabs(c);
+  if (m.attached) modsDrawPane(c);
+}
+/** A mod's state changed: what it draws on screen is asked again. */
+function modsInvalidate(c, ev) {
+  const m = c.mods;
+  if (!m.attached) return;
+  const list = Array.isArray(ev.instances) ? ev.instances : null;
+  const hit = (site, id) =>
+    !list ||
+    list.some((i) => (i.surface || "desktop") === "desktop" && i.component === site && (!id || i.instance_id === id));
+  if (m.shown && hit("Pane", m.shown)) modsDrawPane(c);
+  if (hit("AbovePrompt")) void modsDrawBand(c);
+}
+/** One line per mod under the row above the box (a mod's `status`); an empty text clears it. */
+function modsStatus(c, ev) {
+  const m = c.mods;
+  if (ev.text) m.status.set(ev.plugin, String(ev.text));
+  else m.status.delete(ev.plugin);
+  m.statusRow.replaceChildren(...[...m.status.values()].map((t) => el("span", "", t)));
+  m.statusRow.hidden = !m.status.size;
+}
+const modSays = (ev) => ev.text && toast(ev.plugin ? `${ev.plugin} · ${ev.text}` : String(ev.text));
+const MOD_EVENTS = {
+  ui_panes: modsPanes,
+  ui_invalidate: modsInvalidate,
+  ui_status: modsStatus,
+  ui_toast: (c, ev) => modSays(ev),
+  ui_notify: (c, ev) => modSays(ev),
+};
+function modsEvent(c, ev) {
+  if (c.mods) MOD_EVENTS[ev.subtype]?.(c, ev);
+}
+/** Claude has stopped: its mods' panels and rows, which no longer answer, go with it. */
+function modsGone(c) {
+  const m = c.mods;
+  if (!m) return;
+  m.attached = false;
+  m.side.hidden = m.band.hidden = m.statusRow.hidden = true;
+}
+/** Once Claude is up: Odesk says it draws, reads the panels already open, draws them. A Claude
+ * Code without mods refuses the attach: nothing is shown. */
+async function modsAttach(c) {
+  const m = c.mods;
+  if (!m || m.attached) return;
+  try {
+    await claudeControl(c, {
+      subtype: "ui_attach",
+      viewport: modViewport(m.body),
+      draws: ["Input", "Select"],
+      ...MOD_ID,
+    });
+  } catch {
+    return;
+  }
+  m.attached = true;
+  const roster = await claudeControl(c, { subtype: "ui_panes", client_id: MOD_ID.client_id }).catch(() => null);
+  if (roster?.response) modsPanes(c, roster.response);
+  else modsTabs(c);
+  void modsDrawBand(c);
+}
 
 /** The Agent Client Protocol (Copilot, OpenCode): JSON-RPC. Odesk offers the agent no file nor
  * terminal of its own: the agent works with its tools, in its sandbox; Odesk shows and asks. */
@@ -7377,6 +7851,7 @@ function chatEnded(c, code) {
   chatStartGone(c);
   chatBusy(c, false);
   c.ended = true;
+  modsGone(c);
   c.input.disabled = true;
   c.go.disabled = true;
   for (const card of c.approvals.querySelectorAll(".cv-approval")) card.remove();
