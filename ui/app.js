@@ -4916,6 +4916,8 @@ const CHAT_CMD_SKIP = new Set([
 const CHAT_INFO_CMDS = new Set(["context", "cost", "doctor", "status", "stats", "help"]);
 function chatBuiltinCmds(c) {
   const list = [{ name: "usage", desc: T("chat.cmd_usage"), run: () => chatUsagePop(c) }];
+  if (c.proto === claudeProto || c.acpUsage?.size)
+    list.push({ name: "context", desc: T("chat.cmd_context"), run: () => void chatContextPop(c) });
   if (c.opts.model.list.length > 1) list.push({ name: "model", desc: T("chat.cmd_model"), run: () => c.model.click() });
   if (c.opts.effort.list.length)
     list.push({ name: "thinking", desc: T("chat.cmd_thinking"), run: () => c.effort.click() });
@@ -5081,16 +5083,8 @@ function chatInfoShow(c, title, bodyNode, onRefresh = null) {
 }
 function chatUsageBody(c, limits) {
   const wrap = el("div", "cv-usage-groups");
-  if (c.acpUsage?.size) {
-    const pct = Math.min(100, (c.acpUsage.used / c.acpUsage.size) * 100);
-    const block = el("div", "cv-usage-group");
-    const line = el("div", "cv-usage-line");
-    line.append(quotaRow(T("chat.usage_context"), { percent: pct }));
-    const tok = `${Math.round(c.acpUsage.used / 1000)}k / ${Math.round(c.acpUsage.size / 1000)}k`;
-    line.append(el("span", "cv-usage-reset", tok));
-    block.append(line);
-    wrap.append(block);
-  }
+  const ctx = chatContextOf(c);
+  if (ctx) wrap.append(ctxUsageBlock(ctx));
   if (!limits.length) {
     if (wrap.childElementCount) return wrap;
     return el("p", "hint", T("chat.usage_none", { agent: c.agentName }));
@@ -5125,6 +5119,88 @@ async function chatUsagePop(c, force = false) {
   quota.cache.set(c.agent, { at: Date.now(), limits });
   if (quotaAgent() === c.agent) drawQuota(c.agent, limits);
   if (!c.infoPop.hidden) chatInfoShow(c, title, chatUsageBody(c, limits), refresh);
+}
+/* ---- How full the conversation's context is: what the agent still keeps in mind of it. Claude
+   says it on request (no turn, so even while it works), ACP agents after each answer. */
+function chatContextOf(c) {
+  if (c.ctxUsage) return c.ctxUsage;
+  if (c.acpUsage?.size) return { used: c.acpUsage.used || 0, max: c.acpUsage.size, categories: [] };
+  return null;
+}
+const ctxPercent = (u) => Math.min(100, (u.used / u.max) * 100);
+async function claudeContextRefresh(c) {
+  if (c.proto !== claudeProto || c.ended) return null;
+  const r = await claudeControl(c, { subtype: "get_context_usage" }).catch(() => null);
+  const u = r?.response;
+  if (!u?.maxTokens) return null;
+  c.ctxUsage = { used: u.totalTokens || 0, max: u.maxTokens, categories: u.categories || [] };
+  if (state.current && chats.get(state.current.key) === c) refreshQuota();
+  return c.ctxUsage;
+}
+/** The context's line of the usage grid: its bar and "25k / 400k". */
+function ctxUsageBlock(u) {
+  const block = el("div", "cv-usage-group");
+  const line = el("div", "cv-usage-line");
+  line.append(quotaRow(T("chat.usage_context"), { percent: ctxPercent(u) }));
+  line.append(el("span", "cv-usage-reset", `${compactNum(u.used)} / ${compactNum(u.max)}`));
+  block.append(line);
+  return block;
+}
+/** Claude's own names of what fills the context, in plain words. */
+const CTX_PARTS = new Set([
+  "system_prompt",
+  "system_tools",
+  "mcp_tools",
+  "custom_agents",
+  "memory_files",
+  "skills",
+  "messages",
+  "autocompact_buffer",
+  "free_space",
+]);
+const ctxPartName = (p) => (CTX_PARTS.has(p.id) ? T(`ctx.${p.id}`) : p.name || p.id);
+/** What fills the context, part by part: one coloured bar, then each part with its share. Tools
+ * loaded only when needed ("deferred") take no room yet: left out. */
+function chatContextBody(u) {
+  const wrap = el("div", "cv-ctx");
+  const total = el("div", "cv-usage-groups");
+  total.append(ctxUsageBlock(u));
+  wrap.append(total);
+  const parts = u.categories.filter((p) => p.kind !== "deferred" && p.tokens > 0);
+  if (!parts.length) return wrap;
+  const stack = el("div", "cv-ctx-stack");
+  const list = el("div", "cv-ctx-list");
+  parts.forEach((p, i) => {
+    const cls = p.kind === "free" ? "free" : p.kind === "buffer" ? "buffer" : `c${i % 6}`;
+    const share = (p.tokens / u.max) * 100;
+    const seg = el("span", `cv-ctx-seg ${cls}`);
+    seg.style.width = `${share}%`;
+    seg.title = ctxPartName(p);
+    stack.append(seg);
+    const name = el("span", "cv-ctx-name");
+    name.append(el("span", `cv-ctx-dot ${cls}`), el("span", "", ctxPartName(p)));
+    list.append(name, el("span", "cv-ctx-tok", compactNum(p.tokens)), el("span", "cv-ctx-pct", quotaPercent(share)));
+  });
+  wrap.append(stack, list, el("p", "hint", T("chat.context_hint")));
+  return wrap;
+}
+/** /context: what is known at once, asked again of Claude. */
+async function chatContextPop(c) {
+  const title = T("chat.context_title");
+  const draw = (u) =>
+    chatInfoShow(
+      c,
+      title,
+      u ? chatContextBody(u) : el("p", "hint", T("chat.context_none", { agent: c.agentName })),
+      () => void chatContextPop(c),
+    );
+  const known = chatContextOf(c);
+  if (known || c.proto !== claudeProto) draw(known);
+  else chatInfoShow(c, title, el("p", "hint", T("chat.cmd_loading", { cmd: "context" })));
+  if (c.proto !== claudeProto) return;
+  const fresh = await claudeContextRefresh(c);
+  const still = !c.infoPop.hidden && c.infoPop.querySelector(".cv-info-head span")?.textContent === title;
+  if (still) draw(fresh || known);
 }
 function chatTrySlash(c, text, images, files) {
   if (!text.startsWith("/") || images.length || files.length) return false;
@@ -6485,6 +6561,7 @@ function claudeControl(c, request) {
 function claudeAnswer(c, r) {
   if (r.request_id === "init") {
     chatReady(c);
+    void claudeContextRefresh(c);
     return claudeModels(c, r.response?.models);
   }
   const done = c.claudeAsks?.get(r.request_id);
@@ -6531,6 +6608,7 @@ function claudeLine(c, ev) {
   else if (ev.type === "result") {
     c.ephemeralCmd = null;
     chatTurnDone(c, T("chat.done", { turns: ev.num_turns, cost: (ev.total_cost_usd || 0).toFixed(3) }));
+    void claudeContextRefresh(c);
     if (ev.is_error) chatLoginLost(c, ev.result);
   }
 }
@@ -6809,6 +6887,7 @@ function acpUpdate(c, u) {
   }
   if (kind === "usage_update" && u.size) {
     c.acpUsage = { used: u.used || 0, size: u.size, cost: u.cost };
+    if (state.current && chats.get(state.current.key) === c) refreshQuota();
     return;
   }
   if (kind === "agent_thought_chunk") return chatThought(c, u.content?.text);
@@ -12590,10 +12669,25 @@ function quotaPickFamily(limits) {
   return limits.filter((l) => l.group === group);
 }
 const QUOTA_ORDER = ["session", "week", "month"];
+/** The open conversation's context, as a row of the box under the list; null when unknown. */
+function quotaCtxRow(agent) {
+  const c = state.current && chats.get(state.current.key);
+  const u = c && !c.ended && c.agent === agent ? chatContextOf(c) : null;
+  if (!u) return null;
+  const row = quotaRow(T("quota.context"), { percent: ctxPercent(u) });
+  row.classList.add("q-ctx");
+  row.title = T("quota.context_tip", { used: compactNum(u.used), max: compactNum(u.max) });
+  return row;
+}
 function drawQuota(agent, limits) {
   const box = $("#quotaBox");
-  box.hidden = !limits.length;
-  if (!limits.length) return;
+  const ctx = quotaCtxRow(agent);
+  box.hidden = !limits.length && !ctx;
+  if (box.hidden) return;
+  if (!limits.length) {
+    box.title = ctx.title;
+    return box.replaceChildren(ctx);
+  }
   const shown = quotaFamily(limits).sort(
     (x, y) => !!x.group - !!y.group || QUOTA_ORDER.indexOf(x.window) - QUOTA_ORDER.indexOf(y.window),
   );
@@ -12607,7 +12701,7 @@ function drawQuota(agent, limits) {
   head.append(who);
   const firstReset = shown.find((l) => l.resets_at)?.resets_at;
   if (firstReset) head.append(el("span", "q-head-when", T("chat.usage_reset", { when: quotaWhen(firstReset) })));
-  box.replaceChildren(head, ...shown.map((l) => quotaRow(what(l), l)));
+  box.replaceChildren(head, ...shown.map((l) => quotaRow(what(l), l)), ...(ctx ? [ctx] : []));
   box.title = [
     T("quota.tip_head", { agent: `${AGENT_LABEL[agent] || agent}${family}` }),
     ...shown.map((l) =>
@@ -12639,8 +12733,9 @@ async function refreshQuota(force = false) {
 }
 /** The details above the card when no chat is open to show them in: the same window as /usage. */
 const quotaPop = { infoPop: $("#quotaPop") };
-$("#quotaBox").onclick = () => {
+$("#quotaBox").onclick = (e) => {
   const c = state.current && chats.get(state.current.key);
+  if (c && !c.ended && e.target.closest(".q-ctx")) return void chatContextPop(c);
   if (c && !c.ended) return void chatUsagePop(c, true);
   if (!quotaPop.infoPop.hidden) return chatInfoHide(quotaPop);
   const agent = quotaAgent();

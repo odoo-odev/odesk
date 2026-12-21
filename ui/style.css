@@ -8002,6 +8002,85 @@ p.hint.dirs-warn {
   overflow: auto;
   font-size: 13px;
 }
+/* /context: one bar split by what fills the context, then each part with its share. */
+.cv-ctx {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cv-ctx .hint {
+  margin: 0;
+}
+.cv-ctx-stack {
+  display: flex;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+.cv-ctx-seg {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+}
+.cv-ctx-list {
+  display: grid;
+  grid-template-columns: 1fr max-content max-content;
+  gap: 4px 14px;
+  font-variant-numeric: tabular-nums;
+}
+.cv-ctx-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.cv-ctx-tok,
+.cv-ctx-pct {
+  text-align: right;
+  color: var(--muted);
+}
+.cv-ctx-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+.cv-ctx-seg.c0,
+.cv-ctx-dot.c0 {
+  background: var(--accent);
+}
+.cv-ctx-seg.c1,
+.cv-ctx-dot.c1 {
+  background: #3b82c4;
+}
+.cv-ctx-seg.c2,
+.cv-ctx-dot.c2 {
+  background: #2a9d8f;
+}
+.cv-ctx-seg.c3,
+.cv-ctx-dot.c3 {
+  background: var(--warn);
+}
+.cv-ctx-seg.c4,
+.cv-ctx-dot.c4 {
+  background: #8e6bbf;
+}
+.cv-ctx-seg.c5,
+.cv-ctx-dot.c5 {
+  background: #c2577a;
+}
+.cv-ctx-seg.buffer,
+.cv-ctx-dot.buffer {
+  background: repeating-linear-gradient(135deg, var(--faint) 0 3px, transparent 3px 6px);
+}
+.cv-ctx-seg.free {
+  background: transparent;
+}
+.cv-ctx-dot.free {
+  background: transparent;
+  border: 1px solid var(--line-strong);
+}
 .cv-info-body .cv-text table {
   border-collapse: collapse;
   font-size: 12px;
