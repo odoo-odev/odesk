@@ -5681,11 +5681,15 @@ function chatTurn(c) {
 }
 /** The folded list of what the agent did and thought before the text; a new one after each piece
  * of text. Timed while it is live (not when drawn from the record), so a long think shows it goes on. */
-function chatSteps(c) {
-  if (c.steps) return c.steps;
+function chatStepsEl(c) {
   const d = el("details", "cv-steps");
   d.append(el("summary", "cv-steps-sum"), el("div", "cv-steps-list"));
   d.since = c.busy && c.col.isConnected && !c.acp?.replaying ? Date.now() : 0;
+  return d;
+}
+function chatSteps(c) {
+  if (c.steps) return c.steps;
+  const d = chatStepsEl(c);
   c.steps = d;
   c.text = null;
   chatAdd(c, chatTurn(c), d);
@@ -5713,8 +5717,7 @@ function chatStepsCount(steps) {
   steps.classList.toggle("ask", !!pending);
   if (pending) steps.open = true;
 }
-function chatStep(c, cls, label, detail) {
-  const steps = chatSteps(c);
+function chatStep(c, cls, label, detail, steps = chatSteps(c)) {
   const step = el("details", `cv-step ${cls}`);
   const sum = el("summary", "", label);
   // Toggled here: WebKitGTK also closed the "N steps" around it on a click on a step.
@@ -7393,11 +7396,22 @@ function chatsIn(cwd) {
   return [...chats.values()].filter((c) => norm(c.cwd) === norm(cwd) && c.t.alive);
 }
 /** Sites reached or blocked: one "Internet" step per list of steps, its hosts counted. */
+/** Where the sites go: the current steps, or while text is written the steps just before it, so
+ * a site reached mid-sentence (the agent's own API, say) never cuts the text in two. */
+function chatNetSteps(c) {
+  if (!c.text) return chatSteps(c);
+  const prev = c.text.box.previousElementSibling;
+  if (prev?.classList.contains("cv-steps")) return prev;
+  const d = chatStepsEl(c);
+  d.since = 0;
+  c.text.box.before(d);
+  return d;
+}
 function chatNetEvent(c, ev) {
-  const steps = chatSteps(c);
+  const steps = chatNetSteps(c);
   let step = steps.querySelector(".cv-step.net-log");
   if (!step) {
-    step = chatStep(c, "net net-log ok", "");
+    step = chatStep(c, "net net-log ok", "", undefined, steps);
     step.hosts = new Map();
   }
   step.hosts ||= new Map();
