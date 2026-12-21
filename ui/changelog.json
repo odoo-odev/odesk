@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.40.0",
+    "date": "2026-12-21",
+    "items": [
+      {
+        "en": "Context: a \"Context\" bar under the list shows how full the open conversation is; click it, or type /context, for the detail",
+        "fr": "Contexte : une barre « Contexte » sous la liste montre le remplissage de la conversation ouverte ; un clic dessus, ou /context, en donne le détail"
+      },
+      {
+        "en": "Chat: /context answers at once, even while the assistant is working, instead of waiting its turn",
+        "fr": "Conversation : /context répond tout de suite, même pendant que l'assistant travaille, au lieu d'attendre son tour"
+      },
+      {
+        "en": "Chat: the answers to commands such as /usage are shown formatted, with their tables, instead of raw text",
+        "fr": "Conversation : les réponses aux commandes comme /usage s'affichent mises en forme, avec leurs tableaux, au lieu de texte brut"
+      },
+      {
+        "en": "New conversation: the task copied from Odoo is shown by its title, with a link to open it",
+        "fr": "Nouvelle conversation : la tâche copiée depuis Odoo est affichée avec son titre et un lien pour l'ouvrir"
+      }
+    ]
+  },
+  {
     "version": "0.39.3",
     "date": "2026-12-21",
     "items": [
