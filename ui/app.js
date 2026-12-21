@@ -4778,8 +4778,10 @@ function chatComposer(c) {
       chatInfoHide(c);
       return;
     }
-    // Shift+Tab cycles the modes, as in Claude Code in a terminal.
-    if (e.key === "Tab" && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    // Shift+Tab cycles the modes, as in Claude Code in a terminal. WebKitGTK names the key
+    // ISO_Left_Tab when Shift is held (see comboOf).
+    const tab = e.key === "Tab" || e.key === "ISO_Left_Tab";
+    if (tab && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
       e.preventDefault();
       chatCycleMode(c);
       return;
