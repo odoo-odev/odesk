@@ -99,17 +99,24 @@ const DIRECT: &str =
     "exec claude -p --input-format stream-json --output-format stream-json --verbose \
     --include-partial-messages --permission-prompt-tool stdio --permission-mode default";
 
+/// The odev commands a chat runs: `odev ai`, and its aliases for a task copied from Odoo, which
+/// hand the agent the prompt they compose as their first JSON line (`odev_prompt`).
+const CHAT_COMMANDS: [&str; 4] = ["ai", "analysis", "analyze", "scaffold"];
+
 fn script(args: &[String]) -> Result<String, String> {
     #[cfg(debug_assertions)]
     if std::env::var_os("ODESK_CHAT_DIRECT").is_some() {
         return Ok(DIRECT.to_string());
     }
-    if args.first().map(String::as_str) != Some("ai") {
-        return Err("only odev ai can be shown as a chat".into());
+    if !args
+        .first()
+        .is_some_and(|a| CHAT_COMMANDS.contains(&a.as_str()))
+    {
+        return Err("only odev ai, analysis and scaffold can be shown as a chat".into());
     }
     let mut args = args.to_vec();
     args.insert(1, "--structured".into());
-    Ok(format!("exec {}", crate::pty::odev_command(args)?))
+    crate::pty::odev_exec(&args)
 }
 
 fn stop(mut chat: Chat) {
@@ -849,6 +856,19 @@ mod tests {
             "exec odev ai --structured --cli claude"
         );
         assert!(script(&args(&["shell"])).is_err());
+    }
+
+    #[test]
+    fn a_task_chat_tells_odev_the_paste_before_exec() {
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            script(&args(&["analysis", "--paste", "--cli", "claude"])).unwrap(),
+            "ODESK_PASTE=1 exec odev analysis --structured --paste --cli claude"
+        );
+        assert_eq!(
+            script(&args(&["scaffold", "--paste", "--plan"])).unwrap(),
+            "ODESK_PASTE=1 exec odev scaffold --structured --paste --plan"
+        );
     }
 
     #[test]

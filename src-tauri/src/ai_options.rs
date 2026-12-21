@@ -25,6 +25,9 @@ pub struct AiOptions {
     settings: bool,
     /// `--structured` for the other agents too (Antigravity, Copilot, OpenCode).
     structured_agents: bool,
+    /// With `--structured`, the prompt odev composed comes first as an `odev_prompt` line: an
+    /// analysis or a scaffold can then be shown as a chat.
+    structured_prompt: bool,
 }
 
 fn options_in(src: &str, handlers: &str) -> AiOptions {
@@ -33,6 +36,7 @@ fn options_in(src: &str, handlers: &str) -> AiOptions {
         structured,
         settings: src.contains("\"--settings\""),
         structured_agents: structured && handlers.contains("structured_protocol"),
+        structured_prompt: structured && src.contains("\"odev_prompt\""),
     }
 }
 
@@ -131,17 +135,19 @@ mod tests {
 
     #[test]
     fn options_are_read_from_the_plugin_source() {
-        let src = r#"aliases=["--structured"], ... aliases=["--settings"],"#;
+        let src = r#"aliases=["--structured"], ... aliases=["--settings"], STRUCTURED_PROMPT_TYPE = "odev_prompt""#;
         let all = AiOptions {
             structured: true,
             settings: true,
             structured_agents: true,
+            structured_prompt: true,
         };
         assert_eq!(
             options_in(src, "structured_protocol: str | None = None"),
             all
         );
         assert!(!options_in(src, "").structured_agents);
+        assert!(!options_in(r#"aliases=["--structured"]"#, "").structured_prompt);
         assert_eq!(
             options_in("--structured-ish", "structured_protocol"),
             AiOptions::default()

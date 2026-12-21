@@ -2602,6 +2602,11 @@ const launchLine = (cur) => renderLauncher(launcherFor(cur.draft.cwd), launchVal
 const isDefaultLauncher = (cur) => launcherFor(cur.draft.cwd) === DEFAULT_LAUNCHER;
 
 function argsFor(cur, { force = true } = {}) {
+  // A task copied from Odoo, shown as a chat: its own command (`odev analysis --paste …`, taskArgs).
+  if (!cur.session && cur.draft.odevArgs) {
+    const [name, ...rest] = cur.draft.odevArgs;
+    return force ? [name, "-f", ...rest] : [name, ...rest];
+  }
   const args = force ? ["ai", "-f"] : ["ai"];
   // Every conversation is resumed with its own agent (Claude included: odev's favorite_cli may
   // be another one), through odev so it keeps its sandbox.
@@ -6529,7 +6534,15 @@ function chatLine(c, line) {
     return;
   }
   c.started = true;
+  if (ev?.type === "odev_prompt" && typeof ev.text === "string") return chatOdevPrompt(c, ev.text);
   c.proto.line(c, ev);
+}
+/** The prompt odev composed (an analysis, a scaffold: its instructions and the file of the task),
+ * sent as the first message once the agent's protocol is started (chatStart). */
+function chatOdevPrompt(c, text) {
+  if (c.odevPrompt !== undefined) return;
+  c.odevPrompt = text;
+  if (c.protoStarted) chatUser(c, text);
 }
 /** Claude Code's stream-json: its stream of events, its tools, its permission requests. */
 /** Claude's models, from its answer to the handshake: each with the thinking levels it has. */
@@ -7157,6 +7170,8 @@ async function chatStart(key, t, run, cwd, scannedDirs) {
     throw e;
   });
   const started = c.proto.start(c, run);
+  c.protoStarted = true;
+  if (c.odevPrompt) chatUser(c, c.odevPrompt);
   if (prompt) chatUser(c, prompt);
   await started;
   setTimeout(() => c.input.focus(), 0);
@@ -11557,7 +11572,10 @@ async function launchWizTask(mode, draft) {
   const args = taskArgs(draft, docs);
   // The documents' folder stays one of the conversation's: a restart or a resume opens it again.
   const opts = { conv: true, cli: draft.cli, dirs: docs?.names.length ? [docs.dir] : [] };
-  const start = () => runOdevTask(T(`task.title_${mode}`), args, undefined, draft.cwd, opts);
+  const start = () =>
+    taskInChat(draft)
+      ? startTaskChat(draft, args, opts.dirs)
+      : runOdevTask(T(`task.title_${mode}`), args, undefined, draft.cwd, opts);
   if (!needsTaskClone(draft)) return start();
   const info = draft.taskDb.info;
   const cloneArgs = ["clone", info.target];
@@ -11565,6 +11583,18 @@ async function launchWizTask(mode, draft) {
   return runOdevTask(T("task.title_clone", { name: info.name }), cloneArgs, (ok) => {
     if (ok === true) start();
   });
+}
+/** Whether the task opens as a chat: the chat view is on, the agent can be shown as one, and the
+ * plugin hands over the prompt it composes (the task stays in its file, the chat sends the note). */
+function taskInChat(draft) {
+  const cur = { draft };
+  return !!state.aiOptions?.structured_prompt && isDefaultLauncher(cur) && wantsChat(cur);
+}
+/** The task as a conversation shown as a chat: odev composes the prompt, the chat sends it. */
+function startTaskChat(draft, args, dirs) {
+  const conv = { ...draft, odevArgs: args, dirs, files: [], prompt: "", db: "", version: "", yolo: false };
+  state.current = { key: `new-${Date.now()}`, session: null, task: null, draft: conv };
+  return launch();
 }
 $("#taskDbUrl").oninput = (e) => {
   const d = wiz.draft;

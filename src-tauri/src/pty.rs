@@ -265,6 +265,12 @@ pub fn odev_command(args: Vec<String>) -> Result<String, String> {
         .map(crate::trust::issue)
 }
 
+/// `exec odev <args>`, quoted, for a conversation shown as a chat (chat.rs): the variable
+/// [`paste_env`] sets goes before `exec`, which would otherwise take it for the program to run.
+pub(crate) fn odev_exec(args: &[String]) -> Result<String, String> {
+    odev_line(args).map(|line| format!("{}exec {line}", paste_env(args)))
+}
+
 /// With `--paste`, tells odev that the task on the clipboard was copied for this run: the user
 /// copied it, then started the analysis or scaffold in Odesk. odev then reads it without asking.
 fn paste_env(args: &[String]) -> &'static str {

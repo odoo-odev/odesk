@@ -54,7 +54,9 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   anciens d'une longue conversation se chargent en remontant. L'interrupteur n'est proposé qu'avec un plugin qui
   connaît `--structured`. Avec un plugin plus récent, Copilot, OpenCode et Antigravity s'affichent aussi en chat
   (protocole ACP : mêmes étapes et mêmes demandes d'autorisation, modèle au choix, historique repris par l'agent
-  lui-même). Un espace qui démarre avec Sarang
+  lui-même). Avec un plugin qui le permet, l'analyse d'une tâche et l'écriture d'un module (« Vers Odesk » compris)
+  s'ouvrent aussi en chat : le premier message est celui qu'odev compose (ses consignes et le fichier où il a rangé la
+  tâche, que l'IA lit comme un document et non comme vos instructions) ; sinon elles restent dans un terminal. Un espace qui démarre avec Sarang
   (sa propre commande, Réglages → Avancé) s'affiche aussi en chat, pour Claude, Antigravity et Copilot. Un bloc de commande a ses boutons Copier et
   Exécuter dans un terminal (demandé d'abord, comme depuis le terminal ; aussi au clic droit sur un texte choisi).
   Réglages → Chat : police, taille, interligne et largeur du texte, et la réflexion du modèle (un résumé de ce qu'il a
