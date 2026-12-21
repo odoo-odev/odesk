@@ -10387,6 +10387,8 @@ function signInTaskDb() {
     if (ok === true && wiz.draft?.taskDbUrl?.trim() === target) checkTaskDbUrl();
   });
 }
+/** Scaffold can start on a plan the user approves before anything is written: Claude Code only. */
+const offersPlan = (d) => wiz.mode === "scaffold" && !!state.taskCommands?.scaffold_plan && d.cli === "claude";
 function taskArgs(d, docs) {
   // The analysis command is `analysis` in today's plugins, `analyze` in older ones.
   const name = wiz.mode === "analyze" ? state.taskCommands?.analyze || "analyze" : wiz.mode;
@@ -10396,6 +10398,7 @@ function taskArgs(d, docs) {
   // Bound to a Ps-Tools task, the analysis is delivered there: the only session allowed to write.
   const task = wiz.mode === "analyze" && state.taskCommands?.analyze_task && taskIdOf(d.taskId);
   if (task) args.push("--task", task);
+  if (offersPlan(d) && d.taskPlan) args.push("--plan");
   // The documents of the task (a spec as a PDF...) are copies in a folder of their own, opened to
   // the agent next to the working folder and named in the note: none of it lands in the repository.
   if (docs?.names.length) args.push("-d", docs.dir);
@@ -10465,12 +10468,18 @@ function renderWizTask(d) {
   $("#taskIdBox").hidden = !(wiz.mode === "analyze" && state.taskCommands?.analyze_task);
   $("#taskId").value = d.taskId || "";
   $("#taskComment").value = d.taskComment || "";
+  $("#taskPlanBox").hidden = !offersPlan(d);
+  $("#taskPlan").checked = !!d.taskPlan;
   const docs = { dir: `${ATTACHMENTS}/…`, names: d.files.map((f) => f.name) };
   const cmd = taskCommand(d, docs);
   $("#taskCmd").textContent = d.cwd ? `${shortPath(d.cwd)} $ ${cmd}` : cmd;
 }
 $("#taskId").oninput = (e) => {
   wiz.draft.taskId = e.target.value;
+  renderWizTask(wiz.draft);
+};
+$("#taskPlan").onchange = (e) => {
+  wiz.draft.taskPlan = e.target.checked;
   renderWizTask(wiz.draft);
 };
 $("#taskComment").oninput = (e) => {
@@ -10753,6 +10762,7 @@ function initWizDraft(cwd) {
     taskUrlOpen: false,
     taskDbUrl: "",
     taskDb: { status: "idle", info: null, error: "", auth: false, seq: 0 },
+    taskPlan: true,
     files: [], // documents to hand over: { name, path } picked or dropped, { name, data } pasted
     feed: {
       url: "",

@@ -646,6 +646,9 @@ pub struct TaskCommands {
     /// the analysis is then delivered to that task, and the session may write to it.
     analyze_task: bool,
     scaffold: bool,
+    /// Whether `scaffold` takes `--plan`: the agent shows its plan of the module, and writes
+    /// nothing before the user approves it (Claude Code only).
+    scaffold_plan: bool,
     /// Whether `odev-plugin-hosted` is loaded and extends `odev info` for remote databases.
     hosted_info: bool,
 }
@@ -702,6 +705,7 @@ pub fn task_commands() -> TaskCommands {
         analyze,
         analyze_task: analyze.is_some_and(|name| declares(name, "\"--task\"")),
         scaffold: declares("scaffold", "--paste"),
+        scaffold_plan: declares("scaffold", "\"--plan\""),
         hosted_info,
     }
 }

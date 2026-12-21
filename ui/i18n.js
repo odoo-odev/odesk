@@ -367,6 +367,9 @@ const I18N = {
     "task.attach": "Attach the task's documents",
     "task.attach_hint": "PDFs and other files of the task: download them, then drop them here",
     "task.docs_note": "Documents attached to the task, read them: {files}.",
+    "task.plan": "Show me the plan of the module before it is written",
+    "task.plan_sub":
+      "The AI first looks around and shows what it intends to build; nothing is written until you approve it. A chance to spot anything the task slipped in.",
     "task.comment": "Note for the AI (optional)",
     "task.comment_ph": "e.g. the client runs 18.0 on Odoo.sh; keep it in one module",
     "task.title_analyze": "Task analysis",
@@ -2028,6 +2031,9 @@ const I18N = {
     "task.attach": "Joindre les documents de la tâche",
     "task.attach_hint": "PDF et autres fichiers de la tâche : téléchargez-les, puis glissez-les ici",
     "task.docs_note": "Documents joints à la tâche, lis-les : {files}.",
+    "task.plan": "Me montrer le plan du module avant de l'écrire",
+    "task.plan_sub":
+      "L'IA regarde d'abord le projet et montre ce qu'elle compte construire ; rien n'est écrit avant votre accord. L'occasion de repérer ce que la tâche aurait glissé.",
     "task.comment": "Note pour l'IA (optionnel)",
     "task.comment_ph": "ex. le client est en 18.0 sur Odoo.sh ; tout dans un seul module",
     "task.title_analyze": "Analyse de tâche",
