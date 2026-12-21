@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.39.3",
+    "date": "2026-12-21",
+    "items": [
+      {
+        "en": "Chat: the text you right-click stays selected while its menu is open",
+        "fr": "Conversation : le texte cliqué avec le bouton droit reste sélectionné pendant que son menu est ouvert"
+      },
+      {
+        "en": "Chat: Shift+Tab in the message box switches the mode on Linux too",
+        "fr": "Conversation : Maj+Tab dans la zone de message change aussi de mode sous Linux"
+      },
+      {
+        "en": "Terminal: a selection made with Shift held no longer disappears when the mouse moves toward the right-click",
+        "fr": "Terminal : une sélection faite en tenant Maj ne disparaît plus quand la souris va vers le clic droit"
+      }
+    ]
+  },
+  {
     "version": "0.39.2",
     "date": "2026-12-20",
     "items": [
