@@ -35,6 +35,9 @@ CHARS_PER_SECOND = 14.0  # reading pace used to time subtitles when there is no 
 PIPER_DIR = Path(os.environ.get("ODESK_PIPER_DIR") or Path(__file__).resolve().parent.parent)
 DEFAULT_PIPER_VOICES = {"fr": "fr_FR-siwis-medium", "en": "en_US-lessac-medium"}
 SAY_VOICES = {"fr": "Thomas", "en": "Samantha"}  # macOS voices present on every install
+# Online voice (Google Gemini), only with a key the user gave: the narration text is sent to Google.
+GEMINI_MODEL = os.environ.get("ODESK_GEMINI_MODEL", "gemini-3.8-flash-tts")
+GEMINI_VOICE = "Kore"
 
 
 class DemoError(Exception):
@@ -169,18 +172,22 @@ def piper_models() -> dict[str, Path]:
 
 
 def resolve_voice(scenario: dict) -> tuple[str, str]:
-    """(engine, voice) from `voice:` = auto | none | piper[:name] | espeak[:lang] | say[:name] (macOS)."""
+    """(engine, voice) from `voice:` = auto | none | gemini[:name] | piper[:name] | espeak[:lang] | say[:name]."""
     engine, _, name = str(scenario.get("voice", "auto")).partition(":")
     lang = scenario["language"][:2]
     if engine == "none":
         return "none", ""
-    if engine in ("auto", "piper"):
+    if engine == "gemini":
+        if os.environ.get("GEMINI_API_KEY"):
+            return "gemini", name or GEMINI_VOICE
+        print("! No key for the online voice (GEMINI_API_KEY): using the voice of this computer.")
+    if engine in ("auto", "piper", "gemini"):
         pick = piper_voice(name, lang)
         if pick:
             return "piper", pick
         if engine == "piper":
             print(f"! The natural voice for '{lang}' is not installed (Odesk → Settings → Demo video).")
-    if engine in ("auto", "piper", "espeak") and shutil.which("espeak-ng"):
+    if engine in ("auto", "piper", "gemini", "espeak") and shutil.which("espeak-ng"):
         return "espeak", name if engine == "espeak" and name else lang
     if engine in ("auto", "piper", "espeak", "say") and shutil.which("say"):
         return "say", name if engine == "say" and name else SAY_VOICES.get(lang, "")
@@ -209,6 +216,8 @@ def speak(text: str, engine: str, voice: str, wav: Path) -> float:
         proc = subprocess.run(cmd, input=text, capture_output=True, text=True, check=False)
         if proc.returncode:
             raise DemoError(f"The natural voice failed: {proc.stderr.strip()[-300:]}")
+    elif engine == "gemini":
+        gemini_speak(text, voice, wav)
     elif engine == "espeak":
         run([need("espeak-ng"), "-v", voice, "-s", "150", "-w", str(wav), text])
     elif engine == "say":
@@ -217,6 +226,79 @@ def speak(text: str, engine: str, voice: str, wav: Path) -> float:
     else:
         return max(2.0, len(text) / CHARS_PER_SECOND)
     return duration(wav)
+
+
+def gemini_speak(text: str, voice: str, wav: Path) -> None:
+    """Google's Gemini speech: 24 kHz mono PCM, wrapped in a WAV. Retried once on a busy answer."""
+    import urllib.error  # noqa: PLC0415
+    import urllib.request  # noqa: PLC0415
+    import wave  # noqa: PLC0415
+
+    # The text alone: a style line in front of it ("warm tone:") ends up read aloud.
+    body = {
+        "contents": [{"parts": [{"text": text}]}],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}},
+        },
+    }
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(body).encode(),
+        headers={"Content-Type": "application/json", "x-goog-api-key": os.environ["GEMINI_API_KEY"]},
+    )
+    for attempt in (1, 2):
+        try:
+            with urllib.request.urlopen(request, timeout=120) as answer:
+                data = json.load(answer)
+            break
+        except urllib.error.HTTPError as e:
+            if e.code in (429, 500, 503) and attempt == 1:
+                time.sleep(20)
+                continue
+            detail = e.read().decode(errors="replace")[:300]
+            raise DemoError(f"The online voice refused ({e.code}): {detail}") from e
+    try:
+        audio = base64.b64decode(data["candidates"][0]["content"]["parts"][0]["inlineData"]["data"])
+    except (KeyError, IndexError) as e:
+        raise DemoError(f"The online voice sent no sound: {str(data)[:300]}") from e
+    save_speech(audio, wav)
+
+
+def save_speech(audio: bytes, wav: Path) -> None:
+    """Gemini's audio as a WAV holding nothing but sound.
+
+    It comes either as raw 24 kHz PCM or as a whole WAV file followed by a C2PA chunk (its "made by AI"
+    credentials). Copied as sound, that header clicks and that chunk crackles at the end of every sentence: only
+    the `data` chunk is kept.
+    """
+    import wave  # noqa: PLC0415
+
+    rate, pcm = 24000, audio
+    if audio[:4] == b"RIFF" and audio[8:12] == b"WAVE":
+        rate, pcm = wav_chunks(audio)
+    with wave.open(str(wav), "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(rate)
+        out.writeframes(pcm[: len(pcm) // 2 * 2])
+
+
+def wav_chunks(audio: bytes) -> tuple[int, bytes]:
+    """(sample rate, sound) of a mono 16-bit WAV, skipping its other chunks (LIST, C2PA…)."""
+    rate, pcm, pos = 24000, b"", 12
+    while pos + 8 <= len(audio):
+        name, size = audio[pos : pos + 4], int.from_bytes(audio[pos + 4 : pos + 8], "little")
+        body = audio[pos + 8 : pos + 8 + size]
+        if name == b"fmt ":
+            rate = int.from_bytes(body[4:8], "little")
+        elif name == b"data":
+            pcm = body
+        pos += 8 + size + size % 2
+    if not pcm:
+        raise DemoError("The online voice sent a sound file with no sound in it.")
+    return rate, pcm
 
 
 def list_voices() -> None:
