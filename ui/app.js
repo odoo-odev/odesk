@@ -6884,19 +6884,8 @@ const MOD_DRAW = {
     modTextStyle(span.style, p);
     return modKids(c, span, n, at);
   },
-  Button: (c, n, p, at) => {
-    const b = modLabel(
-      c,
-      n,
-      at,
-      el("button", `cv-btn md-btn${p.variant === "primary" ? " primary" : ""}`),
-      p.label || "",
-    );
-    b.type = "button";
-    if (p.dimColor) b.style.opacity = "0.65";
-    if (n.press) b.onclick = () => modCall(c, { subtype: "ui_press", ...modEl(n, p) });
-    return b;
-  },
+  Button: (c, n, p, at) => modButton(c, n, p, at),
+
   Link: (c, n, p, at) => {
     const a = modLabel(c, n, at, el("a", "md-link"), p.label || p.href || "");
     a.href = p.href || "#";
@@ -6921,6 +6910,41 @@ const MOD_DRAW = {
   Image: (c, n, p) =>
     p.source?.png ? modPicture(`data:image/png;base64,${p.source.png}`, p.alt, p) : el("span", "md-dim", p.alt || ""),
 };
+/** A mod's button: a label, or children (a card when they hold a box or a picture); its hotkey
+ * shown beside the label, pressed from its panel or row (modHotkey). */
+function modButton(c, n, p, at) {
+  const card = JSON.stringify(n.children || "").match(/"type":"(Box|Image|Svg)"/);
+  const cls = `cv-btn md-btn${p.variant === "primary" ? " primary" : ""}${p.plain ? " plain" : ""}${card ? " card" : ""}`;
+  const b = modLabel(c, n, at, el("button", cls), p.label || "");
+  b.type = "button";
+  if (p.dimColor) b.style.opacity = "0.65";
+  if (/^[0-9a-z!-/:-@[-`{-~]$/.test(p.hotkey || "")) {
+    b.dataset.hotkey = p.hotkey;
+    b.append(el("kbd", "md-key", p.hotkey.toUpperCase()));
+  }
+  if (n.press) b.onclick = () => modCall(c, { subtype: "ui_press", ...modEl(n, p) });
+  return b;
+}
+/** A key typed while a mod's panel or row has the focus presses its button of that hotkey; never
+ * while typing in one of its fields. */
+function modHotkey(site, e) {
+  if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  const key = e.key.length === 1 ? e.key.toLowerCase() : "";
+  const b = key && [...site.querySelectorAll("[data-hotkey]")].findLast((x) => x.dataset.hotkey === key);
+  if (!b) return;
+  e.preventDefault();
+  b.click();
+}
+/** A click in a panel or the row gives it the keyboard (a WebKit button takes no focus), so its
+ * hotkeys answer. */
+function modFocusable(site) {
+  site.tabIndex = -1;
+  site.addEventListener("keydown", (e) => modHotkey(site, e));
+  site.addEventListener("pointerdown", (e) => {
+    if (!/^(INPUT|TEXTAREA|SELECT|A)$/.test(e.target.tagName))
+      requestAnimationFrame(() => site.focus({ preventScroll: true }));
+  });
+}
 function modPicture(src, alt, p) {
   const img = el("img", "md-img");
   img.src = src;
@@ -7090,6 +7114,8 @@ function modsFrame(c) {
   m.side.append(m.tabs, m.body);
   m.band = el("div", "cv-mods-band");
   m.band.hidden = true;
+  modFocusable(m.body);
+  modFocusable(m.band);
   m.status = new Map();
   m.statusRow = el("div", "cv-mods-status");
   m.statusRow.hidden = true;

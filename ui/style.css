@@ -7028,6 +7028,32 @@ p.hint.dirs-warn {
 }
 .md-btn {
   align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.md-btn.plain {
+  border-color: transparent;
+  padding-inline: 4px;
+}
+.md-btn.card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  align-self: stretch;
+  text-align: left;
+  padding: 8px 10px;
+}
+.md-key {
+  font: 11px var(--f-mono);
+  padding: 0 4px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  opacity: 0.6;
+}
+.cv-mods-body:focus,
+.cv-mods-band:focus {
+  outline: none;
 }
 .md-code {
   margin: 0;
