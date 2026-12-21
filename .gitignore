@@ -7,3 +7,12 @@ src-tauri/gen/
 polyscan-report*.html
 # Claude Code's own per-user settings
 .claude/settings.local.json
+# Python byte-code
+__pycache__/
+# API keys kept beside the demo script for local tests: never committed
+*.key
+# Claude Code's worktrees and probes
+.claude/worktrees/
+.claude/probe/
+# Local scratch: reports, recordings, logs
+scratch/
