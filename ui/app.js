@@ -1965,7 +1965,17 @@ function showMenu(entries, anchorEl, x, y) {
   // Opened with the mouse (a right click), no entry is picked beforehand: the menu itself has
   // the focus, for the arrows. WebKit would show the first entry as selected after any typing.
   if (anchorEl) $("button", menu)?.focus();
-  else menu.focus();
+  else focusKeepingSelection(menu);
+}
+/** WebKit clears the page's selection when the focus moves: the text right-clicked for the
+ * menu looked unselected while its menu was open. The selection is put back after the move. */
+function focusKeepingSelection(target) {
+  const sel = window.getSelection();
+  const ranges = sel && !sel.isCollapsed ? Array.from({ length: sel.rangeCount }, (_, i) => sel.getRangeAt(i)) : [];
+  target.focus();
+  if (!ranges.length || !sel.isCollapsed) return;
+  sel.removeAllRanges();
+  ranges.forEach((r) => sel.addRange(r));
 }
 /** Entries without the falsy ones, nor a separator at either end or after another. */
 function tidyEntries(entries) {
