@@ -4222,6 +4222,7 @@ const net = {
   historyView: "domain",
   historySort: "count",
   collapsedRoots: new Set(),
+  blocked: [], // odev's ai.net_deny: a question about one of these is refused without showing it
 };
 function netPanel() {
   let panel = $("#netPanel");
@@ -4243,14 +4244,27 @@ function netDrawerEl() {
   }
   return drawer;
 }
-/** Answer a network question. "everywhere" is Odesk's own: odev's shared list, and a grant on
- * the sessions already running (they read the list only when they start). */
+/** Answer a network question. "everywhere" and "block" are Odesk's own: odev's shared lists, read
+ * by a sandbox only when it starts, so the running ones get a grant or are refused by Odesk. */
 async function netDecide(ask, decision) {
+  if (decision === "block") {
+    await call("net_answer", { session: ask.session.id, id: ask.id, decision: "deny" });
+    await call("net_deny_shared_add", { host: ask.host });
+    return loadNetBlocked();
+  }
   if (decision !== "everywhere") return call("net_answer", { session: ask.session.id, id: ask.id, decision });
   await call("net_answer", { session: ask.session.id, id: ask.id, decision: "session" });
   await call("net_allow_shared_add", { host: ask.host });
   await grantHostSessions(net.sessions.keys(), ask.host);
+  await loadNetBlocked();
 }
+async function loadNetBlocked() {
+  net.blocked = await invoke("net_deny_list").catch(() => []);
+}
+const netBlocked = (host) => net.blocked.some((p) => netPatternMatch((host || "").toLowerCase(), p));
+/** An organisation's GitHub token is granted to one conversation at a time, never for good. */
+const netDecisions = (host) =>
+  githubOrgOf(host) ? ["once", "session", "deny"] : ["once", "session", "everywhere", "deny", "block"];
 /** odev asks about `github.com/<org>` before the agent uses that organisation's GitHub token. */
 const githubOrgOf = (host) => /^github\.com\/([a-z0-9-]+)$/.exec(host)?.[1] || "";
 const netAskText = (host) =>
@@ -4265,9 +4279,7 @@ function netAskCard(key, ask) {
   card.append(el("div", "net-title", netAskText(ask.host)), el("div", "net-sub", where));
   const row = el("div", "net-actions");
   const primary = state.prefs.netDefault === "once" ? "once" : "session";
-  // An organisation's token is granted to one conversation at a time, never for good.
-  const decisions = githubOrgOf(ask.host) ? ["once", "session", "deny"] : ["once", "session", "everywhere", "deny"];
-  for (const decision of decisions) {
+  for (const decision of netDecisions(ask.host)) {
     const btn = el("button", decision === primary ? "btn sm primary" : "btn sm", T(`net.${decision}`));
     btn.title = T(`net.${decision}_tip`);
     btn.onclick = () =>
@@ -4634,6 +4646,11 @@ function renderNet() {
 function onNetEvent({ payload: { session, message } }) {
   // A project window only hears about its own folder; the main window about every run.
   if (!inProject(session.cwd)) return;
+  // A site blocked for good while this sandbox ran: odev still asks, Odesk refuses for the user.
+  if (message.type === "ask" && !githubOrgOf(message.host) && netBlocked(message.host)) {
+    call("net_answer", { session: session.id, id: message.id, decision: "deny" }).catch(() => {});
+    return;
+  }
   chatOnNet(session, message);
   const key = `${session.id}:${message.id}`;
   if (message.type === "hello") {
@@ -7409,11 +7426,9 @@ function chatNetAsk(c, session, message) {
   step.querySelector("summary").dataset.ask = T("chat.waiting_short");
   step.netKey = `${session.id}:${message.id}`;
   const primary = state.prefs.netDefault === "once" ? "once" : "session";
-  // An organisation's GitHub token is granted to one conversation at a time, never for good.
-  const decisions = githubOrgOf(message.host) ? ["once", "session", "deny"] : ["once", "session", "everywhere", "deny"];
-  const choices = decisions.map((d) => [T(`net.${d}`), d, d === primary, T(`net.${d}_tip`)]);
+  const choices = netDecisions(message.host).map((d) => [T(`net.${d}`), d, d === primary, T(`net.${d}_tip`)]);
   stepButtons(c, step, `🌐 ${netAskText(message.host)}`, T("chat.net_why"), choices, (decision) => {
-    step.classList.add(decision === "deny" ? "no" : "ok");
+    step.classList.add(decision === "deny" || decision === "block" ? "no" : "ok");
     netDecide({ ...message, session }, decision).catch(() => {});
   });
   step.card?.classList.add("cv-approval-net");
@@ -15226,14 +15241,14 @@ $("#updateChannel").onchange = async (e) => {
 };
 
 // ------------------------------------------------------------------ allowed domains (ai.net_allow_<profile>)
-function domainChip(host, onRemove, isDefault = false) {
+function domainChip(host, onRemove, isDefault = false, verb = "remove") {
   const chip = el("span", isDefault ? "dom-chip mono def" : "dom-chip mono", host);
   if (isDefault) chip.title = T("dom.default_tip");
   const rm = el("button", "net-close", "×");
-  rm.title = T("dom.remove", { host });
-  rm.setAttribute("aria-label", T("dom.remove", { host }));
+  rm.title = T(`dom.${verb}`, { host });
+  rm.setAttribute("aria-label", T(`dom.${verb}`, { host }));
   rm.onclick = async () => {
-    if (!(await confirmAction(T("dom.remove_confirm", { host }), T("confirm.remove")))) return;
+    if (!(await confirmAction(T(`dom.${verb}_confirm`, { host }), T("confirm.remove")))) return;
     await onRemove();
     renderDomains();
   };
@@ -15266,6 +15281,18 @@ function sharedDomainCard(list, defaults) {
   const missing = defaults.filter((d) => !have.has(d));
   if (missing.length) card.append(domainSyncRow(missing));
   card.append(el("p", "hint", T("dom.shared_hint")));
+  return card;
+}
+/** odev's ai.net_deny, filled by "Always block": shown only once it has a site. */
+function blockedDomainCard(hosts) {
+  const card = el("div", "card dom-card");
+  card.append(el("div", "f-lbl", T("dom.blocked")));
+  const chips = el("div", "chips");
+  for (const host of hosts)
+    chips.append(
+      domainChip(host, () => call("net_deny_shared_remove", { host }).then(loadNetBlocked), false, "unblock"),
+    );
+  card.append(chips, el("p", "hint", T("dom.blocked_hint")));
   return card;
 }
 function domainCard(list) {
@@ -15356,10 +15383,12 @@ $("#aiServerPick").onclick = async () => {
 $("#aiServerReset").onclick = () => setAiServer("");
 async function renderDomains() {
   const [lists, defaults] = await Promise.all([call("net_allow_list"), invoke("net_allow_defaults").catch(() => [])]);
+  await loadNetBlocked();
   // The defaults file came with the network proxy: without it the plugin has no filter.
   renderNetFilter(defaults.length > 0);
   $("#domLists").replaceChildren(
     ...lists.map((list) => (list.profile ? domainCard(list) : sharedDomainCard(list, defaults))),
+    ...(net.blocked.length ? [blockedDomainCard(net.blocked)] : []),
   );
 }
 
@@ -15988,6 +16017,7 @@ window.addEventListener("unhandledrejection", (e) =>
     }, 500);
   };
   listen("sessions-changed", refreshSoon);
+  loadNetBlocked();
   listen("net-event", onNetEvent);
   listen("notif-clicked", ({ payload: key }) => key && openTabKey(key));
   // odesk://task, opened by the browser button: the task is on the clipboard (bookmarklet.rs).

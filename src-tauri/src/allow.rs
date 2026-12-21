@@ -175,13 +175,12 @@ pub fn net_allow_shared_add(host: String) -> Result<(), String> {
         return Err(format!("Invalid host: {host}"));
     }
     let mut hosts = shared();
-    if hosts.iter().any(|h| h.eq_ignore_ascii_case(&host)) {
-        return Ok(());
+    if !hosts.iter().any(|h| h.eq_ignore_ascii_case(&host)) {
+        hosts.push(host.clone());
+        write_shared(&hosts)?;
+        audit::record("net.allow_add", json!({"host": host, "profile": null}));
     }
-    hosts.push(host.clone());
-    write_shared(&hosts)?;
-    audit::record("net.allow_add", json!({"host": host, "profile": null}));
-    Ok(())
+    net_deny_shared_remove(host)
 }
 
 /// Stop allowing `host` in every profile (a default comes back with Sync).
@@ -199,6 +198,55 @@ pub fn net_allow_shared_remove(host: String) -> Result<(), String> {
     write_shared(&kept)?;
     audit::record("net.allow_remove", json!({"host": host.trim()}));
     Ok(())
+}
+
+/// odev's `ai.net_deny`: hosts refused in every profile, checked before any allowed one.
+const DENY_KEY: &str = "net_deny";
+
+/// The shared blocked list (odev has no default for it).
+#[tauri::command]
+pub fn net_deny_list() -> Vec<String> {
+    cfg_get(SECTION, DENY_KEY)
+        .map(|v| split(&v))
+        .unwrap_or_default()
+}
+
+/// Refuse `host` for good in the sandboxes of every profile: the network question's "Always
+/// block". It leaves the shared allowed list too, so the two lists never disagree.
+#[tauri::command]
+pub fn net_deny_shared_add(host: String) -> Result<(), String> {
+    let host = host.trim().to_lowercase();
+    if !valid_host(&host) {
+        return Err(format!("Invalid host: {host}"));
+    }
+    let mut hosts = net_deny_list();
+    if !hosts.iter().any(|h| h.eq_ignore_ascii_case(&host)) {
+        hosts.push(host.clone());
+        set_odev_cfg(SECTION.into(), DENY_KEY.into(), hosts.join(","))?;
+        audit::record("net.deny_add", json!({"host": host}));
+    }
+    net_allow_shared_remove(host)
+}
+
+/// Stop blocking `host`: the agent asks about it again.
+#[tauri::command]
+pub fn net_deny_shared_remove(host: String) -> Result<(), String> {
+    let hosts = net_deny_list();
+    let kept = without(&hosts, &host);
+    if kept.len() == hosts.len() {
+        return Ok(());
+    }
+    set_odev_cfg(SECTION.into(), DENY_KEY.into(), kept.join(","))?;
+    audit::record("net.deny_remove", json!({"host": host.trim()}));
+    Ok(())
+}
+
+fn without(hosts: &[String], host: &str) -> Vec<String> {
+    hosts
+        .iter()
+        .filter(|h| !h.eq_ignore_ascii_case(host.trim()))
+        .cloned()
+        .collect()
 }
 
 /// Allow `host` for good in the sandboxes of `profile`.
