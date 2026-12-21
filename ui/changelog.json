@@ -14,6 +14,10 @@
       {
         "en": "Terminal: a selection made with Shift held no longer disappears when the mouse moves toward the right-click",
         "fr": "Terminal : une sélection faite en tenant Maj ne disparaît plus quand la souris va vers le clic droit"
+      },
+      {
+        "en": "Usage: in the usage window under the list, each reset time sits on one line under its bar, and the bars keep their width",
+        "fr": "Utilisation : dans la fenêtre d'utilisation sous la liste, chaque heure de remise à zéro tient sur une ligne sous sa barre, et les barres gardent leur largeur"
       }
     ]
   },
