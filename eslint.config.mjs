@@ -3,7 +3,7 @@ import js from "@eslint/js";
 import globals from "globals";
 
 export default [
-  { ignores: ["node_modules/", "ui/vendor/", "src-tauri/target/", "src-tauri/gen/"] },
+  { ignores: ["node_modules/", "ui/vendor/", "src-tauri/target/", "src-tauri/gen/", ".claude/", "scratch/"] },
   js.configs.recommended,
   {
     files: ["ui/**/*.js"],
