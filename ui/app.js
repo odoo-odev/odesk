@@ -7387,8 +7387,11 @@ function chatNetEvent(c, ev) {
   const kind = ev.kind === "deny" ? "no" : ev.kind === "error" ? "err" : "ok";
   const k = `${kind}:${ev.host}`;
   step.hosts.set(k, (step.hosts.get(k) || 0) + 1);
-  const blocked = [...step.hosts.keys()].filter((h) => !h.startsWith("ok:")).length;
-  const sites = new Set([...step.hosts.keys()].map((h) => h.split(":")[1])).size;
+  // A site both blocked and reached (allowed after a question) counts as reached only.
+  const reached = new Set([...step.hosts.keys()].filter((h) => h.startsWith("ok:")).map((h) => h.slice(3)));
+  const blocked = new Set([...step.hosts.keys()].map((h) => h.slice(h.indexOf(":") + 1)).filter((h) => !reached.has(h)))
+    .size;
+  const sites = reached.size;
   step.querySelector("summary").textContent =
     `🌐 ${tn("chat.net_sites", sites, { n: sites })}${blocked ? ` · ${tn("chat.net_blocked", blocked, { n: blocked })}` : ""}`;
   step.classList.toggle("warn", blocked > 0);
