@@ -8025,11 +8025,26 @@ p.hint.dirs-warn {
   font-weight: 600;
   color: var(--muted);
 }
-/* On one line when there is room; in the narrow list, the reset time wraps rather than the bars. */
 .cv-usage-reset {
   font-size: 11.5px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+/* In the narrow list, the reset time goes under its bar: beside it, it wrapped over two lines and
+   squeezed the bars. */
+#quotaPop .cv-usage-groups {
+  grid-template-columns: max-content minmax(60px, 1fr) max-content;
+  row-gap: 2px;
+}
+#quotaPop .cv-usage-reset {
+  grid-column: 2 / -1;
+  margin-bottom: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#quotaPop .cv-usage-reset:empty {
+  display: none;
 }
 .cv-composer {
   border: 1px solid var(--line);
