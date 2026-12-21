@@ -8002,11 +8002,14 @@ p.hint.dirs-warn {
   overflow: auto;
   font-size: 13px;
 }
-.cv-info-pre {
-  margin: 0;
-  white-space: pre-wrap;
-  word-break: break-word;
-  font: 12px/1.5 var(--f-mono);
+.cv-info-body .cv-text table {
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.cv-info-body .cv-text th,
+.cv-info-body .cv-text td {
+  padding: 3px 10px;
+  border: 1px solid var(--line);
 }
 /* One grid for the whole popup (label, bar, percent, reset), so every bar starts and ends at the
    same place whatever the length of its label or reset time. */

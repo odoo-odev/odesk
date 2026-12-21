@@ -6499,7 +6499,9 @@ function claudeMessage(c, message) {
     else if (b.type === "text" && message.model === "<synthetic>" && b.text) {
       const title = c.ephemeralCmd ? `/${c.ephemeralCmd}` : c.agentName;
       c.ephemeralCmd = null;
-      chatInfoShow(c, title, el("pre", "cv-info-pre", b.text));
+      const md = chatMarkdown(c);
+      md.viewer.setMarkdown(b.text);
+      chatInfoShow(c, title, md.box);
       chatLoginLost(c, b.text);
     }
   }
