@@ -6785,7 +6785,7 @@ const modColor = (v) => MOD_COLORS[v] || (MOD_RAW_COLOR.test(String(v)) ? v : ""
 const modSpace = (v) => (typeof v === "number" ? `${v * MOD_CELL}px` : MOD_STEPS[v] ? `${MOD_STEPS[v]}px` : "");
 /** A width in cells (characters), a height in lines, or a percentage. */
 const modSize = (v, unit) => {
-  if (typeof v === "number") return unit === 1 ? `${v}ch` : `${v * unit}em`;
+  if (typeof v === "number") return unit === 1 ? `calc(var(--md-cell, 1ch) * ${v})` : `${v * unit}em`;
   return /^\d+(\.\d+)?%$/.test(v) ? v : "";
 };
 const MOD_SIDES = { "": ["Top", "Right", "Bottom", "Left"], X: ["Left", "Right"], Y: ["Top", "Bottom"] };
@@ -7067,11 +7067,40 @@ function modRestore(box, kept) {
   }
   f.focus();
 }
-/** The room `box` gives, in cells, as Claude's mods read it to fit their drawing. */
-function modViewport(box) {
-  const columns = Math.min(2000, Math.max(20, Math.floor((box.clientWidth || 480) / MOD_CELL)));
-  const rows = Math.min(2000, Math.max(1, Math.floor((box.clientHeight || 400) / 18)));
-  return { columns, rows, isFullscreen: true };
+/** One cell of `box`'s text, in px: the wider of a digit and a box-drawing stroke, so a row a mod
+ * sizes in cells (a bar of strokes) never overflows. */
+function modCellWidth(box) {
+  const probes = ["0000000000", "━━━━━━━━━━"].map((t) => {
+    const span = el("span", "md-text", t);
+    span.style.cssText = "position:absolute;visibility:hidden;white-space:pre";
+    return span;
+  });
+  box.append(...probes);
+  const width = Math.max(...probes.map((x) => x.offsetWidth)) / 10;
+  probes.forEach((x) => x.remove());
+  return width || MOD_CELL;
+}
+/** The room `box` gives, in cells and lines, as Claude's mods read it to fit their drawing. */
+function modRoom(box) {
+  const cs = getComputedStyle(box);
+  const inner = box.clientWidth - parseFloat(cs.paddingLeft || 0) - parseFloat(cs.paddingRight || 0);
+  const clamp = (n, low) => Math.min(2000, Math.max(low, Math.floor(n) || low));
+  const cell = modCellWidth(box);
+  // A Box's width in cells is drawn in the same cells the mod counted.
+  box.style.setProperty("--md-cell", `${cell}px`);
+  return { columns: clamp(inner / cell, 20), rows: clamp((box.clientHeight || 400) / 20, 1) };
+}
+/** What Claude's desktop app tells a mod of the site it draws in (chat_mods.rs `site_prop`). */
+function modSiteProps(c, site, id, room) {
+  const m = c.mods;
+  const box = site === "Pane" ? m.body : m.band;
+  const common = { bodyColumns: room.columns, isFocused: box.contains(document.activeElement), view: {} };
+  if (site !== "Pane") {
+    const band = { maxRows: 8, isWorking: !!c.busy, hasSurvey: false, isCollapsed: false };
+    return { ...common, ...band, scroll: { offset: 0, bodyRows: 8 } };
+  }
+  const title = String(m.panes.find((p) => p.id === id)?.title || id).slice(0, 256);
+  return { ...common, title, placement: "dock", scroll: { offset: 0, bodyRows: room.rows } };
 }
 /** Asks Claude to draw one site and shows the answer in `box`; one request per site at a time,
  * a change during it draws again once it is in. */
@@ -7081,12 +7110,14 @@ async function modDraw(c, site, id, box) {
   if (m.busy.has(k)) return void m.again.add(k);
   m.busy.add(k);
   const at = { site, id, used: new Set() };
+  const room = modRoom(site === "Pane" ? m.body : m.band);
+  if (site === "Pane") m.columns = room.columns;
   const r = await modCall(c, {
     subtype: "ui_render",
     component: site,
     instance_id: id,
-    props: {},
-    viewport: modViewport(site === "Pane" ? m.body : m.band),
+    props: modSiteProps(c, site, id, room),
+    viewport: { ...room, isFullscreen: true },
     ...MOD_ID,
   });
   m.busy.delete(k);
@@ -7106,20 +7137,71 @@ function modPut(c, box, tree, at) {
  * opens one. */
 function modsFrame(c) {
   const m = { panes: [], shown: null, attached: false, busy: new Set(), again: new Set(), md: new Map() };
+  applyModsWidth();
   m.side = el("aside", "cv-mods");
   m.side.setAttribute("aria-label", T("mods.panels"));
   m.side.hidden = true;
   m.tabs = el("div", "cv-mods-tabs");
   m.body = el("div", "cv-mods-body");
-  m.side.append(m.tabs, m.body);
+  m.side.append(modGrip(), m.tabs, m.body);
   m.band = el("div", "cv-mods-band");
   m.band.hidden = true;
   modFocusable(m.body);
   modFocusable(m.band);
+  // A wider or narrower panel: its mod lays its drawing out again for the new room.
+  new ResizeObserver(() => {
+    clearTimeout(m.resizeTimer);
+    m.resizeTimer = setTimeout(() => m.attached && modRoom(m.body).columns !== m.columns && modsDrawPane(c), 200);
+  }).observe(m.side);
   m.status = new Map();
   m.statusRow = el("div", "cv-mods-status");
   m.statusRow.hidden = true;
   c.mods = m;
+}
+/** The panels' width: dragged from their left edge (arrows too), kept for every conversation;
+ * a double click gives back the default. */
+const MODS_MIN = 260;
+function applyModsWidth() {
+  const w = state.prefs.modsWidth;
+  if (w) document.documentElement.style.setProperty("--mods-w", `${Math.max(MODS_MIN, w)}px`);
+  else document.documentElement.style.removeProperty("--mods-w");
+}
+function modGrip() {
+  const grip = el("div", "resizer cv-mods-grip");
+  grip.setAttribute("role", "separator");
+  grip.setAttribute("aria-orientation", "vertical");
+  grip.tabIndex = 0;
+  grip.title = T("mods.resize_tip");
+  grip.setAttribute("aria-label", T("mods.resize"));
+  const set = (w) => {
+    state.prefs.modsWidth = Math.round(Math.max(MODS_MIN, Math.min(w, innerWidth * 0.75)));
+    applyModsWidth();
+  };
+  grip.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    grip.setPointerCapture(e.pointerId);
+    document.body.classList.add("resizing");
+    const right = grip.parentElement.getBoundingClientRect().right;
+    const move = perFrame((ev) => set(right - ev.clientX));
+    grip.addEventListener("pointermove", move);
+    grip.addEventListener(
+      "pointerup",
+      () => {
+        grip.removeEventListener("pointermove", move);
+        document.body.classList.remove("resizing");
+        requestAnimationFrame(() => savePrefs());
+      },
+      { once: true },
+    );
+  });
+  grip.ondblclick = () => (delete state.prefs.modsWidth, applyModsWidth(), savePrefs());
+  grip.onkeydown = (e) => {
+    const step = e.key === "ArrowLeft" ? 20 : e.key === "ArrowRight" ? -20 : 0;
+    if (!step) return;
+    set(grip.parentElement.offsetWidth + step);
+    savePrefs();
+  };
+  return grip;
 }
 function modsTabs(c) {
   const m = c.mods;
@@ -7206,7 +7288,7 @@ async function modsAttach(c) {
   try {
     await claudeControl(c, {
       subtype: "ui_attach",
-      viewport: modViewport(m.body),
+      viewport: { ...modRoom(m.body), isFullscreen: true },
       draws: ["Input", "Select"],
       ...MOD_ID,
     });

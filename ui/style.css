@@ -6940,8 +6940,9 @@ p.hint.dirs-warn {
   flex-direction: column;
 }
 .cv-mods {
+  position: relative;
   flex: none;
-  width: min(380px, 42%);
+  width: clamp(260px, var(--mods-w, 46%), 75%);
   display: flex;
   flex-direction: column;
   border-left: 1px solid var(--line);
@@ -6949,6 +6950,14 @@ p.hint.dirs-warn {
 }
 .cv-mods[hidden] {
   display: none;
+}
+.cv-mods-grip {
+  left: -4px;
+  right: auto;
+}
+/* A nested Text wraps as the Text around it says (a truncated legend stays on its line). */
+.md-text .md-text {
+  white-space: inherit;
 }
 .cv-mods-tabs {
   display: flex;

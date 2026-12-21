@@ -62,7 +62,8 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   Réglages → Chat : police, taille, interligne et largeur du texte, et la réflexion du modèle (un résumé de ce qu'il a
   pensé avant de répondre, replié au-dessus de la réponse, affiché ou masqué).
   Les extensions de Claude Code (les « mods » installés, comme un suivi de tâche Odoo) s'affichent aussi en chat : leurs
-  panneaux à droite de la conversation, un onglet chacun (× pour le fermer), leur ligne au-dessus de la zone de saisie,
+  panneaux à droite de la conversation, un onglet chacun (× pour le fermer ; leur bord gauche se tire pour les élargir, double-clic
+  pour la largeur par défaut), leur ligne au-dessus de la zone de saisie,
   leurs messages et leur ligne d'état ; boutons, liens, champs et listes y répondent comme dans l'app de Claude (la touche affichée sur un bouton l'actionne
   après un clic dans le panneau). Odesk
   n'exécute aucun code d'une extension dans sa fenêtre : il dessine ce qu'elle décrit et lui transmet vos clics.

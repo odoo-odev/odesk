@@ -115,7 +115,31 @@ fn attach(r: &Map<String, Value>) -> bool {
         && draws
 }
 
-/// A drawing of one site; the page passes no props of its own (Pane and AbovePrompt take none).
+/// A count of cells or rows the page measured.
+fn count(v: &Value) -> bool {
+    v.as_u64().is_some_and(|n| n <= 100_000)
+}
+
+/// What the page tells a mod of the site it draws in, as Claude's desktop app does: its room
+/// (`bodyColumns`, `maxRows`, `scroll`), where it sits and whether it has the keyboard. Facts
+/// for the drawing alone, each of the type the engine reads.
+fn site_prop(key: &str, v: &Value) -> bool {
+    match key {
+        "bodyColumns" | "maxRows" => count(v),
+        "isFocused" | "isWorking" | "hasSurvey" | "isCollapsed" => v.is_boolean(),
+        "title" => text(Some(v), 256),
+        "placement" => matches!(v.as_str(), Some("dock" | "inline" | "full")),
+        "scroll" => v.as_object().is_some_and(|o| {
+            o.len() == 2
+                && o.get("offset").is_some_and(count)
+                && o.get("bodyRows").is_some_and(count)
+        }),
+        "view" => v.as_object().is_some_and(Map::is_empty),
+        _ => false,
+    }
+}
+
+/// A drawing of one site, with the props the page measured for it.
 fn render(r: &Map<String, Value>) -> bool {
     only(
         r,
@@ -130,8 +154,10 @@ fn render(r: &Map<String, Value>) -> bool {
     ) && r.get("surface") == Some(&SURFACE.into())
         && site(r.get("component"))
         && text(r.get("instance_id"), 256)
-        && r.get("props")
-            .is_some_and(|p| p.as_object().is_some_and(Map::is_empty))
+        && r.get("props").is_some_and(|p| {
+            p.as_object()
+                .is_some_and(|o| o.iter().all(|(k, v)| site_prop(k, v)))
+        })
         && client(r)
         && viewport(r)
 }
@@ -247,7 +273,14 @@ mod tests {
         tool["component"] = json!("ToolUse");
         assert!(!allowed(&tool));
         let mut props = pane.clone();
+        props["props"] = json!({"bodyColumns": 45, "placement": "dock", "isFocused": false,
+            "title": "#1", "scroll": {"offset": 0, "bodyRows": 40}, "view": {}});
+        assert!(allowed(&props));
         props["props"] = json!({"text": "x"});
+        assert!(!allowed(&props));
+        props["props"] = json!({"bodyColumns": -1});
+        assert!(!allowed(&props));
+        props["props"] = json!({"view": {"agentId": "a"}});
         assert!(!allowed(&props));
         let mut extra = pane;
         extra["held"] = json!([]);
