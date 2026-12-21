@@ -5,9 +5,10 @@
 //! task's number. Only those flavours are read: never the description itself, which odev reads.
 //!
 //! Odesk's browser button (see [`crate::bookmarklet`]) adds its own mark to the copy,
-//! `odesk-task:<id>:<stamp>[:<database>];`: the stamp tells one click from the next, so a copy is
+//! `odesk-task:<id>:<stamp>[:<database>[:<title>]];`, the title percent-encoded: the stamp tells one click from the next, so a copy is
 //! offered once, the id comes along in any browser, Firefox included, and so does the host of the
-//! client's database when the task names one. The database only fills a field the user checks.
+//! client's database when the task names one, and the task's title, shown so the user sees which
+//! task they copied. The database only fills a field the user checks.
 
 use crate::system::CLIP_TIMEOUT;
 use serde::Serialize;
@@ -31,6 +32,8 @@ pub struct TaskCopy {
     stamp: Option<String>,
     /// The host of the client's database (acme.odoo.com), when the button found it on the task.
     db: Option<String>,
+    /// The task's title, when Odesk's button copied it (older buttons do not).
+    title: Option<String>,
 }
 
 /// What Odesk's mark carries: the task id (empty off odoo.com), the click's stamp, the database.
@@ -39,6 +42,7 @@ struct Mark {
     id: String,
     stamp: String,
     db: Option<String>,
+    title: Option<String>,
 }
 
 /// A host name, and only that: it ends up in a field of the wizard, then in `odev info`.
@@ -56,6 +60,21 @@ fn is_host(s: &str) -> bool {
         })
 }
 
+/// The longest title shown: it only tells one task from another.
+const TITLE_MAX: usize = 200;
+
+/// A title as the wizard shows it: decoded, on one line, without control characters, cut short.
+fn clean_title(raw: &str) -> Option<String> {
+    let text = crate::agents::percent_decode(raw);
+    let one_line: String = text
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .take(TITLE_MAX)
+        .collect();
+    let title = one_line.split_whitespace().collect::<Vec<_>>().join(" ");
+    (!title.is_empty()).then_some(title)
+}
+
 /// Odesk's mark, when the copy carries it. A database that is not a plain host is dropped.
 fn odesk_mark(raw: &[u8]) -> Option<Mark> {
     let text = ascii(raw);
@@ -65,14 +84,16 @@ fn odesk_mark(raw: &[u8]) -> Option<Mark> {
     let rest = &text[at + ODESK_MARK.len()..];
     let end = rest.iter().position(|b| *b == b';')?;
     let (id, rest) = std::str::from_utf8(&rest[..end]).ok()?.split_once(':')?;
-    let (stamp, db) = rest
-        .split_once(':')
-        .map_or((rest, None), |(s, d)| (s, Some(d)));
+    let mut fields = rest.splitn(3, ':');
+    let stamp = fields.next().unwrap_or_default();
+    let db = fields.next();
+    let title = fields.next();
     let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
     (digits(id) && !stamp.is_empty() && digits(stamp)).then(|| Mark {
         id: id.to_string(),
         stamp: stamp.to_string(),
         db: db.filter(|d| is_host(d)).map(str::to_string),
+        title: title.and_then(clean_title),
     })
 }
 
@@ -173,12 +194,13 @@ fn read_task_copy(app: &tauri::AppHandle) -> TaskCopy {
                 .map(|m| m.id.clone())
                 .filter(|id| !id.is_empty())
         });
-    let (stamp, db) = mark.map_or((None, None), |m| (Some(m.stamp), m.db));
+    let (stamp, db, title) = mark.map_or((None, None, None), |m| (Some(m.stamp), m.db, m.title));
     TaskCopy {
         odoo: true,
         task,
         stamp,
         db,
+        title,
     }
 }
 
@@ -225,6 +247,7 @@ mod tests {
                 id: id.into(),
                 stamp: stamp.into(),
                 db: db.map(Into::into),
+                title: None,
             })
         };
         assert_eq!(
@@ -248,6 +271,14 @@ mod tests {
             odesk_mark(b"odesk-task:7:42:localhost;"),
             mark("7", "42", None)
         );
+        // The title, after the database (empty when the task names none), percent-encoded.
+        let titled = odesk_mark(b"odesk-task:7:42::Stock%20%3A%20report%0Aon%3B%20sales;").unwrap();
+        assert_eq!(titled.db, None);
+        assert_eq!(titled.title.as_deref(), Some("Stock : report on; sales"));
+        let titled = odesk_mark(b"odesk-task:7:42:cykero.odoo.com:%C3%89t%C3%A9;").unwrap();
+        assert_eq!(titled.db.as_deref(), Some("cykero.odoo.com"));
+        assert_eq!(titled.title.as_deref(), Some("Été"));
+        assert_eq!(odesk_mark(b"odesk-task:7:42::%20;").unwrap().title, None);
         assert_eq!(odesk_mark(b"odesk-task:12:;"), None);
         assert_eq!(odesk_mark(b"odesk-task:1a:2;"), None);
         assert_eq!(odesk_mark(b"odesk-task:12:34"), None);

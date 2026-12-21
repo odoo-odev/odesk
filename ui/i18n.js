@@ -354,6 +354,9 @@ const I18N = {
       "Click Start: odev reads what you copied, with its images and links, and the task it was copied from.",
     "task.copy_none": "No description copied out of Odoo yet: copy it in your browser, it is seen here.",
     "task.copy_task": "✓ Task {id} copied: click Start, odev reads it right away.",
+    "task.copy_task_title": "✓ Task {id} copied, “{title}”: click Start, odev reads it right away.",
+    "task.copy_other": "Not the right task? Copy the right one in your browser, it replaces this one.",
+    "task.copy_open": "Open task {id}",
     "task.copy_odoo": "✓ Odoo description copied: click Start, odev reads it right away.",
     "task.copy_no_id":
       "✓ Odoo description copied, but this browser does not give the task number: paste the task's link below to deliver the analysis to it.",
@@ -1995,6 +1998,9 @@ const I18N = {
     "task.copy_none":
       "Aucune description copiée depuis Odoo pour l'instant : copiez-la dans votre navigateur, elle apparaîtra ici.",
     "task.copy_task": "✓ Tâche {id} copiée : cliquez sur Lancer, odev la lit tout de suite.",
+    "task.copy_task_title": "✓ Tâche {id} copiée, « {title} » : cliquez sur Lancer, odev la lit tout de suite.",
+    "task.copy_other": "Pas la bonne tâche ? Copiez la bonne dans votre navigateur, elle remplace celle-ci.",
+    "task.copy_open": "Ouvrir la tâche {id}",
     "task.copy_odoo": "✓ Description Odoo copiée : cliquez sur Lancer, odev la lit tout de suite.",
     "task.copy_no_id":
       "✓ Description Odoo copiée, mais ce navigateur ne donne pas le n° de la tâche : collez son lien ci-dessous pour y livrer l'analyse.",

@@ -10352,16 +10352,32 @@ async function checkTaskCopy() {
   if (wizVisible() && isTaskMode()) renderTaskCopy();
   offerTaskCopy();
 }
+/** The task's page on odoo.com, to check it is the one copied. */
+const taskUrl = (id) => `https://www.odoo.com/odoo/project.task/${id}`;
 function renderTaskCopy() {
-  const el = $("#taskCopy");
-  el.hidden = !taskCopy;
+  const box = $("#taskCopy");
+  const copied = !!taskCopy?.odoo;
+  // Once a task is copied, the steps telling to copy one read as a warning: only the copy shows.
+  $(".task-steps").hidden = copied;
+  box.hidden = !taskCopy;
   if (!taskCopy) return;
-  const { odoo, task } = taskCopy;
+  const { task, title } = taskCopy;
   const delivers = wiz.mode === "analyze" && state.taskCommands?.analyze_task;
-  el.classList.toggle("ok", odoo);
-  if (!odoo) el.textContent = T("task.copy_none");
-  else if (task) el.textContent = T("task.copy_task", { id: task });
-  else el.textContent = T(delivers ? "task.copy_no_id" : "task.copy_odoo");
+  box.classList.toggle("ok", copied);
+  if (!copied) return void (box.textContent = T("task.copy_none"));
+  let head = T(delivers ? "task.copy_no_id" : "task.copy_odoo");
+  if (task) head = T(title ? "task.copy_task_title" : "task.copy_task", { id: task, title });
+  const which = el("span", "task-copy-which", `${T("task.copy_other")} `);
+  if (task) {
+    const open = el("a", "", T("task.copy_open", { id: task }));
+    open.href = "#";
+    open.onclick = (e) => {
+      e.preventDefault();
+      openUrl(taskUrl(task)).catch((err) => toastError(err));
+    };
+    which.append(open);
+  }
+  box.replaceChildren(el("span", "", head), which);
 }
 function renderWizTask(d) {
   renderTaskCopy();
@@ -10481,7 +10497,8 @@ function odeskTaskCopy(M) {
     e.clipboardData.setData("text/html", html);
     e.clipboardData.setData("text/plain", text);
     e.clipboardData.setData("application/vnd.odoo.odoo-editor", html);
-    e.clipboardData.setData("text/x-odesk-task", "odesk-task:" + id + ":" + Date.now() + (db ? ":" + db : "") + ";");
+    const mark = [id, Date.now(), db, encodeURIComponent(title.slice(0, 200))].join(":");
+    e.clipboardData.setData("text/x-odesk-task", "odesk-task:" + mark + ";");
   };
   window.addEventListener("copy", onCopy, true);
   const copied = document.execCommand("copy");
@@ -10602,7 +10619,8 @@ function offerTaskCopy() {
   const close = el("button", "btn sm", T("bm.dismiss"));
   close.onclick = () => (bar.hidden = true);
   const db = taskCopy.db || "";
-  const text = id ? T(db ? "bm.ready_db" : "bm.ready", { id, db }) : T("bm.ready_noid");
+  const title = taskCopy.title ? ` “${taskCopy.title}”` : "";
+  const text = id ? T(db ? "bm.ready_db" : "bm.ready", { id: id + title, db }) : T("bm.ready_noid");
   bar.replaceChildren(el("span", "upd-ic", "✓"), el("span", "upd-txt", text), ...buttons, close);
   bar.hidden = false;
 }

@@ -4320,6 +4320,13 @@ body.open-tabs #newConvWrap {
   color: var(--ok);
   font-weight: 600;
 }
+/* Which task was copied, and how to change it: under the ✓, in the usual hint colour. */
+.task-copy-which {
+  display: block;
+  margin-top: 2px;
+  font-weight: 400;
+  color: var(--muted);
+}
 .task-url-panel {
   display: flex;
   flex-direction: column;
