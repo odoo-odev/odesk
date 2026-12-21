@@ -6782,7 +6782,9 @@ const MOD_COLORS = {
 };
 const MOD_RAW_COLOR = /^(#[0-9a-f]{3,8}|(rgb|hsl)a?\([\d\s.,%/-]+\)|transparent)$/i;
 const modColor = (v) => MOD_COLORS[v] || (MOD_RAW_COLOR.test(String(v)) ? v : "");
-const modSpace = (v) => (typeof v === "number" ? `${v * MOD_CELL}px` : MOD_STEPS[v] ? `${MOD_STEPS[v]}px` : "");
+/** Spacing in cells (the site's, or the monospaced one inside a `mono` Box), or a step name. */
+const modSpace = (v) =>
+  typeof v === "number" ? `calc(var(--md-cell, ${MOD_CELL}px) * ${v})` : MOD_STEPS[v] ? `${MOD_STEPS[v]}px` : "";
 /** A width in cells (characters), a height in lines, or a percentage. */
 const modSize = (v, unit) => {
   if (typeof v === "number") return unit === 1 ? `calc(var(--md-cell, 1ch) * ${v})` : `${v * unit}em`;
@@ -6818,7 +6820,11 @@ function modBoxStyle(s, p) {
   if (p.overflowX === "scroll") s.overflowX = "auto";
   if (p.overflowY === "scroll") s.overflowY = "auto";
   if (p.display === "none") s.display = "none";
-  if (p.mono) s.fontFamily = "var(--f-mono)";
+  // The monospaced cell: its text, and the sizes and spacing it and its children count in cells.
+  if (p.mono) {
+    s.fontFamily = "var(--f-mono)";
+    s.setProperty("--md-cell", "1ch");
+  }
 }
 const MOD_SIZES = { caption: "0.8em", footnote: "0.88em", heading: "1.15em", title: "1.35em" };
 const MOD_WEIGHTS = { regular: "400", medium: "500", semibold: "600", bold: "700" };
@@ -7067,16 +7073,18 @@ function modRestore(box, kept) {
   }
   f.focus();
 }
-/** One cell of `box`'s text, in px: the wider of a digit and a box-drawing stroke, so a row a mod
- * sizes in cells (a bar of strokes) never overflows. */
+/** One cell, in px: the monospaced grid a mod counts `bodyColumns` in, as wide as a digit of the
+ * site's face at least, so a row sized in cells fits in a `mono` Box and out of one. What a mod
+ * draws in characters belongs in a `mono` Box: the proportional face has no grid. */
 function modCellWidth(box) {
-  const probes = ["0000000000", "━━━━━━━━━━"].map((t) => {
-    const span = el("span", "md-text", t);
+  const probes = ["", "var(--f-mono)"].map((face) => {
+    const span = el("span", "md-text", "0000000000");
     span.style.cssText = "position:absolute;visibility:hidden;white-space:pre";
+    span.style.fontFamily = face;
     return span;
   });
   box.append(...probes);
-  const width = Math.max(...probes.map((x) => x.offsetWidth)) / 10;
+  const width = Math.max(...probes.map((x) => x.getBoundingClientRect().width)) / 10;
   probes.forEach((x) => x.remove());
   return width || MOD_CELL;
 }
