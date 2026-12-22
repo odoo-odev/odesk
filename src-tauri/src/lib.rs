@@ -28,6 +28,7 @@ mod pty;
 mod quota;
 mod search;
 mod secrets;
+mod self_update;
 mod sessions;
 mod setup;
 mod skills;
@@ -219,6 +220,7 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         // Window size, position and maximised state, restored at the next launch.
         .plugin(tauri_plugin_window_state::Builder::default().build())
         // The plugin only writes the state on a clean exit, which a killed app (or `tauri dev`
@@ -368,6 +370,7 @@ pub fn run() {
             system::reveal_path,
             updates::update_status,
             updates::update_command,
+            self_update::odesk_install,
             feeder::feeder_command,
             demo::demo_status,
             demo::demo_prepare,

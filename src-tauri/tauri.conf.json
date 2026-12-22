@@ -27,6 +27,10 @@
       "desktop": {
         "schemes": ["odesk"]
       }
+    },
+    "updater": {
+      "endpoints": ["https://github.com/odoo-odev/odesk/releases/latest/download/latest.json"],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDVEM0VCNDkxNEUzNjlCMUYKUldRZm16Wk9rYlErWGVhOEtIb211TGsrcEIrT3g5NXYybVhISTNOSnFOVU1YUnNWVnQrTnZZdm8K"
     }
   },
   "bundle": {

@@ -12532,10 +12532,25 @@ const UPDATE_TOOLS = [
   ["odesk", "Odesk"],
 ];
 let lastUpdates = null;
+/** macOS: Odesk replaces its own app, no terminal; the new version starts with the next launch. */
+async function installOdesk() {
+  toast(T("upd.odesk_downloading"));
+  const ok = await call("odesk_install").then(
+    () => true,
+    () => false,
+  );
+  if (ok) toast(T("upd.odesk_restart"));
+}
 async function runUpdateKeys(keys) {
-  const valid = keys.filter((k) => UPDATES[k]);
+  let valid = keys.filter((k) => UPDATES[k]);
+  if (IS_MAC && valid.includes("odesk")) {
+    valid = valid.filter((k) => k !== "odesk");
+    installOdesk();
+  }
   if (!valid.length) return;
   const title = valid.length > 1 ? T("upd.title_all") : T(UPDATES[valid[0]]);
+  // The new Odesk is downloaded and checked before the terminal opens.
+  if (valid.includes("odesk")) toast(T("upd.odesk_downloading"));
   const cmd = await call("update_command", { keys: valid }).catch(() => null);
   // The new Odesk is installed, not running: it starts with the next launch.
   const after = () => (statusVersions(true), valid.includes("odesk") && toast(T("upd.odesk_restart")));

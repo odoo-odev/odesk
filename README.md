@@ -233,9 +233,12 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   l'arrête ; une fois fini, un shell reste ouvert dans l'onglet pour taper d'autres commandes (Relancer, Ctrl+Maj+R, pour
   la refaire). L'onglet se ferme à la main.
 - **Canal de mise à jour d'odev** (`main` / `beta`) dans Avancé, sans éditer `odev.cfg`.
-- **Mise à jour d'Odesk** (Linux) : le bandeau des mises à jour signale un paquet `odesk` plus récent, lu dans le
-  cache de dnf ou d'apt (aucune requête d'Odesk), et le menu lance `dnf upgrade` / `apt-get install --only-upgrade`
-  dans un terminal ; relancer Odesk ensuite. Le bouton Mettre à jour de l'en-tête n'apparaît qu'après « Plus tard ».
+- **Mise à jour d'Odesk** (Linux et macOS) : le bandeau des mises à jour signale une version plus récente, lue dans
+  la dernière [release GitHub](https://github.com/odoo-odev/odesk/releases/latest) (`latest.json`, une fois par heure).
+  Odesk la télécharge et vérifie sa signature avant tout : sous macOS, il remplace l'app lui-même ; sous Linux, il
+  installe le paquet avec `dnf` / `apt-get` dans un terminal (mot de passe demandé). Relancer Odesk ensuite. Sans
+  réponse de GitHub, sous Linux, la version du dépôt de paquets (cache de dnf ou d'apt) est proposée comme avant.
+  Le bouton Mettre à jour de l'en-tête n'apparaît qu'après « Plus tard ».
 - **Tokens d'une conversation** Claude, sommés depuis son transcript (lecture seule) et affichés dans la barre
   d'état avec un coût estimé « ≈ » ; la table de prix se règle dans Avancé.
 - **Dossiers refusés** : ni le dossier personnel, ni un de ses dossiers principaux (Documents, Téléchargements… y compris
@@ -324,6 +327,7 @@ ou `xattr -dr com.apple.quarantine "/Applications/Odesk.app"`.
 | Liens Google Drive          | `~/.config/odev-desk/drive-links.json` (dossiers Google Drive liés à des dossiers locaux, synchronisés via `rclone`, et état des fichiers Drive à la dernière synchronisation)                                                                            |
 | Documents joints            | `~/.local/share/odesk/attachments/<horodatage>/` (joints à une conversation ou une tâche ; supprimés après 30 jours)                                                                                                                                      |
 | Images collées              | `~/.local/share/odesk/clipboard/<conversation>/` (l'image collée, lisible par l'IA 30 secondes ; dossier supprimé après 30 jours)                                                                                                                         |
+| Nouvelle version d'Odesk    | `~/.cache/odesk/update/` (Linux : le paquet téléchargé et vérifié, en attendant son installation ; remplacé au suivant)                                                                                                                                   |
 | Vidéos de démo              | `~/.local/share/odesk-demo/` (macOS : `~/Library/Application Support/odesk-demo/`) : consignes de l'IA, enregistreur et voix naturelle                                                                                                                    |
 | Instructions globales       | `~/.agents/` (dépôt git local pour `AGENTS.md` et ses fichiers ; sauvegarde de migration dans `~/.config/odev-desk/claude-md-history/`)                                                                                                                   |
 | Commandes autorisées        | `~/.config/odev-desk/trusted-commands.json` (modèles de lanceur, d'éditeur, de dossier, de navigateur acceptés)                                                                                                                                           |
