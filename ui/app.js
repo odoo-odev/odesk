@@ -4632,7 +4632,7 @@ function renderNetDrawer() {
 }
 /** A run shown as a chat: its questions and services are in the thread (chatOnNet), the floating
  * cards would say them twice. */
-const netInChat = (session) => chatsIn(session.cwd).length > 0;
+const netInChat = (session) => netChats(session).length > 0;
 function renderNet() {
   const panel = netPanel();
   panel.replaceChildren(
@@ -8074,8 +8074,14 @@ function chatPorts(c, session, ports) {
   }
   chatAdd(c, chatTurn(c), row);
 }
+/** The chat a sandbox's network belongs to: the one that started it (netguard.rs names it), never
+ * another chat open in the same folder. A run that says no pid comes from an older odev: by folder. */
+function netChats(session) {
+  if (session.pid === undefined) return chatsIn(session.cwd);
+  return chatsIn(session.cwd).filter((c) => c.id === session.chat);
+}
 function chatOnNet(session, message) {
-  for (const c of chatsIn(session.cwd)) {
+  for (const c of netChats(session)) {
     if (message.type === "hello") c.note.replaceWith((c.note = chatNote(c, "chat.sandbox", session.profile)));
     else if (message.type === "event") chatNetEvent(c, message);
     else if (message.type === "ask") chatNetAsk(c, session, message);

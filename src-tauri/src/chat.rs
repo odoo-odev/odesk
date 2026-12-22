@@ -119,6 +119,34 @@ fn script(args: &[String]) -> Result<String, String> {
     crate::pty::odev_exec(&args)
 }
 
+/// The chat whose process runs `pid`, itself or as one of its ancestors: a network session of
+/// odev's then belongs to that conversation only, not to every chat open in the same folder.
+pub(crate) fn chat_of(pid: u32) -> Option<String> {
+    let roots: Vec<(String, u32)> = chats()
+        .iter()
+        .map(|(key, chat)| (key.clone(), chat.child.id()))
+        .collect();
+    if roots.is_empty() {
+        return None;
+    }
+    owner(pid, &roots, &crate::pty::process_table())
+}
+
+fn owner(pid: u32, roots: &[(String, u32)], table: &[(u32, u32, String)]) -> Option<String> {
+    let mut cur = pid;
+    // Bounded: a table read while processes come and go could hold a cycle.
+    for _ in 0..64 {
+        if let Some((key, _)) = roots.iter().find(|(_, root)| *root == cur) {
+            return Some(key.clone());
+        }
+        cur = table.iter().find(|(p, _, _)| *p == cur)?.1;
+        if cur <= 1 {
+            return None;
+        }
+    }
+    None
+}
+
 fn stop(mut chat: Chat) {
     // SIGTERM, not SIGKILL: odev then stops its sandbox and its database cleanly.
     if let Ok(pid) = i32::try_from(chat.child.id()) {
@@ -586,6 +614,19 @@ pub async fn chat_history(session: String, before: Option<usize>) -> Result<Valu
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_process_belongs_to_the_chat_it_descends_from() {
+        let p = |pid, ppid| (pid, ppid, String::new());
+        let table = [p(10, 1), p(11, 10), p(12, 11), p(20, 1), p(21, 20)];
+        let roots = [("a".to_string(), 10), ("b".to_string(), 20)];
+        assert_eq!(super::owner(12, &roots, &table).as_deref(), Some("a"));
+        assert_eq!(super::owner(20, &roots, &table).as_deref(), Some("b"));
+        assert_eq!(super::owner(21, &roots, &table).as_deref(), Some("b"));
+        assert_eq!(super::owner(30, &roots, &table), None);
+        // A cycle in a table read while processes change ends, without an owner.
+        assert_eq!(super::owner(40, &roots, &[p(40, 41), p(41, 40)]), None);
+    }
+
     use super::*;
     use serde_json::json;
 

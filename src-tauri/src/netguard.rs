@@ -111,7 +111,12 @@ fn scan(app: &AppHandle) {
 }
 
 /// Pass on every line of a session until odev closes it (the run ended).
-fn follow(app: AppHandle, id: String, info: Value, stream: UnixStream) {
+fn follow(app: AppHandle, id: String, mut info: Value, stream: UnixStream) {
+    // The chat that started this run, if one did: the UI shows its sites and questions there only.
+    let pid = info["pid"].as_u64().and_then(|p| u32::try_from(p).ok());
+    if let Some(chat) = pid.and_then(crate::chat::chat_of) {
+        info["chat"] = Value::String(chat);
+    }
     for line in BufReader::new(stream).lines() {
         let Ok(line) = line else { break };
         let Ok(message) = serde_json::from_str::<Value>(&line) else {

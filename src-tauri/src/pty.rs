@@ -446,7 +446,7 @@ pub fn pty_kill(state: State<PtyState>, id: String) {
 }
 
 /// `(pid, parent pid, command name)` of every process, from `ps` (Linux and macOS alike).
-fn process_table() -> Vec<(u32, u32, String)> {
+pub(crate) fn process_table() -> Vec<(u32, u32, String)> {
     let Ok(out) = std::process::Command::new("ps")
         .args(["-A", "-o", "pid=,ppid=,comm="])
         .output()
