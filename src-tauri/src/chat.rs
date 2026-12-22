@@ -567,7 +567,7 @@ fn history_json(msg: crate::transcript::Message) -> Value {
 
 /// The messages of a record, what each tool gave back joined to the answer that called it:
 /// they are no message of the user's, and the pages count messages.
-fn with_results(
+pub(crate) fn with_results(
     msgs: impl Iterator<Item = crate::transcript::Message>,
 ) -> Vec<crate::transcript::Message> {
     use crate::transcript::Block;
@@ -584,6 +584,20 @@ fn with_results(
     all
 }
 
+/// The page of `all` that ends before message `before`, as the chat draws it: its messages, and
+/// `hidden`, how many older ones are left out.
+pub(crate) fn history_value(all: Vec<crate::transcript::Message>, before: Option<usize>) -> Value {
+    let page = history_page(all.len(), before);
+    let hidden = page.start;
+    let messages: Vec<Value> = all
+        .into_iter()
+        .skip(page.start)
+        .take(page.len())
+        .map(history_json)
+        .collect();
+    serde_json::json!({"messages": messages, "hidden": hidden})
+}
+
 /// What was said in the session `session` before it is resumed as a chat: Claude Code does not
 /// replay it on the stream. Read from its record (read-only), like the search and the export.
 /// One page, the one ending before message `before` (the latest without it); `hidden` is
@@ -598,15 +612,7 @@ pub async fn chat_history(session: String, before: Option<usize>) -> Result<Valu
                 .filter(|l| crate::transcript::may_hold_message(l))
                 .filter_map(crate::transcript::parse_record_steps),
         );
-        let page = history_page(all.len(), before);
-        let hidden = page.start;
-        let messages: Vec<Value> = all
-            .into_iter()
-            .skip(page.start)
-            .take(page.len())
-            .map(history_json)
-            .collect();
-        Ok(serde_json::json!({"messages": messages, "hidden": hidden}))
+        Ok(history_value(all, before))
     })
     .await
     .map_err(|e| e.to_string())?

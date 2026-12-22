@@ -32,6 +32,7 @@ mod self_update;
 mod sessions;
 mod setup;
 mod skills;
+mod subagents;
 mod system;
 mod targets;
 mod task_copy;
@@ -267,6 +268,8 @@ pub fn run() {
             chat::chat_protocol,
             chat::chat_kill,
             chat::chat_history,
+            subagents::session_agents,
+            subagents::agent_history,
             elsewhere::chat_live,
             pty::pty_spawn_shell,
             pty::pty_spawn_template,
