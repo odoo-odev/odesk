@@ -104,6 +104,7 @@ connaît `--structured`.
   `/usage` répondent tout de suite, même pendant que l'assistant travaille.
 - Sous la zone de saisie, des pastilles changent le modèle en cours de conversation, le temps de réflexion (Claude et
   Copilot) et le mode : Demander, Édition auto, Plan et Auto (Maj+Tab passe au suivant, comme dans Claude Code).
+  Auto est celui de Claude : il exécute ce qu'il juge sûr et vous demande en cas de doute.
 - Un message envoyé pendant que l'assistant travaille attend en file au-dessus de la zone : envoyé ensuite tout seul,
   ou tout de suite avec **Envoyer maintenant**.
 - Une question à choix multiples de l'assistant devient une carte où cliquer ses choix (ou écrire dans « Autre… »),
@@ -111,7 +112,7 @@ connaît `--structured`.
 
 **Autorisations** : les demandes de l'assistant (une commande, un fichier, un site hors de la liste de l'espace)
 attendent sur une ligne en haut du champ de saisie, avec Autoriser / Refuser, plus Toujours autoriser / Toujours
-bloquer pour les sites, et Passer en auto si le mode auto est autorisé.
+bloquer pour les sites, et Passer en auto (toujours avec Claude ; avec les autres assistants, si le mode yolo est autorisé).
 
 **Autres assistants** : avec un plugin plus récent, Copilot, OpenCode et Antigravity s'affichent aussi en chat
 (protocole ACP : mêmes étapes et mêmes demandes d'autorisation, modèle au choix, historique repris par l'agent

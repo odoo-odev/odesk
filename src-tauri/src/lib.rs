@@ -268,6 +268,7 @@ pub fn run() {
             chat::chat_protocol,
             chat::chat_kill,
             chat::chat_history,
+            chat::claude_default_mode,
             subagents::session_agents,
             subagents::agent_history,
             elsewhere::chat_live,

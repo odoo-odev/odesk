@@ -349,11 +349,7 @@ fn claude_allowed(msg: &Value) -> bool {
                         Some("summarized" | "omitted")
                     )
             }),
-            // Permission mode: safe modes always, checked "auto" only when yolo is authorized;
-            // never bypassPermissions from the page.
-            Some("set_permission_mode") => {
-                permission_mode_allowed(request, crate::gates::yolo_authorized())
-            }
+            Some("set_permission_mode") => permission_mode_allowed(request),
             // Flag settings can change anything (permissions, hooks…): only the thinking level.
             Some("apply_flag_settings") => request["settings"].as_object().is_some_and(|s| {
                 s.len() == 1
@@ -382,17 +378,33 @@ fn effort_level(level: &str) -> bool {
     matches!(level, "low" | "medium" | "high" | "xhigh" | "max")
 }
 
-/// Claude's permission modes the page may pick: safe ones always, checked `auto` only when
-/// `odesk --yolo on` authorized yolo on this machine; never unchecked `bypassPermissions`.
-fn permission_mode_allowed(request: &Value, yolo_ok: bool) -> bool {
+/// Claude's permission modes the page may pick. `auto` is Claude's own: it judges each action and
+/// asks when in doubt, and the page shows what it asks. Never unchecked `bypassPermissions`.
+fn claude_mode(mode: &str) -> bool {
+    matches!(mode, "default" | "acceptEdits" | "plan" | "auto")
+}
+
+fn permission_mode_allowed(request: &Value) -> bool {
     request.as_object().is_some_and(|r| {
         r.len() == 2
-            && match r.get("mode").and_then(Value::as_str) {
-                Some("default" | "acceptEdits" | "plan") => true,
-                Some("auto") => yolo_ok,
-                _ => false,
-            }
+            && r.get("mode")
+                .and_then(Value::as_str)
+                .is_some_and(claude_mode)
     })
+}
+
+/// The mode the user's own Claude settings start in (`permissions.defaultMode`), when the page
+/// may pick it: nothing else of that file is read out.
+#[tauri::command]
+pub fn claude_default_mode() -> Option<String> {
+    let path = dirs::home_dir()?.join(".claude").join("settings.json");
+    default_mode_in(&std::fs::read_to_string(path).ok()?)
+}
+
+fn default_mode_in(settings: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(settings).ok()?;
+    let mode = v["permissions"]["defaultMode"].as_str()?;
+    claude_mode(mode).then(|| mode.to_string())
 }
 
 /// ACP modes the page may pick: safe modes always, auto/autopilot only when `odesk --yolo on`
@@ -860,25 +872,25 @@ mod tests {
         assert!(!claude_allowed(
             &json!({"type": "control_request", "request": {"subtype": "set_permission_mode", "mode": "bypassPermissions"}})
         ));
-        assert!(permission_mode_allowed(
-            &json!({"subtype": "set_permission_mode", "mode": "acceptEdits"}),
-            false
-        ));
-        assert!(!permission_mode_allowed(
-            &json!({"subtype": "set_permission_mode", "mode": "auto"}),
-            false
-        ));
-        assert!(permission_mode_allowed(
-            &json!({"subtype": "set_permission_mode", "mode": "auto"}),
-            true
-        ));
-        assert!(!permission_mode_allowed(
-            &json!({"subtype": "set_permission_mode", "mode": "bypassPermissions"}),
-            true
-        ));
+        for mode in ["default", "acceptEdits", "plan", "auto"] {
+            assert!(claude_allowed(
+                &json!({"type": "control_request", "request": {"subtype": "set_permission_mode", "mode": mode}})
+            ));
+        }
         assert!(!claude_allowed(
             &json!({"type": "user", "message": {"content": [{"type": "tool_result"}]}})
         ));
+    }
+
+    #[test]
+    fn default_mode_is_one_the_page_may_pick() {
+        let of = |mode: &str| {
+            default_mode_in(&json!({"permissions": {"defaultMode": mode}}).to_string())
+        };
+        assert_eq!(of("auto").as_deref(), Some("auto"));
+        assert_eq!(of("bypassPermissions"), None);
+        assert_eq!(default_mode_in("{}"), None);
+        assert_eq!(default_mode_in("not json"), None);
     }
 
     #[test]

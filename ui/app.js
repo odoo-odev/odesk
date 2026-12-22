@@ -4961,7 +4961,7 @@ function chatBuiltinCmds(c) {
     list.push({ name: "thinking", desc: T("chat.cmd_thinking"), run: () => c.effort.click() });
   if (chatModeList(c).length > 1) list.push({ name: "mode", desc: T("chat.cmd_mode"), run: () => c.autoChip.click() });
   if (c.proto === claudeProto) list.push({ name: "plan", desc: T("chat.cmd_plan"), run: () => chatSetMode(c, "plan") });
-  if (state.yoloOk) list.push({ name: "auto", desc: T("chat.cmd_auto"), run: () => chatSetAuto(c, !c.autoMode) });
+  if (chatAutoOffered(c)) list.push({ name: "auto", desc: T("chat.cmd_auto"), run: () => chatSetAuto(c, !c.autoMode) });
   if (LOGIN_COMMAND[c.agent]) {
     list.push({
       name: "login",
@@ -5334,7 +5334,10 @@ function acpModeAllowed(id) {
   const low = String(id || "").toLowerCase();
   return ACP_SAFE_MODES.has(low) || (state.yoloOk && ACP_YOLO_MODES.has(low));
 }
-/** Available permission modes for this conversation: Claude supports Ask / Auto-edit / Plan (+ Auto),
+/** Claude's own auto mode is always offered: Claude judges each action and still asks when in doubt.
+ * With the other agents, Auto means Odesk says yes to every request: only once yolo is authorized. */
+const chatAutoOffered = (c) => c.proto === claudeProto || state.yoloOk;
+/** Available permission modes for this conversation: Claude supports Ask / Auto-edit / Plan / Auto,
  * ACP agents expose their own safe modes (e.g. Plan, Code, Ask) plus Auto when yolo is authorized. */
 function chatModeList(c) {
   if (c.proto === acpProto && c.acp?.modes?.length) {
@@ -5351,9 +5354,9 @@ function chatModeList(c) {
     list.push(
       { value: "acceptEdits", label: T("chat.mode_edit"), hint: T("chat.mode_edit_hint") },
       { value: "plan", label: T("chat.mode_plan"), hint: T("chat.mode_plan_hint") },
+      { value: "auto", label: T("chat.mode_auto"), hint: T("chat.mode_auto_claude_hint") },
     );
-  }
-  if (state.yoloOk) list.push({ value: "auto", label: T("chat.mode_auto"), hint: T("chat.mode_auto_hint") });
+  } else if (state.yoloOk) list.push({ value: "auto", label: T("chat.mode_auto"), hint: T("chat.mode_auto_hint") });
   return list;
 }
 /** Composer chip for permission mode (Ask, Auto-edit, Plan, Auto); dropdown menu like Model / Thinking. */
@@ -5376,16 +5379,19 @@ function chatAutoChip(c) {
   if (!c.autoChip) return;
   const modes = chatModeList(c);
   c.autoChip.hidden = modes.length < 2;
-  const cur = modes.find((m) => m.value === c.mode) || modes[0];
+  // Started with -y: Claude asks nothing at all, which is not its auto mode.
+  const cur =
+    c.mode === "yolo" ? { label: "Yolo", hint: T("head.yolo_tip") } : modes.find((m) => m.value === c.mode) || modes[0];
   c.autoChip.classList.toggle("auto-on", ACP_YOLO_MODES.has(String(c.mode || "").toLowerCase()));
   c.autoChip.classList.toggle("plan-on", String(c.mode || "").toLowerCase() === "plan");
   $(".cv-chip-n", c.autoChip).textContent = cur.label;
   c.autoChip.title = `${T("chat.mode_tip")} — ${cur.hint}\n${T("chat.mode_tip_keys")}`;
 }
-/** `remember`: a choice of the user's, kept for the next Claude chat (chatRestoreMode). */
+/** `remember`: a choice of the user's, kept for the next Claude chat (chatRestoreMode).
+ * False when the agent refused the mode. */
 async function chatSetMode(c, mode, remember = true) {
   const isAuto = ACP_YOLO_MODES.has(String(mode || "").toLowerCase());
-  if (isAuto && !state.yoloOk) return;
+  if (isAuto && !chatAutoOffered(c)) return false;
   try {
     if (c.proto === claudeProto) {
       await claudeControl(c, { subtype: "set_permission_mode", mode });
@@ -5411,18 +5417,20 @@ async function chatSetMode(c, mode, remember = true) {
     if (c.autoMode && c.toolAsks?.size) {
       for (const allow of [...c.toolAsks]) allow();
     }
+    return true;
   } catch (e) {
     toast(T("chat.choose_failed", { error: e.message || e }));
+    return false;
   }
 }
 /** The mode a Claude chat starts in, set as it starts (before its first message): the one last
- * chosen, else Auto-edit. odev leaves it to Odesk with --structured (an older odev starts in
- * Auto-edit itself); Auto only while it is still authorized. */
-function chatRestoreMode(c) {
+ * chosen, else the one of the user's Claude settings, else Auto-edit. odev leaves it to Odesk with
+ * --structured (an older odev starts in Auto-edit itself). */
+async function chatRestoreMode(c) {
   if (c.autoMode) return;
   const modes = chatModeList(c);
-  const want = modes.some((m) => m.value === state.prefs.chatMode) ? state.prefs.chatMode : "acceptEdits";
-  void chatSetMode(c, want, false);
+  const want = [state.prefs.chatMode, state.claudeMode].find((v) => modes.some((m) => m.value === v)) || "acceptEdits";
+  if (!(await chatSetMode(c, want, false)) && want !== "acceptEdits") await chatSetMode(c, "acceptEdits", false);
 }
 /** The mode Claude says it runs in (odev picks it at the start), when the chip offers it. */
 function chatSyncMode(c, mode) {
@@ -6326,7 +6334,6 @@ function chatPermission(c, id, name, input) {
     chatSend(c, { type: "control_response", response: { subtype: "success", request_id: id, response } });
     if (!allow) step.classList.add("no");
   };
-  if (c.autoMode && state.yoloOk) return respond(true);
   step.querySelector("summary").dataset.ask = T("chat.waiting_short");
   const file = baseName(input.file_path || "");
   const title =
@@ -6337,15 +6344,9 @@ function chatPermission(c, id, name, input) {
         : T("chat.approve_tool", { tool: name });
   const choices = [
     [T("chat.allow"), "allow", true],
-    ...(state.yoloOk ? [[T("chat.auto_btn"), "auto", false, T("chat.auto_btn_tip")]] : []),
+    ...(c.autoMode ? [] : [[T("chat.auto_btn"), "auto", false, T("chat.auto_btn_claude_tip")]]),
     [T("chat.deny"), "deny", false],
   ];
-  const autoAllow = () => {
-    respond(true);
-    chatAnswered(c, step);
-  };
-  step.autoAllow = autoAllow;
-  (c.toolAsks ||= new Set()).add(autoAllow);
   stepButtons(c, step, title, stepDetail(name, input), choices, (pick) => {
     respond(pick !== "deny");
     if (pick === "auto") void chatSetAuto(c, true);
@@ -6666,7 +6667,7 @@ function claudeAnswer(c, r) {
     chatReady(c);
     void modsAttach(c);
     void claudeContextRefresh(c);
-    chatRestoreMode(c);
+    void chatRestoreMode(c);
     return claudeModels(c, r.response?.models);
   }
   const done = c.claudeAsks?.get(r.request_id);
@@ -7708,7 +7709,12 @@ function chatSetup(c, key, run) {
   c.runModel = run.draft?.model || "";
   c.opts.model.current = c.runModel;
   c.autoMode = !!(state.yoloOk && run.draft?.yolo);
-  c.mode = c.autoMode ? "auto" : c.proto === claudeProto ? "acceptEdits" : "default";
+  const claude = c.proto === claudeProto;
+  c.mode = c.autoMode ? (claude ? "yolo" : "auto") : claude ? "acceptEdits" : "default";
+  if (claude)
+    invoke("claude_default_mode")
+      .then((mode) => (state.claudeMode = mode || ""))
+      .catch(() => {});
   chatChips(c);
   return agent;
 }

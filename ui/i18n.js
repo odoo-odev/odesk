@@ -1101,6 +1101,9 @@ const I18N = {
     "chat.mode_plan_hint": "Read and plan only — no edits or commands",
     "chat.mode_auto": "Auto",
     "chat.mode_auto_hint": "Run edits and commands automatically (network still asks)",
+    "chat.mode_auto_claude_hint": "Claude goes ahead with what it judges safe and asks you when in doubt",
+    "chat.auto_btn_claude_tip":
+      "Allow this, then let Claude go ahead with what it judges safe and ask you when in doubt",
     "chat.cmd_mode": "Switch permission mode (Ask, Auto-edit, Plan, Auto)",
     "chat.cmd_plan": "Switch to Plan mode (read-only)",
     "chat.slash_tip": "Commands (/)",
@@ -2901,6 +2904,9 @@ const I18N = {
     "chat.mode_plan_hint": "Lecture et plan uniquement — aucune modification ni commande",
     "chat.mode_auto": "Auto",
     "chat.mode_auto_hint": "Exécuter modifications et commandes automatiquement (le réseau demande toujours)",
+    "chat.mode_auto_claude_hint": "Claude exécute ce qu'il juge sûr et vous demande en cas de doute",
+    "chat.auto_btn_claude_tip":
+      "Autoriser, puis laisser Claude exécuter ce qu'il juge sûr et vous demander en cas de doute",
     "chat.cmd_mode": "Changer de mode (Demander, Édition auto, Plan, Auto)",
     "chat.cmd_plan": "Passer en mode Plan (lecture seule)",
     "chat.slash_tip": "Commandes (/)",
