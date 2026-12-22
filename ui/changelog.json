@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.50.0",
+    "date": "2026-12-22",
+    "items": [
+      {
+        "en": "Answer the AI's requests from the keyboard: Ctrl+Shift+A allows, Ctrl+Shift+X refuses, for a command, a file or a website. The keys are written on the buttons of the request they answer",
+        "fr": "Répondez aux demandes de l'IA au clavier : Ctrl+Maj+A autorise, Ctrl+Maj+X refuse, pour une commande, un fichier ou un site. Les touches sont écrites sur les boutons de la demande concernée"
+      },
+      {
+        "en": "Google Drive: Ctrl+Shift+D opens the Files panel and syncs the folder. These keys can be changed in Settings → Keyboard shortcuts",
+        "fr": "Google Drive : Ctrl+Maj+D ouvre le panneau Fichiers et synchronise le dossier. Ces touches se changent dans Réglages → Raccourcis clavier"
+      }
+    ]
+  },
+  {
     "version": "0.49.0",
     "date": "2026-12-22",
     "items": [
