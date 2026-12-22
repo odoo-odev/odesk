@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.50.2",
+    "date": "2026-12-22",
+    "items": [
+      {
+        "en": "Settings → Skills: the branch you choose keeps working with the next version of odev, which stores it next to the repository name",
+        "fr": "Réglages → Skills : la branche choisie reste prise en compte avec la prochaine version d'odev, qui la range à côté du nom du dépôt"
+      }
+    ]
+  },
+  {
     "version": "0.50.1",
     "date": "2026-12-22",
     "items": [
