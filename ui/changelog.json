@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.44.0",
+    "date": "2026-12-22",
+    "items": [
+      {
+        "en": "Keyboard shortcuts your way: Settings → Keyboard shortcuts → Change next to a shortcut, then press the keys you want; Default puts it back",
+        "fr": "Raccourcis clavier à votre main : Réglages → Raccourcis clavier → Modifier à côté d'un raccourci, puis appuyez sur les touches voulues ; Par défaut le remet"
+      },
+      {
+        "en": "Chat: Esc stops the answer under way, as in Claude or ChatGPT; on macOS it no longer takes the window out of full screen",
+        "fr": "Chat : Échap arrête la réponse en cours, comme dans Claude ou ChatGPT ; sur macOS, il ne fait plus sortir la fenêtre du plein écran"
+      },
+      {
+        "en": "Task analysis or module: when the copied task names the client's database, it is checked at once and the folder of its repository picked, no Check click needed",
+        "fr": "Analyse de tâche ou module : quand la tâche copiée indique la base du client, elle est vérifiée aussitôt et le dossier de son dépôt choisi, sans clic sur Vérifier"
+      }
+    ]
+  },
+  {
     "version": "0.43.0",
     "date": "2026-12-21",
     "items": [
