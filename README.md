@@ -190,10 +190,18 @@ Le dossier d'une conversation (un par client ou sujet) regroupe ses fichiers, se
   pourraient lancer un programme (script, raccourci, installeur, page web), montrés dans leur dossier.
 
 **Google Drive** : un dossier peut être lié à un dossier Drive (en collant son lien ou en parcourant Mon Drive / Drives
-partagés / Partagés avec moi) pour récupérer, envoyer ou synchroniser ses fichiers depuis le panneau Fichiers. Il faut
-`rclone`, réglable dans Réglages → Interface. Avant un envoi (Push), Odesk vérifie que personne n'a modifié les fichiers
-sur Drive depuis la dernière synchronisation : ceux qui l'ont été sont listés et laissés tels quels au lieu d'être
-écrasés.
+partagés / Partagés avec moi) et synchronisé depuis le panneau Fichiers : **⇄ Synchro**, ou dans le menu ⋮ à côté
+seulement récupérer / seulement envoyer. Il faut `rclone`, réglable dans Réglages → Interface.
+
+La synchro ne bloque jamais et n'écrase le travail de personne, même à plusieurs sur un même Drive partagé :
+
+- ce qui n'a changé que sur Drive est récupéré, ce qui n'a changé que chez vous est envoyé ;
+- un fichier modifié des deux côtés garde votre version ; celle de Drive est enregistrée à côté
+  (« notes (version Google Drive).md ») et le fichier est marqué dans le panneau. Rien n'en est envoyé tant que vous
+  n'avez pas supprimé cette copie : reprenez-y ce qu'il vous faut, supprimez-la, votre fichier part à la synchro
+  suivante ;
+- un fichier supprimé d'un côté l'est aussi de l'autre (la corbeille de Drive le garde), sauf s'il a été modifié
+  entre-temps : il revient alors.
 
 #### Consignes et skills
 
@@ -463,7 +471,7 @@ ou `xattr -dr com.apple.quarantine "/Applications/Odesk.app"`.
 | Réglages des dossiers       | `~/.config/odev-desk/projects.json` (dossiers supplémentaires, lanceurs, agent et yolo par dossier ; hors sandbox)                                                                                                                                        |
 | Prix des tokens             | `~/.config/odev-desk/prices.json` (estimation du coût d'une conversation ; réglages > Avancé)                                                                                                                                                             |
 | Espaces                     | `~/.config/odev-desk/profiles.json` (dossiers, couleur et réglages de chaque espace)                                                                                                                                                                      |
-| Liens Google Drive          | `~/.config/odev-desk/drive-links.json` (dossiers Google Drive liés à des dossiers locaux, synchronisés via `rclone`, et état des fichiers Drive à la dernière synchronisation)                                                                            |
+| Liens Google Drive          | `~/.config/odev-desk/drive-links.json` (dossiers Google Drive liés à des dossiers locaux, synchronisés via `rclone`, état des fichiers des deux côtés à la dernière synchronisation, fichiers modifiés des deux côtés)                                    |
 | Documents joints            | `~/.local/share/odesk/attachments/<horodatage>/` (joints à une conversation ou une tâche ; supprimés après 30 jours)                                                                                                                                      |
 | Images collées              | `~/.local/share/odesk/clipboard/<conversation>/` (l'image collée, lisible par l'IA 30 secondes ; dossier supprimé après 30 jours)                                                                                                                         |
 | Nouvelle version d'Odesk    | `~/.cache/odesk/update/` (Linux : le paquet téléchargé et vérifié, en attendant son installation ; remplacé au suivant)                                                                                                                                   |

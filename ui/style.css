@@ -6792,6 +6792,14 @@ body.resizing-v .bp-body {
   color: var(--muted);
   flex: none;
 }
+/* A file edited both here and on Google Drive, and Drive's version saved beside it. */
+.drive-clash .file-name {
+  color: var(--warn);
+}
+.drive-clash-badge {
+  color: var(--warn);
+  font-weight: 600;
+}
 .file-more {
   flex: none;
   opacity: 0;

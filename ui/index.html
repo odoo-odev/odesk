@@ -757,9 +757,25 @@
                 <span class="hint" id="filesDriveMeta"></span>
               </div>
               <div class="files-drive-acts">
-                <button class="btn xs" id="filesDrivePull" type="button" data-i18n="drive.pull">↓ Pull</button>
-                <button class="btn xs" id="filesDrivePush" type="button" data-i18n="drive.push">↑ Push</button>
-                <button class="btn xs primary" id="filesDriveBisync" type="button" data-i18n="drive.sync">⇄ Sync</button>
+                <button
+                  class="btn xs primary"
+                  id="filesDriveSync"
+                  type="button"
+                  data-i18n="drive.sync"
+                  title="Get the changes made on Google Drive and send yours"
+                  data-i18n-title="drive.sync_hint"
+                >
+                  ⇄ Sync
+                </button>
+                <button
+                  class="icon-btn xs"
+                  id="filesDriveMore"
+                  type="button"
+                  data-icon="more"
+                  title="Other ways to sync"
+                  data-i18n-title="drive.more"
+                  aria-haspopup="menu"
+                ></button>
                 <button
                   class="icon-btn xs"
                   id="filesDriveOpen"

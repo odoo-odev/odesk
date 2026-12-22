@@ -8,10 +8,11 @@
 use crate::config::{desk_dir, write_private};
 use crate::workdir;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::PathBuf;
-use std::process::Command;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const SYNC_EXCLUDES: &[&str] = &[
@@ -50,22 +51,27 @@ pub struct DriveLink {
     pub name: String,
     pub url: String,
     pub last_sync: u64,
-    #[serde(default)]
-    pub bisync_init: bool,
-    /// What each Drive file was (md5, or size and date for a Google Doc) the last time this
-    /// workspace's copy was brought level with Drive: a Push compares Drive with it to find
-    /// the files someone else changed meanwhile.
+    /// What each Drive file was (md5, or size and date for a Google Doc) the last time it was
+    /// level with this workspace's copy: a file that differs from it changed on Drive since.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub remote_state: BTreeMap<String, String>,
+    /// The md5 of each local file the last time it was level with Drive. `None` for a link made
+    /// by an older version: a local file then counts as changed when dated after the last sync.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_state: Option<BTreeMap<String, String>>,
+    /// Files edited both here and on Drive: the local copy is kept, Drive's version is saved
+    /// beside it, and neither is sent until the user deletes that copy (theirs then wins).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub conflicts: BTreeMap<String, DriveConflict>,
 }
 
-/// A file a Push would overwrite on Drive although someone changed it there since the last sync.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DriveConflict {
-    pub path: String,
-    /// Removed from Drive: a Push would bring it back.
-    pub deleted: bool,
+    /// Where Drive's version was saved, from the workspace's root.
+    pub copy: String,
+    /// Drive's version saved there (its stamp): a later change on Drive refreshes the copy.
+    pub seen: String,
 }
 
 /// One file of an `rclone lsjson` listing.
@@ -101,7 +107,12 @@ pub struct DriveLinkResult {
 #[serde(rename_all = "camelCase")]
 pub struct DriveSyncResult {
     pub link: DriveLink,
-    pub summary: String,
+    pub downloaded: usize,
+    pub uploaded: usize,
+    /// Deleted here or on Drive because the other side deleted it.
+    pub removed: usize,
+    /// Edited on both sides by this run: Drive's version was saved beside the local copy.
+    pub new_conflicts: usize,
 }
 
 fn links_file() -> PathBuf {
@@ -196,10 +207,28 @@ fn drive_remotes() -> (bool, Vec<String>) {
 }
 
 fn run_rclone(args: &[String]) -> Result<String, String> {
-    let out = Command::new("rclone")
+    run_rclone_with(args, None)
+}
+
+/// `rclone` with `input` on its standard input (the list of `--files-from-raw -`).
+fn run_rclone_with(args: &[String], input: Option<&str>) -> Result<String, String> {
+    let mut child = Command::new("rclone")
         .args(args)
-        .output()
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .map_err(|e| format!("rclone failed to start: {e}"))?;
+    if let (Some(text), Some(mut stdin)) = (input, child.stdin.take()) {
+        stdin
+            .write_all(text.as_bytes())
+            .map_err(|e| format!("rclone failed to start: {e}"))?;
+    }
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
     if !out.status.success() {
@@ -259,46 +288,192 @@ fn parse_entries(raw: &str) -> Result<BTreeMap<String, Entry>, String> {
     Ok(out)
 }
 
-/// The Drive files that changed or went away since `link` last saw them, that a Push would
-/// overwrite with a different local copy. Without a recorded state (a link made by an older
-/// version), a file counts as changed when Drive dates it after the last sync.
-fn push_conflicts(
-    link: &DriveLink,
-    local: &BTreeMap<String, Entry>,
-    remote: &BTreeMap<String, Entry>,
-) -> Vec<DriveConflict> {
-    let mut out = Vec::new();
-    for (path, mine) in local {
-        let theirs = remote.get(path);
-        let changed = match (link.remote_state.get(path), theirs) {
-            (Some(seen), Some(now)) => *seen != now.stamp,
-            (Some(_), None) => true,
-            // New on Drive, or a link from before the state was recorded: judged by its date.
-            (None, Some(now)) if link.remote_state.is_empty() => now.mtime > link.last_sync as i64,
-            (None, Some(_)) => true,
-            (None, None) => false,
-        };
-        let same = matches!((theirs, &mine.md5), (Some(t), Some(m)) if t.md5.as_ref() == Some(m));
-        if changed && !same {
-            out.push(DriveConflict {
-                path: path.clone(),
-                deleted: theirs.is_none(),
-            });
-        }
-    }
-    out
+type Files = BTreeMap<String, Entry>;
+
+/// Which way a run may move files: Pull only brings Drive's changes, Push only sends the local
+/// ones, Sync does both, deletions included. A file edited on both sides is handled the same
+/// way by all three, so that none of them ever erases someone's edit.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Way {
+    Pull,
+    Push,
+    Both,
 }
 
-/// An rclone filter matching exactly `path` from the folder's root.
-fn exact_filter(path: &str) -> String {
-    let mut out = String::from("/");
-    for c in path.chars() {
-        if matches!(c, '\\' | '*' | '?' | '[' | ']' | '{' | '}') {
-            out.push('\\');
+impl Way {
+    fn parse(mode: &str) -> Result<Self, String> {
+        match mode {
+            "pull" => Ok(Way::Pull),
+            "push" => Ok(Way::Push),
+            "sync" | "bisync" => Ok(Way::Both),
+            _ => Err(format!("Unknown sync mode: {mode}")),
         }
-        out.push(c);
     }
-    out
+
+    fn allows(self, act: Act) -> bool {
+        match act {
+            Act::Download => self != Way::Push,
+            Act::Upload => self != Way::Pull,
+            Act::DeleteHere | Act::DeleteThere => self == Way::Both,
+            Act::Keep | Act::SaveCopy => true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Act {
+    Keep,
+    Download,
+    Upload,
+    DeleteHere,
+    DeleteThere,
+    /// Edited on both sides: Drive's version is saved beside the local copy.
+    SaveCopy,
+}
+
+/// What a run does, file by file (paths from the workspace's root).
+#[derive(Debug, Default, PartialEq)]
+struct Plan {
+    download: Vec<String>,
+    upload: Vec<String>,
+    delete_here: Vec<String>,
+    delete_there: Vec<String>,
+    save_copy: Vec<String>,
+    /// Conflicts whose two sides are now the same: their copy goes.
+    settled: Vec<String>,
+    /// Changed, but not this way (a Pull leaves local edits): they still count as changed.
+    left: Vec<String>,
+}
+
+fn local_changed(link: &DriveLink, path: &str, now: Option<&Entry>) -> bool {
+    match &link.local_state {
+        Some(base) => base.get(path).map(String::as_str) != now.and_then(|e| e.md5.as_deref()),
+        None => now.is_some_and(|e| e.mtime > link.last_sync as i64),
+    }
+}
+
+fn remote_changed(link: &DriveLink, path: &str, now: Option<&Entry>) -> bool {
+    if link.remote_state.is_empty() {
+        return now.is_some_and(|e| e.mtime > link.last_sync as i64);
+    }
+    link.remote_state.get(path) != now.map(|e| &e.stamp)
+}
+
+fn same_content(here: Option<&Entry>, there: Option<&Entry>) -> bool {
+    matches!((here, there), (Some(h), Some(t)) if t.md5.is_some() && h.md5 == t.md5)
+}
+
+/// What to do with one file, from what changed on each side since the last sync. Nothing is
+/// lost: a file deleted on one side and edited on the other comes back, one edited on both
+/// keeps both versions.
+fn decide(here: Option<&Entry>, there: Option<&Entry>, lc: bool, rc: bool) -> Act {
+    if same_content(here, there) {
+        return Act::Keep;
+    }
+    match (here, there) {
+        (None, None) => Act::Keep,
+        (Some(_), None) if rc && !lc => Act::DeleteHere,
+        (Some(_), None) => Act::Upload,
+        (None, Some(_)) if lc && !rc => Act::DeleteThere,
+        (None, Some(_)) => Act::Download,
+        (Some(_), Some(t)) => match (lc, rc) {
+            (true, false) => Act::Upload,
+            (false, true) => Act::Download,
+            // A Google Doc has no md5 to compare its local export with.
+            (false, false) if t.md5.is_none() => Act::Keep,
+            _ => Act::SaveCopy,
+        },
+    }
+}
+
+fn plan(link: &DriveLink, way: Way, local: &Files, remote: &Files) -> Plan {
+    let mut plan = Plan::default();
+    let mut paths: BTreeSet<&str> = local
+        .keys()
+        .chain(remote.keys())
+        .map(String::as_str)
+        .collect();
+    paths.extend(link.remote_state.keys().map(String::as_str));
+    paths.extend(
+        link.local_state
+            .iter()
+            .flat_map(|b| b.keys().map(String::as_str)),
+    );
+    for path in paths {
+        let (here, there) = (local.get(path), remote.get(path));
+        if let Some(c) = link.conflicts.get(path) {
+            if same_content(here, there) {
+                plan.settled.push(path.into());
+            } else if there.is_some_and(|t| t.stamp != c.seen) {
+                plan.save_copy.push(path.into());
+            }
+            continue;
+        }
+        let act = decide(
+            here,
+            there,
+            local_changed(link, path, here),
+            remote_changed(link, path, there),
+        );
+        let list = match act {
+            _ if !way.allows(act) => &mut plan.left,
+            Act::Keep => continue,
+            Act::Download => &mut plan.download,
+            Act::Upload => &mut plan.upload,
+            Act::DeleteHere => &mut plan.delete_here,
+            Act::DeleteThere => &mut plan.delete_there,
+            Act::SaveCopy => &mut plan.save_copy,
+        };
+        list.push(path.into());
+    }
+    plan
+}
+
+/// A path rclone gave that stays inside the workspace and fits on one line of a file list.
+fn safe_rel(path: &str) -> bool {
+    !path.contains(['\n', '\r', '\\'])
+        && path
+            .split('/')
+            .all(|c| !c.is_empty() && c != "." && c != "..")
+}
+
+/// The name, from what the user reads, of the copy holding Drive's version of a file.
+fn copy_label(label: Option<String>) -> String {
+    let clean: String = label
+        .unwrap_or_default()
+        .chars()
+        .filter(|c| !c.is_control() && !"/\\:*?\"<>|".contains(*c))
+        .take(60)
+        .collect();
+    match clean.trim() {
+        "" => "Google Drive version".into(),
+        s => s.into(),
+    }
+}
+
+/// `dir/name (label).ext` beside `path`, or `(label 2)`… when that name is taken.
+fn copy_name(path: &str, label: &str, taken: impl Fn(&str) -> bool) -> String {
+    let (dir, file) = match path.rsplit_once('/') {
+        Some((d, f)) => (format!("{d}/"), f),
+        None => (String::new(), path),
+    };
+    let (stem, ext) = match file.rfind('.') {
+        Some(i) if i > 0 => file.split_at(i),
+        _ => (file, ""),
+    };
+    let mut n = 1;
+    loop {
+        let suffix = if n == 1 {
+            String::new()
+        } else {
+            format!(" {n}")
+        };
+        let name = format!("{dir}{stem} ({label}{suffix}){ext}");
+        if !taken(&name) {
+            return name;
+        }
+        n += 1;
+    }
 }
 
 fn drive_args(link: &DriveLink) -> Vec<String> {
@@ -488,10 +663,13 @@ pub async fn gdrive_link_workspace(
             name: ws_name,
             url,
             last_sync: now_secs(),
-            bisync_init: false,
             remote_state: BTreeMap::new(),
+            local_state: None,
+            conflicts: BTreeMap::new(),
         };
-        record_remote_state(&mut link, None);
+        if let Ok((local, remote)) = listings(&link, &path) {
+            record_state(&mut link, &local, &remote, &BTreeSet::new());
+        }
         let mut links = load_links();
         links.insert(path.clone(), link.clone());
         save_links(&links)?;
@@ -519,98 +697,198 @@ pub fn gdrive_unlink(dir: String) -> Result<(), String> {
     save_links(&links)
 }
 
-/// What Drive holds now becomes what this workspace last saw there. After a Push, only the
-/// files it uploaded (`pushed`): the ones it left alone are still unseen changes.
-fn record_remote_state(link: &mut DriveLink, pushed: Option<&dyn Fn(&str) -> bool>) {
-    let Ok(now) = list_entries(&format!("{}:", link.remote), &drive_args(link)) else {
-        return;
-    };
-    match pushed {
-        None => link.remote_state = now.into_iter().map(|(p, e)| (p, e.stamp)).collect(),
-        Some(pushed) => {
-            for (path, e) in now {
-                if pushed(&path) {
-                    link.remote_state.insert(path, e.stamp);
-                }
-            }
+/// Both sides as they are now become the last state seen, except for the files a run left
+/// different on purpose (`keep`): conflicts, and the changes a Pull or a Push does not carry.
+fn record_state(link: &mut DriveLink, local: &Files, remote: &Files, keep: &BTreeSet<String>) {
+    let mut local_state = link.local_state.take().unwrap_or_default();
+    local_state.retain(|p, _| keep.contains(p));
+    link.remote_state.retain(|p, _| keep.contains(p));
+    for (path, e) in local.iter().filter(|(p, _)| !keep.contains(*p)) {
+        if let Some(md5) = &e.md5 {
+            local_state.insert(path.clone(), md5.clone());
+        }
+    }
+    for (path, e) in remote.iter().filter(|(p, _)| !keep.contains(*p)) {
+        link.remote_state.insert(path.clone(), e.stamp.clone());
+    }
+    link.local_state = Some(local_state);
+}
+
+/// Both sides' files, without the copies of Drive's versions (never sent) and the paths that
+/// could leave the workspace.
+fn listings(link: &DriveLink, dir: &str) -> Result<(Files, Files), String> {
+    let copies: BTreeSet<&str> = link.conflicts.values().map(|c| c.copy.as_str()).collect();
+    let mut local = list_entries(dir, &[])?;
+    local.retain(|p, _| safe_rel(p) && !copies.contains(p.as_str()));
+    let mut remote = list_entries(&format!("{}:", link.remote), &drive_args(link))?;
+    remote.retain(|p, _| safe_rel(p));
+    Ok((local, remote))
+}
+
+/// A copy of Drive's version the user deleted settles its conflict their way: their file is
+/// sent, unless Drive changed again since the copy was saved (then it is a new conflict).
+fn release_dropped_copies(link: &mut DriveLink, root: &Path) {
+    let dropped: Vec<String> = link
+        .conflicts
+        .iter()
+        .filter(|(_, c)| !root.join(&c.copy).exists())
+        .map(|(p, _)| p.clone())
+        .collect();
+    for path in dropped {
+        if let Some(c) = link.conflicts.remove(&path) {
+            link.remote_state.insert(path.clone(), c.seen);
+        }
+        if let Some(base) = link.local_state.as_mut() {
+            base.remove(&path);
         }
     }
 }
 
-fn linked(dir: String) -> Result<(String, BTreeMap<String, DriveLink>, DriveLink), String> {
+/// `rclone <head>` on the `files` only, given on its standard input. rclone takes no other
+/// filter with such a list: the files come from listings that already left the excluded out.
+fn rclone_files(link: &DriveLink, head: Vec<String>, files: &[String]) -> Result<(), String> {
+    if files.is_empty() {
+        return Ok(());
+    }
+    let mut args = head;
+    args.extend(["--files-from-raw".into(), "-".into()]);
+    args.extend(drive_args(link));
+    let list: String = files.iter().map(|p| format!("/{p}\n")).collect();
+    run_rclone_with(&args, Some(&list)).map(|_| ())
+}
+
+/// Drive's version of `path` saved beside the local copy, under a name no file uses.
+fn save_copy(
+    link: &mut DriveLink,
+    root: &Path,
+    path: &str,
+    remote: &Files,
+    label: &str,
+) -> Result<(), String> {
+    let Some(there) = remote.get(path) else {
+        return Ok(());
+    };
+    let copy = match link.conflicts.get(path) {
+        Some(c) => c.copy.clone(),
+        None => copy_name(path, label, |c| {
+            root.join(c).exists() || remote.contains_key(c)
+        }),
+    };
+    let mut args = vec![
+        "copyto".into(),
+        format!("{}:{path}", link.remote),
+        root.join(&copy).display().to_string(),
+        "--ignore-times".into(),
+    ];
+    args.extend(drive_args(link));
+    run_rclone(&args)?;
+    let seen = there.stamp.clone();
+    link.conflicts
+        .insert(path.into(), DriveConflict { copy, seen });
+    Ok(())
+}
+
+fn carry_out(
+    link: &mut DriveLink,
+    root: &Path,
+    plan: &Plan,
+    remote: &Files,
+    label: &str,
+) -> Result<(), String> {
+    let (here, there) = (root.display().to_string(), format!("{}:", link.remote));
+    let copy = |from: &str, to: &str| {
+        vec![
+            "copy".into(),
+            from.into(),
+            to.into(),
+            "--ignore-times".into(),
+        ]
+    };
+    rclone_files(link, copy(&there, &here), &plan.download)?;
+    rclone_files(link, copy(&here, &there), &plan.upload)?;
+    // Drive keeps what it deletes in its trash.
+    rclone_files(
+        link,
+        vec!["delete".into(), there.clone()],
+        &plan.delete_there,
+    )?;
+    // Only files left unchanged here since the last sync: their content is in Drive's trash.
+    for path in &plan.delete_here {
+        fs::remove_file(root.join(path)).map_err(|e| format!("{path}: {e}"))?;
+    }
+    for path in &plan.save_copy {
+        save_copy(link, root, path, remote, label)?;
+    }
+    for path in &plan.settled {
+        if let Some(c) = link.conflicts.remove(path) {
+            let _ = fs::remove_file(root.join(c.copy));
+        }
+    }
+    Ok(())
+}
+
+fn sync_now(
+    dir: &str,
+    mut link: DriveLink,
+    way: Way,
+    label: &str,
+) -> Result<DriveSyncResult, String> {
+    checked_remote(&link.remote)?;
+    let root = Path::new(dir);
+    release_dropped_copies(&mut link, root);
+    let (local, remote) = listings(&link, dir)?;
+    let plan = plan(&link, way, &local, &remote);
+    let new_conflicts = plan
+        .save_copy
+        .iter()
+        .filter(|p| !link.conflicts.contains_key(*p))
+        .count();
+    carry_out(&mut link, root, &plan, &remote, label)?;
+    let (local, remote) = listings(&link, dir)?;
+    let keep: BTreeSet<String> = plan
+        .left
+        .iter()
+        .chain(link.conflicts.keys())
+        .cloned()
+        .collect();
+    record_state(&mut link, &local, &remote, &keep);
+    link.last_sync = now_secs();
+    let mut links = load_links();
+    links.insert(dir.to_string(), link.clone());
+    save_links(&links)?;
+    Ok(DriveSyncResult {
+        link,
+        downloaded: plan.download.len(),
+        uploaded: plan.upload.len(),
+        removed: plan.delete_here.len() + plan.delete_there.len(),
+        new_conflicts,
+    })
+}
+
+fn linked(dir: String) -> Result<(String, DriveLink), String> {
     let canonical = fs::canonicalize(&dir)
         .map(|p| p.display().to_string())
         .unwrap_or(dir);
-    let links = load_links();
-    let link = links
-        .get(&canonical)
-        .cloned()
+    let link = load_links()
+        .remove(&canonical)
         .ok_or("This workspace is not linked to Google Drive.")?;
-    Ok((canonical, links, link))
+    Ok((canonical, link))
 }
 
-/// The files a Push would overwrite on Drive although someone changed them there meanwhile.
-#[tauri::command]
-pub async fn gdrive_push_conflicts(dir: String) -> Result<Vec<DriveConflict>, String> {
-    let (canonical, _, link) = linked(dir)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let local = list_entries(&canonical, &[])?;
-        let remote = list_entries(&format!("{}:", link.remote), &drive_args(&link))?;
-        Ok(push_conflicts(&link, &local, &remote))
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-/// Pull, Push or Sync a linked workspace. `skip`: files a Push leaves as they are on Drive.
+/// Pull, Push or Sync (`mode`) a linked workspace. `label` names the copies of Drive's versions
+/// of the files edited on both sides, in the user's language.
 #[tauri::command]
 pub async fn gdrive_sync(
     dir: String,
     mode: String,
-    skip: Option<Vec<String>>,
+    label: Option<String>,
 ) -> Result<DriveSyncResult, String> {
-    let (canonical, mut links, mut link) = linked(dir)?;
-    let skip = skip.unwrap_or_default();
-    tauri::async_runtime::spawn_blocking(move || {
-        let remote_spec = format!("{}:", checked_remote(&link.remote)?);
-        let mut args = match mode.as_str() {
-            "pull" => vec!["copy".into(), remote_spec, canonical.clone()],
-            "push" => vec!["copy".into(), canonical.clone(), remote_spec],
-            "bisync" => {
-                let mut a = vec!["bisync".into(), canonical.clone(), remote_spec];
-                if !link.bisync_init {
-                    a.push("--resync".into());
-                }
-                a
-            }
-            _ => return Err(format!("Unknown sync mode: {mode}")),
-        };
-        args.extend(drive_args(&link));
-        if mode == "push" {
-            for path in &skip {
-                args.push("--exclude".into());
-                args.push(exact_filter(path));
-            }
-        }
-        args.extend(exclude_args());
-        let summary = run_rclone(&args)?;
-        link.last_sync = now_secs();
-        if mode == "push" {
-            let local = list_entries(&canonical, &[]).unwrap_or_default();
-            let pushed = |p: &str| local.contains_key(p) && !skip.iter().any(|s| s == p);
-            record_remote_state(&mut link, Some(&pushed));
-        } else {
-            record_remote_state(&mut link, None);
-        }
-        if mode == "bisync" {
-            link.bisync_init = true;
-        }
-        links.insert(canonical, link.clone());
-        save_links(&links)?;
-        Ok(DriveSyncResult { link, summary })
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    let (canonical, link) = linked(dir)?;
+    let way = Way::parse(&mode)?;
+    let label = copy_label(label);
+    tauri::async_runtime::spawn_blocking(move || sync_now(&canonical, link, way, &label))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]
@@ -665,69 +943,210 @@ mod tests {
     }
 
     fn link(state: &[(&str, &str)], last_sync: u64) -> DriveLink {
+        let state: BTreeMap<String, String> = state
+            .iter()
+            .map(|(p, s)| (p.to_string(), s.to_string()))
+            .collect();
         DriveLink {
             remote: "gd".into(),
             folder_id: "id".into(),
             name: "ws".into(),
             url: String::new(),
             last_sync,
-            bisync_init: false,
-            remote_state: state
-                .iter()
-                .map(|(p, s)| (p.to_string(), s.to_string()))
-                .collect(),
+            remote_state: state.clone(),
+            local_state: Some(state),
+            conflicts: BTreeMap::new(),
         }
     }
 
-    fn paths(conflicts: Vec<DriveConflict>) -> Vec<(String, bool)> {
-        conflicts.into_iter().map(|c| (c.path, c.deleted)).collect()
+    fn md5s(list: &[(&str, &str)]) -> Files {
+        list.iter()
+            .map(|(p, m)| (p.to_string(), entry(Some(m), 0)))
+            .collect()
+    }
+
+    fn names(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+
+    /// Last seen level on both sides: a..h at "<x>0". Then edited here and on Drive.
+    fn both_sides() -> (DriveLink, Files, Files) {
+        let base: Vec<(String, String)> = "abcdefgh"
+            .chars()
+            .map(|c| (c.to_string(), format!("{c}0")))
+            .collect();
+        let base: Vec<(&str, &str)> = base.iter().map(|(p, s)| (p.as_str(), s.as_str())).collect();
+        let local = md5s(&[
+            ("a", "a1"), // edited here
+            ("b", "b0"), // edited on Drive
+            ("c", "c1"), // edited on both sides
+            // d: deleted here
+            ("e", "e0"), // deleted on Drive
+            ("f", "f1"), // edited here, deleted on Drive
+            // g: deleted here, edited on Drive
+            ("h", "h9"), // edited on both sides the same way
+            ("mine", "m"),
+            ("both", "x"),
+        ]);
+        let remote = md5s(&[
+            ("a", "a0"),
+            ("b", "b1"),
+            ("c", "c2"),
+            ("d", "d0"),
+            ("g", "g1"),
+            ("h", "h9"),
+            ("theirs", "t"),
+            ("both", "y"),
+        ]);
+        (link(&base, 100), local, remote)
     }
 
     #[test]
-    fn push_holds_back_files_changed_on_drive_since_the_last_sync() {
-        let l = link(&[("a", "A0"), ("b", "B0"), ("gone", "G0")], 100);
+    fn sync_carries_one_sided_changes_and_keeps_both_edits() {
+        let (l, local, remote) = both_sides();
+        assert_eq!(
+            plan(&l, Way::Both, &local, &remote),
+            Plan {
+                download: names(&["b", "g", "theirs"]),
+                upload: names(&["a", "f", "mine"]),
+                delete_here: names(&["e"]),
+                delete_there: names(&["d"]),
+                save_copy: names(&["both", "c"]),
+                ..Plan::default()
+            }
+        );
+    }
+
+    #[test]
+    fn pull_and_push_leave_the_other_way_to_the_next_sync() {
+        let (l, local, remote) = both_sides();
+        let pull = plan(&l, Way::Pull, &local, &remote);
+        assert_eq!(pull.download, names(&["b", "g", "theirs"]));
+        assert_eq!(pull.save_copy, names(&["both", "c"]));
+        assert!(
+            pull.upload.is_empty() && pull.delete_here.is_empty() && pull.delete_there.is_empty()
+        );
+        assert_eq!(pull.left, names(&["a", "d", "e", "f", "mine"]));
+        let push = plan(&l, Way::Push, &local, &remote);
+        assert_eq!(push.upload, names(&["a", "f", "mine"]));
+        assert_eq!(push.save_copy, names(&["both", "c"]));
+        assert!(
+            push.download.is_empty() && push.delete_here.is_empty() && push.delete_there.is_empty()
+        );
+        assert_eq!(push.left, names(&["b", "d", "e", "g", "theirs"]));
+    }
+
+    #[test]
+    fn a_pending_conflict_waits_for_the_user() {
+        let mut l = link(&[("c", "c0"), ("d", "d0"), ("e", "e0")], 100);
+        for p in ["c", "d", "e"] {
+            let conflict = DriveConflict {
+                copy: format!("{p} (copy)"),
+                seen: format!("{p}2"),
+            };
+            l.conflicts.insert(p.into(), conflict);
+        }
+        let local = md5s(&[("c", "c1"), ("d", "d1"), ("e", "same")]);
+        let remote = md5s(&[("c", "c2"), ("d", "d3"), ("e", "same")]);
+        let got = plan(&l, Way::Both, &local, &remote);
+        assert_eq!(got.save_copy, names(&["d"])); // changed again on Drive: its copy is refreshed
+        assert_eq!(got.settled, names(&["e"]));
+        assert!(got.upload.is_empty() && got.download.is_empty());
+    }
+
+    #[test]
+    fn deleting_the_copy_sends_the_local_file_unless_drive_changed_again() {
+        let mut l = link(&[("c", "c0"), ("d", "d0")], 100);
+        for p in ["c", "d"] {
+            let conflict = DriveConflict {
+                copy: format!("{p} (copy)"),
+                seen: format!("{p}2"),
+            };
+            l.conflicts.insert(p.into(), conflict);
+        }
+        release_dropped_copies(&mut l, Path::new("/nonexistent-odesk-test"));
+        assert!(l.conflicts.is_empty());
+        let local = md5s(&[("c", "c1"), ("d", "d1")]);
+        let remote = md5s(&[("c", "c2"), ("d", "d3")]);
+        let got = plan(&l, Way::Both, &local, &remote);
+        assert_eq!(got.upload, names(&["c"]));
+        assert_eq!(got.save_copy, names(&["d"]));
+    }
+
+    #[test]
+    fn a_link_from_an_older_version_judges_by_date() {
+        let mut l = link(&[], 100);
+        l.local_state = None;
         let local = files(&[
-            ("a", entry(Some("A1"), 0)),    // edited here, untouched on Drive
-            ("b", entry(Some("B0"), 0)),    // untouched here, edited on Drive
-            ("gone", entry(Some("G0"), 0)), // removed from Drive
-            ("new", entry(Some("N1"), 0)),  // added on both sides
-            ("same", entry(Some("S"), 0)),  // edited on Drive the same way
-            ("mine", entry(Some("M"), 0)),  // only here
+            ("old", entry(Some("1"), 50)),
+            ("edited", entry(Some("1"), 150)),
+            ("doc", entry(Some("1"), 50)),
+            ("both", entry(Some("1"), 150)),
         ]);
         let remote = files(&[
-            ("a", entry(Some("A0"), 0)),
-            ("b", entry(Some("B1"), 0)),
-            ("new", entry(Some("N2"), 0)),
-            ("same", entry(Some("S"), 0)),
+            ("old", entry(Some("2"), 50)),
+            ("edited", entry(Some("2"), 50)),
+            ("doc", entry(None, 150)),
+            ("both", entry(Some("2"), 150)),
+            ("missing", entry(Some("3"), 50)),
         ]);
+        let got = plan(&l, Way::Both, &local, &remote);
+        assert_eq!(got.upload, names(&["edited"]));
+        assert_eq!(got.download, names(&["doc", "missing"]));
+        assert_eq!(got.save_copy, names(&["both", "old"]));
+    }
+
+    #[test]
+    fn record_state_keeps_the_last_state_of_what_was_left() {
+        let mut l = link(&[("a", "a0"), ("gone", "g0")], 100);
+        let local = md5s(&[("a", "a1"), ("b", "b1")]);
+        let remote = md5s(&[("a", "a2"), ("b", "b1")]);
+        record_state(&mut l, &local, &remote, &BTreeSet::from(["a".to_string()]));
         assert_eq!(
-            paths(push_conflicts(&l, &local, &remote)),
+            l.local_state.unwrap().into_iter().collect::<Vec<_>>(),
             vec![
-                ("b".into(), false),
-                ("gone".into(), true),
-                ("new".into(), false)
+                ("a".to_string(), "a0".to_string()),
+                ("b".to_string(), "b1".to_string())
             ]
         );
+        assert_eq!(l.remote_state.keys().collect::<Vec<_>>(), vec!["a", "b"]);
+        assert_eq!(l.remote_state["a"], "a0");
     }
 
     #[test]
-    fn push_without_recorded_state_judges_by_date() {
-        let l = link(&[], 100);
-        let local = files(&[
-            ("old", entry(Some("1"), 0)),
-            ("recent", entry(Some("1"), 0)),
-        ]);
-        let remote = files(&[("old", entry(Some("2"), 50)), ("recent", entry(None, 150))]);
+    fn copies_are_named_beside_the_file() {
+        let none = |_: &str| false;
+        assert_eq!(copy_name("notes.md", "Drive", none), "notes (Drive).md");
         assert_eq!(
-            paths(push_conflicts(&l, &local, &remote)),
-            vec![("recent".into(), false)]
+            copy_name("sub/a.b.txt", "Drive", none),
+            "sub/a.b (Drive).txt"
         );
+        assert_eq!(copy_name(".env.local", "Drive", none), ".env (Drive).local");
+        assert_eq!(copy_name("Makefile", "Drive", none), "Makefile (Drive)");
+        assert_eq!(
+            copy_name("notes.md", "Drive", |c| c == "notes (Drive).md"),
+            "notes (Drive 2).md"
+        );
+        assert_eq!(copy_label(Some(" ../a:b ".into())), "..ab");
+        assert_eq!(copy_label(Some("/".into())), "Google Drive version");
+        assert_eq!(copy_label(None), "Google Drive version");
     }
 
     #[test]
-    fn exact_filter_escapes_glob_characters() {
-        assert_eq!(exact_filter("sub/b [1].txt"), "/sub/b \\[1\\].txt");
-        assert_eq!(exact_filter("a*{x}?"), "/a\\*\\{x\\}\\?");
+    fn only_paths_inside_the_workspace_are_synced() {
+        assert!(safe_rel("a/b c.txt") && safe_rel("#x.md"));
+        for bad in [
+            "",
+            "/etc/passwd",
+            "a/../b",
+            "..",
+            "./a",
+            "a//b",
+            "a\nb",
+            "a\\b",
+        ] {
+            assert!(!safe_rel(bad), "{bad:?}");
+        }
     }
 
     #[test]

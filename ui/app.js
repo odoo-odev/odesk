@@ -172,6 +172,7 @@ const ICONS = {
   external: '<path d="M14 4h6v6M10 14L20 4M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6"/>',
   undo: '<path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  upload: '<path d="M12 20V9M7 14l5-5 5 5M5 4h14"/>',
   "file-plus":
     '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9 14h6"/>',
   database:
@@ -9612,6 +9613,7 @@ const filesp = {
   kids: new Map(), // the same keys -> their items, or { error }
   sig: "",
   link: null,
+  clashes: "{}", // the link's conflicts, as last drawn
   syncing: false,
   seq: 0,
   poll: 0,
@@ -9767,6 +9769,12 @@ function fileRowEl(item, depth) {
   const isOpen = item.isDir && filesp.open.has(fileKey(item.root, item.relPath));
   const lead = item.isDir ? fileTwisty(isOpen) : el("span", "file-twisty");
   main.append(lead, fileTypeIcon(item.kind), name, meta);
+  const clash = driveClashOf(item);
+  if (clash) {
+    li.classList.add("drive-clash");
+    main.title = T(`drive.clash_${clash}`);
+    meta.replaceChildren(el("span", "drive-clash-badge", T(`drive.clash_badge_${clash}`)));
+  }
   if (item.isDir) {
     main.setAttribute("aria-expanded", String(isOpen));
     li.classList.toggle("sel", filesp.dir === item.root && filesp.sub === item.relPath);
@@ -10230,60 +10238,72 @@ $("#wizDriveSyncUrl").onclick = () => syncDriveFolder($("#wizDriveFilter").value
 async function refreshFilesDriveBar(dir) {
   const bar = $("#filesDriveBar");
   if (!bar) return;
-  if (!dir) {
-    filesp.link = null;
-    bar.hidden = true;
-    return;
-  }
-  const link = await invoke("gdrive_get_link", { dir }).catch(() => null);
+  const link = dir ? await invoke("gdrive_get_link", { dir }).catch(() => null) : null;
+  showDriveLink(link);
+}
+/** The Drive bar of the folder picked, and the marks on its files edited on both sides. */
+function showDriveLink(link) {
   filesp.link = link;
-  bar.hidden = !link;
-  if (!link) return;
-  $("#filesDriveMeta").textContent = link.lastSync ? rel(link.lastSync) : "";
+  $("#filesDriveBar").hidden = !link;
+  if (!filesp.syncing) $("#filesDriveMeta").textContent = driveMeta(link);
+  const clashes = JSON.stringify(link?.conflicts || {});
+  if (clashes !== filesp.clashes) {
+    filesp.clashes = clashes;
+    renderFilesTree();
+  }
 }
-/**
- * Before a Push: the files someone changed on Drive since the last sync, which the Push would
- * overwrite. Asks whether to upload the others; null when the user cancels.
- */
-async function drivePushSkips() {
-  $("#filesDriveMeta").textContent = T("drive.checking");
-  const conflicts = await invoke("gdrive_push_conflicts", { dir: filesp.dir });
-  if (!conflicts.length) return [];
-  const list = conflicts.map((c) => (c.deleted ? `${c.path}  ${T("drive.conflict_deleted")}` : c.path)).join("\n");
-  const ok = await askUser(T("drive.conflict_text", { n: conflicts.length }), {
-    title: T("drive.conflict_title"),
-    ok: T("drive.conflict_ok"),
-    cancel: T("confirm.cancel"),
-    cmd: list,
-    note: T("drive.conflict_note"),
-  });
-  return ok ? conflicts.map((c) => c.path) : null;
+function driveMeta(link) {
+  if (!link) return "";
+  const n = Object.keys(link.conflicts || {}).length;
+  const when = link.lastSync ? rel(link.lastSync) : "";
+  return n ? `${when} · ${tn("drive.clash_count", n)}` : when;
 }
+/** "mine" for a file of the linked folder edited on both sides, "theirs" for Drive's version
+ * saved beside it, "" otherwise. */
+function driveClashOf(item) {
+  const conflicts = filesp.link?.conflicts;
+  if (!conflicts || item.isDir || item.root !== filesp.dir) return "";
+  if (conflicts[item.relPath]) return "mine";
+  return Object.values(conflicts).some((c) => c.copy === item.relPath) ? "theirs" : "";
+}
+/** What a sync did, in a sentence. */
+function driveSyncSummary(res) {
+  const parts = [
+    res.downloaded && tn("drive.n_received", res.downloaded),
+    res.uploaded && tn("drive.n_sent", res.uploaded),
+    res.removed && tn("drive.n_removed", res.removed),
+  ].filter(Boolean);
+  const done = parts.length ? T("drive.done", { what: parts.join(", ") }) : "";
+  if (res.newConflicts) return `${done} ${tn("drive.clash_new", res.newConflicts)}`.trim();
+  return done || T("drive.up_to_date");
+}
+/** `mode`: "sync" both ways, "pull" Drive's changes only, "push" the local ones only. A file
+ * edited on both sides never stops it: the local copy stays, Drive's is saved beside it. */
 async function runFilesDriveSync(mode) {
   if (!filesp.dir || !filesp.link || filesp.syncing) return;
   filesp.syncing = true;
+  $("#filesDriveMeta").textContent = T("drive.syncing");
   try {
-    const skip = mode === "push" ? await drivePushSkips() : [];
-    if (!skip) {
-      $("#filesDriveMeta").textContent = filesp.link?.lastSync ? rel(filesp.link.lastSync) : "";
-      return;
-    }
-    $("#filesDriveMeta").textContent = T("drive.syncing");
-    const res = await invoke("gdrive_sync", { dir: filesp.dir, mode, skip });
-    filesp.link = res.link;
-    $("#filesDriveMeta").textContent = rel(res.link.lastSync);
-    refreshFilesPanel();
-    toast(skip.length ? T("drive.done_push_skipped", { n: skip.length }) : T(`drive.done_${mode}`));
-  } catch (e) {
-    toast(String(e), true);
-    $("#filesDriveMeta").textContent = filesp.link?.lastSync ? rel(filesp.link.lastSync) : "";
-  } finally {
+    const res = await invoke("gdrive_sync", { dir: filesp.dir, mode, label: T("drive.copy_label") });
     filesp.syncing = false;
+    showDriveLink(res.link);
+    refreshFilesPanel();
+    toast(driveSyncSummary(res));
+  } catch (e) {
+    filesp.syncing = false;
+    toast(String(e), true);
+    $("#filesDriveMeta").textContent = driveMeta(filesp.link);
   }
 }
-$("#filesDrivePull").onclick = () => runFilesDriveSync("pull");
-$("#filesDrivePush").onclick = () => runFilesDriveSync("push");
-$("#filesDriveBisync").onclick = () => runFilesDriveSync("bisync");
+$("#filesDriveSync").onclick = () => runFilesDriveSync("sync");
+$("#filesDriveMore").onclick = () =>
+  showMenu(
+    [
+      [T("drive.pull_only"), "", () => runFilesDriveSync("pull"), "download"],
+      [T("drive.push_only"), "", () => runFilesDriveSync("push"), "upload"],
+    ],
+    $("#filesDriveMore"),
+  );
 $("#filesDriveOpen").onclick = () => {
   if (filesp.link?.url) invoke("open_url", { url: filesp.link.url }).catch(() => {});
 };
