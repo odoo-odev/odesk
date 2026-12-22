@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.50.1",
+    "date": "2026-12-22",
+    "items": [
+      {
+        "en": "Settings → Skills: changing the branch of a repository no longer loses changes that were never sent; Odesk tells you and leaves everything as it was",
+        "fr": "Réglages → Skills : changer la branche d'un dépôt ne perd plus les modifications jamais envoyées ; Odesk vous prévient et laisse tout en l'état"
+      },
+      {
+        "en": "Settings → Skills: when the change of branch fails (no connection, for example), the previous choice is really kept",
+        "fr": "Réglages → Skills : quand le changement de branche échoue (pas de connexion, par exemple), le choix précédent est vraiment conservé"
+      }
+    ]
+  },
+  {
     "version": "0.50.0",
     "date": "2026-12-22",
     "items": [
