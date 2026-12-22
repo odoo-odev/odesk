@@ -393,20 +393,6 @@ fn permission_mode_allowed(request: &Value) -> bool {
     })
 }
 
-/// The mode the user's own Claude settings start in (`permissions.defaultMode`), when the page
-/// may pick it: nothing else of that file is read out.
-#[tauri::command]
-pub fn claude_default_mode() -> Option<String> {
-    let path = dirs::home_dir()?.join(".claude").join("settings.json");
-    default_mode_in(&std::fs::read_to_string(path).ok()?)
-}
-
-fn default_mode_in(settings: &str) -> Option<String> {
-    let v: Value = serde_json::from_str(settings).ok()?;
-    let mode = v["permissions"]["defaultMode"].as_str()?;
-    claude_mode(mode).then(|| mode.to_string())
-}
-
 /// ACP modes the page may pick: safe modes always, auto/autopilot only when `odesk --yolo on`
 /// authorized yolo on this computer; never arbitrary or unchecked modes.
 fn acp_mode_allowed(mode: &str, yolo_ok: bool) -> bool {
@@ -880,17 +866,6 @@ mod tests {
         assert!(!claude_allowed(
             &json!({"type": "user", "message": {"content": [{"type": "tool_result"}]}})
         ));
-    }
-
-    #[test]
-    fn default_mode_is_one_the_page_may_pick() {
-        let of = |mode: &str| {
-            default_mode_in(&json!({"permissions": {"defaultMode": mode}}).to_string())
-        };
-        assert_eq!(of("auto").as_deref(), Some("auto"));
-        assert_eq!(of("bypassPermissions"), None);
-        assert_eq!(default_mode_in("{}"), None);
-        assert_eq!(default_mode_in("not json"), None);
     }
 
     #[test]
