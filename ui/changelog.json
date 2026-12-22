@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.48.0",
+    "date": "2026-12-22",
+    "items": [
+      {
+        "en": "Chat: type @ to mention a file or a folder of the conversation: matching ones are offered as you type. In your messages, click a mentioned file to open it",
+        "fr": "Chat : tapez @ pour citer un fichier ou un dossier de la conversation : ceux qui correspondent sont proposés pendant la frappe. Dans vos messages, cliquez sur un fichier cité pour l'ouvrir"
+      },
+      {
+        "en": "Files panel: mentioning a file now adds it to the chat's message",
+        "fr": "Panneau Fichiers : citer un fichier l'ajoute maintenant au message du chat"
+      }
+    ]
+  },
+  {
     "version": "0.47.5",
     "date": "2026-12-22",
     "items": [
