@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.45.4",
+    "date": "2026-12-22",
+    "items": [
+      {
+        "en": "Google Drive: ⇄ Sync no longer overwrites anyone's work. It gets what changed only on Google Drive and sends what changed only on your side; a file changed on both sides keeps your version, Google Drive's is saved next to it and the file is marked in the Files panel. Get only / Send only are in the ⋮ menu next to it",
+        "fr": "Google Drive : ⇄ Synchro n'écrase plus le travail de personne. Elle récupère ce qui n'a changé que sur Google Drive et envoie ce qui n'a changé que chez vous ; un fichier modifié des deux côtés garde votre version, celle de Google Drive est enregistrée à côté et le fichier est marqué dans le panneau Fichiers. Seulement récupérer / seulement envoyer sont dans le menu ⋮ à côté"
+      }
+    ]
+  },
+  {
     "version": "0.45.3",
     "date": "2026-12-22",
     "items": [
