@@ -30,14 +30,14 @@ pub struct Repo {
     repo: String,
     cloned: bool,
     path: String,
-    /// The branch odev installs it from (`[skills] branch` or `branches`), empty for the default.
+    /// The branch odev installs it from (see `sources`), empty for the default.
     branch: String,
     /// The branch its clone is on.
     current: String,
     /// Every branch of its remote, as last fetched.
     branches: Vec<String>,
     /// Whether its branch can be chosen: always the PS one, an extra one only with an odev
-    /// plugin that reads `[skills] branches` (it would go back to its default branch otherwise).
+    /// plugin that reads one for it (it would go back to its default branch otherwise).
     branch_choice: bool,
 }
 
@@ -120,26 +120,55 @@ pub(crate) fn repositories_root() -> PathBuf {
         })
 }
 
-/// The repositories odev installs skills from: its built-in one, always, then the extra ones of
-/// `[skills] repositories` (as odev-plugin-ai's `extra_skill_repositories`). An empty list
-/// means no extra one: bs-ai-skills is not installed unless listed there.
-fn repos() -> Vec<String> {
-    repos_from(&cfg_get("skills", "repositories").unwrap_or_default())
+/// The repositories odev installs skills from, each with its branch (empty for the default one):
+/// its built-in one, always, then the extra ones of `[skills] repositories`. An empty list means
+/// no extra one: bs-ai-skills is not installed unless listed there.
+fn sources() -> Vec<(String, String)> {
+    let get = |key| cfg_get("skills", key).unwrap_or_default();
+    sources_from(&get("repositories"), &get("branch"), &get("branches"))
 }
 
-fn repos_from(raw: &str) -> Vec<String> {
-    let mut out = vec![BUILTIN_REPO.to_string()];
-    for repo in raw.split(',').map(str::trim).filter(|s| !s.is_empty()) {
-        if !out.iter().any(|r| r == repo) {
-            out.push(repo.to_string());
+/// `repositories` holds `organization/name[:branch]` entries. `branch` (of the built-in one) and
+/// `branches` (`organization/name:branch`, of the others) are where an older odev plugin keeps
+/// the branches, read for the repositories that name none.
+fn sources_from(repositories: &str, branch: &str, branches: &str) -> Vec<(String, String)> {
+    let mut out = vec![(BUILTIN_REPO.to_string(), String::new())];
+    for entry in repositories.split(',') {
+        let (repo, branch) = entry.split_once(':').unwrap_or((entry, ""));
+        let (repo, branch) = (repo.trim(), branch.trim());
+        match out.iter_mut().find(|(r, _)| r == repo) {
+            Some(known) if known.1.is_empty() => known.1 = branch.to_string(),
+            Some(_) => {}
+            None if repo.is_empty() => {}
+            None => out.push((repo.to_string(), branch.to_string())),
+        }
+    }
+    let former = parse_branches(branches);
+    for (repo, chosen) in out.iter_mut().filter(|(_, b)| b.is_empty()) {
+        if repo == BUILTIN_REPO {
+            *chosen = branch.trim().to_string();
+        } else if let Some((_, b)) = former.iter().find(|(r, _)| r == repo) {
+            chosen.clone_from(b);
         }
     }
     out
 }
 
-/// `[skills] branches`: `organization/name:branch` pairs, for the extra repositories.
-fn branches_cfg() -> Vec<(String, String)> {
-    parse_branches(&cfg_get("skills", "branches").unwrap_or_default())
+fn is_source(repo: &str) -> bool {
+    sources().iter().any(|(r, _)| r == repo)
+}
+
+/// `[skills] repositories` for `sources`; the built-in one is only there to name its branch.
+fn repositories_value(sources: &[(String, String)]) -> String {
+    sources
+        .iter()
+        .filter(|(repo, branch)| repo != BUILTIN_REPO || !branch.is_empty())
+        .map(|(repo, branch)| match branch.as_str() {
+            "" => repo.clone(),
+            _ => format!("{repo}:{branch}"),
+        })
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 fn parse_branches(raw: &str) -> Vec<(String, String)> {
@@ -150,22 +179,30 @@ fn parse_branches(raw: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The branch odev installs `repo` from, empty for its default one.
-fn branch_of(repo: &str) -> String {
-    if repo == BUILTIN_REPO {
-        return cfg_get("skills", "branch").unwrap_or_default();
-    }
-    branches_cfg()
-        .into_iter()
-        .find(|(r, _)| r == repo)
-        .map(|(_, b)| b)
-        .unwrap_or_default()
+/// Where the installed odev plugin reads the branch of a skills repository.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum BranchFormat {
+    /// In `[skills] repositories`, next to its name.
+    Repositories,
+    /// In `[skills] branch` and `branches`: it would reject a name followed by a branch.
+    Branches,
+    /// In `[skills] branch`, for the built-in one only.
+    BuiltinOnly,
 }
 
-/// Whether the installed odev plugin reads `[skills] branches`.
-fn plugin_reads_branches() -> bool {
-    fs::read_to_string(crate::config::home().join(".config/odev/plugins/odev_plugin_ai/config.py"))
-        .is_ok_and(|src| src.contains("def branches("))
+fn branch_format() -> BranchFormat {
+    let path = crate::config::home().join(".config/odev/plugins/odev_plugin_ai/config.py");
+    branch_format_of(&fs::read_to_string(path).unwrap_or_default())
+}
+
+fn branch_format_of(plugin_config: &str) -> BranchFormat {
+    if plugin_config.contains("def sources(") {
+        BranchFormat::Repositories
+    } else if plugin_config.contains("def branches(") {
+        BranchFormat::Branches
+    } else {
+        BranchFormat::BuiltinOnly
+    }
 }
 
 /// The branch `clone` is on and the branches of its remote, from what git already knows.
@@ -269,7 +306,7 @@ pub fn list_skills() -> SkillList {
         skills: vec![],
         local: vec![],
     };
-    let extra_branches = plugin_reads_branches();
+    let extra_branches = branch_format() != BranchFormat::BuiltinOnly;
     let root = repositories_root();
     let home = dirs::home_dir().unwrap_or_default();
     let managed: Vec<PathBuf> = [root.clone(), crate::workdir::odev_home(&home)]
@@ -277,7 +314,7 @@ pub fn list_skills() -> SkillList {
         .filter_map(|p| p.canonicalize().ok())
         .collect();
     out.local = local_skills_in(&home, &managed);
-    for repo in repos() {
+    for (repo, branch) in sources() {
         let path = root.join(&repo);
         let (current, branches) = if path.is_dir() {
             clone_branches(&path)
@@ -285,7 +322,7 @@ pub fn list_skills() -> SkillList {
             Default::default()
         };
         out.repos.push(Repo {
-            branch: branch_of(&repo),
+            branch,
             branch_choice: repo == BUILTIN_REPO || extra_branches,
             repo: repo.clone(),
             cloned: path.is_dir(),
@@ -319,8 +356,7 @@ fn valid_branch(name: &str) -> bool {
 }
 
 /// Switch the clone of `repo` in place, so existing odev symlinks keep pointing to the same
-/// directory, then set the branch odev installs its skills from (`[skills] branch` for the PS
-/// one, `branches` for the others). Nothing is saved when the switch fails.
+/// directory, then set the branch odev installs its skills from (see `save_branch`). Nothing is saved when the switch fails.
 #[tauri::command]
 pub async fn set_skills_branch(repo: String, branch: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || set_skills_branch_sync(repo, branch))
@@ -386,28 +422,43 @@ fn unsent_commits(clone: &Path, branch: &str) -> Result<bool, String> {
     Ok(read_git(clone, &args)?.trim() != "0")
 }
 
+/// Save the branch of `repo` where the installed odev plugin reads it.
+fn save_branch(repo: &str, branch: &str) -> Result<(), String> {
+    let set = |key: &str, value: String| set_odev_cfg("skills".into(), key.into(), value);
+    if branch_format() != BranchFormat::Repositories {
+        if repo == BUILTIN_REPO {
+            return set("branch", branch.to_string());
+        }
+        let raw = cfg_get("skills", "branches").unwrap_or_default();
+        return set("branches", with_branch(&raw, repo, branch));
+    }
+    let mut all = sources();
+    for source in all.iter_mut().filter(|(r, _)| r == repo) {
+        source.1 = branch.to_string();
+    }
+    set("repositories", repositories_value(&all))?;
+    // Now in `repositories`: left there, they would come back for a repository put on its default.
+    for key in ["branch", "branches"] {
+        if cfg_get("skills", key).is_some_and(|v| !v.is_empty()) {
+            set(key, String::new())?;
+        }
+    }
+    Ok(())
+}
+
 fn set_skills_branch_sync(repo: String, branch: String) -> Result<String, String> {
     let clean = branch.trim().to_string();
     if !valid_branch(&clean) {
         return Err(format!("Invalid branch name: {clean}"));
     }
-    if !repos().contains(&repo) {
+    if !is_source(&repo) {
         return Err(format!("Unknown skills repository: {repo}"));
     }
     let clone = repositories_root().join(&repo);
     if clone.is_dir() {
         switch_clone(&clone, &clean)?;
     }
-    if repo == BUILTIN_REPO {
-        set_odev_cfg("skills".into(), "branch".into(), clean.clone())?;
-    } else {
-        let raw = cfg_get("skills", "branches").unwrap_or_default();
-        set_odev_cfg(
-            "skills".into(),
-            "branches".into(),
-            with_branch(&raw, &repo, &clean),
-        )?;
-    }
+    save_branch(&repo, &clean)?;
     Ok(clean)
 }
 
@@ -460,7 +511,7 @@ fn propose_skill_pr_sync(
     title: &str,
     body: &str,
 ) -> Result<String, String> {
-    if !repos().iter().any(|r| r == repo) {
+    if !is_source(repo) {
         return Err(format!("{repo} is not a configured skills repository"));
     }
     if dir.contains('/') || dir.contains("..") || title.trim().is_empty() {
@@ -513,15 +564,66 @@ fn propose_skill_pr_sync(
 
 #[cfg(test)]
 mod tests {
-    use super::{repos_from, BUILTIN_REPO};
+    use super::{branch_format_of, repositories_value, sources_from, BranchFormat, BUILTIN_REPO};
+
+    const BS: &str = "odoo-ps/bs-ai-skills";
+
+    fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
+        let own = |(r, b): &(&str, &str)| (r.to_string(), b.to_string());
+        list.iter().map(own).collect()
+    }
 
     #[test]
     fn builtin_repository_first_then_the_extra_ones() {
-        assert_eq!(repos_from(""), vec![BUILTIN_REPO]);
+        assert_eq!(sources_from("", "", ""), pairs(&[(BUILTIN_REPO, "")]));
         assert_eq!(
-            repos_from(" odoo-ps/bs-ai-skills , odoo-ps/ps-ai-skills,odoo-ps/bs-ai-skills"),
-            vec![BUILTIN_REPO, "odoo-ps/bs-ai-skills"]
+            sources_from(
+                " odoo-ps/bs-ai-skills , odoo-ps/ps-ai-skills,odoo-ps/bs-ai-skills",
+                "",
+                ""
+            ),
+            pairs(&[(BUILTIN_REPO, ""), (BS, "")])
         );
+    }
+
+    #[test]
+    fn branch_next_to_the_repository() {
+        let raw = "odoo-ps/ps-ai-skills:imp/x,odoo-ps/bs-ai-skills:mmc-ai,my-org/more";
+        let all = sources_from(raw, "", "");
+        assert_eq!(
+            all,
+            pairs(&[(BUILTIN_REPO, "imp/x"), (BS, "mmc-ai"), ("my-org/more", "")])
+        );
+        assert_eq!(repositories_value(&all), raw);
+        assert_eq!(
+            repositories_value(&pairs(&[(BUILTIN_REPO, ""), (BS, "")])),
+            BS
+        );
+    }
+
+    #[test]
+    fn branches_of_an_older_plugin() {
+        assert_eq!(
+            sources_from(
+                "odoo-ps/bs-ai-skills,my-org/more:mine",
+                "beta",
+                "odoo-ps/bs-ai-skills:mmc-ai,my-org/more:old"
+            ),
+            pairs(&[
+                (BUILTIN_REPO, "beta"),
+                (BS, "mmc-ai"),
+                ("my-org/more", "mine")
+            ])
+        );
+        assert_eq!(
+            branch_format_of("def sources(self)"),
+            BranchFormat::Repositories
+        );
+        assert_eq!(
+            branch_format_of("def branches(self)"),
+            BranchFormat::Branches
+        );
+        assert_eq!(branch_format_of(""), BranchFormat::BuiltinOnly);
     }
 
     #[test]
