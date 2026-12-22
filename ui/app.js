@@ -311,6 +311,7 @@ const PREF_DEFAULTS = {
   sidePeekDelay: "400", // ms the pointer stays on that handle before the list slides in
   spaceAccordion: true, // one space open at a time in the list: opening one folds the others
   chatView: false, // experimental: Claude conversations as a chat (chat.rs) instead of a terminal
+  chatMode: "", // permission mode last chosen in a Claude chat, set again when the next one starts
   headIcons: true, // GNOME-style header: + and ▾ on the left, overview and ☰ menu on the right
   sbHidden: [], // status bar items turned off from its right-click menu
   projectDirs: {}, // project folder -> other folders every conversation in it can open
@@ -5377,7 +5378,8 @@ function chatAutoChip(c) {
   $(".cv-chip-n", c.autoChip).textContent = cur.label;
   c.autoChip.title = `${T("chat.mode_tip")} — ${cur.hint}\n${T("chat.mode_tip_keys")}`;
 }
-async function chatSetMode(c, mode) {
+/** `remember`: a choice of the user's, kept for the next Claude chat (chatRestoreMode). */
+async function chatSetMode(c, mode, remember = true) {
   const isAuto = ACP_YOLO_MODES.has(String(mode || "").toLowerCase());
   if (isAuto && !state.yoloOk) return;
   try {
@@ -5398,12 +5400,30 @@ async function chatSetMode(c, mode) {
     c.mode = mode;
     c.autoMode = isAuto;
     chatAutoChip(c);
+    if (remember && c.proto === claudeProto) {
+      state.prefs.chatMode = mode;
+      savePrefs();
+    }
     if (c.autoMode && c.toolAsks?.size) {
       for (const allow of [...c.toolAsks]) allow();
     }
   } catch (e) {
     toast(T("chat.choose_failed", { error: e.message || e }));
   }
+}
+/** The mode last chosen, set again as a Claude chat starts (before its first message): otherwise
+ * every conversation went back to Auto-edit. Auto only while it is still authorized. */
+function chatRestoreMode(c) {
+  const want = state.prefs.chatMode;
+  if (c.autoMode || !want || want === c.mode || !chatModeList(c).some((m) => m.value === want)) return;
+  void chatSetMode(c, want, false);
+}
+/** The mode Claude says it runs in (odev picks it at the start), when the chip offers it. */
+function chatSyncMode(c, mode) {
+  if (!mode || mode === c.mode || !chatModeList(c).some((m) => m.value === mode)) return;
+  c.mode = mode;
+  c.autoMode = ACP_YOLO_MODES.has(mode.toLowerCase());
+  chatAutoChip(c);
 }
 function chatCycleMode(c) {
   const modes = chatModeList(c);
@@ -6610,6 +6630,7 @@ function claudeAnswer(c, r) {
     chatReady(c);
     void modsAttach(c);
     void claudeContextRefresh(c);
+    chatRestoreMode(c);
     return claudeModels(c, r.response?.models);
   }
   const done = c.claudeAsks?.get(r.request_id);
@@ -6636,6 +6657,7 @@ function claudeLine(c, ev) {
   if (ev.type === "system" && ev.subtype === "init") {
     chatReady(c);
     if (ev.session_id) c.sessionId = ev.session_id;
+    chatSyncMode(c, ev.permissionMode);
     const rawCmds = [...(ev.slash_commands || []), ...(ev.skills || [])];
     if (rawCmds.length) {
       c.agentCmds = rawCmds.map((x) =>
