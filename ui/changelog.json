@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.49.0",
+    "date": "2026-12-22",
+    "items": [
+      {
+        "en": "Files panel: a small mark tells if a file is new, changed here and not sent yet, newer on Google Drive, or changed on both sides. A folder shows what it holds",
+        "fr": "Panneau Fichiers : une petite marque dit si un fichier est nouveau, modifié ici et pas encore envoyé, plus récent sur Google Drive, ou modifié des deux côtés. Un dossier montre ce qu'il contient"
+      },
+      {
+        "en": "Google Drive: no more forgotten syncs. The panel tells how many files are to send and to get, and an orange dot on the Folder button reminds you, even with the panel closed",
+        "fr": "Google Drive : plus de synchro oubliée. Le panneau dit combien de fichiers sont à envoyer et à récupérer, et un point orange sur le bouton Dossier vous le rappelle, même panneau fermé"
+      }
+    ]
+  },
+  {
     "version": "0.48.0",
     "date": "2026-12-22",
     "items": [
