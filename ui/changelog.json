@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.47.0",
+    "date": "2026-12-22",
+    "items": [
+      {
+        "en": "Agents: when the AI sends helpers to work in parallel, you see them. The Agents button in the header counts those at work and opens a panel listing each one (at work, done or stopped, for how long, its last action); a click shows everything it did and found, live. In the chat, each one has its own card with an Open button, and a strip over the box says how many are at work",
+        "fr": "Agents : quand l'IA lance des assistants qui travaillent en parallèle, vous les voyez. Le bouton Agents de l'en-tête compte ceux au travail et ouvre un panneau qui les liste (au travail, terminé ou arrêté, depuis combien de temps, dernière action) ; un clic montre tout ce que l'agent a fait et trouvé, en direct. Dans le chat, chacun a sa propre carte avec un bouton Ouvrir, et une bande au-dessus de la zone de saisie indique combien sont au travail"
+      }
+    ]
+  },
+  {
     "version": "0.46.0",
     "date": "2026-12-22",
     "items": [
