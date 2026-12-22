@@ -34,3 +34,8 @@ rusqlite = { version = "0.43", features = ["bundled"] }
 # Already in through Tauri: reads the clipboard from inside Odesk (see system::paste_text).
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "=0.18.2"
+
+# Already in through Tauri: reads a task copied in the browser off the clipboard (task_copy.rs).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSPasteboard"] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSArray", "NSData", "NSString"] }

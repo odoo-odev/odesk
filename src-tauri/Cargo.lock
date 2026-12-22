@@ -2873,6 +2873,8 @@ dependencies = [
  "gtk",
  "libc",
  "notify",
+ "objc2-app-kit",
+ "objc2-foundation",
  "portable-pty",
  "rusqlite",
  "serde",

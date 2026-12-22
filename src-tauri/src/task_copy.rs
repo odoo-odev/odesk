@@ -14,12 +14,23 @@ use serde::Serialize;
 
 const ODOO_MARK: &[u8] = b"vnd.odoo.odoo-editor";
 const ODESK_MARK: &[u8] = b"odesk-task:";
-const CUSTOM_DATA: [&str; 2] = [
+#[cfg(not(target_os = "macos"))]
+const CUSTOM_DATA: &[&str] = &[
     "chromium/x-web-custom-data",
     "application/x-moz-custom-clipdata",
 ];
+/// The same on macOS, where each browser names them its own way: Chromium, Firefox, Safari.
+#[cfg(target_os = "macos")]
+const CUSTOM_DATA: &[&str] = &[
+    "org.chromium.web-custom-data",
+    "org.mozilla.custom-clipdata",
+    "com.apple.WebKit.custom-pasteboard-data",
+];
 /// Firefox's flavour names only the site (https://www.odoo.com), so no task from it.
-const SOURCE_URL: [&str; 2] = ["chromium/x-source-url", "text/x-moz-url-priv"];
+#[cfg(not(target_os = "macos"))]
+const SOURCE_URL: &[&str] = &["chromium/x-source-url", "text/x-moz-url-priv"];
+#[cfg(target_os = "macos")]
+const SOURCE_URL: &[&str] = &["org.chromium.source-url"];
 
 #[derive(Serialize, Default, PartialEq, Debug)]
 pub struct TaskCopy {
@@ -98,8 +109,7 @@ fn odesk_mark(raw: &[u8]) -> Option<Mark> {
 
 /// One clipboard flavour, read through GTK inside Odesk. Not with wl-paste: on GNOME it opens a
 /// window of its own, which takes the focus; Odesk checks the clipboard each time it gets the
-/// focus back, so each check started another, and the dock filled with them. macOS names the
-/// flavours otherwise: not read there yet.
+/// focus back, so each check started another, and the dock filled with them.
 #[cfg(target_os = "linux")]
 fn flavour(app: &tauri::AppHandle, mime: &'static str) -> Option<Vec<u8>> {
     let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>();
@@ -118,7 +128,29 @@ fn flavour(app: &tauri::AppHandle, mime: &'static str) -> Option<Vec<u8>> {
         .ok()
         .filter(|raw| !raw.is_empty())
 }
-#[cfg(not(target_os = "linux"))]
+/// One clipboard flavour, read from the pasteboard. Its types are looked at first: macOS may ask
+/// the user before an app reads what another one copied, which only a browser's copy is worth.
+/// For the same reason, nothing is read until the browser button is turned on.
+#[cfg(target_os = "macos")]
+fn flavour(app: &tauri::AppHandle, uti: &'static str) -> Option<Vec<u8>> {
+    use objc2_app_kit::NSPasteboard;
+    use objc2_foundation::NSString;
+    if !crate::gates::bookmarklet_authorized() {
+        return None;
+    }
+    let (tx, rx) = std::sync::mpsc::channel::<Option<Vec<u8>>>();
+    app.run_on_main_thread(move || {
+        let board = NSPasteboard::generalPasteboard();
+        let uti = NSString::from_str(uti);
+        let there = board.types().is_some_and(|t| t.containsObject(&uti));
+        let data = there.then(|| board.dataForType(&uti)).flatten();
+        let _ = tx.send(data.map(|d| d.to_vec()));
+    })
+    .ok()?;
+    // No short timeout: the user may be answering macOS's question.
+    rx.recv().ok().flatten().filter(|raw| !raw.is_empty())
+}
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn flavour(_: &tauri::AppHandle, _: &'static str) -> Option<Vec<u8>> {
     None
 }
@@ -203,7 +235,7 @@ fn read_task_copy(app: &tauri::AppHandle) -> TaskCopy {
     }
 }
 
-/// What the clipboard says about a task copied out of Odoo (see [`TaskCopy`]). Async: GTK answers
+/// What the clipboard says about a task copied out of Odoo (see [`TaskCopy`]). Async: it is read
 /// on the main thread, which must stay free meanwhile.
 #[tauri::command]
 pub async fn task_copy(app: tauri::AppHandle) -> TaskCopy {
@@ -233,6 +265,26 @@ mod tests {
         );
         assert!(has_odoo_mark(&firefox));
         assert!(!has_odoo_mark(&utf16le("text/x-other-editor")));
+    }
+
+    #[test]
+    fn marks_in_safari_custom_data() {
+        // WebKit: a 4-byte length, a byte saying one byte per character, then the text.
+        let mut safari = vec![1, 0, 0, 0];
+        for part in [
+            "https://www.odoo.com",
+            "application/vnd.odoo.odoo-editor",
+            "text/x-odesk-task",
+            "odesk-task:7:42:cykero.odoo.com:Stock;",
+        ] {
+            safari.extend((part.len() as u32).to_le_bytes());
+            safari.push(1);
+            safari.extend(part.as_bytes());
+        }
+        assert!(has_odoo_mark(&safari));
+        let mark = odesk_mark(&safari).unwrap();
+        assert_eq!((mark.id.as_str(), mark.stamp.as_str()), ("7", "42"));
+        assert_eq!(mark.title.as_deref(), Some("Stock"));
     }
 
     #[test]

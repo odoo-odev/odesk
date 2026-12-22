@@ -228,7 +228,8 @@ La synchro ne bloque jamais et n'écrase le travail de personne, même à plusie
 #### Tâches Odoo en un clic
 
 Désactivé par défaut : s'active dans un terminal avec `odesk --bookmarklet on`, se coupe avec `off`, `status` dit où il
-en est. Linux seulement pour l'instant.
+en est. Sur Mac, la commande s'écrit en entier : `/Applications/Odesk.app/Contents/MacOS/odesk --bookmarklet on`. Selon
+sa version, macOS peut demander si Odesk a le droit de lire ce qui a été copié dans le navigateur : accepter.
 
 - Réglages → Interface → Outils Odoo → « Ajouter à mon navigateur… » montre comment glisser le bouton « Vers Odesk »
   dans la barre de favoris. La première fois, le navigateur demande d'ouvrir Odesk.
