@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.45.1",
+    "date": "2026-12-22",
+    "items": [
+      {
+        "en": "Source control: the worktrees of a repository show again with the older git of Ubuntu 22.04",
+        "fr": "Contrôle de source : les worktrees d'un dépôt s'affichent de nouveau avec le git plus ancien d'Ubuntu 22.04"
+      }
+    ]
+  },
+  {
     "version": "0.45.0",
     "date": "2026-12-22",
     "items": [
