@@ -260,6 +260,15 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
 
 ## Installer
 
+Le .rpm (Fedora), le .deb (Ubuntu, Debian) et le .dmg (macOS, Apple Silicon et Intel) de chaque version sont sur
+<https://github.com/odoo-odev/odesk/releases/latest>. Ensuite, Odesk se met à jour lui-même (menu Mettre à jour).
+
+- Fedora : `sudo dnf install ./odesk-*.rpm` (pas `rpm -i`, qui n'installe pas les dépendances, WebKitGTK).
+- Ubuntu / Debian : `sudo apt install ./odesk_*.deb`.
+- macOS : ouvrir le .dmg et glisser Odesk dans Applications.
+
+Le dépôt de paquets de SoEz reste servi pendant la transition :
+
 Fedora : avec `dnf`, pas `rpm -i`, qui n'installe pas les dépendances (WebKitGTK :
 `libwebkit2gtk-4.1.so.0 is needed by odesk`) et ne connaît pas la clé de signature (`NOKEY`).
 Le dépôt donne aussi les mises à jour :
@@ -305,10 +314,13 @@ WSL (WSLg) : l'échelle d'affichage de Windows est reprise au lancement (`GDK_SC
 Les badges ci-dessus sont régénérés à chaque commit par lefthook (`scripts/badges.mjs`, résultat dans
 `docs/badges/`). Les conventions du projet sont dans `AGENTS.md` (importé par `CLAUDE.md`).
 
-En CI (`.forgejo/workflows/build.yml`), chaque push sur `main` publie le .rpm / .deb (x86_64) sur
-packages.soez.be, construit ceux d'arm64 sur un runner `linux-arm64` (artefact `odesk-packages-arm64`, pas encore
-publié) et construit un .dmg universel (artefact `odesk-macos`) sur un runner
-macOS (label `macos`). Avec un Developer ID Apple dans les secrets du dépôt (`APPLE_CERTIFICATE`,
+En CI (`.github/workflows/build.yml`, GitHub Actions), chaque push sur `main` vérifie le code (lint, tests) et
+construit le .rpm et le .deb (x86_64 et arm64) et un .dmg universel. Quand la version de `tauri.conf.json` n'a pas
+encore de release, ils deviennent la release `v<version>`, avec `latest.json` (`scripts/updater-manifest.mjs`), que
+lit la mise à jour d'Odesk. Chaque fichier est signé par la clé du secret `TAURI_SIGNING_PRIVATE_KEY` (sa clé
+publique est dans `tauri.conf.json`, `plugins.updater`) : sans ce secret, rien n'est publié. Changer de clé
+empêcherait les Odesk déjà installés de se mettre à jour : la garder en lieu sûr. L'ancien workflow Forgejo
+(`.forgejo/workflows/build.yml`) publie encore sur packages.soez.be le temps de la transition. Avec un Developer ID Apple dans les secrets du dépôt (`APPLE_CERTIFICATE`,
 `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, et pour la notarisation `APPLE_ID`, `APPLE_PASSWORD`,
 `APPLE_TEAM_ID`), le .dmg est signé et notarisé. Sinon il n'est signé qu'ad hoc : au premier lancement,
 Réglages Système → Confidentialité et sécurité → « Ouvrir quand même » (macOS 15 n'offre plus le clic droit → Ouvrir),

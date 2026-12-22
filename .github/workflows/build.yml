@@ -1,0 +1,285 @@
+name: odesk
+
+# Every push on main lints, tests and builds the .rpm and .deb (x86_64 and arm64) and the macOS .dmg.
+# When the version of tauri.conf.json has no release yet, they become the GitHub release v<version>,
+# with latest.json: Odesk reads it to offer its own update (src-tauri/src/self_update.rs).
+#
+# Secrets: TAURI_SIGNING_PRIVATE_KEY (+ TAURI_SIGNING_PRIVATE_KEY_PASSWORD if it has one) signs the
+# files Odesk updates from; without it, nothing is released. The Apple ones are optional (see build-macos).
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Two pushes in a row: the second waits, so releases come out in order.
+concurrency:
+  group: odesk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    container:
+      # Ubuntu 22.04 on purpose: the binary then needs glibc >= 2.35, so the packages install
+      # on Ubuntu 22.04+, Debian 12+ and every supported Fedora.
+      image: ubuntu:22.04
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_TERM_COLOR: never
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      # Before the checkout: without git in the container, actions/checkout downloads a tarball.
+      - name: Install Build Dependencies
+        run: |
+          set -e
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            git ca-certificates build-essential curl file pkg-config \
+            libwebkit2gtk-4.1-dev libsoup-3.0-dev libssl-dev librsvg2-dev libgtk-3-dev \
+            rpm dpkg-dev
+
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        run: |
+          set -e
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
+            sh -s -- -y --profile minimal --default-toolchain stable -c rustfmt -c clippy
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: odesk-cargo-${{ matrix.arch }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: |
+            odesk-cargo-${{ matrix.arch }}-
+
+      # The hooks' checks (lefthook.yml), which a machine without cargo skips: nothing is released
+      # that does not pass them.
+      - name: Lint & test
+        shell: bash
+        run: |
+          set -euo pipefail
+          # --ignore-scripts: "prepare" would install the lefthook git hooks, useless here.
+          npm ci --ignore-scripts
+          npm run vendor
+          npx eslint --max-warnings=0 .
+          npx prettier --check .
+          npx polyscan check --quiet .
+          cargo fmt --manifest-path src-tauri/Cargo.toml --check
+          cargo clippy --quiet --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+          cargo test --quiet --manifest-path src-tauri/Cargo.toml
+
+      # Package release/revision = 1000 + this workflow's run number: a rebuild without a version
+      # bump is still an upgrade, and above every package once built on packages.soez.be.
+      - name: Build RPM & DEB
+        shell: bash
+        run: |
+          set -euo pipefail
+          REL=$((1000 + ${{ github.run_number }}))
+          VER=$(node -p 'require("./src-tauri/tauri.conf.json").version')
+          npx tauri build --bundles deb,rpm --ci \
+            --config "{\"bundle\":{\"linux\":{\"rpm\":{\"release\":\"$REL\"}}}}"
+
+          # In the workspace: the container's paths and the runner's differ elsewhere.
+          OUT=publish
+          mkdir -p "$OUT"
+          B=src-tauri/target/release/bundle
+          for rpm in "$B"/rpm/*.rpm; do
+            cp -v "$rpm" "$OUT/odesk-$VER-$REL.$(rpm -qp --qf '%{ARCH}' "$rpm").rpm"
+          done
+          # Tauri has no Debian revision setting: repack the .deb as <version>-<revision>.
+          for deb in "$B"/deb/*.deb; do
+            rm -rf /tmp/deb && dpkg-deb -R "$deb" /tmp/deb
+            sed -i -E "s/^Version: (.*)$/Version: \1-$REL/" /tmp/deb/DEBIAN/control
+            dpkg-deb --root-owner-group -b /tmp/deb "$OUT/"
+          done
+          ls -l "$OUT"
+
+      # After the repack: a signature of the .deb Tauri built would not match the one released.
+      - name: Sign for Odesk's updates
+        shell: bash
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEY" ]; then echo "::warning::No TAURI_SIGNING_PRIVATE_KEY: nothing will be released."; exit 0; fi
+          for f in publish/*.rpm publish/*.deb; do
+            npx tauri signer sign -k "$KEY" -p "$KEY_PASSWORD" "$f" >/dev/null
+          done
+          ls -l publish
+
+      - name: Keep the packages as build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: odesk-linux-${{ matrix.arch }}
+          path: publish/
+
+  build-macos:
+    runs-on: macos-latest
+    env:
+      CARGO_TERM_COLOR: never
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        run: |
+          set -e
+          command -v rustup >/dev/null || \
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" target add aarch64-apple-darwin x86_64-apple-darwin
+          "$HOME/.cargo/bin/rustup" component add clippy
+
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: odesk-cargo-macos-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: |
+            odesk-cargo-macos-
+
+      # The macOS-only code (git's Seatbelt jail, lsof, the login shell's PATH) is compiled and
+      # tested here only.
+      - name: Lint & test
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          npm run vendor
+          cargo clippy --quiet --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+          cargo test --quiet --manifest-path src-tauri/Cargo.toml
+
+      # One .dmg for Apple Silicon and Intel Macs, and the same app as a signed .app.tar.gz for
+      # Odesk's updates. With an Apple Developer ID in the secrets, Tauri signs with it
+      # (APPLE_CERTIFICATE, a base64 .p12, imported in a temporary keychain) and notarizes
+      # (APPLE_ID, APPLE_PASSWORD: an app-specific password, APPLE_TEAM_ID), so Gatekeeper opens
+      # it without asking. Without them it is signed ad hoc ("-").
+      - name: Build DMG
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # A missing secret is an empty variable, which Tauri would take as set.
+          for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY \
+            APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID TAURI_SIGNING_PRIVATE_KEY; do
+            [ -n "${!v:-}" ] || unset "$v"
+          done
+          # The updater's .app.tar.gz (+ .sig) needs the signing key: without it, the .dmg only.
+          UPDATER=false
+          [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ] && UPDATER=true
+          SIGNING=""
+          if [ -n "${APPLE_SIGNING_IDENTITY:-}" ] && [ -n "${APPLE_CERTIFICATE:-}" ]; then
+            [ -n "${APPLE_ID:-}" ] || echo "::warning::Signed with a Developer ID, not notarized (no APPLE_ID)."
+          else
+            unset APPLE_SIGNING_IDENTITY APPLE_CERTIFICATE APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
+            SIGNING=',"macOS":{"signingIdentity":"-"}'
+          fi
+          npx tauri build --target universal-apple-darwin --bundles app,dmg --ci \
+            --config "{\"bundle\":{\"createUpdaterArtifacts\":$UPDATER$SIGNING}}"
+
+          VER=$(node -p 'require("./src-tauri/tauri.conf.json").version')
+          OUT="$RUNNER_TEMP/publish"
+          B=src-tauri/target/universal-apple-darwin/release/bundle
+          mkdir -p "$OUT"
+          cp -v "$B"/dmg/*.dmg "$OUT/"
+          if [ "$UPDATER" = true ]; then
+            cp -v "$B"/macos/*.app.tar.gz "$OUT/Odesk_${VER}_universal.app.tar.gz"
+            cp -v "$B"/macos/*.app.tar.gz.sig "$OUT/Odesk_${VER}_universal.app.tar.gz.sig"
+          fi
+          ls -l "$OUT"
+
+      - name: Keep the DMG as a build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: odesk-macos
+          path: ${{ runner.temp }}/publish/
+
+  # Only when every build passed: a release without the .dmg would leave Macs behind.
+  release:
+    needs: [build-linux, build-macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Is this version released?
+        id: version
+        run: |
+          set -e
+          VER=$(node -p 'require("./src-tauri/tauri.conf.json").version')
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          if gh release view "v$VER" >/dev/null 2>&1; then
+            echo "Odesk $VER is already released: the packages stay as build artifacts."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          elif [ "$HAS_KEY" != true ]; then
+            echo "::warning::No TAURI_SIGNING_PRIVATE_KEY: Odesk $VER is not released."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Fetch the packages
+        if: steps.version.outputs.new == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish the release
+        if: steps.version.outputs.new == 'true'
+        env:
+          VER: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          node scripts/updater-manifest.mjs dist "$VER" > dist/latest.json
+          node -p 'require("./dist/latest.json").notes' > "$RUNNER_TEMP/notes.md"
+          ls -l dist
+          gh release create "v$VER" --target "$GITHUB_SHA" --title "Odesk $VER" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            dist/*.rpm dist/*.deb dist/*.dmg dist/*.app.tar.gz dist/latest.json
