@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.45.5",
+    "date": "2026-12-22",
+    "items": [
+      {
+        "en": "Mac: the Mac version is built and published with the Linux ones again",
+        "fr": "Mac : la version Mac est de nouveau construite et publiée avec celles de Linux"
+      }
+    ]
+  },
+  {
     "version": "0.45.4",
     "date": "2026-12-22",
     "items": [
