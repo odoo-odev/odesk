@@ -789,17 +789,33 @@ function replayWantedReload() {
   loadPage(true).catch(() => {});
 }
 
+/** `s` as the search compares it, like the backend (search.rs): no case, no accents. */
+const foldText = (s) =>
+  (s || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/œ/g, "oe")
+    .replace(/æ/g, "ae")
+    .replace(/[‘’]/g, "'");
+const searchWords = (s) => foldText(s).split(/\s+/).filter(Boolean);
+
 /** Search: titles and folders (all sessions are cached server-side, so this is cheap) plus the
- * content of the conversations; content-only matches carry the snippet that matched. */
+ * content of the conversations; those found by their content carry the snippet that matched.
+ * Every word is wanted, in any order. */
 async function searchPage() {
-  const q = state.query.toLowerCase();
+  const words = searchWords(state.query);
   const [all, hits] = await Promise.all([
     invoke("list_sessions", { offset: 0, limit: 100000, query: null, under: PROJECT || null }),
-    q.length >= 2 ? invoke("search_sessions", { query: state.query, limit: 200 }).catch(() => []) : [],
+    invoke("search_sessions", { query: state.query, limit: 1000 }).catch(() => []),
   ]);
   const byId = new Map(hits.map((h) => [h.id, h]));
+  const named = (x) => {
+    const name = foldText(`${x.title}\n${x.cwd || ""}`);
+    return words.every((w) => name.includes(w));
+  };
   const items = all.items
-    .filter((x) => x.title.toLowerCase().includes(q) || (x.cwd || "").toLowerCase().includes(q) || byId.has(x.id))
+    .filter((x) => byId.has(x.id) || named(x))
     .map((x) => ({ ...x, snippet: byId.get(x.id)?.snippet }));
   return { items, total: items.length };
 }
@@ -15153,8 +15169,11 @@ $("#mcpSave").onclick = async () => {
 // ">" keeps the commands only, as in VS Code. Every conversation: the list may hold only a
 // page of them, so the palette fetches all of them (cached by the backend) when it opens.
 // Matching is fuzzy, as in fzf or VS Code: each word's letters in order, scored (see
-// fuzzyMatch); the words in any order; what was picked often and lately comes first.
-const pal = { all: null, items: [], sel: 0 };
+// fuzzyMatch); the words in any order; what was picked often and lately comes first. What was
+// said in the conversations is searched too, a moment later (see searchPalette).
+const pal = { all: null, items: [], sel: 0, said: [], searching: false, timer: null };
+const PAL_SAID_MIN = 3;
+const PAL_SAID_MAX = 30;
 const PAL_MAX = 60;
 const PAL_USE_MAX = 200;
 const PAL_IDLE_CONVS = 15;
@@ -15329,14 +15348,52 @@ function paletteCandidates(commandsOnly) {
     out.push({ id: `c:${c.id}`, kind: "cmd", label: c.label, sub: c.hint || "", run: c.run });
   return out;
 }
+/** Whether each word is written as such in the item, not only its letters here and there. */
+function palLiteral(words, item) {
+  const text = foldChars(`${item.label}\n${item.sub || ""}`).join("");
+  return words.every((w) => text.includes(w));
+}
+/** The characters of `text` where one of the words is. */
+function wordPositions(words, text) {
+  const chars = foldChars(text);
+  const pos = new Set();
+  for (const w of words.map((x) => [...x]))
+    chars.forEach((_, i) => {
+      if (w.every((c, k) => chars[i + k] === c)) w.forEach((_c, k) => pos.add(i + k));
+    });
+  return pos;
+}
+/** The conversations where the words were said, with the passage, except those in `named`. */
+function paletteSaid(words, candidates, named) {
+  const byId = new Map(candidates.map((it) => [it.id, it]));
+  return pal.said
+    .filter((h) => byId.has(`s:${h.id}`) && !named.has(`s:${h.id}`))
+    .slice(0, PAL_SAID_MAX)
+    .map((h) => ({
+      ...byId.get(`s:${h.id}`),
+      said: true,
+      sub: h.snippet,
+      pos: null,
+      subPos: wordPositions(words, h.snippet),
+    }));
+}
+/** What is named as typed, then the conversations where it was said, then the looser matches. */
+function paletteFound(words, candidates, scored) {
+  const literal = scored.filter((it) => palLiteral(words, it));
+  const said = paletteSaid(words, candidates, new Set(literal.map((it) => it.id)));
+  const shown = new Set([...literal, ...said].map((it) => it.id));
+  const loose = scored.filter((it) => !shown.has(it.id));
+  return [...literal.slice(0, PAL_MAX - said.length), ...said, ...loose].slice(0, PAL_MAX);
+}
 function paletteItems(text) {
   const commandsOnly = text.startsWith(">");
   const words = foldChars(commandsOnly ? text.slice(1) : text)
     .join("")
     .split(/\s+/)
     .filter(Boolean);
+  const candidates = paletteCandidates(commandsOnly);
   const scored = [];
-  paletteCandidates(commandsOnly).forEach((it, order) => {
+  candidates.forEach((it, order) => {
     const m = words.length ? paletteScore(words, it) : { score: 0, pos: null, subPos: null };
     if (m) scored.push({ ...it, ...m, order, score: m.score + palFrecency(it.id) });
   });
@@ -15344,10 +15401,31 @@ function paletteItems(text) {
   // picked first within each, rather than one list where frecency mixes them all up.
   const rank = (it) => (words.length ? 0 : PAL_KIND_RANK[it.kind]);
   scored.sort((a, b) => rank(a) - rank(b) || b.score - a.score || a.order - b.order);
+  if (words.length) return paletteFound(words, candidates, scored);
   // ...and only the latest conversations, so that the folders and commands still show below.
   let convs = 0;
-  const shown = words.length ? scored : scored.filter((it) => it.kind !== "conv" || ++convs <= PAL_IDLE_CONVS);
-  return shown.slice(0, PAL_MAX);
+  return scored.filter((it) => it.kind !== "conv" || ++convs <= PAL_IDLE_CONVS).slice(0, PAL_MAX);
+}
+/** Search what was said in the conversations, once the typing pauses. */
+function searchPalette() {
+  clearTimeout(pal.timer);
+  const query = $("#palQ").value;
+  pal.said = [];
+  pal.searching = !query.startsWith(">") && query.trim().length >= PAL_SAID_MIN;
+  if (!pal.searching) return;
+  pal.timer = setTimeout(async () => {
+    const hits = await invoke("search_sessions", { query, limit: 1000 }).catch(() => []);
+    if ($("#palette").hidden || $("#palQ").value !== query) return;
+    const picked = pal.sel && pal.items[pal.sel]?.id;
+    pal.said = hits;
+    pal.searching = false;
+    renderPalette();
+    // Rows came in above the one the user had moved to: stay on it.
+    const at = picked ? pal.items.findIndex((it) => it.id === picked) : -1;
+    if (at < 0 || at === pal.sel) return;
+    pal.sel = at;
+    renderPalette();
+  }, 200);
 }
 /** `text` in a span of class `cls`, the characters at `pos` highlighted. */
 function marked(cls, text, pos) {
@@ -15390,10 +15468,11 @@ function renderPalette() {
   pal.items = paletteItems($("#palQ").value);
   pal.sel = Math.min(pal.sel, Math.max(0, pal.items.length - 1));
   const list = $("#palList");
-  if (!pal.items.length) return list.replaceChildren(el("li", "pal-empty", T("pal.empty")));
+  if (!pal.items.length)
+    return list.replaceChildren(el("li", "pal-empty", T(pal.searching ? "pal.searching" : "pal.empty")));
   list.replaceChildren(
     ...pal.items.map((it, i) => {
-      const li = el("li", "pal-item");
+      const li = el("li", it.said ? "pal-item said" : "pal-item");
       li.role = "option";
       li.setAttribute("aria-selected", i === pal.sel);
       li.append(palIcon(it), marked("pal-l", it.label, it.pos));
@@ -15417,6 +15496,7 @@ function openPalette(text = "") {
   $("#palette").hidden = false;
   $("#palQ").value = text;
   pal.sel = 0;
+  searchPalette();
   renderPalette();
   $("#palQ").focus();
   invoke("list_sessions", { offset: 0, limit: 100000, query: null, under: PROJECT || null })
@@ -15439,6 +15519,7 @@ function runPalette(i) {
 }
 $("#palQ").oninput = () => {
   pal.sel = 0;
+  searchPalette();
   renderPalette();
 };
 $("#palQ").onkeydown = (e) => {

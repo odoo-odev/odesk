@@ -5137,6 +5137,10 @@ body.csd .win-resize {
   border-radius: 6px;
   color: var(--muted);
 }
+/* not the padding of the list's conversations, which share the class */
+.pal-ic.conv {
+  padding: 0;
+}
 .pal-ic .i {
   width: 15px;
   height: 15px;
@@ -5224,6 +5228,19 @@ body.csd .win-resize {
   text-overflow: ellipsis;
   color: var(--muted);
   font-size: 0.78rem;
+}
+/* found by what was said in it: the passage has its own line, under the title */
+.pal-item.said {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.pal-item.said .pal-l {
+  flex: 1 1 0;
+}
+.pal-item.said .pal-s {
+  order: 1;
+  flex: 0 0 calc(100% - 32px);
+  max-width: none;
 }
 .pal-empty {
   padding: 10px;

@@ -17,56 +17,120 @@ use std::thread;
 const MIN_QUERY: usize = 2;
 const SNIPPET: usize = 120;
 const SNIPPET_BEFORE: usize = 40;
-/// Text kept in memory (both cases), beyond which files are searched without caching.
+/// Occurrences looked at to find the passage where the words are closest together.
+const PASSAGES_MAX: usize = 500;
+/// Text kept in memory (as written and folded), beyond which files are searched without caching.
 const CACHE_MAX_BYTES: usize = 256 * 1024 * 1024;
 
 #[derive(Serialize, Debug)]
 pub struct Hit {
     id: String,
     hits: usize,
+    /// The words are there as typed, one after the other.
+    phrase: bool,
     snippet: String,
 }
 
 /// Searchable text of a file up to `offset` (end of the last complete line read).
-/// `lower` has the same byte layout as `text`, see [`fold`].
+/// `folded` is what is searched, see [`fold`].
 #[derive(Clone, Default)]
 struct Extract {
     mtime: u64,
     size: u64,
     offset: u64,
     text: String,
-    lower: String,
+    folded: String,
 }
 
 impl Extract {
     fn bytes(&self) -> usize {
-        self.text.len() + self.lower.len()
+        self.text.len() + self.folded.len()
     }
 
     fn push(&mut self, text: &str) {
         if !self.text.is_empty() {
             self.text.push('\n');
-            self.lower.push('\n');
+            self.folded.push('\n');
         }
         self.text.push_str(text);
-        self.lower.push_str(&fold(text));
+        self.folded.push_str(&fold(text));
     }
 }
 
 static CACHE: Mutex<Option<HashMap<PathBuf, Extract>>> = Mutex::new(None);
 
-/// Lower case keeping every character's UTF-8 length, so that a byte offset in the
-/// folded text is valid in the original one.
+/// `c` as it is searched: lower case, no accent, "œ" as "oe", straight apostrophes. An
+/// accent written as a character of its own is dropped.
+fn fold_char(c: char) -> impl Iterator<Item = char> {
+    let (first, second) = match c.to_lowercase().next().unwrap_or(c) {
+        '\u{300}'..='\u{36f}' => (None, None),
+        'à'..='å' | 'ā' | 'ă' | 'ą' => (Some('a'), None),
+        'æ' => (Some('a'), Some('e')),
+        'ç' | 'ć' | 'ĉ' | 'ċ' | 'č' => (Some('c'), None),
+        'ď' => (Some('d'), None),
+        'è'..='ë' | 'ē' | 'ĕ' | 'ė' | 'ę' | 'ě' => (Some('e'), None),
+        'ĝ' | 'ğ' | 'ġ' | 'ģ' => (Some('g'), None),
+        'ì'..='ï' | 'ĩ' | 'ī' | 'ĭ' | 'į' => (Some('i'), None),
+        'ñ' | 'ń' | 'ņ' | 'ň' => (Some('n'), None),
+        'ò'..='ö' | 'ō' | 'ŏ' | 'ő' => (Some('o'), None),
+        'œ' => (Some('o'), Some('e')),
+        'ŕ' | 'ŗ' | 'ř' => (Some('r'), None),
+        'ś' | 'ŝ' | 'ş' | 'š' | 'ș' => (Some('s'), None),
+        'ţ' | 'ť' | 'ț' => (Some('t'), None),
+        'ù'..='ü' | 'ũ' | 'ū' | 'ŭ' | 'ů' | 'ű' | 'ų' => (Some('u'), None),
+        'ý' | 'ÿ' => (Some('y'), None),
+        'ź' | 'ż' | 'ž' => (Some('z'), None),
+        '‘' | '’' => (Some('\''), None),
+        low => (Some(low), None),
+    };
+    first.into_iter().chain(second)
+}
+
 fn fold(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for c in s.chars() {
-        let mut low = c.to_lowercase();
-        match (low.next(), low.next()) {
-            (Some(l), None) if l.len_utf8() == c.len_utf8() => out.push(l),
-            _ => out.push(c),
+    s.chars().flat_map(fold_char).collect()
+}
+
+/// Byte offset in `text` of what is at byte `at` of its folded form.
+fn unfolded_offset(text: &str, at: usize) -> usize {
+    let mut folded = 0;
+    for (i, c) in text.char_indices() {
+        folded += fold_char(c).map(char::len_utf8).sum::<usize>();
+        if folded > at {
+            return i;
         }
     }
-    out
+    text.len()
+}
+
+/// What is searched: the words, all wanted, in any order.
+struct Query {
+    words: Vec<String>,
+    phrase: String,
+}
+
+impl Query {
+    /// `None` when there is too little to search for.
+    fn new(text: &str) -> Option<Self> {
+        let folded = fold(text);
+        let words: Vec<String> = folded.split_whitespace().map(String::from).collect();
+        let phrase = words.join(" ");
+        (phrase.chars().count() >= MIN_QUERY).then_some(Self { words, phrase })
+    }
+
+    /// Of `word`'s places in `folded`, the one with the most of the other words close by.
+    fn best_passage(&self, folded: &str, word: &str) -> usize {
+        let mut best = (0, 0);
+        for (at, _) in folded.match_indices(word).take(PASSAGES_MAX) {
+            let start = folded.floor_char_boundary(at.saturating_sub(SNIPPET_BEFORE));
+            let end = folded.floor_char_boundary(at + SNIPPET - SNIPPET_BEFORE);
+            let near = &folded[start..end];
+            let found = self.words.iter().filter(|w| near.contains(*w)).count();
+            if found > best.0 {
+                best = (found, at);
+            }
+        }
+        best.1
+    }
 }
 
 /// Read the complete lines after `ex.offset`. A last line still being written is
@@ -167,17 +231,32 @@ fn snippet(text: &str, at: usize) -> String {
     format!("{lead}{body}{tail}")
 }
 
-fn hit_in(path: &Path, ex: &Extract, query: &str) -> Option<Hit> {
-    let first = ex.lower.find(query)?;
+/// The words typed one after the other count first, else the rarest word tells how much
+/// the conversation is about them ("de" is everywhere).
+fn hit_in(path: &Path, ex: &Extract, query: &Query) -> Option<Hit> {
+    let mut rarest: Option<(usize, &str)> = None;
+    for word in &query.words {
+        let n = ex.folded.matches(word).count();
+        if n == 0 {
+            return None;
+        }
+        if rarest.is_none_or(|(least, _)| n < least) {
+            rarest = Some((n, word));
+        }
+    }
+    let (hits, word) = rarest?;
+    let phrase = ex.folded.find(&query.phrase);
+    let at = phrase.unwrap_or_else(|| query.best_passage(&ex.folded, word));
     Some(Hit {
         id: id_of(path),
-        hits: ex.lower.matches(query).count(),
-        snippet: snippet(&ex.text, first),
+        hits,
+        phrase: phrase.is_some(),
+        snippet: snippet(&ex.text, unfolded_offset(&ex.text, at)),
     })
 }
 
 /// Refresh the cache and return the hits, in the order of `files` (newest first).
-fn search_files(files: &[SessionFile], query: &str) -> Vec<Hit> {
+fn search_files(files: &[SessionFile], query: &Query) -> Vec<Hit> {
     let mut guard = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     let cache = guard.get_or_insert_with(HashMap::new);
     let live: HashSet<&PathBuf> = files.iter().map(|f| &f.path).collect();
@@ -210,14 +289,13 @@ fn search_files(files: &[SessionFile], query: &str) -> Vec<Hit> {
     hits
 }
 
-/// Sessions whose messages contain `query` (case-insensitive), most hits first, then
-/// most recently used. Queries shorter than two characters find nothing.
+/// Sessions whose messages contain every word of `query` (whatever the case, the accents
+/// and the order): the words as typed first, then most hits, then most recently used. Queries shorter than two characters find nothing.
 #[tauri::command]
 pub async fn search_sessions(query: String, limit: usize) -> Vec<Hit> {
-    let query = fold(query.trim());
-    if query.chars().count() < MIN_QUERY {
+    let Some(query) = Query::new(&query) else {
         return vec![];
-    }
+    };
     tauri::async_runtime::spawn_blocking(move || {
         let files = scan();
         let order: HashMap<String, usize> = files
@@ -226,7 +304,12 @@ pub async fn search_sessions(query: String, limit: usize) -> Vec<Hit> {
             .map(|(i, f)| (id_of(&f.path), i))
             .collect();
         let mut hits = search_files(&files, &query);
-        hits.sort_by_key(|h| (std::cmp::Reverse(h.hits), order.get(&h.id).copied()));
+        hits.sort_by_key(|h| {
+            (
+                std::cmp::Reverse((h.phrase, h.hits)),
+                order.get(&h.id).copied(),
+            )
+        });
         hits.truncate(limit);
         hits
     })
@@ -278,13 +361,44 @@ pub async fn save_markdown(
 mod tests {
     use super::*;
 
+    fn search(text: &str, query: &str) -> Option<Hit> {
+        let mut ex = Extract::default();
+        ex.push(text);
+        hit_in(Path::new("/x/abc.jsonl"), &ex, &Query::new(query)?)
+    }
+
     #[test]
-    fn folds_keeping_offsets() {
-        let s = "Élan İstanbul ÀB";
-        let f = fold(s);
-        assert_eq!(f.len(), s.len());
-        assert!(f.starts_with("élan"));
-        assert!(f.ends_with("àb"));
+    fn folds_case_and_accents() {
+        assert_eq!(fold("Élan ÀB l’Œuvre"), "elan ab l'oeuvre");
+        assert_eq!(fold("se\u{301}curite\u{301}"), "securite");
+        assert_eq!(fold("日本 ß"), "日本 ß");
+    }
+
+    #[test]
+    fn finds_the_place_in_the_original_text() {
+        let text = "Œuvre é e\u{301} 日本 Sécurité";
+        let at = fold(text).find("securite").unwrap();
+        assert!(text[unfolded_offset(text, at)..].starts_with("Sécurité"));
+        assert_eq!(unfolded_offset(text, 0), 0);
+    }
+
+    #[test]
+    fn finds_words_without_accents_in_any_order() {
+        assert!(search("La sécurité du réseau", "securite").is_some());
+        assert!(search("La securite du reseau", "Sécurité").is_some());
+        let hit = search("le menu, puis le bouton", "bouton  menu").unwrap();
+        assert!(!hit.phrase);
+        assert!(search("le bouton menu", "bouton menu").unwrap().phrase);
+        assert!(search("le bouton", "bouton menu").is_none());
+        assert!(search("abc", "a").is_none());
+        assert!(search("abc", "  ").is_none());
+    }
+
+    #[test]
+    fn shows_the_passage_with_the_words_together() {
+        let text = format!("menu seul {} le menu du bouton", "é ".repeat(300));
+        let hit = search(&format!("{text} bouton bouton"), "bouton menu").unwrap();
+        assert!(hit.snippet.contains("le menu du bouton"), "{}", hit.snippet);
     }
 
     #[test]
@@ -303,8 +417,10 @@ mod tests {
         let mut ex = Extract::default();
         ex.push("Odoo and ODOO");
         ex.push("odoo");
-        let hit = hit_in(Path::new("/x/abc.jsonl"), &ex, "odoo").unwrap();
-        assert_eq!((hit.id.as_str(), hit.hits), ("abc", 3));
-        assert!(hit_in(Path::new("/x/abc.jsonl"), &ex, "zz").is_none());
+        let hit = |q| hit_in(Path::new("/x/abc.jsonl"), &ex, &Query::new(q).unwrap());
+        let found = hit("odoo").unwrap();
+        assert_eq!((found.id.as_str(), found.hits), ("abc", 3));
+        assert_eq!(hit("odoo and").unwrap().hits, 1);
+        assert!(hit("zz").is_none());
     }
 }

@@ -380,7 +380,10 @@ Flèche ▾ à côté de `+` → Vidéo de démo (désactivable dans Réglages �
   approximative comme dans VS Code (`lvpl` trouve « Leave Plan », mots dans n'importe quel ordre, sans accents) ; `>`
   au début pour les commandes seules ; ce qui est choisi souvent et récemment remonte. « Nouvelle conversation dans … »
   démarre avec l'IA du projet ou celle de l'espace (aussi via `+` ou Maj+Entrée sur un onglet ou une conversation).
-- **Recherche** : la loupe en haut de la liste (ou Ctrl+K) ; Échap la referme.
+  Dès trois lettres, elle cherche aussi dans ce qui a été dit dans les conversations Claude et montre le passage trouvé.
+- **Recherche** : la loupe en haut de la liste (ou Ctrl+K) ; Échap la referme. Elle cherche dans les titres, les
+  dossiers et ce qui a été dit dans les conversations Claude : tous les mots, dans n'importe quel ordre, avec ou sans
+  accents. Copilot et les autres IA : titre et dossier seulement.
 - **Raccourcis clavier à votre main** : Réglages → Raccourcis clavier (ou F1) les liste ; **Modifier** à côté de l'un
   d'eux attend les nouvelles touches (Ctrl ou Alt avec une touche, ou F1 à F12 ; Échap annule), **Par défaut** le
   remet, et les menus affichent les touches choisies. Échap reste réservé à fermer une fenêtre et à arrêter une
