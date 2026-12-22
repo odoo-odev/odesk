@@ -296,6 +296,17 @@
             <span class="bi" data-icon="branch"></span><span class="lbl" data-i18n="git.btn">Git</span>
             <span class="count warn" id="gitCount" hidden></span>
           </button>
+          <button
+            class="btn sm"
+            id="agentsBtn"
+            hidden
+            aria-expanded="false"
+            title="The helpers the AI sent to work in parallel: what each is doing, and what it found"
+            data-i18n-title="agents.tip"
+          >
+            <span class="bi" data-icon="bot"></span><span class="lbl" data-i18n="agents.btn">Agents</span>
+            <span class="count" id="agentsCount" hidden></span>
+          </button>
           <button class="btn sm primary" id="quickPush" hidden title="Push (Ctrl+Alt+P)" data-i18n-title="git.quick_push"></button>
           <button class="btn sm head-text" id="relaunch" disabled data-i18n="head.relaunch">↻ Restart</button>
           <button
@@ -945,6 +956,40 @@
                 <pre class="git-out" id="prOut" hidden></pre>
               </div>
             </section>
+          </aside>
+          <aside class="git-panel agents-panel" id="agentsPanel" aria-labelledby="agentsTitle" hidden>
+            <div
+              class="git-resizer"
+              id="agentsResizer"
+              role="separator"
+              aria-orientation="vertical"
+              title="Resize"
+              data-i18n-title="git.resize"
+            ></div>
+            <header class="git-head">
+              <button
+                class="icon-btn"
+                id="agentsBack"
+                hidden
+                title="Back to the list of agents"
+                aria-label="Back to the list of agents"
+                data-i18n-title="agents.back"
+                data-i18n-aria="agents.back"
+              >
+                ←
+              </button>
+              <h3 id="agentsTitle" data-i18n="agents.title">Agents</h3>
+              <button
+                class="icon-btn"
+                id="agentsClose"
+                data-icon="close"
+                title="Close"
+                data-i18n-title="set.close"
+                aria-label="Close"
+                data-i18n-aria="set.close"
+              ></button>
+            </header>
+            <div class="agents-body" id="agentsBody"></div>
           </aside>
         </div>
       </main>

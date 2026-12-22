@@ -180,6 +180,7 @@ const ICONS = {
   hash: '<path d="M5 9h15M4 15h15M10 4L8 20M16 4l-2 16"/>',
   paperclip: '<path d="M20 11l-8.5 8.5a5 5 0 0 1-7-7L13 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L14 7"/>',
   eye: '<path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7z"/><circle cx="12" cy="12" r="2.5"/>',
+  bot: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13.5h.01M15 13.5h.01M9.5 17h5"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   "arrow-up": '<path d="M12 20V5M6 11l6-6 6 6"/>',
   more: '<circle cx="12" cy="5.5" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="12" cy="18.5" r="1.3"/>',
@@ -3145,6 +3146,7 @@ function syncHeader(cur) {
   $("#filesBtn").disabled = !!cur.task;
   $("#relaunch").disabled = !state.terms.has(cur.key);
   updateFilesButton();
+  agentsSwitched();
   $("#dirsPop").hidden = true;
 }
 
@@ -3956,6 +3958,7 @@ function clearCurrent() {
   $("#instrBtn").disabled = $("#relaunch").disabled = $("#addFileBtn").disabled = true;
   $("#filesBtn").disabled = true;
   if (filesDockOpen()) setFilesDock(false);
+  agentsSwitched();
   updateGitButton();
   updateStatusbar();
   if (!wiz.draft) initWizDraft();
@@ -5605,7 +5608,7 @@ function chatPanel(key, t, cwd) {
   c.qBox = el("div", "cv-qbox");
   c.note = chatNote(c);
   modsFrame(c);
-  foot.append(c.infoPop, c.cmdMenu, c.qBox, c.mods.band, c.mods.statusRow, chatComposer(c), c.note);
+  foot.append(c.infoPop, c.cmdMenu, c.qBox, chatAgentsBar(c), c.mods.band, c.mods.statusRow, chatComposer(c), c.note);
   const main = el("div", "cv-main");
   main.append(log, foot);
   root.append(main, c.mods.side);
@@ -5742,6 +5745,8 @@ function chatStepsEnd(c) {
   chatStepsCount(steps);
 }
 function chatStepsCount(steps) {
+  // An agent's card stands in the thread, in no list of steps.
+  if (!steps) return;
   const n = steps.querySelectorAll(".cv-step").length;
   const pending = steps.querySelector(".cv-step.ask");
   const running = !!steps.querySelector(".cv-step.run");
@@ -5755,6 +5760,12 @@ function chatStepsCount(steps) {
   if (pending) steps.open = true;
 }
 function chatStep(c, cls, label, detail, steps = chatSteps(c)) {
+  const step = chatStepNode(cls, label, detail);
+  chatAdd(c, steps.querySelector(".cv-steps-list"), step);
+  chatStepsCount(steps);
+  return step;
+}
+function chatStepNode(cls, label, detail) {
   const step = el("details", `cv-step ${cls}`);
   const sum = el("summary", "", label);
   // Toggled here: WebKitGTK also closed the "N steps" around it on a click on a step.
@@ -5765,8 +5776,6 @@ function chatStep(c, cls, label, detail, steps = chatSteps(c)) {
   };
   step.append(sum);
   if (detail) step.append(typeof detail === "string" ? el("pre", "", detail) : detail);
-  chatAdd(c, steps.querySelector(".cv-steps-list"), step);
-  chatStepsCount(steps);
   return step;
 }
 /** Tools whose step shows the change made, not what the tool said back ("file updated"). */
@@ -5853,7 +5862,26 @@ function subagentStep(c, cls, id, name, input) {
   const subOut = el("div", "cv-sub-out");
   body.append(subSteps, subOut);
   const baseLabel = subagentTitle(name, obj);
-  const step = chatStep(c, `${cls} cv-subagent`, baseLabel, body);
+  // In the thread itself, not folded among the steps: it works on its own, often for long, and
+  // the steps after it start a new list below it.
+  chatStepsEnd(c);
+  const step = chatStepNode(`${cls} cv-subagent`, baseLabel, body);
+  const label = el("span", "cv-sub-label", baseLabel);
+  const open = el("button", "cv-sub-open", T("agents.open"));
+  open.type = "button";
+  open.hidden = true;
+  open.title = T("agents.open_tip");
+  open.onclick = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (step.agentId) agentOpen(step.agentId);
+  };
+  step.querySelector(":scope > summary").replaceChildren(label, open);
+  step.subLabel = label;
+  step.openBtn = open;
+  chatAdd(c, chatTurn(c), step);
+  chatTail(c);
+  agentsSoon();
   step.tool = name;
   step.isSubagent = true;
   step.subBase = baseLabel;
@@ -5864,10 +5892,9 @@ function subagentStep(c, cls, id, name, input) {
 }
 function subagentUpdateCount(parent) {
   if (!parent?.isSubagent) return;
-  const n = parent.subSteps.querySelectorAll(":scope > .cv-step").length;
-  parent.querySelector(":scope > summary").textContent = n
-    ? `${parent.subBase} (${tn("chat.subagent_steps", n, { n })})`
-    : parent.subBase;
+  const live = parent.subSteps.querySelectorAll(":scope > .cv-step").length;
+  const n = Math.max(live, parent.diskSteps || 0);
+  parent.subLabel.textContent = n ? `${parent.subBase} (${tn("chat.subagent_steps", n, { n })})` : parent.subBase;
 }
 function subagentSetOut(c, parent, text) {
   if (!parent?.subOut || !text) return;
@@ -6528,6 +6555,12 @@ function chatToolStep(c, id, label, detail) {
 function chatToolDone(c, id, ok, output) {
   const step = c.tools.get(id);
   if (!step) return;
+  if (step.isSubagent && /Async agent launched/i.test(output || "")) {
+    // Sent to work in the background: "launched" is no answer, it goes on (agentsSyncChat ends it).
+    step.classList.remove("run", "ask");
+    step.classList.add("bgrun");
+    return agentsSoon();
+  }
   if (step.isSubagent) {
     if (output) subagentSetOut(c, step, output);
     for (const child of step.subSteps.querySelectorAll(".cv-step.run")) child.classList.replace("run", "ok");
@@ -8364,6 +8397,7 @@ function syncGitWatch(paths) {
 }
 function setDock(open) {
   if (open && filesDockOpen()) setFilesDock(false);
+  if (open && agentsOpen()) setAgentsDock(false);
   const saved = snapshotTermScroll();
   $("#gitPanel").hidden = !open;
   document.body.classList.toggle("git-dock", open);
@@ -9666,6 +9700,7 @@ function updateFilesButton() {
 }
 function setFilesDock(open) {
   if (open && dockOpen()) setDock(false);
+  if (open && agentsOpen()) setAgentsDock(false);
   const saved = snapshotTermScroll();
   $("#filesPanel").hidden = !open;
   document.body.classList.toggle("files-dock", open);
@@ -9676,6 +9711,276 @@ function setFilesDock(open) {
   if (open) refreshFilesPanel();
   updateFilesButton();
 }
+/* ---------------------------------------------------------------- agents
+   The helpers a Claude conversation sent to work in parallel (its subagents), read from their own
+   records (subagents.rs), whether the conversation is a chat or a terminal: a button of the header
+   counts those at work, its panel lists them and shows one whole (its task, its steps, its answer),
+   live while it works. In a chat, each one's card in the thread opens it there too. */
+const agentsp = { session: "", list: [], reading: "", readSig: "", seq: 0, readSeq: 0, tick: 0 };
+/** An agent left unfinished that has written nothing for so long is no longer at work. */
+const AGENT_IDLE_MS = 10 * 60 * 1000;
+const agentsOpen = () => !$("#agentsPanel").hidden;
+/** The record of the Claude conversation shown, "" for none (a task, another agent, not started). */
+function agentsSession() {
+  const cur = state.current;
+  if (!cur || cur.task) return "";
+  const c = chats.get(cur.key);
+  if (c?.sessionId) return c.sessionId;
+  return cur.session && isClaude(cur.session) ? cur.session.id : "";
+}
+/** run (at work), done, or stopped (its conversation ended, or it went quiet). */
+function agentState(a) {
+  if (a.finished) return "done";
+  const alive = !!state.terms.get(state.current?.key)?.alive;
+  return alive && Date.now() - a.updated < AGENT_IDLE_MS ? "run" : "stopped";
+}
+const agentsRunning = () => agentsp.list.filter((a) => agentState(a) === "run").length;
+function agentDuration(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return T("agents.secs", { n: s });
+  if (s < 3600) return T("agents.mins", { n: Math.round(s / 60) });
+  return T("agents.hours", { n: Math.round(s / 360) / 10 });
+}
+/** "for 2 min" while at work, "in 5 min" once over. */
+function agentWhen(a, st) {
+  if (!a.started) return "";
+  const end = st === "run" ? Date.now() : a.updated;
+  return T(st === "run" ? "agents.since" : "agents.took", { d: agentDuration(end - a.started) });
+}
+async function agentsRefresh() {
+  const session = agentsSession();
+  const seq = ++agentsp.seq;
+  const list = session ? await invoke("session_agents", { session }).catch(() => []) : [];
+  if (seq !== agentsp.seq) return;
+  if (session !== agentsp.session) agentsp.reading = "";
+  agentsp.session = session;
+  agentsp.list = list;
+  agentsDraw();
+}
+/** The conversation shown changed: its agents, not the last one's. */
+function agentsSwitched() {
+  if (agentsSession() === agentsp.session) return;
+  agentsp.list = [];
+  agentsp.reading = "";
+  agentsDraw();
+  void agentsRefresh();
+}
+/** Soon after an agent was launched: its record is written as it starts. */
+function agentsSoon() {
+  clearTimeout(agentsp.soon);
+  agentsp.soon = setTimeout(() => void agentsRefresh(), 1500);
+}
+/** Every 3 s while one is at work or the panel is open, every 12 s otherwise. */
+function agentsTick() {
+  if (document.hidden) return;
+  agentsp.tick += 1;
+  const c = chats.get(state.current?.key);
+  if (agentsOpen() || agentsRunning() || c?.busy || agentsp.tick % 4 === 0) void agentsRefresh();
+}
+setInterval(agentsTick, 3000);
+function agentsDraw() {
+  updateAgentsButton();
+  agentsSyncChat();
+  if (!agentsOpen()) return;
+  if (agentsp.reading) void agentRead(agentsp.reading);
+  else agentsDrawList();
+}
+function updateAgentsButton() {
+  const btn = $("#agentsBtn");
+  const n = agentsp.list.length;
+  const running = agentsRunning();
+  btn.hidden = !n && !agentsOpen();
+  btn.classList.toggle("active", agentsOpen());
+  btn.setAttribute("aria-expanded", String(agentsOpen()));
+  const count = $("#agentsCount");
+  count.hidden = !n;
+  count.textContent = String(running || n);
+  count.classList.toggle("live", !!running);
+  count.classList.toggle("soft", !running);
+  btn.title = n ? `${T("agents.tip")}\n${T("agents.count_tip", { n: running, total: n })}` : T("agents.tip");
+}
+function setAgentsDock(open) {
+  if (open && dockOpen()) setDock(false);
+  if (open && filesDockOpen()) setFilesDock(false);
+  const saved = snapshotTermScroll();
+  $("#agentsPanel").hidden = !open;
+  document.body.classList.toggle("agents-dock", open);
+  applyGitWidth(saved);
+  agentsp.readSig = "";
+  if (open) agentsDraw();
+  updateAgentsButton();
+}
+/** Opens the panel on agent `id`, its whole work. */
+function agentOpen(id) {
+  agentsp.reading = id;
+  agentsp.readSig = "";
+  if (agentsOpen()) agentsDraw();
+  else setAgentsDock(true);
+}
+function agentsBackToList() {
+  agentsp.reading = "";
+  agentsp.readSig = "";
+  agentsDrawList();
+}
+function agentsDrawList() {
+  $("#agentsBack").hidden = true;
+  $("#agentsTitle").textContent = T("agents.title");
+  const body = $("#agentsBody");
+  if (!agentsp.list.length) {
+    body.replaceChildren(el("p", "agents-empty", T(agentsp.session ? "agents.none" : "agents.no_conv")));
+    return;
+  }
+  // At work first, then the latest first.
+  const rank = (a) => (agentState(a) === "run" ? 0 : 1);
+  const list = [...agentsp.list].sort((a, b) => rank(a) - rank(b) || b.started - a.started);
+  const top = body.scrollTop;
+  body.replaceChildren(...list.map(agentRow));
+  body.scrollTop = top;
+}
+function agentRow(a) {
+  const st = agentState(a);
+  const row = el("button", `agent-row ${st}`);
+  row.type = "button";
+  const head = el("div", "agent-row-head");
+  head.append(el("span", "agent-dot"), el("b", "agent-name", a.description || a.kind || a.id));
+  const facts = [a.kind, T(`agents.state_${st}`), tn("chat.subagent_steps", a.steps, { n: a.steps }), agentWhen(a, st)];
+  if (a.background) facts.push(T("agents.background"));
+  row.append(head, el("div", "agent-row-sub", facts.filter(Boolean).join(" · ")));
+  if (a.last) row.append(el("div", "agent-row-last", a.last));
+  row.onclick = () => agentOpen(a.id);
+  return row;
+}
+/** The whole work of agent `id`, read again only when its record changed. */
+async function agentRead(id) {
+  const a = agentsp.list.find((x) => x.id === id);
+  if (!a) return agentsBackToList();
+  const st = agentState(a);
+  $("#agentsBack").hidden = false;
+  $("#agentsTitle").textContent = a.description || a.kind || a.id;
+  const body = $("#agentsBody");
+  const info = body.querySelector(".agent-read-info");
+  if (info) agentInfo(info, a, st);
+  const sig = `${a.id}|${a.updated}|${st}`;
+  if (sig === agentsp.readSig) return;
+  agentsp.readSig = sig;
+  const seq = ++agentsp.readSeq;
+  const page = await invoke("agent_history", { session: agentsp.session, agent: id }).catch((e) => ({ error: e }));
+  if (seq !== agentsp.readSeq || agentsp.reading !== id) return;
+  if (page.error) {
+    body.replaceChildren(el("p", "agents-empty", T("agents.read_failed", { error: String(page.error) })));
+    return;
+  }
+  const atEnd = body.scrollHeight - body.scrollTop - body.clientHeight < 60;
+  const opened = new Set([...body.querySelectorAll("details")].flatMap((d, i) => (d.open ? [i] : [])));
+  const fresh = !body.querySelector(".agent-read");
+  const top = body.scrollTop;
+  body.replaceChildren(agentDrawHistory(a, st, page));
+  [...body.querySelectorAll("details")].forEach((d, i) => !fresh && (d.open = opened.has(i)));
+  body.scrollTop = atEnd && !fresh ? body.scrollHeight : top;
+}
+function agentInfo(info, a, st) {
+  info.className = `agent-read-info ${st}`;
+  const facts = [a.kind, T(`agents.state_${st}`), tn("chat.subagent_steps", a.steps, { n: a.steps }), agentWhen(a, st)];
+  info.replaceChildren(el("span", "agent-dot"), facts.filter(Boolean).join(" · "));
+}
+/** Its task (open), its steps folded as in a chat, and what it said, laid out as it went. */
+function agentDrawHistory(a, st, page) {
+  const box = el("div", "agent-read");
+  const info = el("div");
+  agentInfo(info, a, st);
+  box.append(info);
+  if (page.hidden) box.append(el("p", "agents-hidden", tn("agents.hidden", page.hidden, { n: page.hidden })));
+  const ctx = { cwd: currentCwd() };
+  const tools = new Map();
+  let steps = null;
+  let task = !page.hidden;
+  for (const msg of page.messages || []) {
+    steps = msg.user ? null : steps;
+    if (msg.user) {
+      const text = msg.blocks.map((b) => b.text || "").join("\n\n");
+      if (text) box.append(task ? agentTask(text) : el("div", "cv-me", text));
+      task = task && !text;
+      for (const b of msg.blocks) if (b.result !== undefined) agentStepDone(tools.get(b.result), b);
+      continue;
+    }
+    for (const b of msg.blocks) {
+      if (b.tool) {
+        if (!steps) box.append((steps = el("div", "cv-steps-list agent-steps")));
+        const step = agentStep(b);
+        if (b.id) tools.set(b.id, step);
+        steps.append(step);
+      } else if (b.result !== undefined) agentStepDone(tools.get(b.result), b);
+      else if (b.text) {
+        steps = null;
+        const md = chatMarkdown(ctx);
+        box.append(md.box);
+        md.viewer.setMarkdown(b.text);
+      }
+    }
+  }
+  // Over without a word on them: they ended with it.
+  if (st !== "run") for (const s of box.querySelectorAll(".cv-step.run")) s.classList.replace("run", "ok");
+  return box;
+}
+function agentTask(text) {
+  const d = el("details", "cv-sub-prompt agent-task");
+  d.open = true;
+  d.append(el("summary", "", T("chat.subagent_prompt")), el("pre", "", text));
+  return d;
+}
+function agentStep(b) {
+  const step = el("details", "cv-step run");
+  const label = b.input ? stepLabel(b.tool, b.input) : historyLabel(b.tool, b.summary);
+  step.append(el("summary", "", label));
+  const detail = b.input ? stepDetail(b.tool, b.input) : b.summary;
+  if (detail) step.append(typeof detail === "string" ? el("pre", "", detail) : detail);
+  return step;
+}
+function agentStepDone(step, b) {
+  if (!step) return;
+  step.classList.replace("run", b.ok ? "ok" : "err");
+  if (b.output) step.append(el("pre", "", `→ ${b.output}`));
+}
+/** The cards of the chat shown follow their agent: its steps, its end (one sent to the
+ * background said "launched" long before), the way to open it; and the strip over the box. */
+function agentsSyncChat() {
+  const c = chats.get(state.current?.key);
+  if (!c?.agentsBar) return;
+  for (const a of agentsp.list) {
+    const step = a.tool_use_id && c.tools.get(a.tool_use_id);
+    if (!step?.isSubagent) continue;
+    const st = agentState(a);
+    step.agentId = a.id;
+    step.openBtn.hidden = false;
+    step.diskSteps = a.steps;
+    step.subLabel.title = a.last || "";
+    subagentUpdateCount(step);
+    if (step.classList.contains("bgrun") && st !== "run")
+      step.classList.replace("bgrun", st === "done" ? "ok" : "warn");
+  }
+  const n = agentsRunning();
+  c.agentsBar.hidden = !n;
+  c.agentsBarText.textContent = tn("agents.running", n, { n });
+}
+/** The strip over the chat's box while agents work: how many, and a click away. */
+function chatAgentsBar(c) {
+  const bar = el("button", "cv-agents-bar");
+  bar.type = "button";
+  bar.hidden = true;
+  c.agentsBarText = el("span", "");
+  bar.append(el("span", "agent-dot"), c.agentsBarText, el("span", "cv-agents-see", T("agents.see")));
+  bar.onclick = () => {
+    agentsp.reading = "";
+    if (agentsOpen()) agentsDraw();
+    else setAgentsDock(true);
+  };
+  c.agentsBar = bar;
+  return bar;
+}
+$("#agentsBtn").onclick = () => setAgentsDock(!agentsOpen());
+$("#agentsClose").onclick = () => setAgentsDock(false);
+$("#agentsBack").onclick = agentsBackToList;
+$("#agentsResizer").addEventListener("pointerdown", dockResize);
 function closeFilePreview() {
   $("#filesPreview").hidden = true;
   $("#filesPreviewImg").src = "";
@@ -9989,7 +10294,8 @@ $("#filesAdd").onclick = async () => {
   if (!picked) return;
   await addFilesToFilesPanel(Array.isArray(picked) ? picked : [picked]);
 };
-$("#filesResizer").addEventListener("pointerdown", (e) => {
+/** Drags the width of the docked Files or Agents panel (shared with Git's). */
+function dockResize(e) {
   const r = e.currentTarget;
   e.preventDefault();
   r.setPointerCapture(e.pointerId);
@@ -10011,7 +10317,8 @@ $("#filesResizer").addEventListener("pointerdown", (e) => {
     },
     { once: true },
   );
-});
+}
+$("#filesResizer").addEventListener("pointerdown", dockResize);
 
 // ------------------------------------------------------------------ Google Drive workspace sync
 const gdrive = { status: null, busy: false, scope: "my_drive", crumbs: [], folders: [], seq: 0, where: "" };
@@ -13338,7 +13645,7 @@ function syncConvBar() {
   const inBar = !!state.prefs.headIcons && document.body.classList.contains("tabs-mode");
   if (inBar) {
     $("#convBarPills").append($("#status"), $("#yoloPill"));
-    HEAD_GROUPS[0].append($("#filesBtn"), $("#gitBtn"), $("#quickPush"));
+    HEAD_GROUPS[0].append($("#filesBtn"), $("#gitBtn"), $("#agentsBtn"), $("#quickPush"));
     $("#convBarActions").append($("#instrBtn"), HEAD_SEPS[0], HEAD_GROUPS[0]);
     const cwd = currentCwd();
     const cwdEl = $("#convCwd");
@@ -13350,7 +13657,7 @@ function syncConvBar() {
     const ttlWrap = $(".chat-head .ttl-wrap");
     if (ttlWrap) ttlWrap.after($("#status"), $("#yoloPill"), $("#instrBtn"));
     const addFile = $("#addFileBtn");
-    if (addFile) addFile.after($("#filesBtn"), $("#gitBtn"), $("#quickPush"));
+    if (addFile) addFile.after($("#filesBtn"), $("#gitBtn"), $("#agentsBtn"), $("#quickPush"));
     [...HEAD_SEPS, ...HEAD_GROUPS].forEach((s) => s.remove());
   }
   bar.hidden = !inBar || !state.current || wiz.active;

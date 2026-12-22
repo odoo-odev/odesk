@@ -7544,6 +7544,73 @@ p.hint.dirs-warn {
   font-size: 13px;
   line-height: 1.5;
 }
+/* A subagent's card stands in the thread, framed: its own work, often long, sometimes in the background. */
+.cv-body > .cv-subagent {
+  padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 4%, var(--bg));
+}
+.cv-subagent > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fg);
+  cursor: pointer;
+}
+.cv-subagent > summary::before {
+  flex: none;
+  margin: 0;
+}
+.cv-sub-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cv-sub-open {
+  flex: none;
+  font-size: 12px;
+  padding: 2px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--fg);
+  cursor: pointer;
+}
+.cv-sub-open:hover {
+  border-color: var(--action);
+  color: var(--action);
+}
+.cv-step.bgrun > summary::before,
+.agent-row.run .agent-dot,
+.agent-read-info.run .agent-dot,
+.cv-agents-bar .agent-dot {
+  background: var(--action);
+  animation: cv-pulse 1s ease-in-out infinite alternate;
+}
+/* Over the chat's box while agents work. */
+.cv-agents-bar {
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 auto 6px;
+  padding: 4px 12px;
+  border: 1px solid color-mix(in srgb, var(--action) 40%, var(--line));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--action) 8%, var(--bg));
+  color: var(--fg);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.cv-agents-bar:hover {
+  border-color: var(--action);
+}
+.cv-agents-see {
+  color: var(--action);
+  font-weight: 500;
+}
 /* Live ACP task plan checklist (sessionUpdate: "plan"). */
 .cv-plan {
   margin: 4px 0;
@@ -8602,4 +8669,116 @@ p.hint.dirs-warn {
   content: "";
   flex: 1;
   border-top: 1px solid var(--line);
+}
+
+/* ---------------------------------------------------------------- agents panel */
+.btn .count.live {
+  animation: cv-pulse 1s ease-in-out infinite alternate;
+}
+.agents-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overflow-x: hidden;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.agents-empty,
+.agents-hidden {
+  margin: 12px 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.agent-dot {
+  flex: none;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+.agent-row.done .agent-dot,
+.agent-read-info.done .agent-dot {
+  background: var(--ok);
+}
+.agent-row.stopped .agent-dot,
+.agent-read-info.stopped .agent-dot {
+  background: var(--warn);
+}
+.agent-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg);
+  color: var(--fg);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.agent-row:hover {
+  border-color: var(--action);
+}
+.agent-row.run {
+  border-color: color-mix(in srgb, var(--action) 45%, var(--line));
+}
+.agent-row-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.agent-name {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-row-sub,
+.agent-row-last {
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-row-last {
+  font-family: var(--f-mono);
+  font-size: 11.5px;
+}
+.agent-read {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px 4px 12px;
+  font-size: 13px;
+}
+.agent-read-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.agent-read .cv-me {
+  max-width: 100%;
+}
+.agent-steps {
+  margin: 0 0 0 4px;
+}
+.agent-read .cv-text .toastui-editor-contents {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.agent-task pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font: 12.5px/1.5 var(--f-ui);
+  max-height: 220px;
+  overflow: auto;
 }

@@ -69,8 +69,13 @@ connaît `--structured`.
 
 - Réponses en markdown. Ce que fait l'assistant se replie en « N étapes » sous sa réponse, chaque étape avec ce qu'elle
   a donné : une modification de fichier montre les lignes retirées en rouge et ajoutées en vert (« +3 −1 » dans son
-  titre) ; un sous-agent est une carte dépliable avec sa consigne, ses étapes et sa réponse. Un diff dans une réponse
-  est coloré de la même façon.
+  titre). Un diff dans une réponse est coloré de la même façon.
+- **Agents en parallèle** : quand l'IA lance des assistants (sous-agents) qui travaillent en même temps, chacun a sa
+  carte dans le fil (consigne, étapes, réponse, bouton « Ouvrir ») et une bande « N agents au travail · Voir » s'affiche
+  au-dessus de la zone de saisie. Le bouton **Agents** de l'en-tête (aussi en mode terminal) compte ceux au travail et
+  ouvre leur panneau : la liste (au travail, terminé ou arrêté, depuis combien de temps, nombre d'étapes, dernière
+  action), et un clic sur l'un d'eux montre tout son travail, mis à jour en direct, même lancé en arrière-plan et
+  après la fin de la conversation. Lu depuis les fichiers que Claude Code écrit pour chaque agent, sans rien modifier.
 - La réflexion du modèle (un résumé de ce qu'il a pensé avant de répondre) se replie au-dessus de la réponse, affichée
   ou masquée dans Réglages → Chat, avec la police, la taille, l'interligne et la largeur du texte.
 - Au démarrage, une carte coche chaque étape (vérification des dossiers, espace de travail, démarrage de l'assistant),
