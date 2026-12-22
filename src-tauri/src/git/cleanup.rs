@@ -184,7 +184,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("odesk-cleanup-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
-        dir
+        // git lists worktrees by their resolved path: macOS's temp folder is behind a link.
+        dir.canonicalize().unwrap()
     }
 
     fn sh(dir: &Path, args: &[&str]) {
@@ -207,11 +208,12 @@ mod tests {
     /// Makes the worktree look untouched for two days.
     fn age(wt: &Path) {
         let admin = admin_dir(wt).unwrap();
+        // Not `touch -d`: macOS's touch does not read "2 days ago".
+        let then = SystemTime::now() - Duration::from_secs(2 * 24 * 3600);
         for f in ["index", "HEAD", "logs/HEAD"] {
-            let _ = Command::new("touch")
-                .args(["-d", "2 days ago"])
-                .arg(admin.join(f))
-                .status();
+            if let Ok(file) = fs::File::options().write(true).open(admin.join(f)) {
+                file.set_modified(then).unwrap();
+            }
         }
     }
 

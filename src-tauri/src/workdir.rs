@@ -94,6 +94,7 @@ const USUAL_USER_DIRS: &[&str] = &[
 ];
 
 /// System folders, never a workspace (exact paths: a project below `/opt` or `/srv` is fine).
+/// The target is resolved first, and on macOS `/etc` and `/var` are links into `/private`.
 const SYSTEM_DIRS: &[&str] = &[
     "/",
     "/Applications",
@@ -108,6 +109,8 @@ const SYSTEM_DIRS: &[&str] = &[
     "/lib",
     "/opt",
     "/private",
+    "/private/etc",
+    "/private/var",
     "/root",
     "/sbin",
     "/srv",

@@ -484,6 +484,9 @@ mod tests {
     fn git_log_goes_to_the_git_folder() {
         let root = std::env::temp_dir().join(format!("odev-desk-gitlog-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        // The worktree's git folder comes back resolved: macOS's temp folder is behind a link.
+        let root = root.canonicalize().unwrap();
         let (repo, wt, other) = (root.join("repo"), root.join("wt"), root.join("other"));
         fs::create_dir_all(repo.join(".git/worktrees/wt")).unwrap();
         fs::write(repo.join(".git/worktrees/wt/HEAD"), "ref: refs/heads/wt\n").unwrap();
