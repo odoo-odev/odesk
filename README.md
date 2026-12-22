@@ -116,6 +116,8 @@ connaît `--structured`.
 **Autorisations** : les demandes de l'assistant (une commande, un fichier, un site hors de la liste de l'espace)
 attendent sur une ligne en haut du champ de saisie, avec Autoriser / Refuser, plus Toujours autoriser / Toujours
 bloquer pour les sites, et Passer en auto (toujours avec Claude ; avec les autres assistants, si le mode yolo est autorisé).
+Au clavier : **Ctrl+Maj+A** autorise, **Ctrl+Maj+X** refuse. Les touches sont écrites sur les boutons de la demande
+qu'elles concernent, une à la fois ; elles valent aussi pour la carte réseau d'une conversation en terminal.
 
 **Autres assistants** : avec un plugin plus récent, Copilot, OpenCode et Antigravity s'affichent aussi en chat
 (protocole ACP : mêmes étapes et mêmes demandes d'autorisation, modèle au choix, historique repris par l'agent
@@ -212,12 +214,12 @@ de ce qu'il contient ; l'info-bulle l'explique) :
 
 **Google Drive** : un dossier peut être lié à un dossier Drive (en collant son lien ou en parcourant Mon Drive / Drives
 partagés / Partagés avec moi) et synchronisé depuis le panneau Fichiers : **⇄ Synchro**, ou dans le menu ⋮ à côté
-seulement récupérer / seulement envoyer. Il faut `rclone`, réglable dans Réglages → Interface.
+seulement récupérer / seulement envoyer. **Ctrl+Maj+D** ouvre le panneau et lance la synchro. Il faut `rclone`, réglable dans Réglages → Interface.
 
 Pour ne pas oublier de synchroniser, la barre Google Drive du panneau dit ce qui attend (« ↑ 2 à envoyer · ↓ 1 à
 récupérer ») ou « À jour », et un point orange apparaît sur le bouton **Dossier**, même panneau fermé. Odesk regarde
 pour cela le dossier Drive lié à l'ouverture de la conversation, puis toutes les 5 minutes, et avec **Actualiser** ;
-rien n'est envoyé ni récupéré sans votre clic.
+rien n'est envoyé ni récupéré sans que vous le demandiez.
 
 La synchro ne bloque jamais et n'écrase le travail de personne, même à plusieurs sur un même Drive partagé :
 

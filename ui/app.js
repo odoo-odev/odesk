@@ -4291,6 +4291,7 @@ function netAskCard(key, ask) {
   const primary = state.prefs.netDefault === "once" ? "once" : "session";
   for (const decision of netDecisions(ask.host)) {
     const btn = el("button", decision === primary ? "btn sm primary" : "btn sm", T(`net.${decision}`));
+    markAnswer(btn, decision === primary, decision === "deny");
     btn.title = T(`net.${decision}_tip`);
     btn.onclick = () =>
       netDecide(ask, decision)
@@ -4650,6 +4651,7 @@ function renderNet() {
       .map(([id, p]) => netPortsCard(id, p)),
   );
   panel.hidden = !panel.childElementCount;
+  askKeysSoon();
   renderNetPill();
   renderNetDrawer();
 }
@@ -6051,9 +6053,10 @@ function stepButtons(c, step, title, detail, choices, onPick) {
     text.append(code);
   }
   const row = el("div", "cv-approval-actions");
-  for (const [label, value, primary, tip] of [...choices].reverse()) {
+  for (const [label, value, primary, tip, refuses] of [...choices].reverse()) {
     const b = el("button", primary ? "cv-btn primary" : "cv-btn", label);
     b.type = "button";
+    markAnswer(b, primary, refuses || value === "deny");
     if (tip) b.title = tip;
     b.onclick = () => {
       onPick(value);
@@ -6064,6 +6067,7 @@ function stepButtons(c, step, title, detail, choices, onPick) {
   card.append(el("span", "cv-approval-dot"), text, row);
   step.card = card;
   c.approvals.append(card);
+  askKeysSoon();
   chatStepsCount(step.closest(".cv-steps"));
   c.waiting = true;
   attention(c.t.key || c.key, c.t);
@@ -6075,6 +6079,7 @@ function chatAnswered(c, step) {
   }
   step.card?.remove();
   step.card = null;
+  askKeysSoon();
   step.classList.remove("ask");
   delete step.querySelector("summary").dataset.ask;
   c.waiting = !!(c.approvals.childElementCount || c.qBox?.childElementCount);
@@ -7712,6 +7717,8 @@ function acpPermission(c, id, params) {
     ACP_KIND[o.kind] ? T(ACP_KIND[o.kind]) : o.name,
     o.optionId,
     o.kind === "allow_once",
+    "",
+    o.kind === "reject_once",
   ]);
   if (state.yoloOk && allowOpt) choices.push([T("chat.auto_btn"), "__auto__", false, T("chat.auto_btn_tip")]);
   const rawTitle = (params.toolCall?.title || c.agentName).replace(/\s+/g, " ").trim();
@@ -8118,6 +8125,7 @@ function chatEnded(c, code) {
   c.input.disabled = true;
   c.go.disabled = true;
   for (const card of c.approvals.querySelectorAll(".cv-approval")) card.remove();
+  askKeysSoon();
   chatQuestionClear(c);
   if (!c.started) chatFailedWhy(c, code);
   const end = el("div", "cv-end", T(c.started ? "chat.ended" : "chat.failed"));
@@ -9889,6 +9897,7 @@ function showDriveState() {
   meta.textContent = driveMeta(filesp.link);
   meta.title = driveMetaTip(filesp.link, p);
   meta.classList.toggle("due", driveDue(p) > 0);
+  $("#filesDriveSync").title = `${T("drive.sync_hint")} (${keyLabel(keysOfShortcut("sc.drive_sync"))})`;
   // Stands out while there is something to do, or while nobody knows.
   $("#filesDriveSync").classList.toggle("primary", !p || !p.checked || !!p.error || driveDue(p) > 0);
 }
@@ -10864,6 +10873,21 @@ async function runFilesDriveSync(mode) {
   }
 }
 $("#filesDriveSync").onclick = () => runFilesDriveSync("sync");
+/** The Sync button from the keyboard. The panel opens first, on the folder of the conversation
+ * shown: closed, it may still hold the folder of another one, and what is synced must be seen. */
+async function syncDriveByKey() {
+  const cur = state.current;
+  if (!cur || cur.task || wiz.active || overlayOpen()) return;
+  if (!filesDockOpen()) setFilesDock(true);
+  const { main, roots } = await filesRoots();
+  if (state.current !== cur) return;
+  syncFilesRoot(main, roots);
+  const dir = filesp.dir;
+  await refreshFilesDriveBar(dir);
+  if (state.current !== cur || filesp.dir !== dir) return;
+  if (!filesp.link) return toast(T("drive.not_linked"));
+  runFilesDriveSync("sync");
+}
 $("#filesDriveMore").onclick = () =>
   showMenu(
     [
@@ -13846,6 +13870,31 @@ function renderLaunchPreview() {
   $("#launcherPreview").textContent = launchLine(sample);
 }
 
+// ------------------------------------------------------------------ approvals from the keyboard
+/* The keys answer one request at a time, the one whose buttons show them: the oldest of the
+   conversation shown, else the oldest network card. */
+const asked = { card: null, at: 0 };
+/** A request just shown takes no key yet: the keys pressed were meant for the one before. */
+const ASK_KEYS_MS = 500;
+const overlayOpen = () => !$("#palette").hidden || $$(".overlay").some((o) => !o.hidden);
+function markAnswer(btn, allows, refuses) {
+  if (allows) btn.dataset.answer = "allow";
+  else if (refuses) btn.dataset.answer = "deny";
+}
+function showAskKeys() {
+  const card = [...$$(".cv-approval"), ...$$(".net-card.ask")].find((x) => x.offsetParent) || null;
+  if (card !== asked.card) Object.assign(asked, { card, at: performance.now() });
+  $$(".ask-key").forEach((k) => k.remove());
+  for (const btn of card?.querySelectorAll("[data-answer]") || [])
+    btn.append(el("kbd", "ask-key", keyLabel(keysOfShortcut(`sc.${btn.dataset.answer}`))));
+}
+const askKeysSoon = () => requestAnimationFrame(showAskKeys);
+function answerAsk(answer) {
+  const { card, at } = asked;
+  if (!card?.isConnected || !card.offsetParent || overlayOpen() || performance.now() - at < ASK_KEYS_MS) return;
+  card.querySelector(`[data-answer="${answer}"]`)?.click();
+}
+
 // ------------------------------------------------------------------ keyboard shortcuts
 // IDE-style shortcuts. Ctrl+N/K/P/B also mean something to the shell and to Claude's prompt
 // (readline), so in a terminal they need Shift, as in VS Code's terminal; the other ones work
@@ -13893,6 +13942,7 @@ const HEAD_SEPS = [el("span", "head-sep")];
 // Buttons that go together drawn as one: the panel's Files and Git, and Git's push.
 const HEAD_GROUPS = [el("span", "btn-group")];
 function syncConvBar() {
+  askKeysSoon();
   const bar = $("#convBar");
   if (!bar) return;
   const inBar = !!state.prefs.headIcons && document.body.classList.contains("tabs-mode");
@@ -14335,6 +14385,10 @@ const SHORTCUTS = [
     ["ctrl+w"],
     () => state.current && !wiz.active && closeTabKey(state.current.key),
   ],
+  // The last item: once per press, so that a key held down does not answer the next requests too.
+  ["sc.g_conv", "sc.allow", "Ctrl+Shift+A", ["ctrl+shift+a"], ["ctrl+shift+a"], () => answerAsk("allow"), true],
+  ["sc.g_conv", "sc.deny", "Ctrl+Shift+X", ["ctrl+shift+x"], ["ctrl+shift+x"], () => answerAsk("deny"), true],
+  ["sc.g_conv", "sc.drive_sync", "Ctrl+Shift+D", ["ctrl+shift+d"], ["ctrl+shift+d"], syncDriveByKey, true],
   ["sc.g_conv", "sc.rename", "F2", ["f2"], ["f2"], () => currentSession() && startHeaderRename()],
   ["sc.g_conv", "sc.restart", "Ctrl+Shift+R", ["ctrl+shift+r"], ["ctrl+shift+r"], () => state.current && relaunch()],
   [
@@ -14421,6 +14475,7 @@ const customKey = (sc) => (sc[1] && sc[5] && state.prefs.keys?.[sc[1]]) || "";
 const shortcutKeys = (sc) => (customKey(sc) ? [customKey(sc)] : [...sc[3], ...sc[4]]);
 /** The keys a shortcut is shown with ("Ctrl+N · Ctrl+K"), the chosen ones if any. */
 const shortcutText = (sc) => (customKey(sc) ? comboText(customKey(sc)) : sc[2]);
+const keysOfShortcut = (label) => shortcutText(SHORTCUTS.find((sc) => sc[1] === label));
 /** A menu's hint ("Ctrl+N") as the user remapped it, if they did. */
 function menuHint(hint) {
   const sc = SHORTCUTS.find((x) => x[2] === hint && customKey(x));
@@ -14495,7 +14550,7 @@ document.addEventListener("keydown", (e) => {
   const sc = !inField && shortcutFor(e, inTerminal);
   if (!sc) return;
   e.preventDefault();
-  sc[5]();
+  if (!(e.repeat && sc[6])) sc[5]();
 });
 
 function renderShortcuts() {
@@ -14567,6 +14622,7 @@ function setCustomKey(label, combo) {
   keysRec = null;
   savePrefs();
   renderShortcuts();
+  askKeysSoon();
 }
 // The shortcut waiting for its new keys, in Settings: the next keys pressed are taken for it.
 let keysRec = null;

@@ -755,6 +755,14 @@ body.resizing .terms {
   color: var(--on-accent);
   font-weight: 500;
 }
+/* the keys that answer a request, on its Allow and Refuse buttons */
+.ask-key {
+  margin-left: 7px;
+  color: inherit;
+  background: transparent;
+  border-color: currentColor;
+  opacity: 0.7;
+}
 /* the Start button's shortcut, readable on its accent */
 .btn .go-key {
   margin-left: 8px;
@@ -7783,7 +7791,8 @@ p.hint.dirs-warn {
 .cv-approval {
   display: flex;
   align-items: center;
-  gap: 9px;
+  flex-wrap: wrap;
+  gap: 6px 9px;
   padding: 3px 4px 3px 8px;
   min-width: 0;
   overflow: hidden;
@@ -7798,7 +7807,7 @@ p.hint.dirs-warn {
   animation: cv-pulse 1.2s ease-in-out infinite alternate;
 }
 .cv-approval-text {
-  flex: 1;
+  flex: 1 1 180px;
   min-width: 0;
   display: flex;
   align-items: baseline;
@@ -7857,8 +7866,10 @@ p.hint.dirs-warn {
   overflow: auto;
 }
 .cv-approval-actions {
-  flex: none;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-left: auto;
   gap: 4px;
 }
 .cv-approval .cv-btn {
