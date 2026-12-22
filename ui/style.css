@@ -8654,6 +8654,18 @@ p.hint.dirs-warn {
 }
 .cv-me-files .cv-file {
   padding-right: 10px;
+  color: inherit;
+  text-decoration: none;
+}
+.cv-me-files .cv-file:hover {
+  text-decoration: underline;
+}
+.cv-ref {
+  color: var(--accent);
+  text-decoration: none;
+}
+.cv-ref:hover {
+  text-decoration: underline;
 }
 .cv-resumed {
   align-self: center;

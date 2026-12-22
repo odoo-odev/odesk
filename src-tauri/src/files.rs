@@ -3,11 +3,12 @@
 //! folder, once the user agreed. A picture goes inside a chat's message.
 
 use serde::Serialize;
+use std::collections::{HashSet, VecDeque};
 use std::fs;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 /// A file name Claude Code's `@` mentions read whole: spaces and shell-special
 /// characters become `_`.
@@ -78,6 +79,109 @@ pub fn file_in_place(src: String, dirs: Vec<String>) -> Result<Option<String>, S
     Ok(seen
         .and_then(|p| p.to_str().map(str::to_string))
         .filter(|p| !p.contains(|c: char| c == '"' || c.is_control())))
+}
+
+/// A file or folder offered while a mention (`@…`) is typed.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Found {
+    path: String,
+    is_dir: bool,
+}
+
+const FOUND_MAX: usize = 20;
+/// Past this, what was found so far (nearest first): Odoo and its enterprise repository, whole,
+/// take about a second.
+const FIND_TIME: Duration = Duration::from_millis(1500);
+
+/// The files and folders of `dirs` (the conversation's) that `query` names, best first: part of
+/// a name, or a folder then part of a name ("docs/spec"). An ending "/", or nothing, lists.
+#[tauri::command]
+pub async fn find_files(dirs: Vec<String>, query: String) -> Vec<Found> {
+    tauri::async_runtime::spawn_blocking(move || find_in(&dirs, &query))
+        .await
+        .unwrap_or_default()
+}
+
+fn find_in(dirs: &[String], query: &str) -> Vec<Found> {
+    let mut from = Vec::new();
+    for root in dirs.iter().map(Path::new).filter(|d| d.is_absolute()) {
+        // A folder besides the first is mentioned by its full path.
+        let Ok(asked) = Path::new(query).strip_prefix(root).or_else(|e| {
+            let relative = Path::new(query).is_relative();
+            relative.then(|| Path::new(query)).ok_or(e)
+        }) else {
+            continue;
+        };
+        if asked
+            .components()
+            .any(|c| !matches!(c, Component::Normal(_)))
+        {
+            continue;
+        }
+        let list = query.is_empty() || query.ends_with('/') || asked.as_os_str().is_empty();
+        let (parent, leaf) = if list {
+            (asked, String::new())
+        } else {
+            let leaf = asked.file_name().unwrap_or_default().to_string_lossy();
+            (asked.parent().unwrap_or(asked), leaf.to_lowercase())
+        };
+        from.push((root.join(parent), leaf));
+    }
+    let mut found = find_under(from, Instant::now() + FIND_TIME);
+    found.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.path.cmp(&b.1.path)));
+    let mut seen = HashSet::new();
+    found
+        .into_iter()
+        .map(|(_, f)| f)
+        .filter(|f| seen.insert(f.path.clone()))
+        .take(FOUND_MAX)
+        .collect()
+}
+
+/// How far a match is: what its name does with the query, its depth, then its length.
+type Rank = (u8, usize, usize);
+
+/// For each folder, the names holding its text below it; with no text, what it holds. All of
+/// them side by side, nearest first: a huge one does not use up the time of the others.
+/// Links are left out: the sandbox may have nothing at their end.
+fn find_under(from: Vec<(PathBuf, String)>, until: Instant) -> Vec<(Rank, Found)> {
+    let mut found = Vec::new();
+    let mut queue: VecDeque<_> = from.into_iter().map(|(d, leaf)| (d, leaf, 0)).collect();
+    while let Some((dir, leaf, depth)) = queue.pop_front() {
+        for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+            if Instant::now() > until {
+                return found;
+            }
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let hidden = name.starts_with('.') && !leaf.starts_with('.');
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if hidden || kind.is_symlink() || HIDDEN_DIRS.contains(&name.as_str()) {
+                continue;
+            }
+            let low = name.to_lowercase();
+            let how = match low.find(&leaf) {
+                Some(0) if low == leaf => 0,
+                Some(0) => 1,
+                Some(_) => 2,
+                None => u8::MAX,
+            };
+            let path = entry.path();
+            // A name an `@"path"` mention cannot hold (see file_in_place).
+            let text = path.to_str().filter(|p| !p.contains(['"', '\n', '\r']));
+            if let (true, Some(text)) = (how != u8::MAX, text) {
+                let is_dir = kind.is_dir();
+                let path = text.to_string();
+                found.push(((how, depth, low.len()), Found { path, is_dir }));
+            }
+            if kind.is_dir() && !leaf.is_empty() {
+                queue.push_back((path, leaf.clone(), depth + 1));
+            }
+        }
+    }
+    found
 }
 
 /// What the agents read inline; Claude's API refuses an image over 5 MB.
@@ -566,6 +670,48 @@ mod tests {
             );
             assert_eq!(via.unwrap(), Some(text(root.join("via/my note.txt"))));
         }
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_mention_finds_the_files_of_the_open_folders() {
+        let root = std::env::temp_dir().join(format!("odesk-find-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        for f in [
+            "w/docs/Spec v2.pdf",
+            "w/spec.md",
+            "w/a/my_spec.txt",
+            "w/node_modules/spec.js",
+            "w/.env",
+            "other/spec.csv",
+            "away/spec.md",
+        ] {
+            fs::create_dir_all(root.join(f).parent().unwrap()).unwrap();
+            fs::write(root.join(f), "x").unwrap();
+        }
+        let dir = |d: &str| root.join(d).to_string_lossy().into_owned();
+        let of = |q: &str| -> Vec<String> {
+            find_in(&[dir("w"), dir("other")], q)
+                .into_iter()
+                .map(|f| f.path[root.to_string_lossy().len() + 1..].to_string())
+                .collect()
+        };
+        assert_eq!(
+            of("spec"),
+            [
+                "w/spec.md",
+                "other/spec.csv",
+                "w/docs/Spec v2.pdf",
+                "w/a/my_spec.txt"
+            ]
+        );
+        assert_eq!(of("docs/sp"), ["w/docs/Spec v2.pdf"]);
+        assert_eq!(of("docs/"), ["w/docs/Spec v2.pdf"]);
+        assert_eq!(of(&format!("{}/sp", dir("other"))), ["other/spec.csv"]);
+        assert_eq!(of(""), ["w/a", "w/docs", "w/spec.md", "other/spec.csv"]);
+        assert_eq!(of(".en"), ["w/.env"]);
+        assert!(of("../away/").is_empty());
+        assert!(of(&format!("{}/", dir("away"))).is_empty());
         let _ = fs::remove_dir_all(&root);
     }
 

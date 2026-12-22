@@ -4993,6 +4993,86 @@ function chatSlashClose(c) {
   c.cmdMenu.hidden = true;
   c.cmdItems = [];
   c.cmdIdx = 0;
+  c.atSeq = (c.atSeq || 0) + 1; // a file search still under way no longer opens it
+}
+/** The mention being typed before the cursor: where its "@" is, and what follows; else null. */
+function chatAtToken(input) {
+  if (input.selectionStart !== input.selectionEnd) return null;
+  const before = input.value.slice(0, input.selectionStart);
+  const m = /(?:^|\s)@(?:"([^"\n]*)|([^\s"]*))$/.exec(before);
+  return m && { start: before.lastIndexOf("@", before.length - (m[1] ?? m[2]).length), query: m[1] ?? m[2] };
+}
+/** "@" offers the files of the conversation's folders, as the agents do in a terminal. */
+async function chatAtSync(c) {
+  const at = chatAtToken(c.input);
+  const leaf = at?.query.split("/").pop().toLowerCase();
+  // At once, only what still matches: Enter never picks what an earlier search had found.
+  const still = leaf && !c.cmdMenu.hidden ? c.cmdItems.filter((x) => x.label?.toLowerCase().includes(leaf)) : [];
+  if (!still.length) chatSlashClose(c);
+  if (!at) return;
+  c.cmdIdx = 0;
+  if (still.length) chatSlashDraw(c, still);
+  const seq = (c.atSeq = (c.atSeq || 0) + 1);
+  await new Promise((go) => setTimeout(go, 120)); // while typing goes on, no search
+  if (seq !== c.atSeq) return;
+  const { dir, dirs } = await handDirs(c);
+  if (seq !== c.atSeq) return; // more was typed, or the message went
+  const found = await invoke("find_files", { dirs, query: at.query }).catch(() => []);
+  if (seq !== c.atSeq) return;
+  if (!found.length) return chatSlashClose(c); // no such file: a plain "@" of the text
+  c.cmdIdx = 0;
+  chatSlashDraw(
+    c,
+    found.map((f) => {
+      const ref = shortRef(f.path, dir) + (f.isDir ? "/" : "");
+      return {
+        label: `${f.isDir ? "📁" : "📄"} ${baseName(f.path)}`,
+        desc: ref,
+        run: () => chatAtPick(c, ref, f.isDir),
+      };
+    }),
+  );
+}
+/** The mention typed becomes `ref`; a folder stays open, its files offered next. */
+function chatAtPick(c, ref, isDir) {
+  const at = chatAtToken(c.input);
+  if (!at) return;
+  const mention = fileMention(ref);
+  const text = isDir ? mention.replace(/"$/, "") : `${mention} `;
+  c.input.setRangeText(text, at.start, c.input.selectionStart, "end");
+  chatGrow(c.input);
+  c.input.focus();
+  if (isDir) void chatAtSync(c);
+}
+/** A mention of a file in a message sent: `@"a path"`, or `@name` with a "." or a "/". */
+const MENTION = /(^|\s)(@(?:"([^"\n]+)"|([\p{L}\p{N}_\-+/.]*[\p{L}\p{N}_\-+/])))/gu;
+/** The text of a message of the user, its mentions as links to their files. */
+function chatMentions(c, text) {
+  const out = [];
+  let end = 0;
+  for (const m of text.matchAll(MENTION)) {
+    const ref = m[3] ?? m[4];
+    if (!m[3] && !/[./]/.test(ref)) continue;
+    const start = m.index + m[1].length;
+    out.push(text.slice(end, start), chatFileLink(c, "cv-ref", m[2], ref));
+    end = start + m[2].length;
+  }
+  return [...out, text.slice(end)].filter((x) => x !== "");
+}
+function chatFileLink(c, cls, label, ref) {
+  const a = el("a", cls, label);
+  a.href = "#";
+  a.title = ref;
+  a.onclick = (e) => {
+    e.preventDefault();
+    void chatOpenPath(c, ref);
+  };
+  return a;
+}
+function chatMe(c, text) {
+  const me = el("div", "cv-me");
+  me.append(...chatMentions(c, text));
+  return me;
 }
 function chatSlashDraw(c, items) {
   c.cmdItems = items;
@@ -5004,7 +5084,7 @@ function chatSlashDraw(c, items) {
       ...items.map((item, i) => {
         const b = el("button", i === c.cmdIdx ? "cv-slash-item on" : "cv-slash-item");
         b.type = "button";
-        b.append(el("span", "cv-slash-name", `/${item.name}`));
+        b.append(el("span", "cv-slash-name", item.label ?? `/${item.name}`));
         if (item.hint) b.append(el("span", "cv-slash-hint", item.hint));
         if (item.desc) b.append(el("span", "cv-slash-desc", item.desc));
         b.onmousedown = (e) => {
@@ -5019,7 +5099,7 @@ function chatSlashDraw(c, items) {
 }
 function chatSlashSync(c) {
   const m = /^\/([^\s]*)$/.exec(c.input.value);
-  if (!m) return chatSlashClose(c);
+  if (!m) return void chatAtSync(c);
   const q = m[1].toLowerCase();
   const items = chatAllCmds(c).filter(
     (x) => !q || x.name.toLowerCase().includes(q) || x.desc.toLowerCase().includes(q),
@@ -5029,6 +5109,7 @@ function chatSlashSync(c) {
 }
 function chatSlashPick(c, item) {
   chatSlashClose(c);
+  if (item.label) return item.run();
   if (item.run) {
     c.input.value = "";
     chatGrow(c.input);
@@ -5684,10 +5765,10 @@ function chatUser(c, text, images = [], files = []) {
   c.lastAnswer = "";
   c.pendingQuestions = null;
   chatQuestionClear(c);
-  const me = el("div", "cv-me", text);
+  const me = chatMe(c, text);
   if (files.length) {
     const row = el("div", "cv-me-files");
-    for (const name of files) row.append(el("span", "cv-file", `📄 ${baseName(name)}`));
+    for (const name of files) row.append(chatFileLink(c, "cv-file", `📄 ${baseName(name)}`, name));
     me.append(row);
     // The agent reads them where they are, by their @ mention.
     text = [text, files.map(fileMention).join(" ")].filter(Boolean).join("\n\n");
@@ -6391,7 +6472,9 @@ async function chatOpenLink(c, href) {
   if (/^https?:/i.test(href)) return openUrl(href, c.cwd).catch(() => {});
   // Another scheme (mailto:, vscode:…) is not followed; "app.js:12" is a file and its line.
   if (!href || href.startsWith("#") || /^(?!file:)[a-z][a-z0-9+-]*:(?!\d)/i.test(href)) return;
-  const path = linkPath(href);
+  return chatOpenPath(c, linkPath(href));
+}
+async function chatOpenPath(c, path) {
   const { main, roots } = await filesRoots();
   const all = [...new Set([c.cwd, main, ...roots].filter(Boolean))].map((r) => r.replace(/\/+$/, ""));
   const root = path.startsWith("/") ? all.find((r) => path.startsWith(`${r}/`)) : all[0];
@@ -7596,7 +7679,7 @@ function acpUpdate(c, u) {
       c.turn = c.steps = c.text = null;
       c.acp.me = chatAdd(c, c.col, el("div", "cv-me", ""));
     }
-    c.acp.me.textContent += u.content.text;
+    c.acp.me.replaceChildren(...chatMentions(c, c.acp.me.textContent + u.content.text));
     return;
   } else if (kind === "tool_call" || kind === "tool_call_update") {
     acpToolApply(c, u);
@@ -7977,7 +8060,7 @@ function chatDrawPast(c, messages) {
       const text = msg.blocks.map((b) => b.text || "").join("\n\n");
       if (text) {
         c.turn = c.steps = c.text = null;
-        chatAdd(c, c.col, el("div", "cv-me", text));
+        chatAdd(c, c.col, chatMe(c, text));
       }
       continue;
     }
@@ -9980,14 +10063,7 @@ function closeFilePreview() {
   $("#filesPreviewImg").src = "";
 }
 /** Mention a file: by its path in the conversation's own folder, by its full path in another one. */
-function mentionWorkspaceFile(item) {
-  const cur = state.current;
-  const t = cur && state.terms.get(cur.key);
-  if (!t?.alive) return toast(T("file.not_running"), true);
-  const ref = item.root === filesp.main ? item.relPath : item.path;
-  invoke("pty_write", { id: safeKey(t.respawnKey || cur.key), data: `@${ref} ` }).catch(() => {});
-  t.term.focus();
-}
+const mentionWorkspaceFile = (item) => addFiles([item.path]);
 async function previewWorkspaceImage(item) {
   try {
     const src = await invoke("read_file_preview", { dir: item.root, relPath: item.relPath });
@@ -11234,14 +11310,20 @@ async function conversationDir() {
 }
 /** A file as the agents mention it: `@name`, or `@"path"` when it has a space or the like. */
 const fileMention = (ref) => (/^[\p{L}\p{N}._\-+/]+$/u.test(ref) ? `@${ref}` : `@"${ref}"`);
+/** The folder the agent works in, and all those its sandbox shows, that one first. */
+async function handDirs(chat) {
+  const t = chat?.t || state.terms.get(state.current?.key);
+  const live = chat && (await invoke("chat_cwd", { id: chat.id }).catch(() => null));
+  const dir = live || (await conversationDir());
+  return { dir, dirs: [dir, ...(t?.agentDirs || [])].filter(Boolean) };
+}
+/** A path as short as it can be mentioned: relative to the folder the agent works in. */
+const shortRef = (path, dir) => (dir && path.startsWith(`${dir}/`) ? path.slice(dir.length + 1) : path);
 /** Hand files of the computer to the open conversation, as its agent does by itself: a picture
  * inside the message (chat), any other file mentioned where it is. The sandbox shows only the
  * conversation's folders: a file elsewhere is copied into the first one, if the user agrees. */
 async function handPaths(paths, chat) {
-  const t = chat?.t || state.terms.get(state.current?.key);
-  const live = chat && (await invoke("chat_cwd", { id: chat.id }).catch(() => null));
-  const dir = live || (await conversationDir());
-  const dirs = [dir, ...(t?.agentDirs || [])].filter(Boolean);
+  const { dir, dirs } = await handDirs(chat);
   const refs = [];
   const away = [];
   let images = 0;
@@ -11257,8 +11339,7 @@ async function handPaths(paths, chat) {
     else if (ref === null) away.push(src);
   }
   if (away.length) refs.push(...(await copyAway(away, dir)));
-  // As short as it can be: relative to the folder the agent works in.
-  const names = refs.map((r) => (dir && r.startsWith(`${dir}/`) ? r.slice(dir.length + 1) : r));
+  const names = refs.map((r) => shortRef(r, dir));
   if (chat && names.length) chatAttach(chat, names);
   return { names, given: names.length + images };
 }

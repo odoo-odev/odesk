@@ -100,6 +100,8 @@ connaît `--structured`.
   WebP, 5 Mo au plus). Un autre fichier est cité là où il est, sans copie, et attend en pastille jusqu'à l'envoi. S'il
   est hors des dossiers ouverts à la conversation, l'IA ne peut pas le voir : Odesk propose alors de le copier dans le
   dossier de la conversation.
+- `@` propose les fichiers et dossiers de la conversation pendant la frappe (↑ ↓ puis Entrée ou Tab ; un dossier choisi
+  montre son contenu). Dans un message envoyé, un clic sur un fichier cité l'ouvre.
 - `/` ouvre le menu des commandes : celles d'Odesk (`/usage` en carte au-dessus du champ), et les commandes et skills
   annoncés par l'agent. Les réponses d'info s'affichent dans une carte fermable, sans encombrer le fil ; `/context` et
   `/usage` répondent tout de suite, même pendant que l'assistant travaille.
