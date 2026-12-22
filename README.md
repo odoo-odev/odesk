@@ -35,6 +35,7 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   raccourci est écrit sur Démarrer), avec « Le saviez-vous ? » en dessous.
 - **Conversations en chat** (expérimental, Réglages → Interface) : une conversation Claude s'affiche comme un chat au
   lieu d'un terminal, toujours dans la sandbox d'odev (`odev ai --structured`, avec un odev-plugin-ai qui le connaît).
+  Échap arrête la réponse en cours, comme dans Claude ou ChatGPT.
   Ce que fait l'assistant se replie en « N étapes » sous sa réponse, chaque étape avec ce qu'elle a donné (une
   modification de fichier : les lignes retirées en rouge, ajoutées en vert, « +3 −1 » dans son titre ; un sous-agent :
   carte dépliable avec sa consigne, ses étapes imbriquées et sa réponse en markdown), aussi dans une

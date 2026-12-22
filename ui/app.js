@@ -4803,6 +4803,14 @@ function chatComposer(c) {
       chatInfoHide(c);
       return;
     }
+    // Escape stops the answer under way, as in Claude Code or ChatGPT.
+    if (e.key === "Escape" && c.busy) {
+      e.preventDefault();
+      e.stopPropagation();
+      c.manualStop = true;
+      c.proto.stop?.(c);
+      return;
+    }
     // Shift+Tab cycles the modes, as in Claude Code in a terminal. WebKitGTK names the key
     // ISO_Left_Tab when Shift is held (see comboOf).
     const tab = e.key === "Tab" || e.key === "ISO_Left_Tab";
@@ -5611,7 +5619,7 @@ function chatNote(c, key = "chat.disclaimer_in", profile = "") {
 function chatBusy(c, busy) {
   c.busy = busy;
   c.go.textContent = busy ? "■" : "↑";
-  c.go.title = T(busy ? "chat.stop" : "chat.send");
+  c.go.title = T(busy ? "chat.stop_esc" : "chat.send");
   c.go.classList.toggle("stop", busy);
   chatQueueSyncBtn(c);
   clearInterval(c.timer);
@@ -13740,6 +13748,10 @@ document.addEventListener("contextmenu", (e) => {
   if (!e.target.closest("input, textarea, [contenteditable], .xterm, .toastui-editor-defaultUI, pre"))
     e.preventDefault();
 });
+// macOS takes an Escape the page leaves to the window, and the window then leaves full screen:
+// the app's Escape (a dialog, a menu, stopping an answer) is never that. Capture: before any
+// handler of the page stops it on its way.
+window.addEventListener("keydown", (e) => IS_MAC && e.key === "Escape" && e.preventDefault(), true);
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     if (askDone) return askDone(false);
