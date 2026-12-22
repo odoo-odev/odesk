@@ -318,9 +318,9 @@ fn valid_branch(name: &str) -> bool {
                 .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/')))
 }
 
-/// Set the branch odev installs `repo`'s skills from (`[skills] branch` for the PS one,
-/// `branches` for the others) and switch its clone in place, so existing odev symlinks keep
-/// pointing to the same directory.
+/// Switch the clone of `repo` in place, so existing odev symlinks keep pointing to the same
+/// directory, then set the branch odev installs its skills from (`[skills] branch` for the PS
+/// one, `branches` for the others). Nothing is saved when the switch fails.
 #[tauri::command]
 pub async fn set_skills_branch(repo: String, branch: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || set_skills_branch_sync(repo, branch))
@@ -344,6 +344,48 @@ fn with_branch(raw: &str, repo: &str, branch: &str) -> String {
         .join(",")
 }
 
+/// What the interface recognizes to explain that a switch would lose commits (see `unsent_commits`).
+const UNSENT: &str = "skills-unsent-commits";
+
+/// Put `clone` on `branch` as its remote has it, on the default branch for an empty one.
+fn switch_clone(clone: &Path, branch: &str) -> Result<(), String> {
+    remote_git(clone, &["fetch", "origin"])?;
+    let target = if branch.is_empty() {
+        read_git(
+            clone,
+            &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+        )
+        .ok()
+        .and_then(|s| s.trim().strip_prefix("origin/").map(str::to_string))
+        .unwrap_or_else(|| "main".into())
+    } else {
+        branch.to_string()
+    };
+    if unsent_commits(clone, &target)? {
+        return Err(UNSENT.into());
+    }
+    let remote_ref = format!("origin/{target}");
+    change_git(clone, &["checkout", "-B", &target, &remote_ref, "--"])?;
+    Ok(())
+}
+
+/// Whether the local `branch` holds commits its remote never had: `checkout -B` would drop them.
+/// The fork point leaves out the ones the remote had before its branch was rewritten.
+fn unsent_commits(clone: &Path, branch: &str) -> Result<bool, String> {
+    let local = format!("refs/heads/{branch}");
+    if read_git(clone, &["rev-parse", "--verify", "--quiet", &local]).is_err() {
+        return Ok(false);
+    }
+    let remote = format!("refs/remotes/origin/{branch}");
+    let fork =
+        read_git(clone, &["merge-base", "--fork-point", &remote, &local]).unwrap_or_default();
+    let mut args = vec!["rev-list", "--count", &local, "--not", "--remotes=origin"];
+    if !fork.trim().is_empty() {
+        args.push(fork.trim());
+    }
+    Ok(read_git(clone, &args)?.trim() != "0")
+}
+
 fn set_skills_branch_sync(repo: String, branch: String) -> Result<String, String> {
     let clean = branch.trim().to_string();
     if !valid_branch(&clean) {
@@ -351,6 +393,10 @@ fn set_skills_branch_sync(repo: String, branch: String) -> Result<String, String
     }
     if !repos().contains(&repo) {
         return Err(format!("Unknown skills repository: {repo}"));
+    }
+    let clone = repositories_root().join(&repo);
+    if clone.is_dir() {
+        switch_clone(&clone, &clean)?;
     }
     if repo == BUILTIN_REPO {
         set_odev_cfg("skills".into(), "branch".into(), clean.clone())?;
@@ -361,23 +407,6 @@ fn set_skills_branch_sync(repo: String, branch: String) -> Result<String, String
             "branches".into(),
             with_branch(&raw, &repo, &clean),
         )?;
-    }
-    let clone = repositories_root().join(&repo);
-    if clone.is_dir() {
-        remote_git(&clone, &["fetch", "origin"])?;
-        let target = if clean.is_empty() {
-            read_git(
-                &clone,
-                &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
-            )
-            .ok()
-            .and_then(|s| s.strip_prefix("origin/").map(str::to_string))
-            .unwrap_or_else(|| "main".into())
-        } else {
-            clean.clone()
-        };
-        let remote_ref = format!("origin/{target}");
-        change_git(&clone, &["checkout", "-B", &target, &remote_ref, "--"])?;
     }
     Ok(clean)
 }
@@ -493,6 +522,45 @@ mod tests {
             repos_from(" odoo-ps/bs-ai-skills , odoo-ps/ps-ai-skills,odoo-ps/bs-ai-skills"),
             vec![BUILTIN_REPO, "odoo-ps/bs-ai-skills"]
         );
+    }
+
+    #[test]
+    fn a_switch_never_drops_unsent_commits() {
+        use super::{switch_clone, unsent_commits, UNSENT};
+        use std::{fs, path::Path, process::Command};
+        let tmp = std::env::temp_dir().join(format!("odesk-skills-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let (origin, clone) = (tmp.join("origin"), tmp.join("clone"));
+        fs::create_dir_all(&origin).unwrap();
+        let git = |dir: &Path, args: &[&str]| {
+            let id = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
+            let mut cmd = Command::new("git");
+            let out = cmd.current_dir(dir).args(id).args(args).output().unwrap();
+            assert!(out.status.success(), "git {args:?}");
+        };
+        let commit =
+            |dir: &Path, msg: &str| git(dir, &["commit", "-q", "--allow-empty", "-m", msg]);
+        git(&origin, &["init", "-q", "-b", "main"]);
+        commit(&origin, "one");
+        git(&origin, &["branch", "imp/x"]);
+        git(&tmp, &["clone", "-q", "origin", "clone"]);
+        assert!(!unsent_commits(&clone, "imp/x").unwrap());
+        git(&clone, &["checkout", "-q", "imp/x"]);
+        assert!(!unsent_commits(&clone, "imp/x").unwrap());
+
+        // Rewritten on the remote: what the clone had came from there, nothing to lose.
+        git(&origin, &["checkout", "-q", "imp/x"]);
+        commit(&origin, "two");
+        git(&clone, &["pull", "-q"]);
+        git(&origin, &["reset", "-q", "--hard", "main"]);
+        commit(&origin, "two, rewritten");
+        git(&clone, &["fetch", "-q"]);
+        assert!(!unsent_commits(&clone, "imp/x").unwrap());
+
+        commit(&clone, "mine");
+        assert!(unsent_commits(&clone, "imp/x").unwrap());
+        assert_eq!(switch_clone(&clone, "imp/x"), Err(UNSENT.to_string()));
+        let _ = fs::remove_dir_all(&tmp);
     }
 
     use super::frontmatter;

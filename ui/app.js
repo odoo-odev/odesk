@@ -16643,10 +16643,12 @@ function skillBranchSelect(r) {
   sel.onchange = async () => {
     sel.disabled = true;
     try {
-      const branch = await call("set_skills_branch", { repo: r.repo, branch: sel.value });
+      const branch = await invoke("set_skills_branch", { repo: r.repo, branch: sel.value });
       toast(T("skills.branch_switched", { repo: r.repo, branch: branch || T("skills.branch_default") }));
       await loadSkills();
-    } catch {
+    } catch (e) {
+      if (String(e) === "skills-unsent-commits") toast(T("skills.branch_unsent", { repo: r.repo }), true);
+      else toastError(e);
       sel.value = r.branch;
     } finally {
       sel.disabled = false;

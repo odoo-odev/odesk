@@ -885,6 +885,8 @@ const I18N = {
     "copy.session": "Session id copied",
     "skills.branch_default": "Default branch",
     "skills.branch_switched": "{repo}: skills taken from {branch}",
+    "skills.branch_unsent":
+      "{repo}: branch not changed. This computer has changes to that branch that were never sent, and they would be lost. Send them first, or ask the person who made them.",
     "skills.missing":
       "Not downloaded yet: {repos}. odev brings it at the start of the next conversation; if it still does not show, ask for access to it on GitHub.",
     "skills.local": "Your own skills",
@@ -2702,6 +2704,8 @@ const I18N = {
     "copy.session": "Identifiant de session copié",
     "skills.branch_default": "Branche par défaut",
     "skills.branch_switched": "{repo} : skills pris sur {branch}",
+    "skills.branch_unsent":
+      "{repo} : branche non changée. Cet ordinateur contient des modifications de cette branche jamais envoyées, et elles seraient perdues. Envoyez-les d'abord, ou demandez à la personne qui les a faites.",
     "skills.missing":
       "Pas encore téléchargé : {repos}. odev le récupère au début de la prochaine conversation ; s'il n'apparaît toujours pas, demandez-en l'accès sur GitHub.",
     "skills.local": "Vos propres skills",
