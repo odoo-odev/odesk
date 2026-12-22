@@ -11021,13 +11021,14 @@ async function checkTaskDbUrl(explicitReason = "") {
     const info = await invoke("hosted_db_info", { target, reason });
     if (wiz.draft !== d || d.taskDb?.seq !== seq) return;
     d.taskDb = { status: "ok", info, error: "", code: "", seq };
-    d.cwd = info.repo_path || "";
+    // Only a repository found replaces the folder: a database without one (most of Odoo
+    // Online) or a check that failed leaves the folder the user had.
+    if (info.repo_path) d.cwd = info.repo_path;
   } catch (err) {
     if (wiz.draft !== d || d.taskDb?.seq !== seq) return;
     const code = typeof err === "object" && err?.code ? err.code : "error";
     const msg = typeof err === "object" && err?.message ? err.message : String(err);
     d.taskDb = { status: "error", info: null, error: msg, code, seq };
-    d.cwd = "";
   }
   renderWizard();
 }
