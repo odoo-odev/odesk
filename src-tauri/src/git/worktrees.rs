@@ -88,12 +88,28 @@ pub(super) fn parse_list(raw: &[u8]) -> Vec<Listed> {
     records
 }
 
+/// `git worktree list --porcelain` without `-z`, read as with it.
+fn nul_separated(mut raw: Vec<u8>) -> Vec<u8> {
+    for b in &mut raw {
+        if *b == b'\n' {
+            *b = 0;
+        }
+    }
+    raw
+}
+
 pub(super) fn list(dir: &Path) -> Result<Vec<Listed>, String> {
-    let out = git(
+    let mut out = git(
         dir,
         &["worktree", "list", "--porcelain", "-z"],
         &Opts::read(),
     );
+    // `-z` came with git 2.36, and Ubuntu 22.04 has 2.34: without it, the same fields end in a
+    // newline instead of a NUL, a blank line between worktrees.
+    if !out.ok() && out.error().contains("unknown switch") {
+        out = git(dir, &["worktree", "list", "--porcelain"], &Opts::read());
+        out.stdout = nul_separated(out.stdout);
+    }
     if !out.ok() {
         return Err(out.error());
     }
@@ -226,6 +242,18 @@ mod tests {
             path: path.into(),
             ..Listed::default()
         }
+    }
+
+    #[test]
+    fn parses_worktree_list_of_an_old_git() {
+        let raw = "worktree /r/odoo\nHEAD 0123456789abcdef0123456789abcdef01234567\n\
+                   branch refs/heads/master\n\n\
+                   worktree /w/new\nHEAD 89abcdef0123456789abcdef0123456789abcdef\n\
+                   branch refs/heads/new\nlocked\n\n";
+        let parsed = parse_list(&nul_separated(raw.as_bytes().to_vec()));
+        let paths: Vec<&str> = parsed.iter().map(|l| l.path.as_str()).collect();
+        assert_eq!(paths, ["/r/odoo", "/w/new"]);
+        assert_eq!(parsed[1], parse_list(b"worktree /w/new\0HEAD 89abcdef0123456789abcdef0123456789abcdef\0branch refs/heads/new\0locked\0\0")[0]);
     }
 
     #[test]
