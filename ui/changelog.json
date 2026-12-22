@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.47.4",
+    "date": "2026-12-22",
+    "items": [
+      {
+        "en": "Chat: Odesk no longer picks a mode for you. A new Claude conversation starts in Claude's usual mode, or in the one you last chose in the chat, and the button under the text box shows the mode really in use",
+        "fr": "Chat : Odesk ne choisit plus de mode à votre place. Une nouvelle conversation Claude démarre dans le mode habituel de Claude, ou dans le dernier que vous avez choisi dans le chat, et le bouton sous la zone de saisie montre le mode réellement utilisé"
+      }
+    ]
+  },
+  {
     "version": "0.47.3",
     "date": "2026-12-22",
     "items": [
