@@ -5411,11 +5411,13 @@ async function chatSetMode(c, mode, remember = true) {
     toast(T("chat.choose_failed", { error: e.message || e }));
   }
 }
-/** The mode last chosen, set again as a Claude chat starts (before its first message): otherwise
- * every conversation went back to Auto-edit. Auto only while it is still authorized. */
+/** The mode a Claude chat starts in, set as it starts (before its first message): the one last
+ * chosen, else Auto-edit. odev leaves it to Odesk with --structured (an older odev starts in
+ * Auto-edit itself); Auto only while it is still authorized. */
 function chatRestoreMode(c) {
-  const want = state.prefs.chatMode;
-  if (c.autoMode || !want || want === c.mode || !chatModeList(c).some((m) => m.value === want)) return;
+  if (c.autoMode) return;
+  const modes = chatModeList(c);
+  const want = modes.some((m) => m.value === state.prefs.chatMode) ? state.prefs.chatMode : "acceptEdits";
   void chatSetMode(c, want, false);
 }
 /** The mode Claude says it runs in (odev picks it at the start), when the chip offers it. */
