@@ -112,7 +112,8 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   bouton copie la tâche (titre, description, lien) et ouvre Odesk (lien `odesk://task`, sans contenu) : un bandeau
   propose d'analyser la tâche ou d'écrire le module, avec le numéro de la tâche déjà rempli. Quand la tâche indique la
   base du client (champ `saas_database_url` d'odoo.com), le bouton la lit aussi : l'assistant ouvre « Depuis une URL
-  Odoo… » avec cette base remplie, qu'il reste à vérifier pour trouver et cloner son dépôt. Sur une sous-tâche, c'est
+  Odoo… » avec cette base remplie et la vérifie aussitôt (avec la tâche pour motif) pour trouver son dépôt, à cloner s'il
+  ne l'est pas encore. Sur une sous-tâche, c'est
   bien elle qui est prise, pas sa tâche mère. Le texte caché de la description (invisible à l'écran : blanc sur blanc,
   taille nulle…), qui pourrait donner des ordres à l'IA, n'est pas copié, et le bouton le signale. La première fois, le
   navigateur demande d'ouvrir Odesk. Désactivé, le réglage n'apparaît pas et le lien `odesk://task` est ignoré. Linux

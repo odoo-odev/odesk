@@ -11321,19 +11321,22 @@ $("#bookmarkletInstall").onclick = () => {
 const BOOKMARKLET_SEEN = "odesk.bookmarkletSeen";
 /** A task copied with the browser button, offered once per click: in the open task wizard its id
  * fills the empty field, elsewhere a banner offers the ways to start that odev knows. */
-/** The empty fields of the draft filled from the copied task: its id, and its database, whose
- * field is shown but not checked: checking asks Odoo's support, which stays the user's click. */
+/** The empty fields of the draft filled from the copied task: its id, and its database, checked
+ * at once (with the task as the reason Odoo's support asks for) so the folder of its repository
+ * is picked before the user starts. */
 function fillFromTaskCopy(d) {
   if (!d || !taskCopy) return;
   const { task, db } = taskCopy;
   if (task && !d.taskId?.trim()) d.taskId = task;
-  if (db && hasHostedInfo() && !d.taskDbUrl?.trim()) {
+  const check = db && hasHostedInfo() && !d.taskDbUrl?.trim();
+  if (check) {
     d.taskDbUrl = db;
     d.taskUrlOpen = true;
     d.driveOpen = false;
     resetTaskDb(d);
   }
   renderWizard();
+  if (check && wiz.draft === d) checkTaskDbUrl();
 }
 function offerTaskCopy() {
   if (!state.bookmarkletOk) return;
