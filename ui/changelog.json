@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.47.3",
+    "date": "2026-12-22",
+    "items": [
+      {
+        "en": "Chat: Auto is now Claude's own auto mode, available to everyone. Claude goes ahead with what it judges safe, and when it is in doubt the question is shown to you: Odesk no longer accepts it in your place",
+        "fr": "Chat : Auto est désormais le vrai mode auto de Claude, disponible pour tous. Claude exécute ce qu'il juge sûr et, en cas de doute, la question vous est posée : Odesk ne l'accepte plus à votre place"
+      },
+      {
+        "en": "Chat: until you choose a mode, a new Claude conversation starts in the one set in your Claude settings",
+        "fr": "Chat : tant que vous n'avez pas choisi de mode, une nouvelle conversation Claude démarre dans celui de vos réglages Claude"
+      }
+    ]
+  },
+  {
     "version": "0.47.2",
     "date": "2026-12-22",
     "items": [
