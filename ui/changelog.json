@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.46.0",
+    "date": "2026-12-22",
+    "items": [
+      {
+        "en": "Google Drive: click a file changed both by you and on Google Drive to see the differences between the two versions, then keep yours, keep Google Drive's or keep both",
+        "fr": "Google Drive : un clic sur un fichier modifié à la fois par vous et sur Google Drive montre les différences entre les deux versions, puis garder la vôtre, celle de Google Drive ou les deux"
+      }
+    ]
+  },
+  {
     "version": "0.45.5",
     "date": "2026-12-22",
     "items": [
