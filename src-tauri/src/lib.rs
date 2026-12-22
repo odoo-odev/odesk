@@ -386,6 +386,8 @@ pub fn run() {
             instructions::save_folder_instructions,
             instructions::save_instruction_file,
             files::add_file,
+            files::file_in_place,
+            files::inline_image,
             files::list_workspace_files,
             files::read_file_preview,
             files::open_workspace_file,

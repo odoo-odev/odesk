@@ -1,8 +1,10 @@
-//! Files handed to a conversation: copied into its working folder, which the sandbox
-//! of `odev ai` already exposes, so the agent can open them with an `@` mention.
+//! Files handed to a conversation: mentioned (`@path`) where they are when the sandbox of
+//! `odev ai` exposes their folder, as the agents do themselves; else copied into its working
+//! folder, once the user agreed. A picture goes inside a chat's message.
 
 use serde::Serialize;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::UNIX_EPOCH;
@@ -57,6 +59,55 @@ fn same_content(a: &Path, b: &Path) -> bool {
         (Ok(x), Ok(y)) if x.len() == y.len() => fs::read(a).ok() == fs::read(b).ok(),
         _ => false,
     }
+}
+
+/// The real path of `src` when the agent can read it where it is: under one of `dirs`, the
+/// folders open in its sandbox. None when it cannot, or when an `@"path"` mention cannot hold
+/// the name (a quote, a line break: typed in a terminal, it would act as a key).
+#[tauri::command]
+pub fn file_in_place(src: String, dirs: Vec<String>) -> Result<Option<String>, String> {
+    let real = Path::new(&src).canonicalize().map_err(|e| e.to_string())?;
+    if !real.is_file() {
+        return Err(format!("{src} n'est pas un fichier"));
+    }
+    // Named under the folder as it was opened: that is its path in the sandbox, link or not.
+    let seen = dirs.iter().map(Path::new).find_map(|d| {
+        let below = real.strip_prefix(d.canonicalize().ok()?).ok()?;
+        d.is_absolute().then(|| d.join(below))
+    });
+    Ok(seen
+        .and_then(|p| p.to_str().map(str::to_string))
+        .filter(|p| !p.contains(|c: char| c == '"' || c.is_control())))
+}
+
+/// What the agents read inline; Claude's API refuses an image over 5 MB.
+const INLINE_IMAGE_MAX: u64 = 5 * 1024 * 1024;
+
+/// The type of a picture the agents read inline, from its first bytes (a name can lie).
+fn image_type(bytes: &[u8]) -> Option<&'static str> {
+    match bytes {
+        [0x89, b'P', b'N', b'G', ..] => Some("image/png"),
+        [0xff, 0xd8, 0xff, ..] => Some("image/jpeg"),
+        [b'G', b'I', b'F', b'8', ..] => Some("image/gif"),
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some("image/webp"),
+        _ => None,
+    }
+}
+
+/// The picture `src`, as a `data:` URL to send inside a message. None for any other file, or a
+/// picture too big for it: those are handed over as files.
+#[tauri::command]
+pub fn inline_image(src: String) -> Option<String> {
+    let meta = fs::metadata(&src).ok()?;
+    if !meta.is_file() || meta.len() > INLINE_IMAGE_MAX {
+        return None;
+    }
+    let mut file = fs::File::open(&src).ok()?;
+    let mut head = Vec::new();
+    file.by_ref().take(12).read_to_end(&mut head).ok()?;
+    let mime = image_type(&head)?;
+    file.read_to_end(&mut head).ok()?;
+    Some(format!("data:{mime};base64,{}", encode_base64(&head)))
 }
 
 /// Copy `src` into the folder `dir` and return the name it got there.
@@ -478,6 +529,65 @@ mod tests {
         assert_eq!(mime_and_kind("a.JPEG", false), ("image/jpeg", "image"));
         assert_eq!(mime_and_kind("Makefile", false).1, "other");
         assert_eq!(mime_and_kind("x", true).1, "folder");
+    }
+
+    #[test]
+    fn a_file_is_read_in_place_only_in_an_open_folder() {
+        let root = std::env::temp_dir().join(format!("odesk-inplace-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("open")).unwrap();
+        fs::create_dir_all(root.join("open-not")).unwrap();
+        let root = root.canonicalize().unwrap();
+        let text = |p: PathBuf| p.to_string_lossy().into_owned();
+        let of = |file: &str| {
+            file_in_place(
+                text(root.join(file)),
+                vec![text(root.join("open")), String::new()],
+            )
+        };
+        for f in ["open/my note.txt", "open/a\"b.txt", "open-not/x.txt"] {
+            fs::write(root.join(f), "x").unwrap();
+        }
+        let seen = text(root.join("open/my note.txt"));
+        assert_eq!(of("open/my note.txt").unwrap(), Some(seen));
+        assert_eq!(of("open/a\"b.txt").unwrap(), None);
+        assert_eq!(of("open-not/x.txt").unwrap(), None);
+        assert!(of("open/none.txt").is_err());
+        // A link leading out of the open folder: the sandbox has nothing at its end.
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(root.join("open-not/x.txt"), root.join("open/l")).unwrap();
+            assert_eq!(of("open/l").unwrap(), None);
+            // A folder opened through a link keeps the path it was opened by.
+            std::os::unix::fs::symlink(root.join("open"), root.join("via")).unwrap();
+            let via = file_in_place(
+                text(root.join("open/my note.txt")),
+                vec![text(root.join("via"))],
+            );
+            assert_eq!(via.unwrap(), Some(text(root.join("via/my note.txt"))));
+        }
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn only_a_real_picture_goes_inline() {
+        let dir = std::env::temp_dir().join(format!("odesk-inline-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let of = |name: &str, bytes: &[u8]| {
+            let p = dir.join(name);
+            fs::write(&p, bytes).unwrap();
+            inline_image(p.to_string_lossy().into_owned())
+        };
+        assert_eq!(
+            of("a.txt", b"\x89PNG\r\n\x1a\nrest of it").unwrap(),
+            format!(
+                "data:image/png;base64,{}",
+                encode_base64(b"\x89PNG\r\n\x1a\nrest of it")
+            )
+        );
+        assert_eq!(of("secret.png", b"not a picture at all"), None);
+        assert_eq!(of("short.png", b""), None);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

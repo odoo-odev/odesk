@@ -399,9 +399,13 @@ const I18N = {
     "wiz.files_note": "Attached documents, read them: {files}.",
     "wiz.files_failed": "{n} document(s) could not be copied: the conversation starts without them.",
     "head.addfile": "File",
-    "head.addfile_tip":
-      "Copy a file into the conversation's folder and mention it in the prompt (or drop it on the terminal)",
-    "file.added": "{n} file(s) copied to {dir}, mentioned in the prompt",
+    "head.addfile_tip": "Give a file to the AI: it is mentioned in the prompt (or drop it on the conversation)",
+    "file.added": "{n} file(s) copied to {dir}",
+    "file.copy_title": "The AI cannot see this file",
+    "file.copy_text": "{files}: not in a folder open to this conversation. Copy it to {dir} so the AI can read it?",
+    "file.copy_note":
+      "Your file stays where it is. To let the AI read it there instead, add its folder in the Files panel.",
+    "file.copy_ok": "Copy",
     "file.no_dir": "This conversation's folder is not known yet: start it first.",
     "file.not_running": "Start the conversation to add a file to its prompt.",
     "head.relaunch": "↻ Restart",
@@ -1178,7 +1182,7 @@ const I18N = {
     "chat.image_type": "Only PNG, JPEG, GIF or WebP pictures can be added to a message.",
     "chat.image_big": "This picture is over 5 MB: make it smaller, or add it as a file.",
     "chat.image_remove": "Remove this picture",
-    "chat.file_remove": "Don't send this file (it stays in the folder)",
+    "chat.file_remove": "Don't send this file (it stays where it is)",
     "chat.resumed": "Conversation resumed",
     "chat.elsewhere": "Open in another window: shown here as it goes. Write there, or continue here once it is closed.",
     "chat.elsewhere_closed": "Closed in the other window.",
@@ -2191,9 +2195,14 @@ const I18N = {
     "wiz.files_note": "Documents joints, lis-les : {files}.",
     "wiz.files_failed": "{n} document(s) n'ont pas pu être copiés : la conversation démarre sans eux.",
     "head.addfile": "Fichier",
-    "head.addfile_tip":
-      "Copier un fichier dans le dossier de la conversation et le citer dans le prompt (ou le déposer sur le terminal)",
-    "file.added": "{n} fichier(s) copié(s) dans {dir}, cité(s) dans le prompt",
+    "head.addfile_tip": "Donner un fichier à l'IA : il est cité dans le prompt (ou le glisser sur la conversation)",
+    "file.added": "{n} fichier(s) copié(s) dans {dir}",
+    "file.copy_title": "L'IA ne voit pas ce fichier",
+    "file.copy_text":
+      "{files} : hors des dossiers ouverts à cette conversation. Le copier dans {dir} pour que l'IA puisse le lire ?",
+    "file.copy_note":
+      "Votre fichier reste où il est. Pour que l'IA le lise sur place, ajoutez plutôt son dossier dans le panneau Fichiers.",
+    "file.copy_ok": "Copier",
     "file.no_dir": "Le dossier de cette conversation n'est pas encore connu : lancez-la d'abord.",
     "file.not_running": "Lancez la conversation pour ajouter un fichier à son prompt.",
     "head.relaunch": "↻ Relancer",
@@ -2985,7 +2994,7 @@ const I18N = {
     "chat.image_type": "Seules les images PNG, JPEG, GIF ou WebP peuvent être ajoutées à un message.",
     "chat.image_big": "Cette image dépasse 5 Mo : réduisez-la, ou ajoutez-la comme fichier.",
     "chat.image_remove": "Retirer cette image",
-    "chat.file_remove": "Ne pas envoyer ce fichier (il reste dans le dossier)",
+    "chat.file_remove": "Ne pas envoyer ce fichier (il reste où il est)",
     "chat.resumed": "Conversation reprise",
     "chat.elsewhere":
       "Ouverte dans une autre fenêtre : suivie ici au fil de l'eau. Écrivez là-bas, ou continuez ici une fois qu'elle y est fermée.",

@@ -3801,6 +3801,7 @@ async function spawnPrepared(key, cur, t) {
   const extra = cur.session ? projectDirsFor(cwd).filter((d) => !cur.draft.dirs.includes(d)) : [];
   const dirs = extra.length ? [...cur.draft.dirs, ...(await safeDirs(extra))] : cur.draft.dirs;
   const run = { ...cur, draft: { ...cur.draft, dirs, yolo } };
+  t.agentDirs = dirs; // what its sandbox shows besides the conversation's folder (handPaths)
   // Where a pasted image reaches the agent, which cannot read the clipboard (see clip.rs).
   run.clipDir = t.clipDir = await invoke("clip_folder", { key: safeKey(key) }).catch(() => null);
   const scannedDirs = await prepareScan(key, cur, run, t, [cwd, ...dirs]);
@@ -4770,7 +4771,7 @@ function chatComposer(c) {
   c.queueBox = el("div", "cv-queue");
   c.queued = [];
   c.images = [];
-  c.files = []; // names of the files copied into the conversation's folder for the next message
+  c.files = []; // files the next message mentions: paths, relative to the conversation's folder
   c.thumbs = el("div", "cv-thumbs");
   box.append(c.approvals, c.queueBox, c.thumbs, input, row);
   box.onsubmit = (e) => {
@@ -5265,7 +5266,7 @@ function chatTrySlash(c, text, images, files) {
   }
   return false;
 }
-/** 📎: files of the computer, copied into the conversation's folder as a paste does. */
+/** 📎: files of the computer, handed over as a paste does. */
 async function chatPickFiles(c) {
   const picked = await dialog.open({ multiple: true, directory: false }).catch(() => null);
   const paths = (Array.isArray(picked) ? picked : picked ? [picked] : []).map((p) => p?.path || p);
@@ -5495,22 +5496,11 @@ function chatType(c, text) {
   i.setRangeText(text, i.selectionStart, i.selectionEnd, "end");
   chatGrow(i);
 }
-/** Files copied in the file manager come as their paths: copied into the conversation's folder
- * (the agent sees no other), shown as chips. A path that is no file stays text. */
+/** Files copied in the file manager come as their paths, handed to the agent (handPaths). A path
+ * that is no file, or whose copy is declined, stays text. */
 async function chatPasteFiles(c, paths, text) {
-  const dir = await conversationDir();
-  if (!dir) toast(T("file.no_dir"), true);
-  const names = [];
-  for (const src of dir ? paths : []) {
-    const name = await invoke("add_file", { src, dir }).catch((error) => {
-      toast(T("chat.paste_failed", { file: baseName(src), error }), true);
-      return null;
-    });
-    if (name) names.push(name);
-  }
-  if (!names.length) return chatType(c, text);
-  chatAttach(c, names);
-  if (filesDockOpen()) refreshFilesPanel();
+  const { given } = await handPaths(paths, c);
+  if (!given) chatType(c, text);
 }
 /** Paths of copied files: file:// URIs, absolute paths (spaces allowed), one per line, or GNOME's
  * "copy" list; else none. */
@@ -5539,7 +5529,7 @@ document.addEventListener(
   },
   true,
 );
-/** Files added to the conversation's folder, shown in the box until the message goes. */
+/** Files the next message mentions, shown in the box until it goes. */
 function chatAttach(c, names) {
   for (const n of names) if (!c.files.includes(n)) c.files.push(n);
   chatThumbs(c);
@@ -5550,15 +5540,19 @@ function chatAddImage(c, file) {
   if (file.size > CHAT_IMAGE_MAX) return toast(T("chat.image_big"), true);
   const reader = new FileReader();
   reader.onload = () => {
-    const url = String(reader.result);
-    c.images.push({ type: file.type, url, data: url.slice(url.indexOf(",") + 1) });
-    chatThumbs(c);
+    chatImageUrl(c, String(reader.result));
   };
   reader.readAsDataURL(file);
 }
+/** A picture (`data:` URL) joins the next message. */
+function chatImageUrl(c, url) {
+  c.images.push({ type: url.slice(5, url.indexOf(";")), url, data: url.slice(url.indexOf(",") + 1) });
+  chatThumbs(c);
+}
 function chatThumbs(c) {
   const chips = c.files.map((name, i) => {
-    const chip = el("span", "cv-file", `📄 ${name}`);
+    const chip = el("span", "cv-file", `📄 ${baseName(name)}`);
+    chip.title = name;
     const x = el("button", "cv-file-x", "×");
     x.type = "button";
     x.title = T("chat.file_remove");
@@ -5693,10 +5687,10 @@ function chatUser(c, text, images = [], files = []) {
   const me = el("div", "cv-me", text);
   if (files.length) {
     const row = el("div", "cv-me-files");
-    for (const name of files) row.append(el("span", "cv-file", `📄 ${name}`));
+    for (const name of files) row.append(el("span", "cv-file", `📄 ${baseName(name)}`));
     me.append(row);
-    // The agent reads them from the conversation's folder, by their @ mention.
-    text = [text, files.map((n) => `@${n}`).join(" ")].filter(Boolean).join("\n\n");
+    // The agent reads them where they are, by their @ mention.
+    text = [text, files.map(fileMention).join(" ")].filter(Boolean).join("\n\n");
   }
   if (images.length) {
     const pics = el("div", "cv-me-pics");
@@ -11238,33 +11232,73 @@ async function conversationDir() {
   if (!chk) return cwd || null;
   return chk.risky ? chk.playground : chk.resolved || cwd;
 }
-/** Copy `paths` into the conversation's folder and type their @ mentions in its prompt. */
+/** A file as the agents mention it: `@name`, or `@"path"` when it has a space or the like. */
+const fileMention = (ref) => (/^[\p{L}\p{N}._\-+/]+$/u.test(ref) ? `@${ref}` : `@"${ref}"`);
+/** Hand files of the computer to the open conversation, as its agent does by itself: a picture
+ * inside the message (chat), any other file mentioned where it is. The sandbox shows only the
+ * conversation's folders: a file elsewhere is copied into the first one, if the user agrees. */
+async function handPaths(paths, chat) {
+  const t = chat?.t || state.terms.get(state.current?.key);
+  const live = chat && (await invoke("chat_cwd", { id: chat.id }).catch(() => null));
+  const dir = live || (await conversationDir());
+  const dirs = [dir, ...(t?.agentDirs || [])].filter(Boolean);
+  const refs = [];
+  const away = [];
+  let images = 0;
+  for (const src of paths) {
+    const url = chat?.proto.images(chat) && (await invoke("inline_image", { src }).catch(() => null));
+    if (url) {
+      chatImageUrl(chat, url);
+      images++;
+      continue;
+    }
+    const ref = await invoke("file_in_place", { src, dirs }).catch((e) => handFailed(src, e));
+    if (ref) refs.push(ref);
+    else if (ref === null) away.push(src);
+  }
+  if (away.length) refs.push(...(await copyAway(away, dir)));
+  // As short as it can be: relative to the folder the agent works in.
+  const names = refs.map((r) => (dir && r.startsWith(`${dir}/`) ? r.slice(dir.length + 1) : r));
+  if (chat && names.length) chatAttach(chat, names);
+  return { names, given: names.length + images };
+}
+function handFailed(src, error) {
+  toast(T("chat.paste_failed", { file: baseName(src), error }), true);
+}
+/** Files the sandbox does not show, copied into `dir` if the user agrees: their new paths. */
+async function copyAway(paths, dir) {
+  if (!dir) toast(T("file.no_dir"), true);
+  if (!dir || !(await askCopy(paths, dir))) return [];
+  const refs = [];
+  for (const src of paths) {
+    const name = await invoke("add_file", { src, dir }).catch((e) => handFailed(src, e));
+    if (name) refs.push(`${dir}/${name}`);
+  }
+  if (filesDockOpen()) refreshFilesPanel();
+  return refs;
+}
+const askCopy = (paths, dir) =>
+  askUser(T("file.copy_text", { files: paths.map(baseName).join(", "), dir: shortPath(dir) }), {
+    title: T("file.copy_title"),
+    ok: T("file.copy_ok"),
+    cancel: T("confirm.cancel"),
+    note: T("file.copy_note"),
+  });
+/** Files dropped, or picked with the File button: to the open chat's message, or mentioned in the
+ * terminal's prompt. */
 async function addFiles(paths) {
   const cur = state.current;
   if (!cur || cur.task || !paths?.length) return;
   const t = state.terms.get(cur.key);
   if (!t?.alive) return toast(T("file.not_running"), true);
-  const dir = await conversationDir();
-  if (!dir) return toast(T("file.no_dir"), true);
-  const names = [];
-  for (const src of paths) {
-    try {
-      names.push(await invoke("add_file", { src, dir }));
-    } catch (e) {
-      toastError(e);
-    }
-  }
+  const chat = chats.get(cur.key);
+  if (chat && !chat.ended) return handPaths(paths, chat);
+  const { names } = await handPaths(paths);
   if (!names.length) return;
   // No Enter: the mention lands in the prompt being typed, for the user to finish the request.
-  const data = names.map((n) => `@${n} `).join("");
-  const chat = chats.get(cur.key);
-  if (chat && !chat.ended) chatAttach(chat, names);
-  else {
-    invoke("pty_write", { id: safeKey(t.respawnKey || cur.key), data }).catch(() => {});
-    t.term.focus();
-  }
-  if (filesDockOpen()) refreshFilesPanel();
-  toast(T("file.added", { n: names.length, dir: shortPath(dir) }));
+  const data = names.map((n) => `${fileMention(n)} `).join("");
+  invoke("pty_write", { id: safeKey(t.respawnKey || cur.key), data }).catch(() => {});
+  t.term.focus();
 }
 $("#addFileBtn").onclick = async () => {
   const picked = await dialog.open({ multiple: true, directory: false }).catch(() => null);

@@ -96,9 +96,10 @@ connaît `--structured`.
 **Écrire**
 
 - **Échap** arrête la réponse en cours, comme dans Claude ou ChatGPT.
-- Une image collée part avec le message ; un fichier collé (copié dans le gestionnaire de fichiers) ou glissé est
-  copié dans le dossier de la conversation et attend en pastille jusqu'à l'envoi. Le trombone ajoute un fichier ou
-  une image.
+- Une image collée, glissée ou ajoutée avec le trombone part dans le message, sans créer de fichier (PNG, JPEG, GIF ou
+  WebP, 5 Mo au plus). Un autre fichier est cité là où il est, sans copie, et attend en pastille jusqu'à l'envoi. S'il
+  est hors des dossiers ouverts à la conversation, l'IA ne peut pas le voir : Odesk propose alors de le copier dans le
+  dossier de la conversation.
 - `/` ouvre le menu des commandes : celles d'Odesk (`/usage` en carte au-dessus du champ), et les commandes et skills
   annoncés par l'agent. Les réponses d'info s'affichent dans une carte fermable, sans encombrer le fil ; `/context` et
   `/usage` répondent tout de suite, même pendant que l'assistant travaille.
