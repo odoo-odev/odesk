@@ -10,6 +10,7 @@ mod guard;
 pub mod hooks;
 mod info;
 mod jail;
+pub(crate) mod marks;
 mod nested;
 mod odoo;
 mod porcelain;
@@ -143,13 +144,18 @@ fn root_of(path: &str) -> Result<PathBuf, String> {
 }
 
 fn read_status(root: &Path) -> Result<Parsed, String> {
-    let args = [
+    status_with(root, &[])
+}
+
+fn status_with(root: &Path, extra: &[&str]) -> Result<Parsed, String> {
+    let mut args = vec![
         "status",
         "--porcelain=v2",
         "--branch",
         "-z",
         "--untracked-files=normal",
     ];
+    args.extend_from_slice(extra);
     let out = git(root, &args, &Opts::read());
     if !out.ok() {
         return Err(out.error());

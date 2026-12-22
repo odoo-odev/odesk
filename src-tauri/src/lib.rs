@@ -19,6 +19,7 @@ mod gdrive;
 mod git;
 mod github;
 mod instructions;
+mod marks;
 mod mcp;
 mod netguard;
 mod odev;
@@ -393,6 +394,7 @@ pub fn run() {
             files::read_file_preview,
             files::open_workspace_file,
             files::delete_workspace_file,
+            marks::folder_marks,
             gdrive::gdrive_status,
             gdrive::gdrive_connect,
             gdrive::gdrive_list_folders,

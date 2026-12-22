@@ -3120,6 +3120,7 @@ function showCurrent() {
   // the commit message being typed is kept).
   if (dockOpen()) gitp.conv && gitp.root === (curCwd() || null) ? gitRefresh() : openGitPanel();
   if (filesDockOpen()) refreshFilesPanel();
+  else refreshFileMarks();
   updateGitButton();
   updateFilesButton();
   updateStatus();
@@ -9728,6 +9729,8 @@ const filesp = {
   syncing: false,
   seq: 0,
   poll: 0,
+  markSeq: 0,
+  markRoots: [], // the folders whose Drive changes the Folder button tells
 };
 const fileKey = (root, rel) => `${root}\0${rel || ""}`;
 const filesDockOpen = () => !$("#filesPanel").hidden;
@@ -9774,7 +9777,122 @@ function updateFilesButton() {
   count.textContent = String(n);
   // Plain while the conversation has its own folder only: nothing to look at.
   count.classList.toggle("soft", n < 2);
+  showDriveDue();
 }
+/* The marks of the files: not sent, new, newer online… (marks.rs), read folder by folder. Drive
+   itself is only asked now and then: when the folder is first shown, on Refresh, every 5 min. */
+const MARKS_MS = 10 * 1000;
+const MARKS_CLOSED_MS = 60 * 1000;
+const DRIVE_LOOK_MS = 5 * 60 * 1000;
+const fileMarks = new Map(); // folder -> { data, sig, own, whole, up, at, lookedAt, git, busy, again }
+const MARK_RANK = { ignored: 0, new: 1, changed: 2, online: 3, clash: 4 };
+const MARK_GLYPH = { new: "+", changed: "●", online: "↓", clash: "!", sent: "✓" };
+const parentsOf = (path) => {
+  const parts = path.split("/").slice(0, -1);
+  return ["", ...parts.map((_, i) => parts.slice(0, i + 1).join("/"))];
+};
+/** `marks` (path -> mark) ready to look up: a file's own, a whole folder's, the main one inside a folder. */
+function indexMarks(marks) {
+  const own = new Map();
+  const whole = new Map();
+  const up = new Map();
+  for (const [key, mark] of Object.entries(marks)) {
+    const path = key.replace(/\/$/, "");
+    own.set(path, mark);
+    if (!key || key.endsWith("/")) whole.set(path, mark);
+    if (mark === "ignored" || !key) continue;
+    for (const p of parentsOf(path)) if (!(MARK_RANK[up.get(p)] >= MARK_RANK[mark])) up.set(p, mark);
+  }
+  return { own, whole, up };
+}
+/** The mark of `rel` ("" for the folder itself) in the conversation's folder `root`, if any. */
+function fileMarkOf(root, rel, isDir) {
+  const m = fileMarks.get(root);
+  if (!m?.data) return "";
+  const found = (isDir && m.up.get(rel)) || m.own.get(rel);
+  if (found) return found;
+  if (!rel) return m.data.allSent ? "sent" : "";
+  const above = parentsOf(rel).find((p) => m.whole.has(p));
+  return above === undefined ? "" : m.whole.get(above);
+}
+function addFileMark(li, main, mark, isDir) {
+  const e = el("span", "file-mark", MARK_GLYPH[mark] || "");
+  main.append(e); // even without a mark: the sizes stay aligned
+  if (!mark) return;
+  li.classList.add(`mark-${mark}`);
+  e.title = T(isDir && mark !== "ignored" ? `files.mark_dir_${mark}` : `files.mark_${mark}`);
+  e.role = "img";
+  e.setAttribute("aria-label", e.title);
+}
+async function loadFileMarks(root, withGit, online) {
+  const m = fileMarks.get(root) || { at: 0, lookedAt: 0 };
+  fileMarks.set(root, m);
+  if (m.busy) {
+    m.again = { withGit: withGit || m.again?.withGit, online: online || m.again?.online };
+    return;
+  }
+  m.busy = true;
+  if (online) m.lookedAt = Date.now();
+  const data = await invoke("folder_marks", { dir: root, withGit, online }).catch(() => null);
+  Object.assign(m, { busy: false, at: Date.now(), git: withGit });
+  const again = m.again;
+  m.again = null;
+  if (again) return loadFileMarks(root, again.withGit, again.online);
+  const sig = JSON.stringify(data);
+  if (sig === m.sig) return;
+  Object.assign(m, { sig, data }, indexMarks(data?.marks || {}));
+  if (filesDockOpen()) renderFilesTree();
+  showDriveState();
+}
+/** Read again the marks grown old; `force`: all of them, Drive included. Git's only while the panel shows them. */
+async function refreshFileMarks(force = false) {
+  const seq = ++filesp.markSeq;
+  const { roots } = await filesRoots();
+  if (seq !== filesp.markSeq) return;
+  filesp.markRoots = roots;
+  showDriveDue();
+  if (filesp.syncing) return;
+  const open = filesDockOpen();
+  const now = Date.now();
+  for (const root of roots) {
+    const m = fileMarks.get(root);
+    const old = !m || now - m.at > (open ? MARKS_MS : MARKS_CLOSED_MS) || (open && !m.git);
+    const look = force || !m || now - m.lookedAt > DRIVE_LOOK_MS;
+    if (old || look) loadFileMarks(root, open, look);
+  }
+}
+const drivePending = (root) => fileMarks.get(root)?.data?.drive || null;
+const driveDue = (p) => (p ? p.toSend + p.toGet + p.clashes : 0);
+/** What a Sync would do, in a few words: "↑ 2 to send · ↓ 1 to get". */
+function driveDueText(p) {
+  const parts = [
+    p.toSend && tn("drive.to_send", p.toSend),
+    p.toGet && tn("drive.to_get", p.toGet),
+    p.clashes && tn("drive.clash_count", p.clashes),
+  ];
+  return parts.filter(Boolean).join(" · ");
+}
+/** The dot of the Folder button: a linked folder waits for a Sync, even with the panel closed. */
+function showDriveDue() {
+  const due = filesp.markRoots.filter((r) => driveDue(drivePending(r)));
+  const dot = $("#filesDue");
+  dot.hidden = !due.length;
+  const lines = due.map((r) => `${baseName(r)}: ${driveDueText(drivePending(r))}`);
+  dot.title = due.length ? `${T("drive.due_tip")}\n${lines.join("\n")}` : "";
+  dot.setAttribute("aria-label", dot.title);
+}
+function showDriveState() {
+  showDriveDue();
+  if (filesp.syncing) return;
+  const p = drivePending(filesp.dir);
+  const meta = $("#filesDriveMeta");
+  meta.textContent = driveMeta(filesp.link);
+  meta.title = driveMetaTip(filesp.link, p);
+  meta.classList.toggle("due", driveDue(p) > 0);
+  // Stands out while there is something to do, or while nobody knows.
+  $("#filesDriveSync").classList.toggle("primary", !p || !p.checked || !!p.error || driveDue(p) > 0);
+}
+setInterval(() => !document.hidden && !filesDockOpen() && refreshFileMarks(), MARKS_CLOSED_MS);
 function setFilesDock(open) {
   if (open && dockOpen()) setDock(false);
   if (open && agentsOpen()) setAgentsDock(false);
@@ -10154,6 +10272,7 @@ function fileRowEl(item, depth) {
     main.title = T(`drive.clash_${clashOf.kind}`);
     meta.replaceChildren(el("span", "drive-clash-badge", T(`drive.clash_badge_${clashOf.kind}`)));
   }
+  addFileMark(li, main, fileMarkOf(item.root, item.relPath, item.isDir), item.isDir);
   if (item.isDir) {
     main.setAttribute("aria-expanded", String(isOpen));
     li.classList.toggle("sel", filesp.dir === item.root && filesp.sub === item.relPath);
@@ -10192,6 +10311,7 @@ function fileRootRowEl(root) {
     el("span", "file-name", baseName(root)),
     el("span", "file-meta", root === filesp.main ? T("files.own") : shortPath(root)),
   );
+  addFileMark(li, main, fileMarkOf(root, "", true), true);
   main.onclick = () => toggleFilesFolder(root, "");
   li.oncontextmenu = (e) => {
     e.preventDefault();
@@ -10302,6 +10422,7 @@ async function refreshFilesPanel() {
   syncFilesRoot(main, roots);
   refreshFilesDriveBar(filesp.dir);
   updateFilesButton();
+  refreshFileMarks();
   const seq = ++filesp.seq;
   const keys = [...filesp.open];
   const lists = await Promise.all(
@@ -10322,7 +10443,10 @@ async function refreshFilesPanel() {
 }
 $("#filesBtn").onclick = () => setFilesDock(!filesDockOpen());
 $("#filesClose").onclick = () => setFilesDock(false);
-$("#filesRefresh").onclick = () => refreshFilesPanel();
+$("#filesRefresh").onclick = () => {
+  refreshFilesPanel();
+  refreshFileMarks(true);
+};
 $("#filesPreviewClose").onclick = () => closeFilePreview();
 $("#filesHidden").onclick = () => {
   filesp.showHidden = !filesp.showHidden;
@@ -10626,7 +10750,7 @@ async function refreshFilesDriveBar(dir) {
 function showDriveLink(link) {
   filesp.link = link;
   $("#filesDriveBar").hidden = !link;
-  if (!filesp.syncing) $("#filesDriveMeta").textContent = driveMeta(link);
+  showDriveState();
   const clashes = JSON.stringify(link?.conflicts || {});
   if (clashes !== filesp.clashes) {
     filesp.clashes = clashes;
@@ -10635,9 +10759,20 @@ function showDriveLink(link) {
 }
 function driveMeta(link) {
   if (!link) return "";
-  const n = Object.keys(link.conflicts || {}).length;
-  const when = link.lastSync ? rel(link.lastSync) : "";
-  return n ? `${when} · ${tn("drive.clash_count", n)}` : when;
+  const p = drivePending(filesp.dir);
+  if (driveDue(p)) return driveDueText(p);
+  if (p?.error) return T("drive.look_failed");
+  if (p?.checked) return T("drive.level", { when: rel(p.checked) });
+  return link.lastSync ? T("drive.last_sync", { when: rel(link.lastSync) }) : "";
+}
+function driveMetaTip(link, p) {
+  if (!link) return "";
+  const lines = [
+    link.lastSync && T("drive.last_sync", { when: rel(link.lastSync) }),
+    p?.checked && T("drive.looked", { when: rel(p.checked) }),
+    p?.error && `${T("drive.look_failed")} (${p.error})`,
+  ];
+  return lines.filter(Boolean).join("\n");
 }
 /** For a file of the linked folder edited on both sides ("mine") or Drive's version saved
  * beside it ("theirs"): which one, and the path of the file in conflict. */
@@ -10711,18 +10846,21 @@ function driveSyncSummary(res) {
  * edited on both sides never stops it: the local copy stays, Drive's is saved beside it. */
 async function runFilesDriveSync(mode) {
   if (!filesp.dir || !filesp.link || filesp.syncing) return;
+  const dir = filesp.dir;
   filesp.syncing = true;
   $("#filesDriveMeta").textContent = T("drive.syncing");
   try {
-    const res = await invoke("gdrive_sync", { dir: filesp.dir, mode, label: T("drive.copy_label") });
+    const res = await invoke("gdrive_sync", { dir, mode, label: T("drive.copy_label") });
     filesp.syncing = false;
+    // What the Sync just saw on Drive is known already: no need to ask again.
+    await loadFileMarks(dir, true, false);
     showDriveLink(res.link);
     refreshFilesPanel();
     toast(driveSyncSummary(res));
   } catch (e) {
     filesp.syncing = false;
     toast(String(e), true);
-    $("#filesDriveMeta").textContent = driveMeta(filesp.link);
+    showDriveState();
   }
 }
 $("#filesDriveSync").onclick = () => runFilesDriveSync("sync");

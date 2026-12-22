@@ -6792,6 +6792,43 @@ body.resizing-v .bp-body {
   color: var(--muted);
   flex: none;
 }
+/* Sent or not, newer online…: a glyph and a colour, in a column of their own. */
+.file-mark {
+  flex: none;
+  width: 14px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--muted);
+}
+.mark-new .file-mark,
+.mark-sent .file-mark {
+  color: var(--ok);
+}
+.mark-changed .file-mark {
+  color: var(--warn);
+}
+.mark-online .file-mark {
+  color: #0090ff;
+  font-size: 15px;
+}
+.mark-clash .file-mark {
+  color: var(--danger);
+}
+.mark-ignored .file-name,
+.mark-ignored .ftype {
+  opacity: 0.5;
+}
+.due-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+.due-dot[hidden] {
+  display: none;
+}
 /* Settling a file edited both here and on Google Drive. */
 .clash-box {
   width: min(900px, 94vw);
@@ -6909,7 +6946,15 @@ p.hint.dirs-warn {
   min-width: 0;
   font-size: 11.5px;
 }
+#filesDriveMeta {
+  min-width: 0;
+}
+#filesDriveMeta.due {
+  color: var(--warn);
+  font-weight: 600;
+}
 .files-drive-badge {
+  flex: none;
   font-weight: 600;
   color: var(--accent);
 }

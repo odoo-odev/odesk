@@ -198,9 +198,26 @@ Le dossier d'une conversation (un par client ou sujet) regroupe ses fichiers, se
 - un clic ouvre : les images dans Odesk, les autres fichiers dans leur application habituelle, sauf ceux qui
   pourraient lancer un programme (script, raccourci, installeur, page web), montrés dans leur dossier.
 
+Une petite marque dit où en est chaque fichier, avec git comme avec Google Drive (un dossier prend la plus importante
+de ce qu'il contient ; l'info-bulle l'explique) :
+
+| Marque       | Sens                                                                          |
+| ------------ | ----------------------------------------------------------------------------- |
+| **+** vert   | nouveau, pas encore envoyé                                                    |
+| **●** orange | modifié ici, pas encore envoyé (avec git : pas encore poussé)                 |
+| **↓** bleu   | modifié sur Google Drive, à récupérer                                         |
+| **!** rouge  | modifié des deux côtés                                                        |
+| nom grisé    | jamais envoyé (ignoré par git, ou exclu de la synchro : mots de passe, clés…) |
+| **✓**        | sur le dossier du haut : tout est envoyé                                      |
+
 **Google Drive** : un dossier peut être lié à un dossier Drive (en collant son lien ou en parcourant Mon Drive / Drives
 partagés / Partagés avec moi) et synchronisé depuis le panneau Fichiers : **⇄ Synchro**, ou dans le menu ⋮ à côté
 seulement récupérer / seulement envoyer. Il faut `rclone`, réglable dans Réglages → Interface.
+
+Pour ne pas oublier de synchroniser, la barre Google Drive du panneau dit ce qui attend (« ↑ 2 à envoyer · ↓ 1 à
+récupérer ») ou « À jour », et un point orange apparaît sur le bouton **Dossier**, même panneau fermé. Odesk regarde
+pour cela le dossier Drive lié à l'ouverture de la conversation, puis toutes les 5 minutes, et avec **Actualiser** ;
+rien n'est envoyé ni récupéré sans votre clic.
 
 La synchro ne bloque jamais et n'écrase le travail de personne, même à plusieurs sur un même Drive partagé :
 

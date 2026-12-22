@@ -26,6 +26,8 @@ pub(super) struct Parsed {
     pub(super) ahead: u32,
     pub(super) behind: u32,
     pub(super) files: Vec<GitFile>,
+    /// Left out by git, only listed with `--ignored`; a whole folder ends with `/`.
+    pub(super) ignored: Vec<String>,
 }
 
 impl Parsed {
@@ -116,9 +118,12 @@ pub(super) fn parse(raw: &[u8]) -> Parsed {
     let mut records = text.split('\0').filter(|r| !r.is_empty());
     let mut parsed = Parsed::default();
     while let Some(record) = records.next() {
-        match record.strip_prefix("# ") {
-            Some(header) => parsed.header(header),
-            None => parsed.files.extend(entry(record, &mut records)),
+        if let Some(header) = record.strip_prefix("# ") {
+            parsed.header(header);
+        } else if let Some(path) = record.strip_prefix("! ") {
+            parsed.ignored.push(path.to_string());
+        } else {
+            parsed.files.extend(entry(record, &mut records));
         }
     }
     parsed
@@ -210,5 +215,6 @@ mod tests {
     fn ignores_malformed_records() {
         let p = parse(b"1 M. too short\0! ignored.log\0garbage\0");
         assert!(p.files.is_empty());
+        assert_eq!(p.ignored, ["ignored.log"]);
     }
 }

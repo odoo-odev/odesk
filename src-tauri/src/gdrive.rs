@@ -5,6 +5,8 @@
 //! to a Google Drive folder in `~/.config/odev-desk/drive-links.json` and runs explicit Pull /
 //! Push / Sync commands on the host.
 
+pub(crate) mod check;
+
 use crate::config::{desk_dir, write_private};
 use crate::workdir;
 use serde::{Deserialize, Serialize};
@@ -13,7 +15,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 const SYNC_EXCLUDES: &[&str] = &[
     ".git/**",
@@ -850,7 +852,9 @@ fn sync_now(
         .filter(|p| !link.conflicts.contains_key(*p))
         .count();
     carry_out(&mut link, root, &plan, &remote, label)?;
+    let at = Instant::now();
     let (local, remote) = listings(&link, dir)?;
+    check::remember(dir, &link, at, &remote);
     let keep: BTreeSet<String> = plan
         .left
         .iter()
@@ -871,14 +875,17 @@ fn sync_now(
     })
 }
 
-fn linked(dir: String) -> Result<(String, DriveLink), String> {
+/// The real path of `dir` and its link to Drive, if it has one.
+fn link_of(dir: String) -> Option<(String, DriveLink)> {
     let canonical = fs::canonicalize(&dir)
         .map(|p| p.display().to_string())
         .unwrap_or(dir);
-    let link = load_links()
-        .remove(&canonical)
-        .ok_or("This workspace is not linked to Google Drive.")?;
-    Ok((canonical, link))
+    let link = load_links().remove(&canonical)?;
+    Some((canonical, link))
+}
+
+fn linked(dir: String) -> Result<(String, DriveLink), String> {
+    link_of(dir).ok_or_else(|| "This workspace is not linked to Google Drive.".into())
 }
 
 /// A file small enough to show, holding text.
