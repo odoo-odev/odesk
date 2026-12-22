@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.45.3",
+    "date": "2026-12-22",
+    "items": [
+      {
+        "en": "Chat: a new conversation starts in the mode you chose last, or in Auto-edit the first time, whatever odev version you have",
+        "fr": "Chat : une nouvelle conversation démarre dans le dernier mode choisi, ou en Édition auto la première fois, quelle que soit la version d'odev"
+      }
+    ]
+  },
+  {
     "version": "0.45.2",
     "date": "2026-12-22",
     "items": [
