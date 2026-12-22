@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.45.2",
+    "date": "2026-12-22",
+    "items": [
+      {
+        "en": "Chat: the mode you choose (Ask, Auto-edit, Plan, Auto) is kept for your next conversations",
+        "fr": "Chat : le mode choisi (Demander, Édition auto, Plan, Auto) est conservé pour les conversations suivantes"
+      },
+      {
+        "en": "Chat: the sites visited and the access questions of a conversation no longer show in another one open in the same folder",
+        "fr": "Chat : les sites visités et les demandes d'accès d'une conversation n'apparaissent plus dans une autre ouverte dans le même dossier"
+      }
+    ]
+  },
+  {
     "version": "0.45.1",
     "date": "2026-12-22",
     "items": [
