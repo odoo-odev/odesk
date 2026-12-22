@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.50.3",
+    "date": "2026-12-22",
+    "items": [
+      {
+        "en": "Searching the conversations finds more: type your words in any order, with or without accents",
+        "fr": "La recherche dans les conversations trouve plus de résultats : tapez vos mots dans n'importe quel ordre, avec ou sans accents"
+      },
+      {
+        "en": "The palette (Ctrl+P) also searches what was said in your Claude conversations, and shows the passage it found",
+        "fr": "La palette (Ctrl+P) cherche aussi dans ce qui a été dit dans vos conversations Claude, et montre le passage trouvé"
+      }
+    ]
+  },
+  {
     "version": "0.50.2",
     "date": "2026-12-22",
     "items": [
