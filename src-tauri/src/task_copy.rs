@@ -10,7 +10,6 @@
 //! client's database when the task names one, and the task's title, shown so the user sees which
 //! task they copied. The database only fills a field the user checks.
 
-use crate::system::CLIP_TIMEOUT;
 use serde::Serialize;
 
 const ODOO_MARK: &[u8] = b"vnd.odoo.odoo-editor";
@@ -115,7 +114,7 @@ fn flavour(app: &tauri::AppHandle, mime: &'static str) -> Option<Vec<u8>> {
         });
     })
     .ok()?;
-    rx.recv_timeout(CLIP_TIMEOUT)
+    rx.recv_timeout(crate::system::CLIP_TIMEOUT)
         .ok()
         .filter(|raw| !raw.is_empty())
 }
