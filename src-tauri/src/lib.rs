@@ -394,6 +394,8 @@ pub fn run() {
             gdrive::gdrive_get_link,
             gdrive::gdrive_unlink,
             gdrive::gdrive_sync,
+            gdrive::gdrive_conflict_diff,
+            gdrive::gdrive_resolve,
             odev::task_commands,
             odev::hosted_db_info,
             odev::odev_release_notes,

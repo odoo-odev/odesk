@@ -9711,6 +9711,8 @@ async function deleteWorkspaceItem(item) {
 /** Open a folder of the panel, preview an image in Odesk, or open any other file in its usual app. */
 function openWorkspaceItem(item) {
   if (item.isDir) return toggleFilesFolder(item.root, item.relPath);
+  const clashOf = driveClashOf(item);
+  if (clashOf) return openDriveClash(clashOf.path);
   if (item.kind === "image") return previewWorkspaceImage(item);
   openWorkspaceFileExternally(item);
 }
@@ -9723,8 +9725,10 @@ function openWorkspaceFileExternally(item) {
 /** The menu of a row: from its ⋮ button (`anchor`) or a right click (`x`, `y`). */
 function showWorkspaceFileMenu(item, anchor, x, y) {
   const file = !item.isDir;
+  const clashOf = driveClashOf(item);
   showMenu(
     [
+      clashOf && [T("clash.compare"), "", () => openDriveClash(clashOf.path), "eye"],
       file && [T("files.mention"), "", () => mentionWorkspaceFile(item), "paperclip"],
       item.kind === "image" && [T("files.preview"), "", () => previewWorkspaceImage(item), "image"],
       file && [T("files.open"), "", () => openWorkspaceFileExternally(item), "external"],
@@ -9769,11 +9773,11 @@ function fileRowEl(item, depth) {
   const isOpen = item.isDir && filesp.open.has(fileKey(item.root, item.relPath));
   const lead = item.isDir ? fileTwisty(isOpen) : el("span", "file-twisty");
   main.append(lead, fileTypeIcon(item.kind), name, meta);
-  const clash = driveClashOf(item);
-  if (clash) {
+  const clashOf = driveClashOf(item);
+  if (clashOf) {
     li.classList.add("drive-clash");
-    main.title = T(`drive.clash_${clash}`);
-    meta.replaceChildren(el("span", "drive-clash-badge", T(`drive.clash_badge_${clash}`)));
+    main.title = T(`drive.clash_${clashOf.kind}`);
+    meta.replaceChildren(el("span", "drive-clash-badge", T(`drive.clash_badge_${clashOf.kind}`)));
   }
   if (item.isDir) {
     main.setAttribute("aria-expanded", String(isOpen));
@@ -10258,14 +10262,63 @@ function driveMeta(link) {
   const when = link.lastSync ? rel(link.lastSync) : "";
   return n ? `${when} · ${tn("drive.clash_count", n)}` : when;
 }
-/** "mine" for a file of the linked folder edited on both sides, "theirs" for Drive's version
- * saved beside it, "" otherwise. */
+/** For a file of the linked folder edited on both sides ("mine") or Drive's version saved
+ * beside it ("theirs"): which one, and the path of the file in conflict. */
 function driveClashOf(item) {
   const conflicts = filesp.link?.conflicts;
-  if (!conflicts || item.isDir || item.root !== filesp.dir) return "";
-  if (conflicts[item.relPath]) return "mine";
-  return Object.values(conflicts).some((c) => c.copy === item.relPath) ? "theirs" : "";
+  if (!conflicts || item.isDir || item.root !== filesp.dir) return null;
+  if (conflicts[item.relPath]) return { kind: "mine", path: item.relPath };
+  const path = Object.keys(conflicts).find((p) => conflicts[p].copy === item.relPath);
+  return path ? { kind: "theirs", path } : null;
 }
+// ------------------------------------------------------------------ settling a Drive conflict
+const clash = { dir: "", path: "", copy: "" };
+/** The two versions of a file edited both here and on Drive, side by side as a diff. */
+async function openDriveClash(path) {
+  const c = filesp.link?.conflicts?.[path];
+  if (!c) return;
+  Object.assign(clash, { dir: filesp.dir, path, copy: c.copy });
+  $("#clashName").textContent = path;
+  $("#clashDiff").replaceChildren();
+  $("#clashNoDiff").hidden = true;
+  $("#clashModal").hidden = false;
+  let diff;
+  try {
+    diff = await invoke("gdrive_conflict_diff", { dir: clash.dir, path });
+  } catch (e) {
+    $("#clashModal").hidden = true;
+    return toast(String(e), true);
+  }
+  if (clash.path !== path) return;
+  $("#clashNoDiff").hidden = diff != null;
+  $("#clashDiff").hidden = $("#clashLegend").hidden = diff == null;
+  if (diff != null) $("#clashDiff").replaceChildren(...clashDiffLines(diff));
+}
+function clashDiffLines(diff) {
+  if (!diff) return [el("span", "dl dm", T("clash.same"))];
+  return diff.split("\n").map((l) => {
+    if (l.startsWith("@@")) return el("span", "dl dh", "⋯");
+    const cls = { "+": "da", "-": "dd" }[l[0]] || "";
+    return el("span", `dl ${cls}`, l || " ");
+  });
+}
+async function settleDriveClash(keep) {
+  const { dir, path } = clash;
+  if (keep === "theirs" && !(await confirmAction(T("clash.theirs_confirm", { name: path }), T("clash.keep_theirs"))))
+    return;
+  try {
+    filesp.link = await invoke("gdrive_resolve", { dir, path, keep });
+  } catch (e) {
+    return toast(String(e), true);
+  }
+  $("#clashModal").hidden = true;
+  if (filesp.dir === dir) runFilesDriveSync("sync");
+}
+$("#clashMine").onclick = () => settleDriveClash("mine");
+$("#clashTheirs").onclick = () => settleDriveClash("theirs");
+$("#clashBoth").onclick = () => settleDriveClash("both");
+$("#clashOpenMine").onclick = () => openWorkspaceFileExternally({ root: clash.dir, relPath: clash.path });
+$("#clashOpenTheirs").onclick = () => openWorkspaceFileExternally({ root: clash.dir, relPath: clash.copy });
 /** What a sync did, in a sentence. */
 function driveSyncSummary(res) {
   const parts = [

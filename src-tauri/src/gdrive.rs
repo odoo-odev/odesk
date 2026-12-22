@@ -725,8 +725,19 @@ fn listings(link: &DriveLink, dir: &str) -> Result<(Files, Files), String> {
     Ok((local, remote))
 }
 
-/// A copy of Drive's version the user deleted settles its conflict their way: their file is
-/// sent, unless Drive changed again since the copy was saved (then it is a new conflict).
+/// The conflict on `path` ends with the local file as the one to keep: it counts as changed
+/// here and Drive as last seen with the version its copy holds. The next sync sends it, unless
+/// Drive changed again since the copy was saved (then it is a new conflict).
+fn settle(link: &mut DriveLink, path: &str) -> Option<DriveConflict> {
+    let c = link.conflicts.remove(path)?;
+    link.remote_state.insert(path.into(), c.seen.clone());
+    if let Some(base) = link.local_state.as_mut() {
+        base.remove(path);
+    }
+    Some(c)
+}
+
+/// A copy of Drive's version the user deleted settles its conflict their way.
 fn release_dropped_copies(link: &mut DriveLink, root: &Path) {
     let dropped: Vec<String> = link
         .conflicts
@@ -735,12 +746,7 @@ fn release_dropped_copies(link: &mut DriveLink, root: &Path) {
         .map(|(p, _)| p.clone())
         .collect();
     for path in dropped {
-        if let Some(c) = link.conflicts.remove(&path) {
-            link.remote_state.insert(path.clone(), c.seen);
-        }
-        if let Some(base) = link.local_state.as_mut() {
-            base.remove(&path);
-        }
+        settle(link, &path);
     }
 }
 
@@ -873,6 +879,108 @@ fn linked(dir: String) -> Result<(String, DriveLink), String> {
         .remove(&canonical)
         .ok_or("This workspace is not linked to Google Drive.")?;
     Ok((canonical, link))
+}
+
+/// A file small enough to show, holding text.
+fn readable_text(path: &Path) -> bool {
+    const MAX_TEXT: u64 = 2 * 1024 * 1024;
+    let small = fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() <= MAX_TEXT);
+    small && fs::read(path).is_ok_and(|b| !b.contains(&0) && std::str::from_utf8(&b).is_ok())
+}
+
+/// The lines of a `git diff` from its first hunk: the file names and modes above it are ours.
+fn diff_body(raw: &str) -> String {
+    match raw.find("\n@@") {
+        Some(i) => raw[i + 1..].trim_end().to_string(),
+        None => raw.trim_end().to_string(),
+    }
+}
+
+/// The conflict on `path` in a linked workspace, with both files' full paths (Drive's version,
+/// then the local one), refused when its names could leave the workspace.
+fn conflict_files(
+    dir: String,
+    path: &str,
+) -> Result<(String, DriveLink, PathBuf, PathBuf), String> {
+    let (canonical, link) = linked(dir)?;
+    let c = link.conflicts.get(path).ok_or(
+        "This file is no longer changed on both sides: sync again to see where it stands.",
+    )?;
+    if !safe_rel(path) || !safe_rel(&c.copy) {
+        return Err("Invalid file name".into());
+    }
+    let root = Path::new(&canonical);
+    let (theirs, mine) = (root.join(&c.copy), root.join(path));
+    Ok((canonical, link, theirs, mine))
+}
+
+/// What changed between Drive's version of a file edited on both sides and the local one: the
+/// lines of a unified diff, `-` only in Drive's, `+` only here. `None` for a file that is not
+/// text (a document, an image…): both are then opened in their app.
+#[tauri::command]
+pub async fn gdrive_conflict_diff(dir: String, path: String) -> Result<Option<String>, String> {
+    let (_, _, theirs, mine) = conflict_files(dir, &path)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        if !readable_text(&theirs) || !readable_text(&mine) {
+            return Ok(None);
+        }
+        let out = Command::new("git")
+            .args([
+                "diff",
+                "--no-index",
+                "--no-color",
+                "--no-ext-diff",
+                "--no-textconv",
+                "-U3",
+                "--",
+            ])
+            .args([&theirs, &mine])
+            .output()
+            .map_err(|e| format!("git failed to start: {e}"))?;
+        // `git diff --no-index` exits with 1 when the files differ.
+        if out.status.code().is_some_and(|c| c > 1) {
+            return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+        }
+        Ok(Some(diff_body(&String::from_utf8_lossy(&out.stdout))))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Settle a file edited on both sides: `keep` is "mine" (Drive's version is dropped), "theirs"
+/// (it replaces the local file) or "both" (it becomes a file of its own, shared as well). The
+/// next sync carries the choice to Drive.
+#[tauri::command]
+pub async fn gdrive_resolve(dir: String, path: String, keep: String) -> Result<DriveLink, String> {
+    let (canonical, mut link, theirs, mine) = conflict_files(dir, &path)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        match keep.as_str() {
+            "mine" => fs::remove_file(&theirs).or_else(|e| match e.kind() {
+                std::io::ErrorKind::NotFound => Ok(()),
+                _ => Err(e),
+            }),
+            "theirs" => fs::rename(&theirs, &mine),
+            "both" => Ok(()),
+            _ => return Err(format!("Unknown choice: {keep}")),
+        }
+        .map_err(|e| e.to_string())?;
+        settle(&mut link, &path);
+        // Drive's version, now the local file, is level with what Drive held when it was saved.
+        if keep == "theirs" {
+            let md5 = list_entries(&canonical, &[])?
+                .remove(&path)
+                .and_then(|e| e.md5);
+            if let (Some(base), Some(md5)) = (link.local_state.as_mut(), md5) {
+                base.insert(path.clone(), md5);
+            }
+        }
+        let mut links = load_links();
+        links.insert(canonical, link.clone());
+        save_links(&links)?;
+        Ok(link)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Pull, Push or Sync (`mode`) a linked workspace. `label` names the copies of Drive's versions
@@ -1130,6 +1238,27 @@ mod tests {
         assert_eq!(copy_label(Some(" ../a:b ".into())), "..ab");
         assert_eq!(copy_label(Some("/".into())), "Google Drive version");
         assert_eq!(copy_label(None), "Google Drive version");
+    }
+
+    #[test]
+    fn a_diff_is_shown_from_its_first_hunk() {
+        let raw = "diff --git a/x b/y\nindex 1..2 100644\n--- a/x\n+++ b/y\n@@ -1 +1 @@\n-a\n+b\n";
+        assert_eq!(diff_body(raw), "@@ -1 +1 @@\n-a\n+b");
+        assert_eq!(diff_body(""), "");
+    }
+
+    #[test]
+    fn only_small_text_files_are_compared() {
+        let dir = std::env::temp_dir().join(format!("odesk-text-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let (text, bin) = (dir.join("a.md"), dir.join("b.png"));
+        fs::write(&text, "héllo\n").unwrap();
+        fs::write(&bin, [0x89, b'P', 0, 1]).unwrap();
+        assert!(readable_text(&text));
+        assert!(
+            !readable_text(&bin) && !readable_text(&dir.join("missing")) && !readable_text(&dir)
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

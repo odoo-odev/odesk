@@ -198,8 +198,9 @@ La synchro ne bloque jamais et n'écrase le travail de personne, même à plusie
 - ce qui n'a changé que sur Drive est récupéré, ce qui n'a changé que chez vous est envoyé ;
 - un fichier modifié des deux côtés garde votre version ; celle de Drive est enregistrée à côté
   (« notes (version Google Drive).md ») et le fichier est marqué dans le panneau. Rien n'en est envoyé tant que vous
-  n'avez pas supprimé cette copie : reprenez-y ce qu'il vous faut, supprimez-la, votre fichier part à la synchro
-  suivante ;
+  n'avez pas choisi : un clic sur le fichier montre les différences entre les deux versions (ou ouvre les deux, pour un
+  document ou une image) et propose **Garder la mienne**, **Garder celle de Google Drive** ou **Garder les deux** ; la
+  synchro suit aussitôt. Supprimer la copie revient à garder la vôtre ;
 - un fichier supprimé d'un côté l'est aussi de l'autre (la corbeille de Drive le garde), sauf s'il a été modifié
   entre-temps : il revient alors.
 

@@ -6792,6 +6792,48 @@ body.resizing-v .bp-body {
   color: var(--muted);
   flex: none;
 }
+/* Settling a file edited both here and on Google Drive. */
+.clash-box {
+  width: min(900px, 94vw);
+  max-height: 88vh;
+}
+.clash-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 20px;
+  min-height: 0;
+  overflow: hidden;
+}
+.clash-body .hint {
+  margin: 0;
+}
+.clash-legend {
+  display: flex;
+  gap: 14px;
+  font: 12px var(--f-mono);
+}
+.clash-legend .da {
+  color: var(--ok);
+}
+.clash-legend .dd {
+  color: var(--danger);
+}
+.clash-diff {
+  flex: 1 1 auto;
+  min-height: 120px;
+  max-height: 55vh;
+  border-radius: 8px;
+}
+.clash-diff .dl {
+  display: block;
+  min-width: max-content;
+  padding: 0 6px;
+}
+.clash-open {
+  display: flex;
+  gap: 6px;
+}
 /* A file edited both here and on Google Drive, and Drive's version saved beside it. */
 .drive-clash .file-name {
   color: var(--warn);

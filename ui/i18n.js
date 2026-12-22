@@ -740,6 +740,27 @@ const I18N = {
     "drive.synced": "Folder “{name}” synced from Google Drive.",
     "drive.sync": "⇄ Sync",
     "drive.open_web": "Open in Google Drive",
+    "clash.title": "Changed on both sides",
+    "clash.text":
+      "This file was changed both by you and on Google Drive. Your version stays here and is not sent until you choose.",
+    "clash.only_theirs": "− only in Google Drive's version",
+    "clash.only_mine": "+ only in yours",
+    "clash.same": "The two versions are now the same: pick any choice.",
+    "clash.no_diff": "The differences cannot be shown for this kind of file: open both versions to compare them.",
+    "clash.open_mine": "Open yours",
+    "clash.open_theirs": "Open Google Drive's",
+    "clash.later": "Decide later",
+    "clash.keep_mine": "Keep mine",
+    "clash.keep_mine_hint":
+      "Yours is sent to Google Drive and replaces the version there (Google Drive keeps it in the file's history).",
+    "clash.keep_theirs": "Keep Google Drive's",
+    "clash.keep_theirs_hint": "Google Drive's version replaces yours here.",
+    "clash.keep_both": "Keep both",
+    "clash.keep_both_hint":
+      "Yours is sent to Google Drive, and Google Drive's version is kept next to it as a separate file, on both sides.",
+    "clash.theirs_confirm":
+      "Your version of “{name}” will be replaced by Google Drive's. Your changes to it will be lost.",
+    "clash.compare": "Compare with Google Drive's version",
     "drive.sync_hint": "Get the changes made on Google Drive and send yours",
     "drive.more": "Other ways to sync",
     "drive.pull_only": "Only get the changes from Google Drive",
@@ -754,17 +775,17 @@ const I18N = {
     "drive.n_removed_other": "{n} files removed",
     "drive.copy_label": "Google Drive version",
     "drive.clash_new_one":
-      "1 file was changed both by you and on Google Drive: yours is kept, and Google Drive's version is saved next to it. Once you have put what you need in yours, delete that copy: yours is sent at the next sync.",
+      "1 file was changed both by you and on Google Drive: yours is kept and nothing of it is sent yet. Click it in the Files panel to compare the two versions and choose.",
     "drive.clash_new_other":
-      "{n} files were changed both by you and on Google Drive: yours are kept, and Google Drive's versions are saved next to them. Once you have put what you need in yours, delete those copies: yours are sent at the next sync.",
+      "{n} files were changed both by you and on Google Drive: yours are kept and nothing of them is sent yet. Click them in the Files panel to compare the two versions and choose.",
     "drive.clash_count_one": "1 file changed on both sides",
     "drive.clash_count_other": "{n} files changed on both sides",
     "drive.clash_badge_mine": "changed on both sides",
     "drive.clash_badge_theirs": "Google Drive's version",
     "drive.clash_mine":
-      "Changed both by you and on Google Drive. Your version stays here and is not sent yet: compare it with Google Drive's version saved next to it, keep what you need, then delete that copy.",
+      "Changed both by you and on Google Drive: click to compare the two versions and choose which to keep.",
     "drive.clash_theirs":
-      "The version on Google Drive of a file you changed too. It is never sent. Delete it once you have kept what you need: your file is then sent at the next sync.",
+      "The version on Google Drive of a file you changed too: click to compare it with yours and choose which to keep.",
     "ui.sec_layout": "Tabs & list",
     "ui.sec_browsers": "Browsers",
     "ui.sec_odoo": "Odoo tools",
@@ -2480,6 +2501,28 @@ const I18N = {
     "drive.synced": "Dossier « {name} » synchronisé depuis Google Drive.",
     "drive.sync": "⇄ Synchro",
     "drive.open_web": "Ouvrir dans Google Drive",
+    "clash.title": "Modifié des deux côtés",
+    "clash.text":
+      "Ce fichier a été modifié à la fois par vous et sur Google Drive. Votre version reste ici et n'est pas envoyée tant que vous n'avez pas choisi.",
+    "clash.only_theirs": "− seulement dans la version Google Drive",
+    "clash.only_mine": "+ seulement dans la vôtre",
+    "clash.same": "Les deux versions sont maintenant identiques : choisissez l'une ou l'autre.",
+    "clash.no_diff":
+      "Les différences ne peuvent pas être affichées pour ce type de fichier : ouvrez les deux versions pour les comparer.",
+    "clash.open_mine": "Ouvrir la vôtre",
+    "clash.open_theirs": "Ouvrir celle de Google Drive",
+    "clash.later": "Décider plus tard",
+    "clash.keep_mine": "Garder la mienne",
+    "clash.keep_mine_hint":
+      "La vôtre est envoyée sur Google Drive et y remplace la version actuelle (Google Drive la garde dans l'historique du fichier).",
+    "clash.keep_theirs": "Garder celle de Google Drive",
+    "clash.keep_theirs_hint": "La version de Google Drive remplace la vôtre ici.",
+    "clash.keep_both": "Garder les deux",
+    "clash.keep_both_hint":
+      "La vôtre est envoyée sur Google Drive, et la version Google Drive est gardée à côté comme un fichier à part, des deux côtés.",
+    "clash.theirs_confirm":
+      "Votre version de « {name} » va être remplacée par celle de Google Drive. Vos modifications seront perdues.",
+    "clash.compare": "Comparer avec la version Google Drive",
     "drive.sync_hint": "Récupérer les changements faits sur Google Drive et envoyer les vôtres",
     "drive.more": "Autres façons de synchroniser",
     "drive.pull_only": "Seulement récupérer les changements de Google Drive",
@@ -2494,17 +2537,17 @@ const I18N = {
     "drive.n_removed_other": "{n} fichiers supprimés",
     "drive.copy_label": "version Google Drive",
     "drive.clash_new_one":
-      "1 fichier a été modifié à la fois par vous et sur Google Drive : le vôtre est conservé, et la version de Google Drive est enregistrée à côté. Une fois repris ce qu'il vous faut dans le vôtre, supprimez cette copie : le vôtre sera envoyé à la prochaine synchro.",
+      "1 fichier a été modifié à la fois par vous et sur Google Drive : le vôtre est conservé et rien n'en est envoyé pour l'instant. Cliquez dessus dans le panneau Fichiers pour comparer les deux versions et choisir.",
     "drive.clash_new_other":
-      "{n} fichiers ont été modifiés à la fois par vous et sur Google Drive : les vôtres sont conservés, et les versions de Google Drive sont enregistrées à côté. Une fois repris ce qu'il vous faut dans les vôtres, supprimez ces copies : les vôtres seront envoyés à la prochaine synchro.",
+      "{n} fichiers ont été modifiés à la fois par vous et sur Google Drive : les vôtres sont conservés et rien n'en est envoyé pour l'instant. Cliquez dessus dans le panneau Fichiers pour comparer les deux versions et choisir.",
     "drive.clash_count_one": "1 fichier modifié des deux côtés",
     "drive.clash_count_other": "{n} fichiers modifiés des deux côtés",
     "drive.clash_badge_mine": "modifié des deux côtés",
     "drive.clash_badge_theirs": "version Google Drive",
     "drive.clash_mine":
-      "Modifié à la fois par vous et sur Google Drive. Votre version reste ici et n'est pas encore envoyée : comparez-la avec la version Google Drive enregistrée à côté, gardez ce qu'il vous faut, puis supprimez cette copie.",
+      "Modifié à la fois par vous et sur Google Drive : cliquez pour comparer les deux versions et choisir celle à garder.",
     "drive.clash_theirs":
-      "La version Google Drive d'un fichier que vous avez aussi modifié. Elle n'est jamais envoyée. Supprimez-la une fois repris ce qu'il vous faut : votre fichier sera alors envoyé à la prochaine synchro.",
+      "La version Google Drive d'un fichier que vous avez aussi modifié : cliquez pour la comparer avec la vôtre et choisir celle à garder.",
     "ui.sec_layout": "Onglets et liste",
     "ui.sec_browsers": "Navigateurs",
     "ui.sec_odoo": "Outils Odoo",

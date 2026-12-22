@@ -2287,6 +2287,49 @@
     <div class="toast" id="toast" hidden></div>
 
     <!-- Confirmation before an action that cannot simply be undone (askUser in app.js) -->
+    <!-- A file changed both here and on Google Drive: compare the two versions, pick one -->
+    <div class="overlay" id="clashModal" hidden>
+      <div class="modal clash-box" role="dialog" aria-modal="true" aria-labelledby="clashTitle">
+        <header class="modal-head">
+          <div>
+            <h2 id="clashTitle" data-i18n="clash.title">Changed on both sides</h2>
+            <p class="sub mono" id="clashName"></p>
+          </div>
+          <button class="icon-btn" data-close aria-label="Close" data-i18n-aria="set.close">✕</button>
+        </header>
+        <div class="clash-body">
+          <p class="hint" data-i18n="clash.text">
+            This file was changed both by you and on Google Drive. Your version stays here and is not sent until you choose.
+          </p>
+          <div class="clash-legend" id="clashLegend">
+            <span class="dd" data-i18n="clash.only_theirs">− only in Google Drive's version</span>
+            <span class="da" data-i18n="clash.only_mine">+ only in yours</span>
+          </div>
+          <pre class="git-diff clash-diff" id="clashDiff"></pre>
+          <p class="hint" id="clashNoDiff" hidden data-i18n="clash.no_diff">
+            The differences cannot be shown for this kind of file: open both versions to compare them.
+          </p>
+          <div class="clash-open">
+            <button class="btn xs" id="clashOpenMine" type="button" data-i18n="clash.open_mine">Open yours</button>
+            <button class="btn xs" id="clashOpenTheirs" type="button" data-i18n="clash.open_theirs">Open Google Drive's</button>
+          </div>
+        </div>
+        <footer class="modal-foot">
+          <button class="btn" data-close data-i18n="clash.later">Decide later</button>
+          <span class="grow"></span>
+          <button class="btn" id="clashBoth" type="button" data-i18n="clash.keep_both" data-i18n-title="clash.keep_both_hint">
+            Keep both
+          </button>
+          <button class="btn" id="clashTheirs" type="button" data-i18n="clash.keep_theirs" data-i18n-title="clash.keep_theirs_hint">
+            Keep Google Drive's
+          </button>
+          <button class="btn primary" id="clashMine" type="button" data-i18n="clash.keep_mine" data-i18n-title="clash.keep_mine_hint">
+            Keep mine
+          </button>
+        </footer>
+      </div>
+    </div>
+
     <div class="overlay ask" id="askModal" hidden>
       <div class="modal ask-box" role="alertdialog" aria-modal="true" aria-labelledby="askTitle" aria-describedby="askText">
         <header class="modal-head"><h2 id="askTitle"></h2></header>
