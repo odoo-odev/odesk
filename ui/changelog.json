@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.45.0",
+    "date": "2026-12-22",
+    "items": [
+      {
+        "en": "Odesk updates itself on Linux and on Mac: when a new version is out, Update → Odesk downloads it, checks it comes from Odesk, and installs it (your password is asked on Linux); restart Odesk to use it",
+        "fr": "Odesk se met à jour tout seul sous Linux et sur Mac : quand une nouvelle version sort, Mettre à jour → Odesk la télécharge, vérifie qu'elle vient bien d'Odesk et l'installe (mot de passe demandé sous Linux) ; relancez Odesk pour l'utiliser"
+      },
+      {
+        "en": "New versions are now published on github.com/odoo-odev/odesk, for Fedora, Ubuntu / Debian (also on ARM) and Mac",
+        "fr": "Les nouvelles versions sont désormais publiées sur github.com/odoo-odev/odesk, pour Fedora, Ubuntu / Debian (aussi sur ARM) et Mac"
+      }
+    ]
+  },
+  {
     "version": "0.44.0",
     "date": "2026-12-22",
     "items": [
