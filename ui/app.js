@@ -2000,7 +2000,7 @@ function menuButton(menu, [label, hint, action, iconName, danger]) {
   const b = el("button", danger ? "danger" : "");
   b.role = "menuitem";
   b.append(menuIcon(iconName), el("span", "ml", label));
-  if (hint) b.append(el("kbd", "", keyLabel(hint)));
+  if (hint) b.append(el("kbd", "", keyLabel(menuHint(hint))));
   const sub = Array.isArray(action) ? action : null;
   if (sub) {
     b.setAttribute("aria-haspopup", "menu");
@@ -13728,8 +13728,35 @@ function comboOf(e) {
  * the focus, the keys learned in the terminal keep working. */
 function shortcutFor(e, inTerminal) {
   const combo = comboOf(e);
-  const find = (i) => SHORTCUTS.find((sc) => sc[5] && sc[i].includes(combo));
+  const own = SHORTCUTS.find((sc) => customKey(sc) === combo);
+  if (own) return own;
+  const find = (i) => SHORTCUTS.find((sc) => sc[5] && !customKey(sc) && sc[i].includes(combo));
   return inTerminal ? find(4) : find(3) || find(4);
+}
+/** The keys the user chose for a shortcut in Settings ("ctrl+shift+n"), in place of its own, or "". */
+const customKey = (sc) => (sc[1] && sc[5] && state.prefs.keys?.[sc[1]]) || "";
+/** Every key a shortcut answers to, in a terminal or not. */
+const shortcutKeys = (sc) => (customKey(sc) ? [customKey(sc)] : [...sc[3], ...sc[4]]);
+/** The keys a shortcut is shown with ("Ctrl+N · Ctrl+K"), the chosen ones if any. */
+const shortcutText = (sc) => (customKey(sc) ? comboText(customKey(sc)) : sc[2]);
+/** A menu's hint ("Ctrl+N") as the user remapped it, if they did. */
+function menuHint(hint) {
+  const sc = SHORTCUTS.find((x) => x[2] === hint && customKey(x));
+  return sc ? shortcutText(sc) : hint;
+}
+const KEY_NAMES = { ctrl: "Ctrl", shift: "Shift", alt: "Alt", " ": "Space", pageup: "PageUp", pagedown: "PageDown" };
+/** "ctrl+shift+n" written as the texts write a shortcut: "Ctrl+Shift+N". */
+function comboText(combo) {
+  const parts = [];
+  let rest = combo;
+  for (const mod of ["ctrl", "shift", "alt"]) {
+    if (rest.length > mod.length + 1 && rest.startsWith(`${mod}+`)) {
+      parts.push(KEY_NAMES[mod]);
+      rest = rest.slice(mod.length + 1);
+    }
+  }
+  parts.push(KEY_NAMES[rest] || (rest.length === 1 ? rest.toUpperCase() : rest[0].toUpperCase() + rest.slice(1)));
+  return parts.join("+");
 }
 /** Back to the open conversation's terminal when the focus is nowhere (a palette, a menu or a
  * dialog just closed): typing and the terminal's shortcuts reach it again without a click. */
@@ -13791,34 +13818,110 @@ document.addEventListener("keydown", (e) => {
 
 function renderShortcuts() {
   const groups = new Map();
-  for (const [g, label, keys] of SHORTCUTS) {
-    if (!label) continue;
-    if (!groups.has(g)) groups.set(g, []);
-    groups.get(g).push([label, keys]);
+  for (const sc of SHORTCUTS) {
+    if (!sc[1]) continue;
+    if (!groups.has(sc[0])) groups.set(sc[0], []);
+    groups.get(sc[0]).push(sc);
   }
   const box = $("#keysList");
   box.replaceChildren();
   for (const [g, rows] of groups) {
     const sec = el("section", "keys-sec");
     sec.append(el("h4", "", T(g)));
-    for (const [label, keys] of rows) {
-      const row = el("div", "keys-row");
-      const kb = el("span", "keys-k");
-      keys.split(" · ").forEach((combo, i) => {
-        if (i) kb.append(el("span", "keys-or", T("sc.or")));
-        // A Mac writes the modifiers as symbols, glued to the key (⇧⌘N).
-        if (IS_MAC) return kb.append(el("kbd", "", keyLabel(combo)));
-        combo.split("+").forEach((part, j) => {
-          if (j) kb.append("+");
-          kb.append(el("kbd", "", part));
-        });
-      });
-      row.append(el("span", "", T(label)), kb);
-      sec.append(row);
-    }
+    for (const sc of rows) sec.append(shortcutRow(sc));
     box.append(sec);
   }
+  if (Object.keys(state.prefs.keys || {}).length) {
+    const reset = el("button", "btn sm keys-reset-all", T("sc.reset_all"));
+    reset.type = "button";
+    reset.onclick = () => setCustomKey(null);
+    box.append(reset);
+  }
 }
+/** A shortcut of the list: its keys, and the buttons to choose others (not for Esc or Shift+Tab). */
+function shortcutRow(sc) {
+  const row = el("div", "keys-row");
+  const kb = el("span", "keys-k");
+  if (keysRec?.label === sc[1]) {
+    kb.append(el("span", keysRec.error ? "keys-msg err" : "keys-msg", keysRec.error || T("sc.press")));
+  } else shortcutKbds(kb, shortcutText(sc));
+  if (sc[5]) kb.append(...shortcutButtons(sc));
+  row.classList.toggle("custom", !!customKey(sc));
+  row.append(el("span", "", T(sc[1])), kb);
+  return row;
+}
+function shortcutKbds(kb, keys) {
+  keys.split(" · ").forEach((combo, i) => {
+    if (i) kb.append(el("span", "keys-or", T("sc.or")));
+    // A Mac writes the modifiers as symbols, glued to the key (⇧⌘N).
+    if (IS_MAC) return kb.append(el("kbd", "", keyLabel(combo)));
+    combo.split("+").forEach((part, j) => {
+      if (j) kb.append("+");
+      kb.append(el("kbd", "", part));
+    });
+  });
+}
+function shortcutButtons(sc) {
+  const recording = keysRec?.label === sc[1];
+  const change = el("button", "btn sm", T(recording ? "sc.cancel" : "sc.change"));
+  change.type = "button";
+  change.onclick = () => {
+    keysRec = recording ? null : { label: sc[1], error: "" };
+    renderShortcuts();
+  };
+  if (!customKey(sc) || recording) return [change];
+  const reset = el("button", "btn sm", T("sc.reset"));
+  reset.type = "button";
+  reset.title = T("sc.reset_tip", { keys: keyLabel(sc[2]) });
+  reset.onclick = () => setCustomKey(sc[1], null);
+  return [change, reset];
+}
+/** Saves the keys chosen for a shortcut (none: its own again); no label resets them all. */
+function setCustomKey(label, combo) {
+  const keys = label ? { ...state.prefs.keys } : {};
+  if (label && combo) keys[label] = combo;
+  else if (label) delete keys[label];
+  state.prefs.keys = keys;
+  keysRec = null;
+  savePrefs();
+  renderShortcuts();
+}
+// The shortcut waiting for its new keys, in Settings: the next keys pressed are taken for it.
+let keysRec = null;
+/** Why these keys cannot be a shortcut, or "": a key alone would be lost to typing. */
+function comboProblem(combo, label) {
+  if (!/^(ctrl|alt)\+/.test(combo) && !/^(shift\+)?f\d+$/.test(combo))
+    return T("sc.need_mod", { mods: IS_MAC ? "⌘ / ⌥" : "Ctrl / Alt" });
+  const owner = SHORTCUTS.findIndex((sc) => sc[1] !== label && sc[5] && shortcutKeys(sc).includes(combo));
+  if (owner < 0) return "";
+  // A row without a label is the hidden half of the one above it (Ctrl+Shift+Tab, Ctrl+3…).
+  const name = SHORTCUTS.slice(0, owner + 1).findLast((sc) => sc[1])[1];
+  return T("sc.taken", { name: T(name) });
+}
+window.addEventListener(
+  "keydown",
+  (e) => {
+    if (!keysRec) return;
+    // Settings closed or another tab open: the keys go where they would have gone.
+    if (!$("#keysList").offsetParent) {
+      keysRec = null;
+      return;
+    }
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.key === "Escape") {
+      keysRec = null;
+      return renderShortcuts();
+    }
+    if (/^(Control|Shift|Alt|AltGraph|Meta|OS|CapsLock|Dead)$/.test(e.key)) return;
+    const combo = comboOf(e);
+    const error = comboProblem(combo, keysRec.label);
+    if (!error) return setCustomKey(keysRec.label, combo);
+    keysRec.error = error;
+    renderShortcuts();
+  },
+  true,
+);
 
 // ------------------------------------------------------------------ system check
 async function runCheck() {
@@ -14324,7 +14427,7 @@ function paletteCommands() {
     ...SHORTCUTS.filter((sc) => sc[1] && sc[5] && sc[1] !== "sc.palette").map((sc) => ({
       id: sc[1],
       label: T(sc[1]),
-      hint: keyLabel(sc[2]),
+      hint: keyLabel(shortcutText(sc)),
       run: sc[5],
     })),
     (cwd || PROJECT) && { id: "proj.menu", label: T("proj.menu"), run: () => openProjectSettings(cwd || PROJECT) },

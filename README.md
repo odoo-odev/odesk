@@ -98,6 +98,10 @@ Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / 
   nouvel espace. Sans « Travail Odoo », Nouvelle conversation ne propose pas de base. Clic droit sur un espace du menu :
   n'afficher que lui, l'ouvrir dans une fenêtre, modifier les espaces. Les anciens groupes deviennent des espaces au
   premier lancement, avec leurs dossiers, leur couleur et leurs réglages.
+- **Raccourcis clavier à votre main** : Réglages → Raccourcis clavier (ou F1) liste les raccourcis ; **Modifier** à côté
+  de l'un d'eux attend les nouvelles touches (Ctrl ou Alt avec une touche, ou F1 à F12 ; Échap annule), **Par défaut**
+  le remet, et les menus affichent les touches choisies. Échap reste réservé à fermer une fenêtre et à arrêter une
+  réponse ; sur macOS, il ne fait plus sortir la fenêtre du plein écran.
 - **Autres façons de démarrer** dans la flèche ▾ à côté de `+` (ou de « + Nouvelle conversation ») : analyser une tâche,
   écrire le module, remplir une base de démo ; l'assistant s'ouvre directement sur ce choix, `+` seul ouvre une conversation.
   Quand `odev-plugin-hosted` est installé, **Depuis une URL Odoo…** vérifie l'adresse d'une base (`odev info`), sélectionne

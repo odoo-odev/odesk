@@ -2623,6 +2623,24 @@ body.no-side .side {
 .keys-or {
   margin: 0 4px;
 }
+.keys-k .btn {
+  margin-left: 6px;
+}
+.keys-row.custom .keys-k kbd {
+  border-color: var(--accent);
+}
+.keys-msg {
+  color: var(--fg);
+  font-style: italic;
+}
+.keys-msg.err {
+  color: var(--danger);
+  font-style: normal;
+}
+.keys-reset-all {
+  margin: 12px 0 0 auto;
+  display: block;
+}
 
 /* git badges in the list */
 .conv .git,
