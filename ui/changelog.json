@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.47.5",
+    "date": "2026-12-22",
+    "items": [
+      {
+        "en": "Chat: a picture you paste, drop or add with the paperclip goes in the message, without leaving a file in your work folder",
+        "fr": "Chat : une image collée, glissée ou ajoutée avec le trombone part dans le message, sans laisser de fichier dans votre dossier de travail"
+      },
+      {
+        "en": "Files given to the AI are no longer copied: it reads them where they are. When a file is in a folder it cannot see, Odesk asks before copying it",
+        "fr": "Les fichiers donnés à l'IA ne sont plus copiés : elle les lit là où ils sont. Si un fichier est dans un dossier qu'elle ne voit pas, Odesk demande avant de le copier"
+      }
+    ]
+  },
+  {
     "version": "0.47.4",
     "date": "2026-12-22",
     "items": [
