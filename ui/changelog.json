@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.52.0",
+    "date": "2026-12-23",
+    "items": [
+      {
+        "en": "New conversation: without a folder, it now says “No folder” and explains that the conversation shares nothing with the others",
+        "fr": "Nouvelle conversation : sans dossier choisi, « Sans dossier » s'affiche et explique que la conversation ne partage rien avec les autres"
+      },
+      {
+        "en": "“+ New folder…” creates a folder from a name, to keep the conversations of a client or a topic together",
+        "fr": "« + Nouveau dossier… » crée un dossier à partir d'un nom, pour regrouper les conversations d'un client ou d'un sujet"
+      },
+      {
+        "en": "The setup assistant no longer risks erasing odev's settings while it checks the computer",
+        "fr": "L'assistant d'installation ne risque plus d'effacer les réglages d'odev pendant qu'il vérifie l'ordinateur"
+      }
+    ]
+  },
+  {
     "version": "0.51.0",
     "date": "2026-12-23",
     "items": [
