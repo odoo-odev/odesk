@@ -41,6 +41,7 @@ export default [
       },
     },
   },
+  { files: ["ui/voice-worklet.js"], languageOptions: { globals: globals.audioWorklet } },
   {
     files: ["**/*.mjs"],
     languageOptions: { sourceType: "module", globals: globals.node },

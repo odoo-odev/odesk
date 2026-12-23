@@ -41,6 +41,7 @@ mod tokens;
 mod transcript;
 mod trust;
 mod updates;
+mod voice;
 mod watch;
 mod windows;
 mod wkhtmltopdf;
@@ -221,6 +222,12 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
+        // Only the microphone, which the page opens on a click on its button (voice.rs).
+        .plugin(voice::plugin())
+        .on_permission_request(|_, kind| match kind {
+            tauri::webview::PermissionKind::Microphone => tauri::webview::PermissionResponse::Allow,
+            _ => tauri::webview::PermissionResponse::Default,
+        })
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         // Window size, position and maximised state, restored at the next launch.
@@ -262,6 +269,9 @@ pub fn run() {
             search::save_markdown,
             pty::pty_spawn,
             chat::chat_spawn,
+            voice::voice_status,
+            voice::voice_fetch_model,
+            voice::voice_transcribe,
             chat::chat_spawn_template,
             quota::agent_quota,
             chat::chat_send,

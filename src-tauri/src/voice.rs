@@ -1,0 +1,244 @@
+//! Dictation in a chat (prototype): the microphone's sound is turned into text on this computer
+//! by whisper.cpp's `whisper-cli`. Nothing said leaves the machine nor is written to disk: a
+//! phrase goes from the page to whisper's stdin. Only the speech model is downloaded, once, when
+//! the user asks for it, and checked against its fingerprint.
+
+use crate::config::home;
+use crate::system::run_with;
+use serde::Serialize;
+use std::fs;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::Duration;
+use tauri::ipc::{InvokeBody, Request};
+
+const MODEL: &str = "ggml-small-q5_1.bin";
+const MODEL_URL: &str =
+    "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin";
+const MODEL_SHA256: &str = "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb";
+const RATE: u32 = 16_000;
+/// A phrase is cut at 25 s by the page (whisper reads 30 s at a time): more is not one.
+const MAX_SECONDS: usize = 30;
+
+#[derive(Serialize)]
+pub struct VoiceStatus {
+    engine: bool,
+    model: bool,
+}
+
+fn model_path() -> PathBuf {
+    std::env::var_os("XDG_DATA_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home().join(".local/share"))
+        .join("odesk/voice")
+        .join(MODEL)
+}
+
+/// `whisper-cli` in the PATH.
+fn engine() -> Option<PathBuf> {
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .map(|dir| dir.join("whisper-cli"))
+        .find(|p| p.is_file())
+}
+
+#[tauri::command]
+pub fn voice_status() -> VoiceStatus {
+    VoiceStatus {
+        engine: engine().is_some(),
+        model: model_path().is_file(),
+    }
+}
+
+fn sha256(path: &Path) -> Option<String> {
+    let quoted = crate::pty::shell_quote(&path.to_string_lossy());
+    let out = run_with(
+        &format!("sha256sum {quoted} 2>/dev/null || shasum -a 256 {quoted}"),
+        Duration::from_secs(60),
+    );
+    out.ok()
+        .then(|| out.text.split_whitespace().next().map(str::to_string))?
+}
+
+/// Download the speech model; an interrupted download goes on where it stopped.
+fn fetch_model() -> Result<(), String> {
+    let path = model_path();
+    if path.is_file() {
+        return Ok(());
+    }
+    let dir = path.parent().ok_or("no folder")?;
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let part = dir.join(format!("{MODEL}.part"));
+    let status = Command::new("curl")
+        .args(["-fsSL", "--proto", "=https", "--proto-redir", "=https"])
+        .args(["--connect-timeout", "20", "-C", "-", "-o"])
+        .arg(&part)
+        .arg(MODEL_URL)
+        .stdin(Stdio::null())
+        .status()
+        .map_err(|e| e.to_string())?;
+    if !status.success() {
+        return Err(format!("curl: {status}"));
+    }
+    if sha256(&part).as_deref() != Some(MODEL_SHA256) {
+        let _ = fs::remove_file(&part);
+        return Err("the downloaded file is not the expected one".into());
+    }
+    fs::rename(&part, &path).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn voice_fetch_model() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(fetch_model)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// 16-bit mono samples as a WAV file.
+fn wav(pcm: &[u8]) -> Vec<u8> {
+    let len = pcm.len() as u32;
+    let mut out = Vec::with_capacity(44 + pcm.len());
+    out.extend(b"RIFF");
+    out.extend((36 + len).to_le_bytes());
+    out.extend(b"WAVEfmt ");
+    out.extend(16u32.to_le_bytes());
+    out.extend(1u16.to_le_bytes()); // PCM
+    out.extend(1u16.to_le_bytes()); // mono
+    out.extend(RATE.to_le_bytes());
+    out.extend((RATE * 2).to_le_bytes());
+    out.extend(2u16.to_le_bytes());
+    out.extend(16u16.to_le_bytes());
+    out.extend(b"data");
+    out.extend(len.to_le_bytes());
+    out.extend(pcm);
+    out
+}
+
+/// What whisper writes for a noise or a silence, learnt from video subtitles. Sent on its own
+/// after the wait, it would be a message nobody said.
+const NOT_SAID: &[&str] = &[
+    "amara.org",
+    "sous-titrage",
+    "sous-titres réalisés",
+    "merci d'avoir regardé",
+    "thanks for watching",
+    "thank you for watching",
+];
+
+/// The words of whisper's output: no `[Musique]`, `(rires)` nor subtitle credits.
+fn clean(text: &str) -> String {
+    let mut depth = 0;
+    let mut kept = String::new();
+    for ch in text.chars() {
+        match ch {
+            '[' | '(' | '*' if depth == 0 => depth = 1,
+            ']' | ')' | '*' if depth == 1 => depth = 0,
+            _ if depth == 0 => kept.push(ch),
+            _ => {}
+        }
+    }
+    let kept = kept.split_whitespace().collect::<Vec<_>>().join(" ");
+    let lower = kept.to_lowercase().replace('’', "'");
+    if NOT_SAID.iter().any(|s| lower.contains(s)) || !kept.chars().any(char::is_alphanumeric) {
+        return String::new();
+    }
+    kept
+}
+
+fn threads() -> String {
+    let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
+    (cores / 2).clamp(2, 8).to_string()
+}
+
+fn transcribe(pcm: &[u8], lang: &str) -> Result<String, String> {
+    let engine = engine().ok_or("whisper-cli not found")?;
+    let mut child = Command::new(engine)
+        .arg("-m")
+        .arg(model_path())
+        .args(["-l", lang, "-t", &threads(), "-nt", "-np", "-f", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    // whisper reads all its input before it writes: no deadlock on the two pipes.
+    let sent = child
+        .stdin
+        .take()
+        .ok_or("no stdin")?
+        .write_all(&wav(pcm))
+        .map_err(|e| e.to_string());
+    let mut text = String::new();
+    if let Some(mut out) = child.stdout.take() {
+        let _ = out.read_to_string(&mut text);
+    }
+    let status = child.wait().map_err(|e| e.to_string())?;
+    sent?;
+    if !status.success() {
+        return Err(format!("whisper-cli: {status}"));
+    }
+    Ok(clean(&text))
+}
+
+/// The text of one phrase: 16-bit mono samples at 16 kHz as the request's body, the language in
+/// its `lang` header.
+#[tauri::command]
+pub async fn voice_transcribe(request: Request<'_>) -> Result<String, String> {
+    let InvokeBody::Raw(pcm) = request.body() else {
+        return Err("no sound received".into());
+    };
+    if pcm.len() > MAX_SECONDS * RATE as usize * 2 {
+        return Err("phrase too long".into());
+    }
+    let lang = match request.headers().get("lang").and_then(|v| v.to_str().ok()) {
+        Some("fr") => "fr",
+        Some("en") => "en",
+        _ => "auto",
+    };
+    let pcm = pcm.clone();
+    tauri::async_runtime::spawn_blocking(move || transcribe(&pcm, lang))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// WebKitGTK gives a page no microphone at all unless its settings say so. Set by name: the
+/// webkit2gtk crate is not a dependency of ours.
+pub fn plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    tauri::plugin::Builder::new("voice")
+        .on_webview_ready(|_webview| {
+            #[cfg(target_os = "linux")]
+            let _ = _webview.with_webview(|view| {
+                use gtk::glib::object::ObjectExt;
+                let settings: gtk::glib::Object = view.inner().property("settings");
+                settings.set_property("enable-media-stream", true);
+            });
+        })
+        .build()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_wav_says_its_length() {
+        let out = wav(&[1, 0, 2, 0]);
+        assert_eq!(out.len(), 48);
+        assert_eq!(&out[..4], b"RIFF");
+        assert_eq!(&out[40..44], &4u32.to_le_bytes());
+    }
+
+    #[test]
+    fn noises_and_credits_are_not_words() {
+        assert_eq!(clean(" Bonjour,\n ça va ? \n"), "Bonjour, ça va ?");
+        assert_eq!(clean("[Musique] Oui (rires) merci"), "Oui merci");
+        assert_eq!(clean("*bruit*"), "");
+        assert_eq!(clean(" ... "), "");
+        assert_eq!(
+            clean("Sous-titres réalisés para la communauté d'Amara.org"),
+            ""
+        );
+        assert_eq!(clean("Merci d’avoir regardé cette vidéo !"), "");
+    }
+}

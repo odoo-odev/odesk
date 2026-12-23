@@ -180,6 +180,7 @@ const ICONS = {
   database:
     '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
   hash: '<path d="M5 9h15M4 15h15M10 4L8 20M16 4l-2 16"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   paperclip: '<path d="M20 11l-8.5 8.5a5 5 0 0 1-7-7L13 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L14 7"/>',
   eye: '<path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7z"/><circle cx="12" cy="12" r="2.5"/>',
   bot: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13.5h.01M15 13.5h.01M9.5 17h5"/>',
@@ -316,6 +317,8 @@ const PREF_DEFAULTS = {
   sidePeekDelay: "400", // ms the pointer stays on that handle before the list slides in
   spaceAccordion: true, // one space open at a time in the list: opening one folds the others
   chatView: false, // experimental: Claude conversations as a chat (chat.rs) instead of a terminal
+  voiceDelay: "4", // dictation: seconds of silence before the message is sent, "0" never
+  voiceLang: "auto", // dictation: "auto", "fr" or "en"
   chatMode: "", // permission mode last chosen in a Claude chat, set again when the next one starts
   headIcons: true, // GNOME-style header: + and ▾ on the left, overview and ☰ menu on the right
   sbHidden: [], // status bar items turned off from its right-click menu
@@ -4827,7 +4830,7 @@ function chatComposer(c) {
   c.queueBtn.onclick = () => chatQueueAdd(c);
   c.go = el("button", "cv-go", "↑");
   c.go.type = "submit";
-  row.append(attach, c.model, c.effort, c.autoChip, el("span", "cv-spacer"), c.queueBtn, c.go);
+  row.append(attach, voiceButton(c), c.model, c.effort, c.autoChip, el("span", "cv-spacer"), c.queueBtn, c.go);
   chatChips(c);
   // Pending approvals and queued follow-up messages dock on top of the text area, in the same frame.
   c.approvals = el("div", "cv-approvals");
@@ -4836,7 +4839,7 @@ function chatComposer(c) {
   c.images = [];
   c.files = []; // files the next message mentions: paths, relative to the conversation's folder
   c.thumbs = el("div", "cv-thumbs");
-  box.append(c.approvals, c.queueBox, c.thumbs, input, row);
+  box.append(c.approvals, c.queueBox, c.thumbs, input, c.voiceBar, row);
   box.onsubmit = (e) => {
     e.preventDefault();
     if (c.busy) {
@@ -4860,6 +4863,7 @@ function chatComposer(c) {
     chatUser(c, text, images, files);
   };
   input.oninput = () => {
+    voiceKeep(c);
     chatGrow(input);
     chatSlashSync(c);
     chatQueueSyncBtn(c);
@@ -4867,6 +4871,7 @@ function chatComposer(c) {
   input.addEventListener("paste", (e) => chatPaste(c, e));
   input.onkeydown = (e) => {
     if (chatSlashKey(c, e)) return;
+    if (e.key === "Escape" && voiceKeep(c)) return e.preventDefault();
     if (e.key === "Escape" && c.infoPop && !c.infoPop.hidden) {
       e.preventDefault();
       chatInfoHide(c);
@@ -4896,6 +4901,234 @@ function chatComposer(c) {
   };
   c.input = input;
   return box;
+}
+/* ---- Dictation (prototype): the microphone fills the message, sent by itself after a silence.
+   The sound is cut into phrases here, and turned into text on this computer (voice.rs). */
+const voice = { c: null, run: null };
+const VOICE_RATE = 16000; // what whisper reads
+const VOICE_PIECE_MS = 100; // voice-worklet.js
+const VOICE_PAUSE_MS = 700; // a silence this long ends a phrase
+const VOICE_MIN_MS = 300; // shorter is a click or a cough
+const VOICE_MAX_MS = 25000; // whisper reads 30 s at a time
+/** Cuts the sound into phrases: call it with each piece, it answers `{ speaking, phrase }`, the
+ * phrase (a list of pieces) once it is over. Speech is what stands out of the room's own noise. */
+function voiceCutter() {
+  let floor = 0.005;
+  let before = []; // the pieces just before the voice rose, or its first syllable is lost
+  let phrase = null;
+  let quiet = 0;
+  let voiced = 0;
+  const end = () => {
+    const said = voiced * VOICE_PIECE_MS >= VOICE_MIN_MS ? phrase : null;
+    phrase = null;
+    quiet = voiced = 0;
+    return said;
+  };
+  return {
+    push(piece) {
+      const level = Math.sqrt(piece.reduce((sum, x) => sum + x * x, 0) / piece.length);
+      const loud = level > Math.max(0.008, floor * 3);
+      if (!loud) floor = floor * 0.95 + level * 0.05;
+      if (!phrase) {
+        before = [...before, piece].slice(-3);
+        if (!loud) return { speaking: false, phrase: null };
+        phrase = before;
+        before = [];
+      } else phrase.push(piece);
+      if (loud) voiced++;
+      quiet = loud ? 0 : quiet + 1;
+      const over = quiet * VOICE_PIECE_MS >= VOICE_PAUSE_MS || phrase.length * VOICE_PIECE_MS >= VOICE_MAX_MS;
+      return over ? { speaking: false, phrase: end() } : { speaking: true, phrase: null };
+    },
+    flush: () => (phrase ? end() : null),
+  };
+}
+/** The pieces of a phrase as 16-bit samples at whisper's rate. */
+function voicePcm(pieces, rate) {
+  const all = new Float32Array(pieces.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of pieces) {
+    all.set(p, at);
+    at += p.length;
+  }
+  const step = rate / VOICE_RATE;
+  const out = new Int16Array(Math.floor(all.length / step));
+  for (let i = 0; i < out.length; i++) {
+    // The mean of the samples it stands for: picking one of them would fold the hiss into the voice.
+    const from = Math.floor(i * step);
+    const to = Math.max(from + 1, Math.floor((i + 1) * step));
+    let sum = 0;
+    for (let j = from; j < to; j++) sum += all[j];
+    out[i] = Math.max(-1, Math.min(1, sum / (to - from))) * 32767;
+  }
+  return new Uint8Array(out.buffer);
+}
+function voiceButton(c) {
+  const b = el("button", "cv-pill cv-attach cv-mic");
+  b.type = "button";
+  b.append(icon("mic"));
+  b.title = T("voice.start");
+  b.setAttribute("aria-label", T("voice.start"));
+  b.setAttribute("aria-pressed", "false");
+  b.onclick = () => (voice.c === c ? voiceStop(true) : voiceStart(c));
+  c.mic = b;
+  c.voiceBar = el("div", "cv-voice");
+  c.voiceBar.setAttribute("role", "status");
+  c.voiceBar.hidden = true;
+  return b;
+}
+/** What dictation needs is there: offers the model's download, says how to get the rest. */
+async function voiceReady() {
+  const has = await call("voice_status").catch(() => null);
+  if (!has) return false;
+  if (!has.engine) return (toast(T("voice.no_engine"), true), false);
+  if (has.model) return true;
+  const yes = await askUser(T("voice.model_text"), {
+    title: T("voice.model_title"),
+    ok: T("voice.model_ok"),
+    cancel: T("confirm.cancel"),
+    enterOk: true,
+  });
+  if (!yes) return false;
+  toast(T("voice.model_busy"));
+  const done = await call("voice_fetch_model").then(
+    () => true,
+    () => false,
+  );
+  if (done) toast(T("voice.model_done"));
+  return false; // the user clicks again when they are ready to speak
+}
+async function voiceStart(c) {
+  if (voice.starting) return;
+  voice.starting = true;
+  try {
+    if (!(await voiceReady()) || c.ended) return;
+    voiceStop();
+    await voiceOpen(c);
+  } catch (e) {
+    voiceStop();
+    toast(T("voice.no_mic"), true, String(e));
+  } finally {
+    voice.starting = false;
+  }
+}
+async function voiceOpen(c) {
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error("getUserMedia");
+  const run = { cut: voiceCutter(), pending: 0, queue: Promise.resolve(), timer: 0, left: 0 };
+  voice.c = c;
+  voice.run = run;
+  run.stream = await navigator.mediaDevices.getUserMedia({
+    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+  });
+  run.ctx = new AudioContext();
+  await run.ctx.resume(); // may start paused, so long after the click
+  await run.ctx.audioWorklet.addModule("voice-worklet.js");
+  // Stopped while the system was asking for the microphone.
+  if (voice.run !== run) return voiceClose(run);
+  const tap = new AudioWorkletNode(run.ctx, "voice-tap", { numberOfOutputs: 0 });
+  tap.port.onmessage = (e) => voicePiece(c, run, e.data);
+  run.ctx.createMediaStreamSource(run.stream).connect(tap);
+  c.mic.setAttribute("aria-pressed", "true");
+  c.mic.title = T("voice.stop");
+  c.mic.setAttribute("aria-label", T("voice.stop"));
+  voiceBar(c, run);
+  c.input.focus();
+}
+function voiceClose(run) {
+  clearInterval(run.timer);
+  run.stream?.getTracks().forEach((t) => t.stop());
+  run.ctx?.close().catch(() => {});
+}
+/** The microphone is off. `keep`: the phrase under way is still written, but nothing is sent. */
+function voiceStop(keep = false) {
+  const { c, run } = voice;
+  voice.c = voice.run = null;
+  if (!run) return;
+  voiceClose(run);
+  const last = keep && run.cut.flush();
+  if (last) voiceWrite(c, run, last);
+  c.mic.setAttribute("aria-pressed", "false");
+  c.mic.title = T("voice.start");
+  c.mic.setAttribute("aria-label", T("voice.start"));
+  voiceBar(c, run);
+}
+function voicePiece(c, run, piece) {
+  if (voice.run !== run) return;
+  // Never listening to a conversation the user no longer sees.
+  if (c.ended || !c.root.offsetParent) return voiceStop();
+  const { speaking, phrase } = run.cut.push(piece);
+  if (speaking) voiceHold(run);
+  if (phrase) voiceWrite(c, run, phrase);
+  if (speaking !== run.speaking) {
+    run.speaking = speaking;
+    voiceBar(c, run);
+  }
+}
+/** One phrase after the other, or a short one would be written before the long one it follows. */
+function voiceWrite(c, run, phrase) {
+  const pcm = voicePcm(phrase, run.ctx.sampleRate);
+  run.pending++;
+  voiceBar(c, run);
+  run.queue = run.queue.then(async () => {
+    const text = await invoke("voice_transcribe", pcm, { headers: { lang: state.prefs.voiceLang } }).catch((e) => {
+      toast(T("voice.failed"), true, String(e));
+      return "";
+    });
+    run.pending--;
+    if (text && !c.ended) {
+      const had = c.input.value.trimEnd();
+      c.input.value = had ? `${had} ${text}` : text;
+      chatGrow(c.input);
+      chatQueueSyncBtn(c);
+      run.said = true;
+    }
+    voiceCountdown(c, run);
+  });
+}
+/** Everything said is written: sent after the wait chosen in Settings, unless the user goes on. */
+function voiceCountdown(c, run) {
+  const wait = Number(state.prefs.voiceDelay);
+  if (voice.run === run && wait && run.said && !run.pending && !run.speaking && !run.timer) {
+    run.left = wait;
+    run.timer = setInterval(() => {
+      if (--run.left > 0) return voiceBar(c, run);
+      voiceSend(c);
+    }, 1000);
+  }
+  voiceBar(c, run);
+}
+function voiceHold(run) {
+  clearInterval(run.timer);
+  run.timer = 0;
+}
+/** The user takes over (typing, Cancel, Escape): what is written waits for them, until they speak again. */
+function voiceKeep(c) {
+  if (voice.c !== c || !voice.run.timer) return false;
+  voiceHold(voice.run);
+  voice.run.said = false;
+  voiceBar(c, voice.run);
+  return true;
+}
+/** Sent as Enter does, in the queue when the AI is busy: never as an answer to its questions. The
+ * microphone is then off, not to send on what is said in the room. */
+function voiceSend(c) {
+  voiceStop();
+  if (c.busy) chatQueueAdd(c);
+  else c.input.form.requestSubmit();
+}
+function voiceBar(c, run) {
+  const on = voice.run === run;
+  const bar = c.voiceBar;
+  bar.hidden = !on && !run.pending;
+  if (bar.hidden) return bar.replaceChildren();
+  const key = run.timer ? "sending" : run.speaking || !run.pending ? "listening" : "writing";
+  bar.classList.toggle("speaking", !!run.speaking);
+  bar.replaceChildren(el("span", "cv-voice-dot"), el("span", "", T(`voice.${key}`, { n: run.left })));
+  if (!run.timer) return;
+  const cancel = el("button", "cv-btn", T("voice.cancel"));
+  cancel.type = "button";
+  cancel.onclick = () => voiceKeep(c);
+  bar.append(cancel);
 }
 /* ---- Stacked follow-up messages queued while the agent is busy, with Send now / Edit / Remove. */
 function chatQueueSyncBtn(c) {

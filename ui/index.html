@@ -1444,6 +1444,30 @@
               </div>
               <div class="field">
                 <div>
+                  <div class="f-lbl" data-i18n="ui.voice_delay">Dictation: send by itself</div>
+                  <div class="f-sub" data-i18n="ui.voice_delay_sub">After this long without speaking. You can cancel until then.</div>
+                </div>
+                <select class="input auto" data-pref="voiceDelay" aria-label="Dictation: send by itself" data-i18n-aria="ui.voice_delay">
+                  <option value="2" data-i18n="voice.s2">After 2 seconds</option>
+                  <option value="4" data-i18n="voice.s4">After 4 seconds</option>
+                  <option value="6" data-i18n="voice.s6">After 6 seconds</option>
+                  <option value="10" data-i18n="voice.s10">After 10 seconds</option>
+                  <option value="0" data-i18n="voice.s0">Never</option>
+                </select>
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.voice_lang">Dictation: language</div>
+                  <div class="f-sub" data-i18n="ui.voice_lang_sub">Choosing yours gives fewer mistakes than guessing it.</div>
+                </div>
+                <select class="input auto" data-pref="voiceLang" aria-label="Dictation: language" data-i18n-aria="ui.voice_lang">
+                  <option value="auto" data-i18n="voice.l_auto">Guess it</option>
+                  <option value="fr" data-i18n="voice.l_fr">French</option>
+                  <option value="en" data-i18n="voice.l_en">English</option>
+                </select>
+              </div>
+              <div class="field">
+                <div>
                   <div class="f-lbl" data-i18n="ui.tab_group">Tab groups</div>
                   <div class="f-sub" data-i18n="ui.tab_group_sub">The tabs gathered behind a chip that folds them, as in Chrome.</div>
                 </div>
