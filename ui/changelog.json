@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.50.4",
+    "date": "2026-12-23",
+    "items": [
+      {
+        "en": "An update still running no longer shows as ended in its tab and in the list",
+        "fr": "Une mise à jour encore en cours n'est plus affichée comme terminée dans son onglet et dans la liste"
+      }
+    ]
+  },
+  {
     "version": "0.50.3",
     "date": "2026-12-22",
     "items": [
