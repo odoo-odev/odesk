@@ -4910,31 +4910,48 @@ const VOICE_PIECE_MS = 100; // voice-worklet.js
 const VOICE_PAUSE_MS = 700; // a silence this long ends a phrase
 const VOICE_MIN_MS = 300; // shorter is a click or a cough
 const VOICE_MAX_MS = 25000; // whisper reads 30 s at a time
+const VOICE_LOW_HZ = 150; // lower is not a voice
+const VOICE_DEAF_S = 6; // listening this long without a voice: says so
 const VOICE_ROOM_PIECES = 40; // 4 s, whose quietest moment is the noise of the room
 /** Cuts the sound into phrases: call it with each piece, it answers `{ speaking, phrase }`, the
  * phrase (a list of pieces) once it is over. Speech is what stands out of the room's own noise,
  * followed all along: a noisy room would else be one endless phrase. */
-function voiceCutter() {
+function voiceCutter(rate) {
   const levels = []; // of the last seconds, speech included: nobody speaks that long without a gap
+  const keep = 1 - (2 * Math.PI * VOICE_LOW_HZ) / rate;
+  const filter = [0, 0, 0]; // the last sample, once and twice filtered
   let before = []; // the pieces just before the voice rose, or its first syllable is lost
   let phrase = null;
   let peak = 0;
   let quiet = 0;
   let voiced = 0;
+  /** How loud a piece is, without what is lower than a voice: a microphone's constant offset or the
+   * hum of the mains would else cover it. */
+  const levelOf = (piece) => {
+    let sum = 0;
+    for (const x of piece) {
+      const once = keep * (filter[1] + x - filter[0]);
+      filter[2] = keep * (filter[2] + once - filter[1]);
+      filter[0] = x;
+      filter[1] = once;
+      sum += filter[2] ** 2;
+    }
+    return Math.sqrt(sum / piece.length);
+  };
   const end = () => {
     const said = voiced * VOICE_PIECE_MS >= VOICE_MIN_MS ? phrase : null;
     phrase = null;
     peak = quiet = voiced = 0;
     return said;
   };
+  const room = () => Math.min(...levels);
   return {
     push(piece) {
-      const level = Math.sqrt(piece.reduce((sum, x) => sum + x * x, 0) / piece.length);
+      const level = levelOf(piece);
       levels.push(level);
       if (levels.length > VOICE_ROOM_PIECES) levels.shift();
-      const room = Math.min(...levels);
       // Easier to go on than to start: the end of a sentence is said lower than its beginning.
-      const loud = level > (phrase ? Math.max(0.0015, room * 1.6, peak * 0.06) : Math.max(0.003, room * 2.2));
+      const loud = level > (phrase ? Math.max(0.0007, room() * 1.45, peak * 0.06) : Math.max(0.0012, room() * 2.1));
       if (!phrase) {
         before = [...before, piece].slice(-3);
         if (!loud) return { speaking: false, phrase: null };
@@ -4948,6 +4965,7 @@ function voiceCutter() {
       return over ? { speaking: false, phrase: end() } : { speaking: true, phrase: null };
     },
     flush: () => (phrase ? end() : null),
+    levels: () => ({ loudest: Math.max(0, ...levels), room: levels.length ? room() : 0 }),
   };
 }
 /** The pieces of a phrase as 16-bit samples at whisper's rate. */
@@ -5021,7 +5039,7 @@ async function voiceStart(c) {
 }
 async function voiceOpen(c) {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("getUserMedia");
-  const run = { cut: voiceCutter(), pending: 0, queue: Promise.resolve(), timer: 0, left: 0 };
+  const run = { cut: null, heard: Date.now(), pending: 0, queue: Promise.resolve(), timer: 0, left: 0 };
   voice.c = c;
   voice.run = run;
   run.stream = await navigator.mediaDevices.getUserMedia({
@@ -5032,9 +5050,15 @@ async function voiceOpen(c) {
   await run.ctx.audioWorklet.addModule("voice-worklet.js");
   // Stopped while the system was asking for the microphone.
   if (voice.run !== run) return voiceClose(run);
-  const tap = new AudioWorkletNode(run.ctx, "voice-tap", { numberOfOutputs: 0 });
-  tap.port.onmessage = (e) => voicePiece(c, run, e.data);
-  run.ctx.createMediaStreamSource(run.stream).connect(tap);
+  run.cut = voiceCutter(run.ctx.sampleRate);
+  // Both kept on `run`: a node nothing refers to may be collected, and the sound stops coming.
+  run.tap = new AudioWorkletNode(run.ctx, "voice-tap", { numberOfOutputs: 0 });
+  run.tap.port.onmessage = (e) => voicePiece(c, run, e.data);
+  run.source = run.ctx.createMediaStreamSource(run.stream);
+  run.source.connect(run.tap);
+  run.heard = Date.now();
+  // Not on a piece of sound: there may be none at all.
+  run.watch = setInterval(() => voiceBar(c, run), 1000);
   c.mic.setAttribute("aria-pressed", "true");
   c.mic.title = T("voice.stop");
   c.mic.setAttribute("aria-label", T("voice.stop"));
@@ -5043,6 +5067,7 @@ async function voiceOpen(c) {
 }
 function voiceClose(run) {
   clearInterval(run.timer);
+  clearInterval(run.watch);
   run.stream?.getTracks().forEach((t) => t.stop());
   run.ctx?.close().catch(() => {});
 }
@@ -5052,7 +5077,7 @@ function voiceStop(keep = false) {
   voice.c = voice.run = null;
   if (!run) return;
   voiceClose(run);
-  const last = keep && run.cut.flush();
+  const last = keep && run.cut?.flush();
   if (last) voiceWrite(c, run, last);
   c.mic.setAttribute("aria-pressed", "false");
   c.mic.title = T("voice.start");
@@ -5064,7 +5089,10 @@ function voicePiece(c, run, piece) {
   // Never listening to a conversation the user no longer sees.
   if (c.ended || !c.root.offsetParent) return voiceStop();
   const { speaking, phrase } = run.cut.push(piece);
-  if (speaking) voiceHold(run);
+  if (speaking) {
+    voiceHold(run);
+    run.heard = Date.now();
+  }
   if (phrase) voiceWrite(c, run, phrase);
   if (speaking !== run.speaking) {
     run.speaking = speaking;
@@ -5123,14 +5151,27 @@ function voiceSend(c) {
   if (c.busy) chatQueueAdd(c);
   else c.input.form.requestSubmit();
 }
+function voiceState(run) {
+  if (run.timer) return "sending";
+  if (run.pending && !run.speaking) return "writing";
+  return !run.speaking && Date.now() - run.heard > VOICE_DEAF_S * 1000 ? "deaf" : "listening";
+}
+/** How loud the voice and the room are, from 0 to 10000: 0 and 0 when no sound comes at all. */
+function voiceLevels(run) {
+  const { loudest = 0, room = 0 } = run.cut?.levels() || {};
+  return { voice: Math.round(loudest * 10000), room: Math.round(room * 10000) };
+}
 function voiceBar(c, run) {
   const on = voice.run === run;
   const bar = c.voiceBar;
   bar.hidden = !on && !run.pending;
   if (bar.hidden) return bar.replaceChildren();
-  const key = run.timer ? "sending" : run.speaking || !run.pending ? "listening" : "writing";
+  const key = voiceState(run);
   bar.classList.toggle("speaking", !!run.speaking);
-  bar.replaceChildren(el("span", "cv-voice-dot"), el("span", "", T(`voice.${key}`, { n: run.left })));
+  bar.replaceChildren(
+    el("span", "cv-voice-dot"),
+    el("span", "", T(`voice.${key}`, { n: run.left, ...voiceLevels(run) })),
+  );
   if (!run.timer) return;
   const cancel = el("button", "cv-btn", T("voice.cancel"));
   cancel.type = "button";
