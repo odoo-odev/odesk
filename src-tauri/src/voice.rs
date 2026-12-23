@@ -151,12 +151,22 @@ fn threads() -> String {
     (cores / 2).clamp(2, 8).to_string()
 }
 
+/// How much of whisper's 30 s window to read, 50 steps a second: all of it by default, however
+/// short the phrase, which takes three times as long. The margin keeps the last words.
+fn window(samples: usize) -> String {
+    let steps = samples * 50 / RATE as usize + 128;
+    steps.next_multiple_of(64).min(1500).to_string()
+}
+
 fn transcribe(pcm: &[u8], lang: &str) -> Result<String, String> {
     let engine = engine().ok_or("whisper-cli not found")?;
     let mut child = Command::new(engine)
         .arg("-m")
         .arg(model_path())
-        .args(["-l", lang, "-t", &threads(), "-nt", "-np", "-f", "-"])
+        .args(["-l", lang, "-t", &threads(), "-ac", &window(pcm.len() / 2)])
+        // Without an output name of its own, sound read from stdin is printed nowhere. No output
+        // format is asked for: no file is written.
+        .args(["-nt", "-np", "-f", "-", "-of", "/dev/null"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -202,16 +212,17 @@ pub async fn voice_transcribe(request: Request<'_>) -> Result<String, String> {
         .map_err(|e| e.to_string())?
 }
 
-/// WebKitGTK gives a page no microphone at all unless its settings say so. Set by name: the
-/// webkit2gtk crate is not a dependency of ours.
+/// WebKitGTK gives a page no microphone at all unless its settings say so. The view's
+/// `settings` property is write-only: they are read with its getter.
 pub fn plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
     tauri::plugin::Builder::new("voice")
         .on_webview_ready(|_webview| {
             #[cfg(target_os = "linux")]
             let _ = _webview.with_webview(|view| {
-                use gtk::glib::object::ObjectExt;
-                let settings: gtk::glib::Object = view.inner().property("settings");
-                settings.set_property("enable-media-stream", true);
+                use webkit2gtk::{SettingsExt, WebViewExt};
+                if let Some(settings) = view.inner().settings() {
+                    settings.set_enable_media_stream(true);
+                }
             });
         })
         .build()
@@ -227,6 +238,12 @@ mod tests {
         assert_eq!(out.len(), 48);
         assert_eq!(&out[..4], b"RIFF");
         assert_eq!(&out[40..44], &4u32.to_le_bytes());
+    }
+
+    #[test]
+    fn the_window_follows_the_phrase() {
+        assert_eq!(window(3 * 16_000), "320");
+        assert_eq!(window(30 * 16_000), "1500");
     }
 
     #[test]

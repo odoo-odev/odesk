@@ -1054,7 +1054,8 @@ const I18N = {
     "voice.writing": "Writing what you said…",
     "voice.sending": "Sending in {n} s",
     "voice.cancel": "Don't send yet",
-    "voice.no_engine": "Dictation needs the “whisper-cpp” package on this computer. Install it, then try again.",
+    "voice.no_engine":
+      "Dictation is on trial: the program that writes what you say (whisper-cli) is not on this computer yet.",
     "voice.no_mic":
       "The microphone cannot be used. Check that one is plugged in and that Odesk may use it, then try again.",
     "voice.failed": "What you said could not be written. Please say it again.",
@@ -2937,7 +2938,8 @@ const I18N = {
     "voice.writing": "J'écris ce que vous avez dit…",
     "voice.sending": "Envoi dans {n} s",
     "voice.cancel": "Ne pas envoyer",
-    "voice.no_engine": "La dictée a besoin du paquet « whisper-cpp » sur cet ordinateur. Installez-le, puis réessayez.",
+    "voice.no_engine":
+      "La dictée est à l'essai : le programme qui écrit ce que vous dites (whisper-cli) n'est pas encore sur cet ordinateur.",
     "voice.no_mic":
       "Le micro n'est pas utilisable. Vérifiez qu'il est branché et qu'Odesk a le droit de s'en servir, puis réessayez.",
     "voice.failed": "Ce que vous avez dit n'a pas pu être écrit. Merci de le répéter.",

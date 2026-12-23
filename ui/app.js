@@ -4910,31 +4910,38 @@ const VOICE_PIECE_MS = 100; // voice-worklet.js
 const VOICE_PAUSE_MS = 700; // a silence this long ends a phrase
 const VOICE_MIN_MS = 300; // shorter is a click or a cough
 const VOICE_MAX_MS = 25000; // whisper reads 30 s at a time
+const VOICE_ROOM_PIECES = 40; // 4 s, whose quietest moment is the noise of the room
 /** Cuts the sound into phrases: call it with each piece, it answers `{ speaking, phrase }`, the
- * phrase (a list of pieces) once it is over. Speech is what stands out of the room's own noise. */
+ * phrase (a list of pieces) once it is over. Speech is what stands out of the room's own noise,
+ * followed all along: a noisy room would else be one endless phrase. */
 function voiceCutter() {
-  let floor = 0.005;
+  const levels = []; // of the last seconds, speech included: nobody speaks that long without a gap
   let before = []; // the pieces just before the voice rose, or its first syllable is lost
   let phrase = null;
+  let peak = 0;
   let quiet = 0;
   let voiced = 0;
   const end = () => {
     const said = voiced * VOICE_PIECE_MS >= VOICE_MIN_MS ? phrase : null;
     phrase = null;
-    quiet = voiced = 0;
+    peak = quiet = voiced = 0;
     return said;
   };
   return {
     push(piece) {
       const level = Math.sqrt(piece.reduce((sum, x) => sum + x * x, 0) / piece.length);
-      const loud = level > Math.max(0.008, floor * 3);
-      if (!loud) floor = floor * 0.95 + level * 0.05;
+      levels.push(level);
+      if (levels.length > VOICE_ROOM_PIECES) levels.shift();
+      const room = Math.min(...levels);
+      // Easier to go on than to start: the end of a sentence is said lower than its beginning.
+      const loud = level > (phrase ? Math.max(0.0015, room * 1.6, peak * 0.06) : Math.max(0.003, room * 2.2));
       if (!phrase) {
         before = [...before, piece].slice(-3);
         if (!loud) return { speaking: false, phrase: null };
         phrase = before;
         before = [];
       } else phrase.push(piece);
+      peak = Math.max(peak, level);
       if (loud) voiced++;
       quiet = loud ? 0 : quiet + 1;
       const over = quiet * VOICE_PIECE_MS >= VOICE_PAUSE_MS || phrase.length * VOICE_PIECE_MS >= VOICE_MAX_MS;
