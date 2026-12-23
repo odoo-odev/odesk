@@ -130,10 +130,6 @@ fn within_timeout<T: Send + 'static>(
 }
 
 fn ask_claude() -> Vec<Limit> {
-    // Conversations sent to another server (Settings → Advanced → AI server): no subscription.
-    if !crate::ai_options::claude_settings_get().path.is_empty() {
-        return vec![];
-    }
     let line = "exec claude -p --no-session-persistence --input-format stream-json \
                 --output-format stream-json --verbose";
     let Some(mut child) = spawn(line, true) else {

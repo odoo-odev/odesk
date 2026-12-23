@@ -3680,6 +3680,13 @@ body.no-side #showSide {
   align-items: center;
   gap: 6px;
 }
+#wizAgent .wiz-server {
+  padding: 6px 7px;
+}
+#wizAgent .wiz-server.on {
+  background: var(--accent);
+  color: var(--on-accent);
+}
 #wizAgent .i {
   width: 13px;
   height: 13px;

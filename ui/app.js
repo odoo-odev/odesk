@@ -253,8 +253,9 @@ async function pickProjectWindow() {
 }
 /** How a conversation is started. [segments] are dropped when a {value} in them is empty. */
 const DEFAULT_LAUNCHER =
-  "odev ai -f [--cli {cli}] [--resume {id}] [-d {dirs}] [--clipboard {clip}] [--net-filter {net}] [--model {model}] [{yolo}] [{db}] [-V {version}] [{prompt}]";
+  "odev ai -f [--cli {cli}] [--resume {id}] [-d {dirs}] [--clipboard {clip}] [--net-filter {net}] [{settings}] [--model {model}] [{yolo}] [{db}] [-V {version}] [{prompt}]";
 const OLD_DEFAULT_LAUNCHERS = [
+  "odev ai -f [--cli {cli}] [--resume {id}] [-d {dirs}] [--clipboard {clip}] [--net-filter {net}] [--model {model}] [{yolo}] [{db}] [-V {version}] [{prompt}]",
   "odev ai -f [--cli {cli}] [--resume {id}] [-d {dirs}] [--clipboard {clip}] [--net-filter {net}] [--model {model}] [{yolo}] [{db}] [{keep}] [-V {version}] [{prompt}]",
   "odev ai -f [--cli {cli}] [--resume {id}] [-d {dirs}] [--clipboard {clip}] [--model {model}] [{yolo}] [{db}] [{keep}] [-V {version}] [{prompt}]",
   "odev ai -f [--cli {cli}] [--resume {id}] [-d {dirs}] [--model {model}] [{yolo}] [{db}] [{keep}] [-V {version}] [{prompt}]",
@@ -2575,8 +2576,16 @@ $("#resizer").onkeydown = (e) => {
 
 // ------------------------------------------------------------------ conversations & terminals
 function settingsFor(id) {
-  return { dirs: [], model: "", yolo: false, net: "", ...(state.settings[id] || {}) };
+  return { dirs: [], model: "", yolo: false, net: "", server: "", ...(state.settings[id] || {}) };
 }
+/** What a conversation keeps of its draft, to be resumed as it was started. */
+const keptSettings = (d) => ({
+  dirs: d.dirs,
+  model: d.model,
+  yolo: !!d.yolo,
+  net: d.net || "",
+  server: d.server || "",
+});
 
 /** Launcher template for a folder: folder override, space default, else global default.
  * `except` leaves one folder's own override out: what that folder inherits. */
@@ -2613,6 +2622,7 @@ function launchVals(cur) {
     dirs: cur.draft.dirs.join(","),
     clip: cur.clipDir || "",
     net: cur.draft.net || "",
+    settings: aiServerFlag(cur),
     model: cur.draft.model || "",
     yolo: cur.draft.yolo ? "-y" : "",
     db: fresh ? cur.draft.db || "" : "",
@@ -2639,6 +2649,8 @@ function argsFor(cur, { force = true } = {}) {
   if (cur.clipDir) args.push("--clipboard", cur.clipDir);
   // The filter chosen for this conversation (New conversation), else odev's setting.
   if (cur.draft.net) args.push("--net-filter", cur.draft.net);
+  const server = aiServerFlag(cur);
+  if (server) args.push(server);
   if (cur.draft.model) args.push("--model", cur.draft.model);
   if (cur.draft.yolo) args.push("-y");
   // New conversations only: `odev ai [database] [-V version] [prompt]`.
@@ -3824,6 +3836,8 @@ async function spawnPrepared(key, cur, t) {
   const scannedDirs = await prepareScan(key, cur, run, t, [cwd, ...dirs]);
   if (scannedDirs === null) return;
   t.term.write(`\x1b[90m${T("term.starting")}\x1b[0m\r\n`);
+  const server = otherAiServer(key);
+  if (server) t.term.write(`\x1b[90m${T("aisrv.now", { server: aiServerText(server) })}\x1b[0m\r\n`);
   chatSpacing(key);
   // The built-in odev ai launch, or the user's own command for this folder (Settings → Advanced).
   const line = await startAgent(key, cur, run, t, cwd, scannedDirs);
@@ -3876,7 +3890,8 @@ async function launchOnce(cur, background) {
   updateStatus();
   renderTabs();
   try {
-    await spawnPrepared(key, cur, t);
+    if (await settleAiServer(cur)) await spawnPrepared(key, cur, t);
+    else t.term.write(`\x1b[33m${T("aisrv.not_started")}\x1b[0m\r\n`);
   } catch (e) {
     chatDropEarly(key);
     t.term.write(`\x1b[31m${T("term.odev_failed")}\x1b[0m\r\n`);
@@ -3895,7 +3910,13 @@ async function launchOnce(cur, background) {
  * shell stays open in the tab once the command ends, to go on with other commands. `key` runs
  * it again in that task's tab.
  */
-async function runTask(title, command, after, cwd = "", { conv = false, cli = "", dirs = [], key = "" } = {}) {
+async function runTask(
+  title,
+  command,
+  after,
+  cwd = "",
+  { conv = false, cli = "", dirs = [], key = "", server = "" } = {},
+) {
   let task = key && state.tasks.find((x) => x.key === key);
   if (!task) {
     task = { key: `task-${Date.now()}`, title, command, cwd };
@@ -3926,7 +3947,7 @@ async function runTask(title, command, after, cwd = "", { conv = false, cli = ""
     t.term.write(`\x1b[90m${line}\x1b[0m\r\n`);
     t.alive = !t.exited && !t.run.done;
     if (conv) {
-      const draft = { dirs, model: "", cwd, cli: cli || "claude" };
+      const draft = { dirs, model: "", cwd, cli: cli || "claude", server };
       state.pendingNew.push({ key: task.key, cwd, started: Date.now() / 1000 - 5, draft, task: true });
       watchNew();
     }
@@ -4082,7 +4103,7 @@ function adoptNewSessions() {
     // An analysis or scaffold is now a conversation: out of "Tasks", into its folder's group.
     if (p.task) state.tasks = state.tasks.filter((x) => x.key !== p.key);
     // Event names keep the original key: the PTY was spawned under it.
-    const kept = { dirs: p.draft.dirs, model: p.draft.model, yolo: !!p.draft.yolo, net: p.draft.net || "" };
+    const kept = keptSettings(p.draft);
     invoke("set_conv_settings", { id: match.id, settings: kept }).catch(() => {});
     state.settings[match.id] = kept;
     // Shown or not, its PTY stays under the original key: closing it must still kill it.
@@ -5252,13 +5273,15 @@ function chatUsageBody(c, limits) {
 async function chatUsagePop(c, force = false) {
   const title = T("chat.usage_title", { agent: c.agentName });
   const refresh = () => void chatUsagePop(c, true);
+  // Anthropic's quota says nothing of a conversation sent to another server.
+  if (otherAiServer(c.t?.key || c.key)) return chatInfoShow(c, title, chatUsageBody(c, []), refresh);
   const cached = quota.cache.get(c.agent);
   if (cached?.limits?.length) chatInfoShow(c, title, chatUsageBody(c, cached.limits), refresh);
   else chatInfoShow(c, title, el("p", "hint", T("chat.usage_loading")), refresh);
   if (!force && cached && Date.now() - cached.at < QUOTA_EVERY_MS) return;
   const limits = await invoke("agent_quota", { agent: c.agent }).catch(() => []);
   quota.cache.set(c.agent, { at: Date.now(), limits });
-  if (quotaAgent() === c.agent) drawQuota(c.agent, limits);
+  if (quotaAgent() === c.agent && !otherAiServer()) drawQuota(c.agent, limits);
   if (!c.infoPop.hidden) chatInfoShow(c, title, chatUsageBody(c, limits), refresh);
 }
 /* ---- How full the conversation's context is: what the agent still keeps in mind of it. Claude
@@ -5743,6 +5766,8 @@ function chatNote(c, key = "chat.disclaimer_in", profile = "") {
   folder.title = `${c.cwd || ""}\n${T("chat.folders_tip")}`;
   folder.onclick = () => currentSession() && openDirsPop();
   note.append(before, folder, after);
+  const server = otherAiServer(c.t.key || c.key);
+  if (server) note.append(` · ${T("aisrv.now", { server: aiServerText(server) })}`);
   return note;
 }
 function chatBusy(c, busy) {
@@ -6739,6 +6764,13 @@ function chatOdevPrompt(c, text) {
 /** Claude's models, from its answer to the handshake: each with the thinking levels it has. */
 function claudeModels(c, models) {
   if (!Array.isArray(models) || !models.length) return;
+  // Another server with one model: Claude would list Anthropic's names, all for that same one.
+  const only = otherAiServer(c.t.key || c.key)?.model;
+  if (only) {
+    c.claudeModels = [];
+    c.opts.model = { ...c.opts.model, current: only, list: [{ value: only, label: only }] };
+    return claudeEfforts(c);
+  }
   c.claudeModels = models;
   c.opts.model.list = models.map((m) => ({ value: m.value, label: m.displayName || m.value, hint: m.description }));
   c.opts.model.current ||= c.runModel || "default";
@@ -7807,6 +7839,8 @@ function chatSetup(c, key, run) {
   const agent = agentOf(key) || run.draft?.cli || "claude";
   c.agentName = AGENT_LABEL[agent] || agent;
   c.agent = agent;
+  // Drawn again now that the agent is known: it names Claude's server when not Anthropic's.
+  c.note.replaceWith((c.note = chatNote(c)));
   c.proto = CHAT_PROTOCOLS[chatProtocolOf(agent)];
   c.runModel = run.draft?.model || "";
   c.opts.model.current = c.runModel;
@@ -11594,7 +11628,7 @@ async function applyConvDirs(dirs) {
   const cur = state.current;
   cur.draft.dirs = [...dirs];
   if (cur.session) {
-    const s = { dirs: cur.draft.dirs, model: cur.draft.model, yolo: !!cur.draft.yolo, net: cur.draft.net || "" };
+    const s = keptSettings(cur.draft);
     await call("set_conv_settings", { id: cur.session.id, settings: s });
     state.settings[cur.session.id] = s;
     await relaunch();
@@ -11752,6 +11786,8 @@ function taskArgs(d, docs) {
   const args = [name, "--paste"];
   // analysis and scaffold are `odev ai` aliases: the agent is picked the same way.
   if (d.cli) args.push("--cli", cliFlag(d.cli));
+  const server = aiServerFlag({ draft: d });
+  if (server) args.push(server);
   // Bound to a Ps-Tools task, the analysis is delivered there: the only session allowed to write.
   const task = wiz.mode === "analyze" && state.taskCommands?.analyze_task && taskIdOf(d.taskId);
   if (task) args.push("--task", task);
@@ -12078,7 +12114,7 @@ function offerTaskCopy() {
 function initWizDraft(cwd) {
   loadWizTargets();
   loadWizNetFilter();
-  loadAiOptions();
+  loadAiServers();
   // Global "+ New conversation" starts with no workspace selected (so a new client never
   // accidentally lands in the previous client's folder). Explicit "+" on a workspace pre-fills it.
   if (cwd === undefined) cwd = PROJECT || "";
@@ -12114,6 +12150,7 @@ function initWizDraft(cwd) {
     model: "",
     yolo: false,
     net: "",
+    server: "", // Claude's: "" the default one, "anthropic", or a settings file
     cli: "",
     db: "",
     dbConfirm: "",
@@ -12238,10 +12275,16 @@ function rememberCli(cwd, cli) {
   const id = profileForCwd(cwd)?.id;
   if (id) state.prefs.lastCliByProfile = { ...state.prefs.lastCliByProfile, [id]: cli };
 }
+/** With one AI there is nothing to pick: odev's own default, unless the project names this very AI
+ * or it is Claude with a choice of server, which has to be started as such. */
+function onlyAgent(on, project) {
+  if (project && on.includes(project)) return project;
+  return on[0] === "claude" && state.aiOptions?.settings ? "claude" : "";
+}
 function pickQuickAgent(cwd, preferred) {
   const on = usableAgents();
   const project = agentFor(cwd);
-  if (on.length < 2) return project && on.includes(project) ? project : "";
+  if (on.length < 2) return onlyAgent(on, project);
   const cli = preferred || project || lastCliFor(cwd);
   return on.includes(cli) ? cli : on[0];
 }
@@ -12262,6 +12305,7 @@ async function quickCreateIn(cwd) {
   if (cwd && (await workdirRisk(cwd))?.risky) return openWizard(cwd);
   cwd = await ensureConvCwd(cwd);
   if (!cwd) return;
+  if (!state.aiServers) await loadAiServers();
   const dirs = [...projectDirsFor(cwd)];
   const cli = pickQuickAgent(cwd, "");
   const yoloAllowed = (state.yoloOk && state.prefs.allowYolo) || yoloFor(cwd);
@@ -12284,6 +12328,7 @@ async function quickCreate(fromSession = null) {
   if (cwd && (await workdirRisk(cwd))?.risky) return openWizard(cwd);
   cwd = await ensureConvCwd(cwd);
   if (!cwd) return;
+  if (!state.aiServers) await loadAiServers();
   const src = s ? state.settings[s.id] || {} : state.current?.draft || {};
   const dirs = [...(src.dirs?.length ? src.dirs : projectDirsFor(cwd))];
   const cli = pickQuickAgent(cwd, s?.agent || src.cli);
@@ -12295,7 +12340,18 @@ async function quickCreate(fromSession = null) {
     key: `new-${Date.now()}`,
     session: null,
     task: null,
-    draft: { cwd, dirs, model: src.model || "", yolo, cli, db: "", version: "", prompt: "", files: [] },
+    draft: {
+      cwd,
+      dirs,
+      model: src.model || "",
+      server: src.server || "",
+      yolo,
+      cli,
+      db: "",
+      version: "",
+      prompt: "",
+      files: [],
+    },
   };
   await launch();
 }
@@ -12687,17 +12743,14 @@ const syncWizTop = () => ($(".wiz-top").hidden = $(".wiz-mode").hidden && $("#wi
 function renderWizAgent(d) {
   const on = usableAgents();
   const project = agentFor(d.cwd);
-  $("#wizAgentRow").hidden = on.length < 2;
+  if (on.length < 2) d.cli = onlyAgent(on, project);
+  $("#wizAgentRow").hidden = on.length < 2 && !takesAiServer({ draft: d }, isTaskMode());
   syncWizTop();
-  if (on.length < 2) {
-    // Nothing to pick: odev's own default, unless the project names this very AI.
-    d.cli = project && on.includes(project) ? project : "";
-    return;
-  }
+  if ($("#wizAgentRow").hidden) return;
   if (!on.includes(d.cli))
     d.cli = on.includes(project) ? project : on.includes(lastCliFor(d.cwd)) ? lastCliFor(d.cwd) : on[0];
   $("#wizAgent").replaceChildren(
-    ...on.map((a) => {
+    ...on.flatMap((a) => {
       const b = el("button");
       b.role = "radio";
       b.setAttribute("aria-checked", a === d.cli);
@@ -12709,7 +12762,7 @@ function renderWizAgent(d) {
         wiz.dirty = true;
         renderWizard();
       };
-      return b;
+      return a === "claude" && takesAiServer({ draft: { ...d, cli: a } }, isTaskMode()) ? [b, aiServerButton(d, b)] : b;
     }),
   );
 }
@@ -12857,6 +12910,7 @@ $$("#feedSize button").forEach((b) => (b.onclick = () => ((wiz.draft.feed.size =
 $("#wizNext").onclick = async () => {
   const draft = wiz.draft;
   if (await wizBlocked(draft)) return;
+  if (wiz.mode !== "feed" && !(await settleAiServer({ draft }, isTaskMode()))) return;
   const mode = wiz.mode;
   // If the user pasted a Google Drive URL in the filter box and clicked Start directly, sync it first.
   if (mode === "conv" && !draft.cwd && draft.driveOpen && isDriveUrlInput($("#wizDriveFilter").value.trim())) {
@@ -12926,7 +12980,7 @@ async function launchWizTask(mode, draft) {
   const docs = draft.files.length ? await stageAttachments(draft) : undefined;
   const args = taskArgs(draft, docs);
   // The documents' folder stays one of the conversation's: a restart or a resume opens it again.
-  const opts = { conv: true, cli: draft.cli, dirs: docs?.names.length ? [docs.dir] : [] };
+  const opts = { conv: true, cli: draft.cli, server: draft.server, dirs: docs?.names.length ? [docs.dir] : [] };
   const start = () =>
     taskInChat(draft)
       ? startTaskChat(draft, args, opts.dirs)
@@ -13339,7 +13393,7 @@ const TAB_LOAD = {
   profiles: () => loadProfilesEditor(),
   system: () => void (renderCheck(state.check) || runCheck()),
   keys: () => void renderShortcuts(),
-  adv: () => void (syncPrefControls(), renderLaunchers(), loadUpdateChannel(), loadPrices(), renderAiServer()),
+  adv: () => void (syncPrefControls(), renderLaunchers(), loadUpdateChannel(), loadPrices()),
   hist: () => void renderActivity(),
   audit: () => void renderAudit(),
   folders: () => renderFoldersAudit(),
@@ -14270,6 +14324,7 @@ async function refreshQuota(force = false) {
     $("#quotaBox").hidden = true;
     return;
   }
+  if (otherAiServer()) return drawQuota(agent, []);
   const known = quota.cache.get(agent);
   drawQuota(agent, known?.limits || []);
   if ((!force && known && Date.now() - known.at < QUOTA_EVERY_MS) || quota.asking.has(agent)) return;
@@ -14277,7 +14332,7 @@ async function refreshQuota(force = false) {
   const limits = await invoke("agent_quota", { agent }).catch(() => []);
   quota.asking.delete(agent);
   quota.cache.set(agent, { at: Date.now(), limits });
-  if (quotaAgent() === agent) drawQuota(agent, limits);
+  if (quotaAgent() === agent && !otherAiServer()) drawQuota(agent, limits);
 }
 /** The details above the card when no chat is open to show them in: the same window as /usage. */
 const quotaPop = { infoPop: $("#quotaPop") };
@@ -17017,40 +17072,194 @@ $("#netFilter").onchange = async (e) => {
   }
   renderNetFilter(true);
 };
-// ------------------------------------------------------------------ AI server (Settings → Advanced)
-// A Claude settings file odev passes to Claude (ai.claude_settings, `odev ai --settings`): the way to
-// use another inference server, such as Odoo's own. Shown with a plugin that knows --settings.
-async function renderAiServer() {
-  const opts = await loadAiOptions();
-  $("#aiServerCard").hidden = !opts.settings;
-  if (!opts.settings) return;
-  showAiServer(await invoke("claude_settings_get").catch(() => ({ path: "" })));
+// ------------------------------------------------------------------ Claude's server (New conversation)
+// Anthropic's, or another one such as Odoo's own, described by a Claude settings file
+// (`~/.claude/settings-<name>.json`, ai_options.rs) that odev passes to Claude with --settings. The
+// default one is odev's ai.claude_settings; each conversation keeps the one it started with.
+const ANTHROPIC = "anthropic";
+async function loadAiServers() {
+  const { settings } = await loadAiOptions();
+  state.aiServers = settings ? await invoke("ai_servers").catch(() => []) : [];
+  if (wizVisible() && wiz.draft) renderWizard();
 }
-function showAiServer({ path, server }) {
-  $("#aiServerPath").value = path || "";
-  $("#aiServerReset").hidden = !path;
-  $("#aiServerNow").textContent = !path
-    ? T("aisrv.now_default")
-    : server
-      ? T("aisrv.now_server", { server })
-      : T("aisrv.now_file");
+const defaultAiServer = () => (state.aiServers || []).find((s) => s.default)?.path || ANTHROPIC;
+const aiServerAt = (path) => (state.aiServers || []).find((s) => s.path === path);
+/** The name of a server whose file is gone: "odoo" for settings-odoo.json. */
+const goneServerName = (path) => baseName(path).replace(/^settings-|\.json$/g, "");
+/** "Odoo (llm.odoo.com)". */
+const aiServerText = (s) => (s.server ? `${s.name} (${s.server})` : s.name);
+/** Whether the server of `cur` can be chosen: Claude, started by a command that passes it. The
+ * `task` commands (analysis, scaffold) are always odev's own. */
+function takesAiServer(cur, task = !!cur.draft.odevArgs) {
+  const claude = cur.session ? isClaude(cur.session) : cur.draft.cli === "claude";
+  return claude && !!state.aiOptions?.settings && (task || launcherFor(cur.draft.cwd).includes("{settings}"));
 }
-async function setAiServer(path) {
+/** The option for odev: a file, or none at all (`--settings=`) whatever its default is. */
+function aiServerFlag(cur) {
+  const { server } = cur.draft;
+  const claude = cur.session ? isClaude(cur.session) : cur.draft.cli === "claude";
+  if (!server || !claude || !state.aiOptions?.settings) return "";
+  return `--settings=${server === ANTHROPIC ? "" : server}`;
+}
+/** The server of the conversation `key` when it is Claude's and not Anthropic's, else null. */
+function otherAiServer(key = state.current?.key) {
+  if (key && (agentOf(key) || "claude") !== "claude") return null;
+  const draft =
+    (state.current?.key === key && state.current?.draft) ||
+    state.settings[key] ||
+    state.pendingNew.find((p) => p.key === key)?.draft;
+  const path = draft?.server || defaultAiServer();
+  if (path === ANTHROPIC) return null;
+  return aiServerAt(path) || { path, name: goneServerName(path), server: null, model: null };
+}
+/** Settle the server `cur` starts with, so that it keeps it once the default changes. When it is no
+ * longer there, the user decides: another server is never used unasked. False: do not start. */
+async function settleAiServer(cur, task) {
+  if (!state.aiOptions?.settings || state.aiServers === undefined) await loadAiServers();
+  else state.aiServers = await invoke("ai_servers").catch(() => state.aiServers);
+  if (!takesAiServer(cur, task)) return true;
+  // A conversation from before this choice follows odev's default, as it always did.
+  const path = cur.draft.server || defaultAiServer();
+  const known = aiServerAt(path);
+  if (path === ANTHROPIC || (known && !known.missing)) {
+    if (!cur.session) cur.draft.server = path;
+    return true;
+  }
+  const name = known?.name || goneServerName(path);
+  if (!(await confirmAction(T("aisrv.gone", { name }), T("aisrv.gone_ok")))) return false;
+  cur.draft.server = ANTHROPIC;
+  if (cur.session) {
+    state.settings[cur.session.id] = keptSettings(cur.draft);
+    await call("set_conv_settings", { id: cur.session.id, settings: state.settings[cur.session.id] });
+  }
+  return true;
+}
+/** The ▾ beside Claude in New conversation, with the name of its server when there is a choice. */
+function aiServerButton(d, claude) {
+  const path = d.server || defaultAiServer();
+  const b = el("button", "wiz-server");
+  b.type = "button";
+  b.setAttribute("aria-haspopup", "menu");
+  b.classList.toggle("on", d.cli === "claude");
+  if (state.aiServers?.length) claude.append(` · ${aiServerAt(path)?.name || "Anthropic"}`);
+  b.title = T("aisrv.pick_tip");
+  b.setAttribute("aria-label", b.title);
+  b.append(svgIcon("chevron"));
+  b.onclick = (e) => {
+    e.stopPropagation();
+    showMenu(aiServerMenu(d, path), b);
+  };
+  return b;
+}
+function aiServerMenu(d, current) {
+  const def = defaultAiServer();
+  const entry = (path, name, host) => {
+    const hint = [host, path === def && T("aisrv.default")].filter(Boolean).join(" · ");
+    return [name, hint, () => pickAiServer(d, path), path === current ? "tick" : ""];
+  };
+  const now = aiServerAt(current);
+  const name = now?.name || "Anthropic";
+  return [
+    entry(ANTHROPIC, "Anthropic", ""),
+    ...(state.aiServers || []).map((s) => entry(s.path, s.name, s.missing ? T("aisrv.missing") : s.server)),
+    "-",
+    current !== def &&
+      !now?.missing && [T("aisrv.make_default", { name }), "", () => setDefaultAiServer(current, name)],
+    [T("aisrv.add"), "", addAiServer, "plus"],
+    now && [T("aisrv.remove", { name }), "", () => removeAiServer(d, now), "trash", true],
+  ];
+}
+async function pickAiServer(d, path) {
+  d.server = path;
+  d.cli = "claude";
+  wiz.dirty = true;
+  renderWizard();
+  const server = aiServerAt(path);
+  if (server?.server) await offerServerHost(server, d);
+}
+/** The error codes of ai_options.rs, in words. */
+function aiServerError(err) {
+  const code = String(err);
+  const known = ["desk", "unreadable", "invalid", "no_server", "name"].includes(code);
+  toast(known ? T(`aisrv.err_${code}`) : code, true);
+}
+async function setDefaultAiServer(path, name) {
   try {
-    showAiServer(await invoke("claude_settings_set", { path }));
-    toast(T(path ? "aisrv.saved" : "aisrv.cleared"));
+    await invoke("ai_server_default", { path: path === ANTHROPIC ? "" : path });
+    toast(T("aisrv.default_saved", { name }));
   } catch (err) {
-    const code = String(err);
-    toast(["desk", "unreadable", "invalid", "relative"].includes(code) ? T(`aisrv.err_${code}`) : code, true);
+    aiServerError(err);
+  }
+  await loadAiServers();
+}
+async function removeAiServer(d, server) {
+  const text = T(server.own ? "aisrv.remove_confirm" : "aisrv.forget_confirm", { name: server.name });
+  if (!(await confirmAction(text, T("confirm.remove")))) return;
+  try {
+    await invoke("ai_server_remove", { path: server.path });
+    d.server = "";
+  } catch (err) {
+    aiServerError(err);
+  }
+  await loadAiServers();
+}
+/** Whether `host` is among `patterns` (`*.odoo.com` for a whole domain). */
+const hostIn = (host, patterns) =>
+  patterns.some((p) => p === host || (p.startsWith("*.") && host.endsWith(p.slice(1).toLowerCase())));
+/** The network filter would stop Claude at its first word: offer to allow the server for good. */
+async function offerServerHost({ name, server }, d) {
+  const [defaults, lists, mode] = await Promise.all([
+    invoke("net_allow_defaults").catch(() => []),
+    invoke("net_allow_list").catch(() => []),
+    invoke("net_filter_get").catch(() => "on"),
+  ]);
+  // No defaults: a plugin without the filter.
+  if (!defaults.length || (d.net || mode) === "off") return;
+  const host = server.toLowerCase();
+  const shared = lists.find((l) => !l.profile)?.hosts || [];
+  const own = lists.find((l) => l.profile && l.profile === profileForCwd(d.cwd)?.id)?.hosts || [];
+  if (hostIn(host, [...(shared.length ? shared : defaults), ...own])) return;
+  if (!(await confirmAction(T("aisrv.allow", { name, host }), T("aisrv.allow_ok"), { enterOk: true }))) return;
+  try {
+    await invoke("net_allow_shared_add", { host });
+    toast(T("aisrv.allowed", { host }));
+  } catch (err) {
+    toast(String(err), true);
   }
 }
-$("#aiServerPick").onclick = async () => {
+let aiServerFile = "";
+async function addAiServer() {
   const picked = await dialog
     .open({ multiple: false, directory: false, filters: [{ name: "JSON", extensions: ["json"] }] })
     .catch(() => null);
-  if (typeof picked === "string") setAiServer(picked);
+  if (typeof picked !== "string") return;
+  try {
+    const found = await invoke("ai_server_check", { path: picked });
+    aiServerFile = picked;
+    $("#aiServerFound").textContent = T("aisrv.found", { server: found.server });
+    $("#aiServerName").value = found.name;
+    $("#aiServerModal").hidden = false;
+    $("#aiServerName").select();
+  } catch (err) {
+    aiServerError(err);
+  }
+}
+async function saveAiServer(replace = false) {
+  const name = $("#aiServerName").value.trim();
+  try {
+    const added = await invoke("ai_server_add", { path: aiServerFile, name, replace });
+    $("#aiServerModal").hidden = true;
+    await loadAiServers();
+    if (wiz.draft) await pickAiServer(wiz.draft, added.path);
+  } catch (err) {
+    if (String(err) !== "exists") return aiServerError(err);
+    if (await confirmAction(T("aisrv.replace", { name }), T("aisrv.replace_ok"))) await saveAiServer(true);
+  }
+}
+$("#aiServerForm").onsubmit = (e) => {
+  e.preventDefault();
+  saveAiServer();
 };
-$("#aiServerReset").onclick = () => setAiServer("");
 async function renderDomains() {
   const [lists, defaults] = await Promise.all([call("net_allow_list"), invoke("net_allow_defaults").catch(() => [])]);
   await loadNetBlocked();

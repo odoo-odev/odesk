@@ -417,10 +417,13 @@ Flèche ▾ à côté de `+` → Vidéo de démo (désactivable dans Réglages �
   réponse de GitHub, sous Linux, la version du dépôt de paquets (cache de dnf ou d'apt) est proposée comme avant. Le
   bouton Mettre à jour de l'en-tête n'apparaît qu'après « Plus tard ».
 - **Canal de mise à jour d'odev** (`main` / `beta`) dans Réglages → Avancé, sans éditer `odev.cfg`.
-- **Serveur d'IA** (Réglages → Avancé) : Claude utilise les serveurs d'Anthropic ; pour en utiliser un autre (celui
-  d'Odoo par exemple), choisir le fichier de réglages Claude fourni par l'équipe. Odesk l'écrit dans la config d'odev
-  (`ai.claude_settings`, que `odev ai` passe à Claude par `--settings`) et affiche le serveur utilisé, jamais le jeton.
-  Proposé avec un plugin qui connaît `--settings`.
+- **Serveur d'IA** (Nouvelle conversation, flèche ▾ à côté de Claude) : Claude utilise les serveurs d'Anthropic, ou un
+  autre, celui d'Odoo par exemple. **Ajouter un serveur…** prend le fichier de réglages Claude fourni par l'équipe et en
+  garde une copie privée ; les fichiers `~/.claude/settings-<nom>.json` déjà présents sont proposés d'office. Le choix
+  vaut pour la conversation, qui le garde quand elle est reprise ; **Utiliser … par défaut** le garde pour les
+  suivantes, `odev ai` dans un terminal compris (`ai.claude_settings` dans la config d'odev). Odesk propose d'autoriser
+  l'adresse du serveur si le filtre réseau ne la connaît pas, et affiche le serveur utilisé, jamais le jeton. Avec une
+  commande de lancement personnalisée, y ajouter `[{settings}]`. Proposé avec un plugin qui connaît `--settings`.
 
 > Anciennement « Odev Desk » : les installations existantes passent à Odesk par un simple
 > `dnf upgrade` / `apt upgrade` (paquet `odesk`, la commande `odev-desk` lance toujours l'app),
@@ -513,6 +516,7 @@ ou `xattr -dr com.apple.quarantine "/Applications/Odesk.app"`.
 | Commandes autorisées        | `~/.config/odev-desk/trusted-commands.json` (modèles de lanceur, d'éditeur, de dossier, de navigateur acceptés)                                                                                                                                                                                                                 |
 | Journal de sécurité         | `~/.config/odev-desk/audit.jsonl` (réponses réseau, pushs, analyses de secrets ; réglages > Journal ; tourne à 2 Mo)                                                                                                                                                                                                            |
 | Config odev                 | `~/.config/odev/odev.cfg` (copie `odev.cfg.odev-desk.bak` au premier enregistrement)                                                                                                                                                                                                                                            |
+| Serveurs d'IA de Claude     | `~/.claude/settings-<nom>.json` (adresse, modèle et jeton ; lisible par vous seul quand Odesk le crée)                                                                                                                                                                                                                          |
 | Bouton du navigateur        | `~/.config/odev-desk/bookmarklet.html` (page d'installation du bouton « Vers Odesk », réécrite à chaque ouverture depuis les réglages)                                                                                                                                                                                          |
 | Bouton du navigateur activé | `~/.config/odev-desk/bookmarklet-authorized` (posé et retiré seulement par `odesk --bookmarklet on\|off`, jamais par l'application)                                                                                                                                                                                             |
 | Configuration odev faite    | `~/.config/odev-desk/odev-setup.done` (créé quand `odev setup` aboutit depuis l'assistant ; avant, Odoo n'est pas téléchargé)                                                                                                                                                                                                   |

@@ -1888,20 +1888,6 @@
                 </p>
               </div>
 
-              <div class="card adv-card" id="aiServerCard" hidden>
-                <h4 class="adv-card-title" data-i18n="aisrv.title">AI server</h4>
-                <p class="hint" data-i18n="aisrv.sub">
-                  Claude uses Anthropic's servers. To use another one, such as Odoo's own, choose the settings file your team gave you.
-                  Applies to new conversations.
-                </p>
-                <div class="row">
-                  <input class="input mono" id="aiServerPath" readonly aria-label="Settings file" data-i18n-aria="aisrv.file" />
-                  <button class="btn sm" id="aiServerPick" data-i18n="aisrv.pick">Choose a file…</button>
-                  <button class="btn sm" id="aiServerReset" data-i18n="aisrv.reset" hidden>Back to Anthropic</button>
-                </div>
-                <p class="hint" id="aiServerNow"></p>
-              </div>
-
               <div class="card adv-card">
                 <h4 class="adv-card-title" data-i18n="adv.scope_folders">Editor &amp; folders</h4>
                 <label class="f-lbl" for="editorCmd" data-i18n="adv.editor">Editor command</label>
@@ -2374,6 +2360,26 @@
           </button>
         </footer>
       </div>
+    </div>
+
+    <!-- New conversation → Claude's ▾ → Add a server: the name of the one just picked -->
+    <div class="overlay" id="aiServerModal" hidden>
+      <form class="modal ask-box" id="aiServerForm" role="dialog" aria-modal="true" aria-labelledby="aiServerTitle">
+        <header class="modal-head"><h2 id="aiServerTitle" data-i18n="aisrv.add_title">Add a server for Claude</h2></header>
+        <div class="ask-text stack">
+          <span id="aiServerFound"></span>
+          <label class="f-lbl" for="aiServerName" data-i18n="aisrv.name">Name shown in the list</label>
+          <input class="input" id="aiServerName" maxlength="40" autocomplete="off" spellcheck="false" autofocus />
+          <span class="hint" data-i18n="aisrv.copy_hint">
+            Odesk keeps its own private copy of the file: you can delete the one you picked.
+          </span>
+        </div>
+        <footer class="modal-foot">
+          <button class="btn" type="button" data-close data-i18n="confirm.cancel">Cancel</button>
+          <span class="grow"></span>
+          <button class="btn primary" type="submit" data-i18n="aisrv.add_ok">Add</button>
+        </footer>
+      </form>
     </div>
 
     <div class="overlay ask" id="askModal" hidden>
