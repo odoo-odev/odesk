@@ -2,7 +2,7 @@
 //! ticket, and the short versions shown in the status bar.
 //!
 //! Every probe goes through the user's login shell (`$SHELL -lc`), like the terminals,
-//! with no stdin and a timeout, and the probes run in parallel threads.
+//! with no stdin and a timeout, and the probes run in parallel threads, odev's one at a time.
 
 use crate::config::{odev_cfg_path, parse_cfg, HIDDEN_SECTIONS};
 use crate::wkhtmltopdf;
@@ -12,7 +12,7 @@ use std::io::Read;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::sync::{mpsc, Mutex};
+use std::sync::{mpsc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -125,8 +125,27 @@ fn login_shell() -> String {
     std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into())
 }
 
+/// Held while a quick odev command runs. Every odev start rewrites odev.cfg in place, so two at
+/// once can break the file, or read it empty and put the defaults back over the user's settings.
+static ODEV_TURN: Mutex<()> = Mutex::new(());
+
+/// Whether `cmd` is an odev command that answers in seconds. `odev ai --headless` and the secret
+/// scan last minutes: the checks do not wait for them.
+fn is_quick_odev(cmd: &str) -> bool {
+    let cmd = cmd.trim_start_matches("ODEV_NON_INTERACTIVE=1 ");
+    ["odev version", "odev ai-token "]
+        .iter()
+        .any(|quick| cmd.starts_with(quick))
+}
+
+fn odev_turn(cmd: &str) -> Option<MutexGuard<'static, ()>> {
+    is_quick_odev(cmd).then(|| ODEV_TURN.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
 /// [`run_with`] in the folder `cwd`.
 pub(crate) fn run_in(cmd: &str, timeout: Duration, cwd: Option<&Path>) -> Out {
+    // Before the deadline is set: waiting for one's turn does not count as running.
+    let _turn = odev_turn(cmd);
     let shell = login_shell();
     let script = crate::login_shell_script(&shell, cmd);
     let mut command = Command::new(shell);
@@ -1762,6 +1781,21 @@ pub async fn status_info() -> StatusInfo {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn quick_odev_commands_take_turns() {
+        use super::is_quick_odev;
+        assert!(is_quick_odev("odev version"));
+        assert!(is_quick_odev(
+            "ODEV_NON_INTERACTIVE=1 odev version --show-plugins"
+        ));
+        assert!(is_quick_odev("odev ai-token status odoo"));
+        assert!(!is_quick_odev(
+            "ODEV_NON_INTERACTIVE=1 odev ai --headless 'x'"
+        ));
+        assert!(!is_quick_odev("command -v odev"));
+        assert!(!is_quick_odev("claude --version"));
+    }
 
     #[test]
     fn a_copied_file_uri_gives_its_path() {
