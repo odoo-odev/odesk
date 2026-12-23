@@ -4196,6 +4196,13 @@ body.open-tabs #newConvWrap {
   flex-wrap: wrap;
   gap: 6px;
 }
+.wiz-solo {
+  margin-top: 8px;
+}
+.wiz-solo .link-btn {
+  padding: 0;
+  font-size: inherit;
+}
 .chip-btn {
   display: inline-flex;
   align-items: center;

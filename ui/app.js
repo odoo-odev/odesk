@@ -99,6 +99,8 @@ const el = (tag, cls, text) => {
 function effectiveProjectsDir() {
   return (state.prefs.projectsDir || state.defaultProjectsDir || "").replace(/\/+$/, "");
 }
+/** The Projects folder as shown to the user. */
+const projectsDirLabel = () => shortPath(effectiveProjectsDir() || "~/Documents/Odesk");
 /** True when `cwd` is an auto-created standalone folder (no workspace chosen) or legacy playground. */
 function isStandaloneCwd(cwd) {
   if (!cwd) return true;
@@ -1646,10 +1648,10 @@ function newTabEl() {
   const cwd = wiz.draft?.cwd || "";
   const newAccent = (cwd ? profileForCwd(cwd)?.accent : "") || activeProfileObj()?.accent || "";
   if (newAccent) tab.style.setProperty("--grp", newAccent);
-  // No folder chosen yet: said too (a new one is made), or this tab alone would be a line shorter.
+  // No folder chosen yet: said too, or this tab alone would be a line shorter.
   if (state.prefs.tabPath) {
     const label = el("span", "tab-lbl");
-    label.append(title, el("span", "tab-p", cwd ? baseName(cwd) : T("wiz.chip_new_workspace")));
+    label.append(title, el("span", "tab-p", cwd ? baseName(cwd) : T("wiz.no_workspace")));
     if (cwd) tab.title += `\n${shortPath(cwd)}`;
     tab.classList.add("two-lines");
     tab.append(label);
@@ -12175,6 +12177,8 @@ function initWizDraft(cwd) {
     dbConfirm: "",
     version: "",
     prompt: "",
+    newOpen: false, // the "New folder…" panel, and the name typed in it
+    newName: "",
     taskUrlOpen: false,
     taskDbUrl: "",
     taskDb: { status: "idle", info: null, error: "", auth: false, seq: 0 },
@@ -12586,7 +12590,7 @@ function renderWizard() {
   renderWizNextLabel();
   $("#wizNext").disabled = wiz.mode === "conv" && (wizDbBlocked(d) || wizSecretsBlocked(d));
   $("#wizCancel").hidden = state.terms.size === 0;
-  // For a conversation the workspace is a chip's panel (dashed "New workspace" when empty); a task always shows it.
+  // For a conversation the folder is a chip's panel (dashed "No folder" when empty); a task always shows it.
   $("#wizFolder").hidden = step === "feed" || step === "demo" || (step === "cwd" && wiz.panel !== "folder");
   $("#wizDirsPanel").hidden = wiz.panel !== "dirs";
   if (step !== "cwd") $("#wizSecrets").hidden = true;
@@ -12611,6 +12615,7 @@ function renderWizard() {
   renderWizAccess(d);
   renderWizDb(d);
   renderWizChips(d);
+  renderWizSolo(d);
   $("#wizPrompt").value = d.prompt;
   // Yolo is offered only once authorized (command line) and allowed in Settings → Advanced;
   // ticked in advance only where the folder or its group starts with it.
@@ -12743,10 +12748,19 @@ function wizChip(panel, ic, label, cls = "") {
 function wizDbLabel(d) {
   return d.db || T("wiz.chip_no_db");
 }
+/** With no folder, what that means and the way to one: said, never asked, so that a quick question
+ * still starts at once. Not over the folder's panel, which explains it too. */
+function renderWizSolo(d) {
+  $("#wizSolo").hidden = !!d.cwd || wiz.panel === "folder";
+}
+$("#wizSoloPick").onclick = () => {
+  wiz.panel = "folder";
+  renderWizard();
+};
 /** The conversation's settings in one line under the message: each chip says the current choice
  * and opens its panel below. */
 function renderWizChips(d) {
-  const folder = d.cwd ? baseName(d.cwd) : T("wiz.chip_new_workspace");
+  const folder = d.cwd ? baseName(d.cwd) : T("wiz.no_workspace");
   const n = d.dirs.length;
   const dirs = T(n ? `wiz.chip_dirs_${n === 1 ? "one" : "other"}` : "wiz.chip_add_dirs", { n });
   const chips = [
@@ -12757,7 +12771,7 @@ function renderWizChips(d) {
   $("#wizChips").replaceChildren(...chips);
   $("#wizChips .chip-folder").title = d.cwd
     ? shortPath(d.cwd)
-    : T("wiz.no_workspace_sub", { projects: shortPath(effectiveProjectsDir() || "~/Documents/Odesk") });
+    : T("wiz.no_workspace_sub", { projects: projectsDirLabel() });
 }
 const syncWizTop = () => ($(".wiz-top").hidden = $(".wiz-mode").hidden && $("#wizAgentRow").hidden);
 /** The AI to start, offered when Settings → Interface → "Conversations from" lists several. */
@@ -12787,6 +12801,61 @@ function renderWizAgent(d) {
     }),
   );
 }
+/** "New folder…" and its panel: a name, and the folder is made in the Projects folder. */
+function newFolderButton(d) {
+  const b = el("button", "choice other", T("wiz.new_ws"));
+  b.setAttribute("aria-expanded", String(!!d.newOpen));
+  b.classList.toggle("active", !!d.newOpen);
+  b.onclick = () => {
+    d.newOpen = !d.newOpen;
+    d.driveOpen = d.taskUrlOpen = false;
+    renderWizard();
+    if (d.newOpen) $("#wizNewName").focus();
+  };
+  return b;
+}
+function renderWizNewFolder(d) {
+  $("#wizNewPanel").hidden = isTaskMode() || !d.newOpen;
+  $("#wizNewName").value = d.newName;
+  $("#wizNewCreate").disabled = !d.newName.trim();
+  $("#wizNewHint").textContent = T("wiz.new_ws_hint", { projects: projectsDirLabel() });
+}
+/** Make the folder named in the panel (one of that name is taken as it is): its path, "" when it
+ * could not be, the reason then shown. */
+async function createNamedFolder(d) {
+  const cwd = await call("create_conv_folder", {
+    projectsDir: state.prefs.projectsDir || null,
+    name: d.newName.trim(),
+  }).catch(() => "");
+  // A name of dots or dashes only leaves nothing to name it by: made without a name.
+  if (cwd && isStandaloneCwd(cwd)) return (toast(T("wiz.new_ws_bad"), true), "");
+  return cwd;
+}
+async function createWizFolder() {
+  const d = wiz.draft;
+  if (!d.newName.trim()) return;
+  const cwd = await createNamedFolder(d);
+  if (!cwd || wiz.draft !== d) return;
+  Object.assign(d, { newOpen: false, newName: "" });
+  setWizCwd(d, cwd);
+  wiz.dirty = true;
+  if (wiz.panel === "folder") wiz.panel = "";
+  renderWizard();
+  renderTabs();
+  $("#wizPrompt").focus();
+}
+$("#wizNewCreate").onclick = createWizFolder;
+$("#wizNewName").oninput = (e) => {
+  wiz.draft.newName = e.target.value;
+  wiz.dirty = true;
+  $("#wizNewCreate").disabled = !e.target.value.trim();
+};
+$("#wizNewName").onkeydown = (e) => {
+  // Ctrl+Enter stays Start, which makes the folder too.
+  if (e.key !== "Enter" || e.ctrlKey || e.metaKey || e.isComposing) return;
+  e.preventDefault();
+  createWizFolder();
+};
 function renderWizCwd(d) {
   const box = $("#wizCwds");
   box.innerHTML = "";
@@ -12830,12 +12899,13 @@ function renderWizCwd(d) {
     box.append(c);
   }
   if (!task) {
+    actions.append(newFolderButton(d));
     const drive = el("button", "choice other", T("drive.btn"));
     drive.setAttribute("aria-expanded", String(!!d.driveOpen));
     drive.classList.toggle("active", !!d.driveOpen);
     drive.onclick = () => {
       d.driveOpen = !d.driveOpen;
-      d.taskUrlOpen = false;
+      d.taskUrlOpen = d.newOpen = false;
       renderWizard();
       if (d.driveOpen) refreshWizDriveStatus(true);
     };
@@ -12850,13 +12920,14 @@ function renderWizCwd(d) {
     byUrl.classList.toggle("active", !!d.taskUrlOpen);
     byUrl.onclick = () => {
       d.taskUrlOpen = !d.taskUrlOpen;
-      d.driveOpen = false;
+      d.driveOpen = d.newOpen = false;
       renderWizard();
       if (d.taskUrlOpen) $("#taskDbUrl").focus();
     };
     actions.append(byUrl);
   }
   $("#wizDrivePanel").hidden = task || !d.driveOpen;
+  renderWizNewFolder(d);
 }
 function renderWizAccess(d) {
   // Same grid of pills as Working folder, with multi-select (dashed accent border when active).
@@ -12928,35 +12999,40 @@ for (const [id, key] of [
     $("#wizNext").disabled = feedMissing(wiz.draft.feed);
   };
 $$("#feedSize button").forEach((b) => (b.onclick = () => ((wiz.draft.feed.size = b.dataset.val), renderWizard())));
+/** The folder of a conversation started with none chosen: the one typed in an open panel (a Google
+ * Drive link, a new folder's name) but not made yet, else its own. "" when it cannot be made. */
+async function startFolder(draft) {
+  const folderInput = $("#wizDriveFilter").value.trim();
+  if (draft.driveOpen && isDriveUrlInput(folderInput)) return linkDriveFolder(draft, folderInput);
+  return draft.newOpen && draft.newName.trim() ? createNamedFolder(draft) : ensureConvCwd("");
+}
+/** Sync the Google Drive folder at `folderInput`: where it is on this computer, "" when it failed. */
+async function linkDriveFolder(draft, folderInput) {
+  const remote = activeDriveRemote();
+  setWizDriveStatus(T("drive.syncing"), { busy: true });
+  try {
+    const res = await invoke("gdrive_link_workspace", {
+      projectsDir: state.prefs.projectsDir || null,
+      remote,
+      folderInput,
+      name: null,
+    });
+    draft.driveOpen = false;
+    setWizDriveStatus("");
+    return res.path;
+  } catch (e) {
+    setWizDriveStatus(String(e), { isErr: true });
+    return "";
+  }
+}
 $("#wizNext").onclick = async () => {
   const draft = wiz.draft;
   if (await wizBlocked(draft)) return;
   if (wiz.mode !== "feed" && !(await settleAiServer({ draft }, isTaskMode()))) return;
   const mode = wiz.mode;
-  // If the user pasted a Google Drive URL in the filter box and clicked Start directly, sync it first.
-  if (mode === "conv" && !draft.cwd && draft.driveOpen && isDriveUrlInput($("#wizDriveFilter").value.trim())) {
-    const remote = activeDriveRemote();
-    const folderInput = $("#wizDriveFilter").value.trim();
-    setWizDriveStatus(T("drive.syncing"), { busy: true });
-    try {
-      const res = await invoke("gdrive_link_workspace", {
-        projectsDir: state.prefs.projectsDir || null,
-        remote,
-        folderInput,
-        name: null,
-      });
-      draft.cwd = res.path;
-      draft.driveOpen = false;
-      setWizDriveStatus("");
-    } catch (e) {
-      setWizDriveStatus(String(e), { isErr: true });
-      return;
-    }
-  }
   if (mode === "conv" && !draft.cwd) {
-    const created = await ensureConvCwd("");
-    if (!created) return;
-    draft.cwd = created;
+    draft.cwd = await startFolder(draft);
+    if (!draft.cwd) return;
   }
   const preScan = wizPreScan(draft);
   wiz.open = false;

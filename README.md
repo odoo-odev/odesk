@@ -45,7 +45,10 @@ vidéos de démo) et pour le code (git, pull requests), sans rien ouvrir de plus
 
 - Le message d'abord (le curseur y attend), puis une ligne de pastilles pour le dossier, les autres dossiers et la
   base ; chacune ouvre son panneau en dessous.
-- Le dossier propose les derniers utilisés et ceux des espaces (sans `*`), même avant leur première conversation.
+- Le dossier propose les derniers utilisés et ceux des espaces (sans `*`), même avant leur première conversation ;
+  « + Nouveau dossier… » en crée un à partir d'un nom (client, sujet) dans le dossier Projets.
+- « Sans dossier » : une discussion ponctuelle, qui ne partage rien avec les autres. Une ligne sous les pastilles le dit
+  et propose de choisir un dossier, pour un client ou un sujet à suivre.
 - **Ctrl+Entrée** démarre de n'importe où (le raccourci est écrit sur Démarrer), avec « Le saviez-vous ? » en dessous.
 - **Documents** (PDF, captures…) : copiés hors du dossier de travail (pas de risque de les commiter), ouverts à l'agent
   (`-d`), gardés avec la conversation (une relance les rouvre) et supprimés après 30 jours sans usage. Aussi pour
