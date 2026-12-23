@@ -11,7 +11,7 @@ const I18N = {
     "profile.all": "All",
     "profile.switch_tip": "Space: the conversations shown (Ctrl+1…9)",
     "ui.open_as": "Open conversations",
-    "ui.open_as_sub": "Grouped under “Active” at the top of the list, or as tabs above the terminal.",
+    "ui.open_as_sub": "Under “Active” at the top of the list, each in its folder, or as tabs above the terminal.",
     "ui.open_list": "In the list",
     "ui.open_tabs": "Tabs",
     "ui.head_icons": "Icons in the header",
@@ -1847,7 +1847,8 @@ const I18N = {
     "profile.all": "Tous",
     "profile.switch_tip": "Espace : les conversations affichées (Ctrl+1…9)",
     "ui.open_as": "Conversations ouvertes",
-    "ui.open_as_sub": "Groupées sous « Actives » en haut de la liste, ou en onglets au-dessus du terminal.",
+    "ui.open_as_sub":
+      "Sous « Actives » en haut de la liste, chacune dans son dossier, ou en onglets au-dessus du terminal.",
     "ui.open_list": "Dans la liste",
     "ui.open_tabs": "Onglets",
     "ui.head_icons": "Icônes dans la barre du haut",

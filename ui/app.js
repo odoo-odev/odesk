@@ -934,9 +934,10 @@ function groups() {
     out.push({ key: "tasks", label: T("group.tasks"), cls: "tasks", items: state.tasks, task: true });
   // Running conversations first, then the pinned ones: each conversation shows once.
   // With tabs, running conversations are in the tab bar: the list keeps them in their place.
-  const isLive = (s) => state.prefs.openAs !== "tabs" && !!state.terms.get(s.id)?.alive;
+  // "Only active" is a list of running conversations already: the same one, with tabs or without.
+  const isLive = (s) => state.prefs.openAs !== "tabs" && !activeOnly && !!state.terms.get(s.id)?.alive;
   const live = items.filter(isLive);
-  if (live.length) out.push({ key: "active", label: T("group.active"), cls: "active", icon: "play", items: live });
+  activeSection(out, live);
   const pins = items.filter((s) => pinned.includes(s.id) && !isLive(s));
   // Pinned conversations and folders are copied to Pinned, at the top: they stay in their place too.
   const rest = items.filter((s) => !isLive(s));
@@ -950,6 +951,20 @@ function groups() {
   if (state.profiles.length) profileSections(out, rest, activeProfile);
   else subGroups(out, rest, "");
   return out;
+}
+/** Active, at the top: the running conversations, grouped as the rest of the list so that each is
+ * seen in its folder. Folders take their space's colour, without a header for the space. */
+function activeSection(out, live) {
+  if (!live.length) return;
+  const count = { length: live.length };
+  out.push({ key: "active", label: T("group.active"), cls: "active", icon: "play", parent: true, items: count });
+  const from = out.length;
+  subGroups(out, live, "active:");
+  for (const g of out.slice(from)) {
+    g.under = "active";
+    // Folded apart from the same folder further down the list.
+    if (g.folder !== undefined) Object.assign(g, { key: `active:${g.key}`, color: profileForCwd(g.folder)?.accent });
+  }
 }
 /** Pinned, at the top: the pinned conversations, then each pinned folder that has some. */
 function pinnedSection(out, pins, rest) {
@@ -1113,6 +1128,7 @@ function appendFolderButtons(h, folder) {
 function forgetShown(g) {
   if (g.main) return groupShown.clear();
   groupShown.delete(g.key);
+  if (g.parent) for (const k of [...groupShown.keys()]) if (k.startsWith(`${g.key}:`)) groupShown.delete(k);
   if (!g.space) return;
   // Its folders, dates or agents: the groups that follow it, up to the next space.
   const all = groups();
@@ -1204,7 +1220,8 @@ function renderList() {
   const scroll = ul.scrollTop;
   moreObserver.disconnect();
   ul.innerHTML = "";
-  const showPath = state.prefs.path !== "hide" && groupBy() !== "folder";
+  // Under a folder's header a row does not repeat it; pinned one by one, conversations have none.
+  const showPath = (g) => state.prefs.path !== "hide" && (groupBy() !== "folder" || g.key === "pinned");
   let mainClosed = false;
   let spaceClosed = false;
   for (const g of groups()) {
@@ -1215,8 +1232,8 @@ function renderList() {
     if (g.main) mainClosed = closed;
     if (g.space) spaceClosed = closed;
     if (g.label !== null) ul.append(groupHeader(g, closed));
-    if (closed || g.main || g.space) continue;
-    appendGroupRows(ul, g, showPath);
+    if (closed || g.main || g.space || g.parent) continue;
+    appendGroupRows(ul, g, showPath(g));
   }
   // Scrolling loads more only at the very end of the list: a "N more" with other groups after
   // it loaded itself as it went by, so the next group could not be reached before the whole of
@@ -2492,7 +2509,8 @@ function shownHeaders() {
     const closed = !!state.prefs.collapsed[g.key];
     if (g.main) mainClosed = closed;
     if (g.space) spaceClosed = closed;
-    if (g.label !== null) out.push({ g, closed, level: g.main ? 0 : g.space || g.key === "pinned" ? 1 : 2 });
+    if (g.label !== null)
+      out.push({ g, closed, level: g.main ? 0 : g.space || g.parent || g.key === "pinned" ? 1 : 2 });
   }
   return out;
 }
@@ -3245,7 +3263,7 @@ function unfoldTo(key) {
   for (const g of groups()) {
     if (g.main) main = g;
     if (g.space) space = g;
-    if (g.main || g.space) continue;
+    if (g.main || g.space || g.parent) continue;
     if ([...g.items].some((x) => (g.task ? x.key : x.id) === key)) {
       found = g;
       break;
@@ -3253,7 +3271,8 @@ function unfoldTo(key) {
   }
   if (!found) return;
   // Tasks and Active come before Main, Pinned before the groups: none of them is inside.
-  const keys = [found.key, main?.key, space?.key].filter(Boolean);
+  const active = found.under === "active" && "active";
+  const keys = [found.key, active, main?.key, space?.key].filter(Boolean);
   const folded = keys.filter((k) => state.prefs.collapsed[k]);
   if (!folded.length) return;
   for (const k of folded) delete state.prefs.collapsed[k];
