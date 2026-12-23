@@ -3934,6 +3934,8 @@ async function runTask(title, command, after, cwd = "", { conv = false, cli = ""
     t.term.write(`\x1b[31m${T("term.cmd_failed")}\x1b[0m\r\n`);
   }
   updateStatus();
+  // Its tab and row were drawn before it started: they would say "ended" all along.
+  renderList();
 }
 /** Task `task`'s command ended (`ok`: its exit status, null when unknown): said, logged, its
  * follow-up run, once. */
