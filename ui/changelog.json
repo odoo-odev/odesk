@@ -1,5 +1,31 @@
 [
   {
+    "version": "0.51.0",
+    "date": "2026-12-23",
+    "items": [
+      {
+        "en": "New conversation: the ▾ next to Claude chooses its server, Anthropic's or another one such as Odoo's, for this conversation or by default; “Add a server…” takes the file your team gave you",
+        "fr": "Nouvelle conversation : la flèche ▾ à côté de Claude choisit son serveur, celui d'Anthropic ou un autre comme celui d'Odoo, pour cette conversation ou par défaut ; « Ajouter un serveur… » prend le fichier fourni par votre équipe"
+      },
+      {
+        "en": "A conversation keeps its server when you resume it, and shows it under the message box when it is not Anthropic's",
+        "fr": "Une conversation garde son serveur quand vous la reprenez, et l'affiche sous la zone de message quand ce n'est pas celui d'Anthropic"
+      },
+      {
+        "en": "The “AI server” setting (Settings → Advanced) moved there: your choice is kept",
+        "fr": "Le réglage « Serveur d'IA » (Réglages → Avancé) a déménagé à cet endroit : votre choix est conservé"
+      },
+      {
+        "en": "With open conversations in the list, the active ones are shown under their folder, as with “Only the open ones”; a pinned conversation says which folder it is in",
+        "fr": "Quand les conversations ouvertes sont dans la liste, les actives sont affichées sous leur dossier, comme avec « Seulement les ouvertes » ; une conversation épinglée indique son dossier"
+      },
+      {
+        "en": "New conversation can be started again when the check for secrets is turned off",
+        "fr": "Une nouvelle conversation peut de nouveau être démarrée quand la recherche de secrets est désactivée"
+      }
+    ]
+  },
+  {
     "version": "0.50.4",
     "date": "2026-12-23",
     "items": [
