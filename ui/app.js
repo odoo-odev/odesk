@@ -12446,6 +12446,8 @@ function resetWizScan() {
   wizScan.seq += 1;
 }
 function wizSecretsBlocked(d) {
+  // No scan (Settings → Advanced): nothing to wait for.
+  if (state.prefs.scanMode === "off") return false;
   const paths = wizScanFolders(d);
   if (!paths.length) return false;
   if (wizScan.sig !== wizScanSig(paths)) return true;
