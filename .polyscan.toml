@@ -8,6 +8,7 @@ exclude = [
   "src-tauri/target/**",
   "src-tauri/gen/**",
   "scripts/**",
+  "tests/**",
   # Local, untracked: agent worktrees and probes, scratch files
   ".claude/**",
   "scratch/**",

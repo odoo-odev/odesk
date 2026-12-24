@@ -9,6 +9,7 @@
     "prepare": "lefthook install",
     "lint": "eslint --max-warnings=0 . && prettier --check . && cargo fmt --manifest-path src-tauri/Cargo.toml --check && cargo clippy --quiet --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings",
     "format": "prettier --write . && eslint --fix . && cargo fmt --manifest-path src-tauri/Cargo.toml",
+    "test:ui": "npm run vendor && node --test tests/ui/*.test.mjs",
     "quality": "polyscan analyze --no-open .",
     "badges": "node scripts/badges.mjs"
   },

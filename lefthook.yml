@@ -1,9 +1,10 @@
 # Git hooks, installed by `npm install` (the "prepare" script runs `lefthook install`).
 # Per-file checks run on commit; whole-project checks run on push.
-# Every tool is pinned in package.json, except three system binaries:
+# Every tool is pinned in package.json, except four system binaries:
 #   - cargo (rustup, ~/.cargo/bin is added to PATH below if the shell lacks it)
 #   - cargo-audit (`cargo install cargo-audit`)
 #   - gitleaks (`sudo dnf install gitleaks` / `brew install gitleaks`)
+#   - firefox, for the tests of the interface
 # Their hooks are skipped, and say so, where they are not installed (a sandbox, a machine
 # without Rust): the CI runs the same checks before it builds the packages.
 
@@ -58,6 +59,11 @@ pre-push:
       run: npx --no-install eslint --max-warnings=0 .
     prettier-all:
       run: npx --no-install prettier --check .
+    # The interface in a headless Firefox (tests/ui).
+    interface:
+      skip:
+        - run: "! command -v firefox >/dev/null"
+      run: npm run --silent test:ui
     rust:
       skip: *no-cargo
       run: PATH="$HOME/.cargo/bin:$PATH" cargo fmt --manifest-path src-tauri/Cargo.toml --check && PATH="$HOME/.cargo/bin:$PATH" cargo clippy --quiet --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings

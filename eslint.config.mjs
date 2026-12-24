@@ -46,4 +46,8 @@ export default [
     files: ["**/*.mjs"],
     languageOptions: { sourceType: "module", globals: globals.node },
   },
+  { files: ["tests/ui/stub.js"], languageOptions: { sourceType: "script", globals: globals.browser } },
+  // Its functions run in the page, among app.js's own names, which ESLint cannot see from here.
+  { files: ["tests/ui/*.test.mjs"], rules: { "no-undef": "off" } },
+  { files: ["tests/ui/harness.mjs"], languageOptions: { globals: { window: "readonly" } } },
 ];
