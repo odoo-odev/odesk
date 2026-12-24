@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.63.2",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "Internet access: a request made while Odesk was in the background could go unseen and be refused; you are now always notified",
+        "fr": "Accès internet : une demande faite pendant qu'Odesk était en arrière-plan pouvait passer inaperçue et être refusée ; vous êtes maintenant toujours prévenu"
+      },
+      {
+        "en": "Internet access: the request says which conversation is asking, with a link to open it",
+        "fr": "Accès internet : la demande indique quelle conversation la fait, avec un lien pour l'ouvrir"
+      },
+      {
+        "en": "Antigravity: the usage box shows Gemini and Claude/GPT side by side when the model is not known yet, instead of the most used one only",
+        "fr": "Antigravity : l'encadré d'utilisation montre Gemini et Claude/GPT côte à côte quand le modèle n'est pas encore connu, au lieu du plus utilisé seulement"
+      }
+    ]
+  },
+  {
     "version": "0.63.1",
     "date": "2026-12-24",
     "items": [
