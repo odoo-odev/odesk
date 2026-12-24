@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.55.3",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "Folder settings show what the folder gets from its space or from a folder above (other folders, connected tools), and where it comes from",
+        "fr": "Les réglages du dossier montrent ce qu'il reçoit de son espace ou d'un dossier parent (autres dossiers, outils connectés), et d'où cela vient"
+      },
+      {
+        "en": "The launch command of a folder is now only in Settings → Advanced, and yolo mode in the space; what you had set keeps working",
+        "fr": "La commande de lancement d'un dossier ne se règle plus que dans Réglages → Avancé, et le mode yolo dans l'espace ; ce que vous aviez réglé continue de fonctionner"
+      }
+    ]
+  },
+  {
     "version": "0.55.2",
     "date": "2026-12-24",
     "items": [
