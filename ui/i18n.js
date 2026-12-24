@@ -229,6 +229,8 @@ const I18N = {
     "adv.channel": "odev update channel",
     "adv.channel_hint":
       "Branch odev and its plugins are updated from ([update] release in odev.cfg). Applied by the next odev update.",
+    "adv.channel_same": "✓ odev and its plugins are on this version.",
+    "adv.channel_other": "⚠ On another version for now: {list}.",
     "adv.channel_saved": "Update channel: {channel}",
     "wiz.yolo": "Yolo mode",
     "wiz.yolo_sub": "The AI runs every command without asking first (odev ai -y). Still inside the sandbox.",
@@ -957,7 +959,6 @@ const I18N = {
     "cfg.ai.favorite_cli": "Preferred AI agent",
     "cfg.ai.favorite_model_claude": "Default Claude model",
     "cfg.ai.offer_github_access": "Offer GitHub access",
-    "cfg.plugins.enabled": "Enabled plugins",
     "cfg.skills.repositories": "Skills repositories",
     "cfg.skills.disabled": "Disabled skills",
     "cfg.telemetry.enabled": "Telemetry",
@@ -2233,6 +2234,8 @@ const I18N = {
     "adv.channel": "Canal de mise à jour d'odev",
     "adv.channel_hint":
       "Branche d'où odev et ses plugins sont mis à jour ([update] release dans odev.cfg). Appliqué à la prochaine mise à jour d'odev.",
+    "adv.channel_same": "✓ odev et ses plugins sont sur cette version.",
+    "adv.channel_other": "⚠ Sur une autre version pour le moment : {list}.",
     "adv.channel_saved": "Canal de mise à jour : {channel}",
     "wiz.yolo": "Mode yolo",
     "wiz.yolo_sub": "L'IA lance chaque commande sans demander d'abord (odev ai -y). Toujours dans le sandbox.",
@@ -2956,7 +2959,6 @@ const I18N = {
     "cfg.ai.favorite_cli": "Agent IA préféré",
     "cfg.ai.favorite_model_claude": "Modèle Claude par défaut",
     "cfg.ai.offer_github_access": "Proposer l'accès GitHub",
-    "cfg.plugins.enabled": "Plugins activés",
     "cfg.skills.repositories": "Dépôts de skills",
     "cfg.skills.disabled": "Skills désactivés",
     "cfg.telemetry.enabled": "Télémétrie",

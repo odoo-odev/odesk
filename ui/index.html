@@ -2080,6 +2080,7 @@
                 <p class="hint" data-i18n="adv.channel_hint">
                   Branch odev and its plugins are updated from ([update] release in odev.cfg). Applied by the next odev update.
                 </p>
+                <p class="hint" id="channelInstalled" aria-live="polite" hidden></p>
               </div>
 
               <div class="card adv-card">
@@ -2261,6 +2262,10 @@
             <div class="row">
               <button class="btn primary" id="saveCfg" data-i18n="cfg.save">Save</button
               ><span class="hint" data-i18n="cfg.hint">[security] is never shown. A backup copy is made on the first save.</span>
+            </div>
+            <div class="card" id="cfgPluginsBox" hidden>
+              <div class="f-lbl" data-i18n="cfg.plugins_loaded">Plugins loaded by odev</div>
+              <ul class="dirs inherited" id="cfgPlugins"></ul>
             </div>
             <div class="rel-notes">
               <div class="pane-head row between">

@@ -18254,6 +18254,7 @@ $("#sendPr").onclick = async () => {
 // ------------------------------------------------------------------ odev.cfg
 const CHOICES = {
   "update.mode": ["ask", "always", "never"],
+  "update.release": ["main", "beta"],
   "telemetry.enabled": ["true", "false"],
   "ai.favorite_cli": ["claude", "copilot", "opencode-cli", "agy"],
   "ai.favorite_model_claude": ["", "opus", "sonnet", "haiku"],
@@ -18269,7 +18270,6 @@ const USEFUL = new Set([
   "ai.favorite_cli",
   "ai.favorite_model_claude",
   "ai.offer_github_access",
-  "plugins.enabled",
   "skills.repositories",
   "skills.disabled",
   "telemetry.enabled",
@@ -18325,10 +18325,23 @@ $("#saveCfg").onclick = async () => {
 };
 
 // ------------------------------------------------------------------ odev update channel & secret scan mode
+/** The branches odev and its plugins are really on: the setting only says where updates come from. */
+async function showInstalledBranches() {
+  const box = $("#channelInstalled");
+  const list = (await invoke("odev_release_notes").catch(() => [])).filter((c) => c.branch);
+  const name = (c) => baseName(c.name);
+  const other = list.filter((c) => c.branch !== $("#updateChannel").value);
+  box.hidden = !list.length;
+  box.classList.toggle("warn", !!other.length);
+  box.textContent = other.length
+    ? T("adv.channel_other", { list: other.map((c) => `${name(c)} (${c.branch})`).join(", ") })
+    : T("adv.channel_same");
+}
 async function loadUpdateChannel() {
   const sections = await invoke("read_odev_cfg").catch(() => []);
   const entries = sections.find((x) => x.name === "update")?.entries ?? [];
   $("#updateChannel").value = entries.find(([k]) => k === "release")?.[1] || "main";
+  void showInstalledBranches();
   const aiEntries = sections.find((x) => x.name === "ai")?.entries ?? [];
   const cfgMode = aiEntries.find(([k]) => k === "scan_mode")?.[1];
   const mode = ["default", "uncommitted", "off"].includes(cfgMode) ? cfgMode : state.prefs.scanMode || "default";
@@ -18346,6 +18359,7 @@ $("#scanMode").onchange = async (e) => {
 $("#updateChannel").onchange = async (e) => {
   await call("set_odev_cfg", { section: "update", key: "release", value: e.target.value });
   toast(T("adv.channel_saved", { channel: e.target.value }));
+  void showInstalledBranches();
 };
 
 // ------------------------------------------------------------------ allowed domains (ai.net_allow_<profile>)
@@ -18779,11 +18793,24 @@ async function loadNews() {
     }),
   );
 }
+/** The plugins odev really loads: those of its plugins folder, whatever [plugins] enabled says. */
+function renderLoadedPlugins(list) {
+  const plugins = list.filter((c) => c.name !== "odev");
+  $("#cfgPlugins").replaceChildren(
+    ...plugins.map((p) => {
+      const li = el("li");
+      li.append(el("span", "", baseName(p.name)), el("em", "", [p.version, p.branch].filter(Boolean).join(" · ")));
+      return li;
+    }),
+  );
+  $("#cfgPluginsBox").hidden = !plugins.length;
+}
 async function loadOdevReleaseNotes() {
   const box = $("#odevRelNotes");
   if (!box) return;
   box.replaceChildren(el("p", "hint", T("rel.loading")));
   const list = await call("odev_release_notes").catch(() => []);
+  renderLoadedPlugins(list);
   if (!list.length) return box.replaceChildren(el("p", "hint", T("rel.empty")));
   box.replaceChildren(
     ...list.map((c, idx) => {
