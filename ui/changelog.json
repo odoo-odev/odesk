@@ -1,5 +1,44 @@
 [
   {
+    "version": "0.65.0",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "Settings: a clearer menu, in five groups; Conversations and Experimental have their own page",
+        "fr": "Réglages : un menu plus clair, en cinq groupes ; Conversations et Expérimental ont leur propre page",
+        "go": "convs"
+      },
+      {
+        "en": "Settings: one History page instead of Activity and the journal, with filters",
+        "fr": "Réglages : une seule page Historique au lieu d'Activité et du journal, avec des filtres",
+        "go": "hist"
+      },
+      {
+        "en": "Settings: the shortcuts are in two columns",
+        "fr": "Réglages : les raccourcis sont sur deux colonnes",
+        "go": "keys"
+      },
+      {
+        "en": "Settings: What's new is sorted by subject, and marks what you have not read yet",
+        "fr": "Réglages : les nouveautés sont rangées par sujet, et ce que vous n'avez pas encore lu est signalé"
+      },
+      {
+        "en": "New conversation: a warning when a folder was deleted or moved; it replaces the folder audit",
+        "fr": "Nouvelle conversation : un avertissement quand un dossier a été supprimé ou déplacé ; il remplace l'audit des dossiers",
+        "go": "wizard"
+      },
+      {
+        "en": "New conversation: the Files, Agents and Git panels close",
+        "fr": "Nouvelle conversation : les panneaux Fichiers, Agents et Git se ferment"
+      },
+      {
+        "en": "Terminal: popular themes (Nord, Solarized, Gruvbox, Rosé Pine, One Dark) replace the import from Ghostty",
+        "fr": "Terminal : des thèmes populaires (Nord, Solarized, Gruvbox, Rosé Pine, One Dark) remplacent l'import depuis Ghostty",
+        "go": "term"
+      }
+    ]
+  },
+  {
     "version": "0.64.1",
     "date": "2026-12-24",
     "items": [
