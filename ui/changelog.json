@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.55.2",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "Folder settings are wider and easier to read: a menu on the left, one section at a time, the technical settings under “Advanced”",
+        "fr": "Les réglages du dossier sont plus larges et plus lisibles : un menu à gauche, une rubrique à la fois, les réglages techniques dans « Avancé »"
+      }
+    ]
+  },
+  {
     "version": "0.55.1",
     "date": "2026-12-24",
     "items": [
