@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.60.0",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "Internet access: a “Block” button on the sites already allowed, for one accepted by mistake; it is then refused in every conversation",
+        "fr": "Accès internet : un bouton « Bloquer » sur les sites déjà autorisés, pour ceux acceptés par erreur ; ils sont alors refusés dans toutes les conversations"
+      }
+    ]
+  },
+  {
     "version": "0.59.1",
     "date": "2026-12-24",
     "items": [
