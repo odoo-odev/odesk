@@ -13551,6 +13551,8 @@ async function openTab(tab) {
   $("#overlay").hidden = false;
   const gatesChanged = [await refreshYoloOk(), await refreshBookmarkletOk()].some(Boolean);
   if (gatesChanged) syncPrefControls();
+  // Before Advanced itself is opened: the search must not find what this computer does not offer.
+  $("#advYoloCard").hidden = !state.yoloOk;
   // The editors' full screen is kept between openings (and launches); other tabs never use it.
   setMdFull((tab === "claude" || tab === "skills") && !!state.prefs.mdFull);
   $("#mdLayout").classList.toggle("no-hist", state.prefs.mdHist === false);
@@ -13565,11 +13567,110 @@ $("#openSettings").onclick = (e) => {
   e.stopPropagation();
   showMenu(appMenuEntries(), $("#openSettings"));
 };
+// The search above the sections: what the panes say is what is searched, in the language shown, so
+// a new setting is found without being listed anywhere.
+/** The text that goes with the label `lbl`: its whole row, or what follows it up to the next label. */
+function settingText(lbl) {
+  const row = lbl.closest(".field, .keys-row");
+  if (row) return row.textContent;
+  let text = lbl.textContent;
+  for (let e = lbl.nextElementSibling; e && !e.matches(".f-lbl"); e = e.nextElementSibling) text += ` ${e.textContent}`;
+  return text;
+}
+/** The heading a setting is under in its section ("Secret scanning"), or "". */
+function settingHeading(lbl) {
+  const inCard = $("h4", lbl.closest(".card, .keys-sec") || lbl);
+  if (inCard) return inCard.textContent.trim();
+  let e = lbl.closest(".card");
+  while (e && !e.matches(".set-sec-h")) e = e.previousElementSibling;
+  return e?.textContent.trim() || "";
+}
+/** The settings of a section, but those hidden inside it (not offered on this computer). */
+function settingsIn(pane) {
+  return $$(".f-lbl, .keys-row > span:first-child", pane).filter((lbl) => {
+    const hidden = lbl.closest("[hidden]");
+    return !hidden || hidden === pane || !pane.contains(hidden);
+  });
+}
+function settingsMatching(query) {
+  if (!$("#keysList").childElementCount) renderShortcuts();
+  const words = searchWords(query);
+  const found = new Map();
+  const add = (tab, section, label, text, heading = "") => {
+    const name = foldText(label);
+    const all = foldText(`${section} ${heading} ${label} ${text}`);
+    const key = `${tab}|${label}`;
+    if (!label || found.has(key) || !words.every((w) => all.includes(w))) return;
+    found.set(key, { tab, section, label, heading, named: words.every((w) => name.includes(w)) });
+  };
+  for (const b of $$("#overlay nav [data-tab]").filter((x) => !x.hidden)) {
+    const { tab } = b.dataset;
+    const pane = $(`#pane-${tab}`);
+    const section = $("[data-i18n]", b).textContent;
+    add(tab, section, section, $(".pane-head", pane)?.textContent || "");
+    for (const lbl of settingsIn(pane))
+      add(tab, section, lbl.textContent.trim(), settingText(lbl), settingHeading(lbl));
+  }
+  // Those named as searched before those only mentioning it; the order of the sections otherwise.
+  return [...found.values()].sort((a, b) => b.named - a.named);
+}
+async function showSetting({ tab, section, label }) {
+  await openTab(tab);
+  const pane = $(`#pane-${tab}`);
+  // Looked up again: opening the section may have drawn it anew.
+  const lbl = label !== section && settingsIn(pane).find((x) => x.textContent.trim() === label);
+  if (!lbl) return void (pane.scrollTop = 0);
+  const row = lbl.closest(".field, .keys-row") || lbl;
+  row.scrollIntoView({ block: "center" });
+  row.classList.remove("set-found");
+  void row.offsetWidth; // the highlight plays again on a second pick
+  row.classList.add("set-found");
+}
+function renderSettingsSearch() {
+  const query = $("#setSearch").value.trim();
+  const box = $("#setResults");
+  box.hidden = !query;
+  $("#overlay nav").hidden = !!query;
+  if (!query) return box.replaceChildren();
+  const rows = settingsMatching(query).map((hit) => {
+    const b = el("button", "set-result");
+    b.type = "button";
+    b.append(el("span", "", hit.label));
+    const where = [hit.section, hit.heading].filter(Boolean).join(" › ");
+    if (hit.label !== hit.section) b.append(el("span", "set-result-in", where));
+    b.onclick = () => showSetting(hit);
+    return b;
+  });
+  box.replaceChildren(...(rows.length ? rows : [el("p", "hint", T("set.search_none", { q: query }))]));
+}
+function clearSettingsSearch() {
+  $("#setSearch").value = "";
+  renderSettingsSearch();
+}
+$("#setSearch").oninput = renderSettingsSearch;
+$("#setSearch").onkeydown = (e) => {
+  const first = $("#setResults .set-result");
+  if (e.key === "Escape" && e.target.value) {
+    e.stopPropagation();
+    clearSettingsSearch();
+  } else if (e.key === "Enter") first?.click();
+  else if (e.key === "ArrowDown" && first) {
+    e.preventDefault();
+    first.focus();
+  }
+};
+$("#setResults").onkeydown = (e) => {
+  const to = { ArrowDown: "nextElementSibling", ArrowUp: "previousElementSibling" }[e.key];
+  if (!to) return;
+  e.preventDefault();
+  (document.activeElement[to] || (e.key === "ArrowUp" ? $("#setSearch") : null))?.focus();
+};
 /** Hide overlay `o`, unless it holds unsaved edits the user chooses to keep. */
 async function closeOverlay(o) {
   if (o.hidden) return true;
   if (!(await mayDiscard(o))) return false;
   o.hidden = true;
+  if (o.id === "overlay") clearSettingsSearch();
   return true;
 }
 $$("[data-close]").forEach((b) => (b.onclick = () => closeOverlay(b.closest(".overlay"))));

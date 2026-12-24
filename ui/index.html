@@ -1185,62 +1185,76 @@
           <button class="icon-btn" data-close aria-label="Close" data-i18n-aria="set.close">✕</button>
         </header>
         <div class="settings-body">
-          <nav role="tablist" aria-label="Sections" data-i18n-aria="set.nav">
-            <div class="nav-grp" data-i18n="nav.app">Application</div>
-            <button role="tab" data-tab="ui">
-              <span class="ico" data-icon="contrast"></span><span data-i18n="nav.ui">Interface</span>
-            </button>
-            <button role="tab" data-tab="profiles">
-              <span class="ico" data-icon="grid"></span><span data-i18n="nav.profiles">Spaces</span>
-            </button>
-            <button role="tab" data-tab="term">
-              <span class="ico" data-icon="terminal"></span><span data-i18n="nav.term">Terminal</span>
-            </button>
-            <button role="tab" data-tab="chat"><span class="ico" data-icon="file"></span><span data-i18n="nav.chat">Chat</span></button>
-            <button role="tab" data-tab="keys">
-              <span class="ico" data-icon="keyboard"></span><span data-i18n="nav.keys">Shortcuts</span>
-            </button>
-            <button role="tab" data-tab="adv">
-              <span class="ico" data-icon="sliders"></span><span data-i18n="nav.adv">Advanced</span>
-            </button>
-            <button role="tab" data-tab="hist">
-              <span class="ico" data-icon="clock"></span><span data-i18n="nav.hist">Activity</span>
-            </button>
-            <button role="tab" data-tab="audit">
-              <span class="ico" data-icon="clock"></span><span data-i18n="nav.audit">Journal</span>
-            </button>
-            <button role="tab" data-tab="folders">
-              <span class="ico" data-icon="folder"></span><span data-i18n="nav.folders">Folder audit</span>
-              <span class="badge" id="navFolders" hidden></span>
-            </button>
-            <button role="tab" data-tab="news">
-              <span class="ico" data-icon="sparkles"></span><span data-i18n="nav.news">What's new</span>
-            </button>
-            <div class="nav-grp" data-i18n="nav.odev_claude">odev &amp; Claude</div>
-            <button role="tab" data-tab="odev">
-              <span class="ico" data-icon="settings"></span><span data-i18n="nav.odev">odev config</span>
-            </button>
-            <button role="tab" data-tab="domains">
-              <span class="ico" data-icon="settings"></span><span data-i18n="nav.domains">Allowed domains</span>
-            </button>
-            <button role="tab" data-tab="github" id="tabGithub" hidden>
-              <span class="ico" data-icon="settings"></span><span data-i18n="nav.github">GitHub tokens</span>
-            </button>
-            <button role="tab" data-tab="skills">
-              <span class="ico" data-icon="sparkles"></span><span data-i18n="nav.skills">Skills</span>
-            </button>
-            <button role="tab" data-tab="claude">
-              <span class="ico" data-icon="file"></span><span data-i18n="nav.claude">AGENTS.md</span>
-            </button>
-            <div class="nav-grp" data-i18n="nav.machine">Machine</div>
-            <button role="tab" data-tab="system">
-              <span class="ico" data-icon="check"></span><span data-i18n="nav.system">Config check</span>
-              <span class="badge" id="navCheck" hidden></span>
-            </button>
-            <button role="tab" data-tab="debug">
-              <span class="ico" data-icon="activity"></span><span data-i18n="nav.debug">Diagnostics</span>
-            </button>
-          </nav>
+          <div class="set-side">
+            <input
+              class="input"
+              id="setSearch"
+              type="search"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Search settings…"
+              aria-label="Search settings"
+              data-i18n-placeholder="set.search"
+              data-i18n-aria="set.search_aria"
+            />
+            <div class="set-results" id="setResults" hidden></div>
+            <nav role="tablist" aria-label="Sections" data-i18n-aria="set.nav">
+              <div class="nav-grp" data-i18n="nav.app">Application</div>
+              <button role="tab" data-tab="ui">
+                <span class="ico" data-icon="contrast"></span><span data-i18n="nav.ui">Interface</span>
+              </button>
+              <button role="tab" data-tab="profiles">
+                <span class="ico" data-icon="grid"></span><span data-i18n="nav.profiles">Spaces</span>
+              </button>
+              <button role="tab" data-tab="term">
+                <span class="ico" data-icon="terminal"></span><span data-i18n="nav.term">Terminal</span>
+              </button>
+              <button role="tab" data-tab="chat"><span class="ico" data-icon="file"></span><span data-i18n="nav.chat">Chat</span></button>
+              <button role="tab" data-tab="keys">
+                <span class="ico" data-icon="keyboard"></span><span data-i18n="nav.keys">Shortcuts</span>
+              </button>
+              <button role="tab" data-tab="adv">
+                <span class="ico" data-icon="sliders"></span><span data-i18n="nav.adv">Advanced</span>
+              </button>
+              <button role="tab" data-tab="hist">
+                <span class="ico" data-icon="clock"></span><span data-i18n="nav.hist">Activity</span>
+              </button>
+              <button role="tab" data-tab="audit">
+                <span class="ico" data-icon="clock"></span><span data-i18n="nav.audit">Journal</span>
+              </button>
+              <button role="tab" data-tab="folders">
+                <span class="ico" data-icon="folder"></span><span data-i18n="nav.folders">Folder audit</span>
+                <span class="badge" id="navFolders" hidden></span>
+              </button>
+              <button role="tab" data-tab="news">
+                <span class="ico" data-icon="sparkles"></span><span data-i18n="nav.news">What's new</span>
+              </button>
+              <div class="nav-grp" data-i18n="nav.odev_claude">odev &amp; Claude</div>
+              <button role="tab" data-tab="odev">
+                <span class="ico" data-icon="settings"></span><span data-i18n="nav.odev">odev config</span>
+              </button>
+              <button role="tab" data-tab="domains">
+                <span class="ico" data-icon="settings"></span><span data-i18n="nav.domains">Allowed domains</span>
+              </button>
+              <button role="tab" data-tab="github" id="tabGithub" hidden>
+                <span class="ico" data-icon="settings"></span><span data-i18n="nav.github">GitHub tokens</span>
+              </button>
+              <button role="tab" data-tab="skills">
+                <span class="ico" data-icon="sparkles"></span><span data-i18n="nav.skills">Skills</span>
+              </button>
+              <button role="tab" data-tab="claude">
+                <span class="ico" data-icon="file"></span><span data-i18n="nav.claude">AGENTS.md</span>
+              </button>
+              <div class="nav-grp" data-i18n="nav.machine">Machine</div>
+              <button role="tab" data-tab="system">
+                <span class="ico" data-icon="check"></span><span data-i18n="nav.system">Config check</span>
+                <span class="badge" id="navCheck" hidden></span>
+              </button>
+              <button role="tab" data-tab="debug">
+                <span class="ico" data-icon="activity"></span><span data-i18n="nav.debug">Diagnostics</span>
+              </button>
+            </nav>
+          </div>
 
           <section class="pane" id="pane-ui" hidden>
             <div class="pane-head">
@@ -1958,7 +1972,7 @@
                 </p>
               </div>
 
-              <div class="card adv-card" id="advYoloCard">
+              <div class="card adv-card" id="advYoloCard" hidden>
                 <h4 class="adv-card-title" data-i18n="adv.scope_safety">Safety</h4>
                 <div class="field">
                   <div>

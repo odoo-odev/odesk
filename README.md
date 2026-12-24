@@ -390,6 +390,8 @@ Flèche ▾ à côté de `+` → Vidéo de démo (désactivable dans Réglages �
 - **Recherche** : la loupe en haut de la liste (ou Ctrl+K) ; Échap la referme. Elle cherche dans les titres, les
   dossiers et ce qui a été dit dans les conversations Claude : tous les mots, dans n'importe quel ordre, avec ou sans
   accents. Copilot et les autres IA : titre et dossier seulement.
+- **Recherche dans les réglages** : le champ en haut à gauche des Réglages trouve un réglage par son nom, sa description
+  ou ses choix, sans accents ni majuscules à respecter ; un clic l'ouvre et le met en évidence.
 - **Raccourcis clavier à votre main** : Réglages → Raccourcis clavier (ou F1) les liste ; **Modifier** à côté de l'un
   d'eux attend les nouvelles touches (Ctrl ou Alt avec une touche, ou F1 à F12 ; Échap annule), **Par défaut** le
   remet, et les menus affichent les touches choisies. Échap reste réservé à fermer une fenêtre et à arrêter une
