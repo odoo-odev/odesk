@@ -8732,6 +8732,10 @@ p.hint.dirs-warn {
   color: var(--accent);
 }
 .cv-slash-hint {
+  max-width: 32%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   flex: none;
   font-family: var(--f-mono);
   font-size: 11.5px;

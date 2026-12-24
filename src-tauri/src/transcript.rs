@@ -52,8 +52,24 @@ pub(crate) fn may_hold_text(line: &str) -> bool {
         && (line.contains("\"type\":\"text\"") || line.contains("\"content\":\""))
 }
 
+fn between<'a>(text: &'a str, tag: &str) -> Option<&'a str> {
+    let (_, rest) = text.split_once(&format!("<{tag}>"))?;
+    Some(rest.split_once(&format!("</{tag}>"))?.0.trim())
+}
+
+/// A skill or command the user called, as they typed it: `/name its arguments`. One answered by
+/// Claude Code itself (`/usage`) is written with its name first, and is no part of what was said.
+fn called(text: &str) -> Option<String> {
+    let name = between(text.strip_prefix("<command-message>")?, "command-name")?;
+    let args = between(text, "command-args").unwrap_or_default();
+    Some(format!("{name} {args}").trim().to_string())
+}
+
 fn visible_text(text: &str, user: bool) -> Option<Block> {
     let text = text.trim();
+    if let Some(command) = user.then(|| called(text)).flatten() {
+        return Some(Block::Text(command));
+    }
     if text.is_empty() || (user && text.starts_with('<')) {
         return None;
     }
@@ -197,6 +213,46 @@ fn parse(line: &str, steps: bool) -> Option<Message> {
     (!blocks.is_empty()).then_some(Message { user, blocks })
 }
 
+/// What a command that worked on its own (`/code-review`) answered: Claude Code keeps it as the
+/// output of a command, not as a message.
+fn command_answer(line: &str) -> Option<Message> {
+    let v: Value = serde_json::from_str(line).ok()?;
+    if v.get("subtype").and_then(Value::as_str) != Some("local_command") {
+        return None;
+    }
+    let text = between(v.get("content")?.as_str()?, "local-command-stdout")?;
+    (!text.is_empty()).then(|| Message {
+        user: false,
+        blocks: vec![Block::Text(text.to_string())],
+    })
+}
+
+/// The messages of a record for the chat's history. The answer of a command is one only after
+/// a command written as typed: the others (`/usage`) were shown apart, not in the conversation.
+pub(crate) fn history<'a>(lines: impl Iterator<Item = &'a str>) -> Vec<Message> {
+    let mut out: Vec<Message> = Vec::new();
+    let mut typed = false;
+    for line in lines {
+        if line.contains("\"subtype\":\"local_command\"") {
+            out.extend(typed.then(|| command_answer(line)).flatten());
+            typed = false;
+        } else if may_hold_message(line) {
+            if line.contains("<command-name>") {
+                typed = false;
+            }
+            let Some(message) = parse_record_steps(line) else {
+                continue;
+            };
+            let first = message.blocks.first();
+            typed = message.user
+                && !line.contains("<command-name>")
+                && matches!(first, Some(Block::Text(t)) if t.starts_with('/'));
+            out.push(message);
+        }
+    }
+    out
+}
+
 /// The conversation in Markdown: consecutive records of the same speaker share one
 /// heading, tool calls are one quoted line each.
 pub(crate) fn to_markdown<'a>(title: &str, lines: impl Iterator<Item = &'a str>) -> String {
@@ -293,6 +349,38 @@ mod tests {
             cut(&"é".repeat(STEP_TEXT_MAX + 5)).chars().count(),
             STEP_TEXT_MAX + 1
         );
+    }
+
+    #[test]
+    fn keeps_the_commands_and_what_they_answered() {
+        let out = |text: &str| {
+            format!(
+                r#"{{"type":"system","subtype":"local_command","content":"<local-command-stdout>{text}</local-command-stdout>","isMeta":false}}"#
+            )
+        };
+        let lines = [
+            r#"{"type":"user","isMeta":true,"message":{"content":"<local-command-caveat>x</local-command-caveat>"}}"#.to_string(),
+            r#"{"type":"user","message":{"content":"/code-review 12"}}"#.to_string(),
+            out("Two bugs."),
+            r#"{"type":"user","message":{"content":"<command-name>/usage</command-name>\n<command-message>usage</command-message>\n<command-args></command-args>"}}"#.to_string(),
+            out("34% used"),
+            r#"{"type":"user","message":{"content":"<command-message>odev</command-message>\n<command-name>/odev</command-name>\n<command-args>run it</command-args>"}}"#.to_string(),
+            r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Done"}]}}"#.to_string(),
+        ];
+        let said: Vec<(bool, String)> = history(lines.iter().map(String::as_str))
+            .into_iter()
+            .map(|m| match &m.blocks[0] {
+                Block::Text(t) => (m.user, t.clone()),
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        let expected = [
+            (true, "/code-review 12"),
+            (false, "Two bugs."),
+            (true, "/odev run it"),
+            (false, "Done"),
+        ];
+        assert_eq!(said, expected.map(|(user, t)| (user, t.to_string())));
     }
 
     #[test]

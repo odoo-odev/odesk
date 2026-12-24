@@ -126,6 +126,8 @@ odev's sandbox (`odev ai --structured`). The switch is only offered with an odev
   link to its picture (use the browser's "Copy image").
 - `@` suggests the conversation's files and folders as you type (↑ ↓ then Enter or Tab; choosing a folder shows its
   contents). In a sent message, a click on a mentioned file opens it.
+- Skills and commands work as in Claude Code: `/code-review` (or its other name, `/review`) answers in the conversation,
+  with its steps, and is found again when it is reopened. Enter runs the one picked, Tab leaves room for its arguments.
 - `/` opens the command menu: Odesk's own (`/usage` as a card above the box), and the commands and skills announced by
   the agent. Informational answers appear in a card you can close, without cluttering the thread; `/context` and
   `/usage` answer right away, even while the assistant is working.

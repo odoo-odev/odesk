@@ -5528,10 +5528,9 @@ function chatQueueAdd(c) {
   chatSlashClose(c);
   const text = c.input.value.trim();
   if (!text && !c.images.length && !c.files.length) return;
-  // A command needs the agent: it stays in the box until the agent is there.
-  if (c.preparing && text.startsWith("/")) return;
-  // Local slash popovers (/usage, /model…) still run right away even while busy.
-  if (!c.images.length && !c.files.length && text.startsWith("/")) {
+  // Local slash popovers (/usage, /model…) still run right away even while busy, not before the
+  // agent is there: they wait for it, as the messages do.
+  if (!c.preparing && !c.images.length && !c.files.length && text.startsWith("/")) {
     const cmd = text.slice(1).split(/\s+/)[0]?.toLowerCase() || "";
     const alias = { quota: "usage", effort: "thinking" }[cmd] || cmd;
     const builtin = chatBuiltinCmds(c).find((x) => x.name === alias);
@@ -5653,6 +5652,9 @@ function chatQueueFlush(c) {
   const batch = chatQueueBatch(c);
   c.queued.splice(0, batch.length);
   chatQueueDraw(c);
+  const [first] = batch;
+  // One of Odesk's own (/model…) takes no turn: what waits after it goes on.
+  if (batch.length === 1 && chatTrySlash(c, first.text, first.images, first.files)) return c.busy || chatQueueFlush(c);
   chatUser(
     c,
     batch
@@ -5722,9 +5724,36 @@ function chatAllCmds(c) {
     const name = String(x.name || "").replace(/^\//, "");
     if (!name || seen.has(name) || CHAT_CMD_SKIP.has(name)) continue;
     seen.add(name);
-    extra.push({ name, desc: x.desc || "", hint: x.hint || "" });
+    extra.push({ name, desc: x.desc || "", hint: x.hint || "", aliases: x.aliases || [] });
   }
   return [...builtins, ...extra];
+}
+/** The commands and skills Claude lists: at its start with what they do, then by name with each
+ * message, when some may have been added. */
+function claudeCommands(c, commands) {
+  if (!Array.isArray(commands) || !commands.length) return;
+  const known = new Map((c.agentCmds || []).map((x) => [x.name, x]));
+  const listed = commands.map((x) => (typeof x === "string" ? { name: x } : x));
+  // Claude Code's own plumbing, of no use typed by hand.
+  c.agentCmds = listed
+    .filter((x) => x.name && !x.name.startsWith("__"))
+    .map((x) => ({
+      name: x.name,
+      desc: x.description || known.get(x.name)?.desc || "",
+      hint: x.argumentHint || known.get(x.name)?.hint || "",
+      aliases: x.aliases || known.get(x.name)?.aliases || [],
+    }));
+  // "/" typed before they were known: shown now.
+  if (c.cmdMenu && !c.cmdMenu.hidden && c.input.value.startsWith("/")) chatSlashSync(c);
+}
+/** How well a command answers what was typed after "/": its name, another name of it, the start of
+ * one, a part of one, then what it does; 0 for not at all. */
+function chatCmdRank(x, q) {
+  const names = [x.name, ...(x.aliases || [])].map((n) => n.toLowerCase());
+  if (names.includes(q)) return 4;
+  if (names.some((n) => n.startsWith(q))) return 3;
+  if (names.some((n) => n.includes(q))) return 2;
+  return x.desc.toLowerCase().includes(q) ? 1 : 0;
 }
 function chatSlashClose(c) {
   if (!c.cmdMenu) return;
@@ -5839,13 +5868,21 @@ function chatSlashSync(c) {
   const m = /^\/([^\s]*)$/.exec(c.input.value);
   if (!m || c.preparing) return void chatAtSync(c);
   const q = m[1].toLowerCase();
-  const items = chatAllCmds(c).filter(
-    (x) => !q || x.name.toLowerCase().includes(q) || x.desc.toLowerCase().includes(q),
-  );
+  const ranked = chatAllCmds(c).map((x) => ({ x, rank: q ? chatCmdRank(x, q) : 1 }));
+  const items = ranked
+    .filter(({ rank }) => rank)
+    .sort((a, b) => b.rank - a.rank)
+    .map(({ x }) => x);
   c.cmdIdx = 0;
+  // Found by what it does only: Enter puts it in the box to be read, and does not run it.
+  c.cmdLoose = !!q && !ranked.some(({ rank }) => rank > 1);
   chatSlashDraw(c, items);
+  if (c.proto === claudeProto && !c.agentCmds)
+    c.cmdMenu.append(el("div", "cv-slash-empty", T("chat.slash_loading", { agent: c.agentName })));
 }
-function chatSlashPick(c, item) {
+/** Puts the command in the box, or runs it. With arguments it can do without ("[…]"), Enter runs it
+ * and Tab or a click leaves room for them. */
+function chatSlashPick(c, item, enter = false) {
   chatSlashClose(c);
   if (item.label) return item.run();
   if (item.run) {
@@ -5854,10 +5891,14 @@ function chatSlashPick(c, item) {
     item.run();
     return;
   }
-  c.input.value = item.hint ? `/${item.name} ` : `/${item.name}`;
+  // One that says it costs money (/ultrareview) is only put in the box too: sent by a second Enter.
+  const wait = (enter && c.cmdLoose) || /\$\d/.test(item.desc) || (item.hint && !(enter && item.hint.startsWith("[")));
+  c.input.value = wait ? `/${item.name} ` : `/${item.name}`;
   chatGrow(c.input);
   c.input.focus();
-  if (!item.hint && !c.busy) c.input.form.requestSubmit();
+  if (wait) return;
+  if (c.busy) chatQueueAdd(c);
+  else c.input.form.requestSubmit();
 }
 function chatSlashKey(c, e) {
   if (!c.cmdMenu || c.cmdMenu.hidden) return false;
@@ -5877,7 +5918,7 @@ function chatSlashKey(c, e) {
   }
   if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
     e.preventDefault();
-    chatSlashPick(c, c.cmdItems[c.cmdIdx]);
+    chatSlashPick(c, c.cmdItems[c.cmdIdx], e.key === "Enter");
     return true;
   }
   return false;
@@ -6516,6 +6557,7 @@ function chatNote(c, key = "chat.disclaimer_in", profile = "") {
 }
 function chatBusy(c, busy) {
   c.busy = busy;
+  c.command = "";
   c.go.textContent = busy ? "■" : "↑";
   c.go.title = T(busy ? "chat.stop_esc" : "chat.send");
   c.go.classList.toggle("stop", busy);
@@ -6544,7 +6586,9 @@ function chatDoing(c) {
   const step = [...(c.steps?.querySelectorAll(".cv-step.run") || [])].at(-1);
   const what = step
     ? step.querySelector("summary").textContent.replace(/\s+/g, " ").trim()
-    : T(c.thought ? "chat.thought_now" : c.text ? "chat.writing" : "chat.thinking");
+    : c.command
+      ? T("chat.cmd_loading", { cmd: c.command })
+      : T(c.thought ? "chat.thought_now" : c.text ? "chat.writing" : "chat.thinking");
   // The step itself, not its words alone: the same command run again starts a new wait.
   const on = step || what;
   if (c.doing?.on !== on) c.doing = { on, at: Date.now() };
@@ -7776,6 +7820,7 @@ function claudeAnswer(c, r) {
     void modsAttach(c);
     void claudeContextRefresh(c);
     void chatRestoreMode(c, r.response?.current_permission_mode);
+    claudeCommands(c, r.response?.commands);
     return claudeModels(c, r.response?.models);
   }
   const done = c.claudeAsks?.get(r.request_id);
@@ -7787,28 +7832,50 @@ function claudeAnswer(c, r) {
 function claudeMessage(c, message) {
   for (const b of message.content || []) {
     if (b.type === "tool_use") chatTool(c, b);
-    else if (b.type === "text" && message.model === "<synthetic>" && b.text) {
-      const title = c.ephemeralCmd ? `/${c.ephemeralCmd}` : c.agentName;
-      c.ephemeralCmd = null;
-      const md = chatMarkdown(c);
-      chatDrawMd(md, b.text);
-      chatInfoShow(c, title, md.box);
-      chatLoginLost(c, b.text);
-    }
+    else if (b.type === "text" && message.model === "<synthetic>" && b.text) claudeOwnText(c, b.text);
+  }
+}
+/** Not the model's words but Claude Code's: figures asked for (/cost), shown apart; else the answer
+ * of a command that worked on its own (/code-review) or an error, both part of the conversation. */
+function claudeOwnText(c, text) {
+  // Said of an interrupted turn: nothing to read.
+  if (text === "No response requested.") return;
+  if (c.ephemeralCmd) {
+    const md = chatMarkdown(c);
+    chatDrawMd(md, text);
+    chatInfoShow(c, `/${c.ephemeralCmd}`, md.box);
+    c.ephemeralCmd = null;
+  } else {
+    chatTextEnd(c);
+    chatText(c, text);
+    chatTextEnd(c);
+  }
+  // A long answer may well speak of a login: only a short message is about this one.
+  if (text.length < 300) chatLoginLost(c, text);
+}
+/** A command that works on its own does so in an agent without a card, whose steps all come at its
+ * end. It cannot ask the user: what needed a yes was refused, which is said. */
+const FORKED = "forked-command-";
+const FORK_REFUSED = /requires? approval|needs? approval/i;
+function claudeForked(c, ev) {
+  if (ev.type === "assistant") {
+    for (const b of ev.message?.content || []) b.type === "tool_use" && chatTool(c, b);
+    return;
+  }
+  for (const b of ev.message?.content || []) {
+    if (b.type !== "tool_result") continue;
+    chatToolResult(c, b);
+    if (b.is_error && FORK_REFUSED.test(JSON.stringify(b.content))) c.forkRefused = true;
   }
 }
 function claudeLine(c, ev) {
+  if (String(ev.parent_tool_use_id || "").startsWith(FORKED)) return claudeForked(c, ev);
   if (ev.parent_tool_use_id) return claudeSubEvent(c, ev.parent_tool_use_id, ev);
   if (ev.type === "system" && ev.subtype === "init") {
     chatReady(c);
     if (ev.session_id) c.sessionId = ev.session_id;
     chatSyncMode(c, ev.permissionMode);
-    const rawCmds = [...(ev.slash_commands || []), ...(ev.skills || [])];
-    if (rawCmds.length) {
-      c.agentCmds = rawCmds.map((x) =>
-        typeof x === "string" ? { name: x, desc: "", hint: "" } : { name: x.name, desc: x.description || "", hint: "" },
-      );
-    }
+    claudeCommands(c, [...(ev.slash_commands || []), ...(ev.skills || [])]);
     // The model in use: its name in the list when Claude gave one, else as it says it.
     const inUse = claudeModelOf(c.claudeModels, ev.model);
     const known = (c.claudeModels || []).find((m) => m.value === c.opts.model.current);
@@ -7816,6 +7883,8 @@ function claudeLine(c, ev) {
     if (!same) c.opts.model.current = inUse?.value || ev.model;
     claudeEfforts(c);
   } else if (ev.type === "system" && String(ev.subtype).startsWith("ui_")) modsEvent(c, ev);
+  else if (ev.type === "system" && ev.subtype === "task_started" && !ev.tool_use_id && /^\/\S/.test(ev.description))
+    c.command = ev.description.slice(1);
   else if (ev.type === "control_response") claudeAnswer(c, ev.response || {});
   else if (ev.type === "stream_event") chatStream(c, ev.event);
   else if (ev.type === "assistant") claudeMessage(c, ev.message);
@@ -7825,6 +7894,8 @@ function claudeLine(c, ev) {
     chatPermission(c, ev.request_id, ev.request.tool_name, ev.request.input);
   else if (ev.type === "result") {
     c.ephemeralCmd = null;
+    if (c.forkRefused) chatAdd(c, chatTurn(c), el("p", "hint", T("chat.fork_refused", { agent: c.agentName })));
+    c.forkRefused = false;
     chatTurnDone(c, T("chat.done", { turns: ev.num_turns, cost: (ev.total_cost_usd || 0).toFixed(3) }));
     void claudeContextRefresh(c);
     if (ev.is_error) chatLoginLost(c, ev.result);

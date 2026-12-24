@@ -620,11 +620,7 @@ pub async fn chat_history(session: String, before: Option<usize>) -> Result<Valu
     tauri::async_runtime::spawn_blocking(move || {
         let path = crate::sessions::session_path(&session)?;
         let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-        let all = with_results(
-            text.lines()
-                .filter(|l| crate::transcript::may_hold_message(l))
-                .filter_map(crate::transcript::parse_record_steps),
-        );
+        let all = with_results(crate::transcript::history(text.lines()).into_iter());
         Ok(history_value(all, before))
     })
     .await

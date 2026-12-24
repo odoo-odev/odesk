@@ -1267,6 +1267,9 @@ const I18N = {
     "chat.cmd_mode": "Switch permission mode (Ask, Auto-edit, Plan, Auto)",
     "chat.cmd_plan": "Switch to Plan mode (read-only)",
     "chat.slash_empty": "No matching command",
+    "chat.slash_loading": "{agent} is starting: its other commands and your skills will show here in a moment…",
+    "chat.fork_refused":
+      "This command works on its own and cannot ask you anything: what needed your permission was refused. To let it work, choose “Auto” below the message box, then run it again.",
     "chat.cmd_usage": "Show subscription usage and limits",
     "chat.cmd_context": "Show how full the conversation's context is",
     "chat.context_title": "Context of this conversation",
@@ -3353,6 +3356,9 @@ const I18N = {
     "chat.cmd_mode": "Changer de mode (Demander, Édition auto, Plan, Auto)",
     "chat.cmd_plan": "Passer en mode Plan (lecture seule)",
     "chat.slash_empty": "Aucune commande correspondante",
+    "chat.slash_loading": "{agent} démarre : ses autres commandes et vos skills s'afficheront ici dans un instant…",
+    "chat.fork_refused":
+      "Cette commande travaille seule et ne peut rien vous demander : ce qui demandait votre accord a été refusé. Pour la laisser travailler, choisissez « Auto » sous la zone de message, puis relancez-la.",
     "chat.cmd_usage": "Afficher l'utilisation et les limites de l'abonnement",
     "chat.cmd_context": "Voir à quel point le contexte de la conversation est rempli",
     "chat.context_title": "Contexte de cette conversation",
