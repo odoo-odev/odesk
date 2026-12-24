@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.54.1",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "Chat: a copied picture or screenshot that did nothing when pasted on some computers (Ubuntu 24.04) is now added to the message; when nothing can be pasted, Odesk says why",
+        "fr": "Chat : une image ou une capture d'écran copiée, que le collage ignorait sur certains ordinateurs (Ubuntu 24.04), est maintenant ajoutée au message ; quand rien ne peut être collé, Odesk dit pourquoi"
+      }
+    ]
+  },
+  {
     "version": "0.54.0",
     "date": "2026-12-24",
     "items": [
