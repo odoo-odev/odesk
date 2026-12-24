@@ -5,454 +5,433 @@
 ![tauri](docs/badges/tauri.svg) ![rust edition](docs/badges/edition.svg) ![xterm.js](docs/badges/xterm.svg)
 ![version](docs/badges/version.svg)
 
-Application desktop (Tauri 2, macOS + Linux) qui pilote `odev ai` pour les BA / Sales.
+Desktop app (Tauri 2, macOS + Linux) driving `odev ai` for BAs / Sales.
 
-![Odesk : onglets par espace, terminal, contrôle de source et sortie](docs/screenshot.png)
+![Odesk: tabs by space, terminal, source control and output](docs/screenshot.png)
 
-## Fonctionnalités
+## Features
 
-En bref : Odesk liste vos conversations avec l'IA, les démarre dans le sandbox d'odev (en terminal ou en chat), range
-leurs dossiers et fichiers par espace, et ajoute ce qu'il faut autour pour le travail Odoo (tâches, bases, modules,
-vidéos de démo) et pour le code (git, pull requests), sans rien ouvrir de plus à l'IA que ce que vous choisissez.
+In short: Odesk lists your conversations with the AI, starts them in odev's sandbox (as a terminal or a chat), sorts
+their folders and files by space, and adds what is needed around them for Odoo work (tasks, databases, modules, demo
+videos) and for code (git, pull requests), without opening anything more to the AI than what you choose.
 
 - [Conversations](#conversations)
-- [Conversations en chat](#conversations-en-chat)
+- [Conversations as a chat](#conversations-as-a-chat)
 - [Terminal](#terminal)
-- [Espaces, dossiers et fichiers](#espaces-dossiers-et-fichiers)
-- [Travail Odoo](#travail-odoo)
-- [Contrôle de source](#contrôle-de-source)
-- [Sécurité](#sécurité)
-- [Interface et raccourcis](#interface-et-raccourcis)
-- [Installation, mises à jour et réglages](#installation-mises-à-jour-et-réglages)
+- [Spaces, folders and files](#spaces-folders-and-files)
+- [Odoo work](#odoo-work)
+- [Source control](#source-control)
+- [Security](#security)
+- [Interface and shortcuts](#interface-and-shortcuts)
+- [Setup, updates and settings](#setup-updates-and-settings)
 
 ### Conversations
 
-- **La liste** : les conversations Claude, Copilot, Antigravity et OpenCode, lues dans leurs dossiers locaux.
-- **Les onglets** : groupés par espace ou par dossier, style cerné ou raccordé comme Chrome (Réglages → Interface).
-  L'icône de l'IA respire quand le terminal travaille ; un groupe replié montre son nombre d'onglets dans une pastille.
-- **Supprimer** (clic droit ou ⋮ sur une conversation) : la retire de la liste après confirmation, quelle que soit son
-  IA ; « Annuler » la fait revenir. Ses fichiers restent où l'IA les a écrits.
-- **La barre d'état** montre la dernière activité de la conversation ouverte (« il y a 5 min », date exacte au survol)
-  et ses **tokens** (Claude, sommés depuis son transcript, en lecture seule) avec un coût estimé « ≈ » ; la table de
-  prix se règle dans Réglages → Avancé.
-- **La commande de lancement** : à côté du dossier, un bouton au nom du programme qui a démarré la conversation
-  (`odev ai`, `sarang`…) montre la commande complète comme dans un terminal (`cd` dans le dossier, puis une option par
-  ligne), avec « Copier » pour la coller telle quelle.
-- **L'IA de départ** : celle choisie pour le dossier (Réglages du projet), sinon celle de l'espace, sinon la dernière
-  lancée dans l'espace (Antigravity pour un espace perso, Claude pour le travail, par exemple).
+- **The list**: Claude, Copilot, Antigravity and OpenCode conversations, read from their local folders.
+- **The tabs**: grouped by space or by folder, outlined or joined as in Chrome (Settings → Interface). The AI's icon
+  breathes while the terminal is working; a folded group shows its number of tabs in a badge.
+- **Delete** (right-click or ⋮ on a conversation): takes it off the list after confirmation, whatever its AI; “Undo”
+  brings it back. Its files stay where the AI wrote them.
+- **The status bar** shows the last activity of the open conversation (“5 min ago”, exact date on hover) and its
+  **tokens** (Claude, added up from its transcript, read-only) with an estimated cost “≈”; the price table is set in
+  Settings → Advanced.
+- **The launch command**: next to the folder, a button named after the program that started the conversation (`odev ai`,
+  `sarang`…) shows the full command as in a terminal (`cd` into the folder, then one option per line), with “Copy” to
+  paste it as is.
+- **The AI it starts with**: the one chosen for the folder (Project settings), otherwise the space's, otherwise the last
+  one started in the space (Antigravity for a personal space, Claude for work, for example).
 
-#### Nouvelle conversation
+#### New conversation
 
-- Le message d'abord (le curseur y attend), puis une ligne de pastilles pour le dossier, les autres dossiers et la
-  base ; chacune ouvre son panneau en dessous.
-- Le dossier propose les derniers utilisés et ceux des espaces (sans `*`), même avant leur première conversation ;
-  « Parcourir ou créer… » en ouvre un autre, ou en crée un avec le bouton du sélecteur de fichiers.
-- « Sans dossier » : une discussion ponctuelle, qui ne partage rien avec les autres. Une ligne sous les pastilles le dit
-  et propose de choisir un dossier, pour un client ou un sujet à suivre.
-- **Ctrl+Entrée** démarre de n'importe où (le raccourci est écrit sur Démarrer), avec « Le saviez-vous ? » en dessous.
-- **Documents** (PDF, captures…) : copiés hors du dossier de travail (pas de risque de les commiter), ouverts à l'agent
-  (`-d`), gardés avec la conversation (une relance les rouvre) et supprimés après 30 jours sans usage. Aussi pour
-  l'analyse d'une tâche et l'écriture d'un module.
-- **Base de données** : « Pas de base », puis les bases locales, rangées en « Avec données de démo » et « Copies de
-  client ». La conversation travaille sur une copie jetable, effacée à la fin. Comme pour odev, une base sans données
-  de démo ou neutralisée est prise pour la copie d'une base client et demande de retaper son nom ; le choix est
-  journalisé (`db.choice`). Une base n'est proposée que dans un espace où « Travail Odoo » est coché
-  (Réglages → Espaces).
-- **Autres façons de démarrer**, dans la flèche ▾ à côté de `+` (ou de « + Nouvelle conversation ») : analyser une
-  tâche, écrire le module, remplir une base de démo, faire une vidéo de démo (voir [Travail Odoo](#travail-odoo)) ;
-  l'assistant s'ouvre directement sur ce choix, `+` seul ouvre une conversation.
+- The message first (the cursor is waiting there), then a row of chips for the folder, the other folders and the
+  database; each opens its panel below.
+- The folder chip offers the last ones used and those of the spaces (without `*`), even before their first conversation;
+  “Browse or create…” opens another one, or creates one with the file picker's button.
+- “No folder”: a one-off discussion that shares nothing with the others. A line under the chips says so and offers to
+  pick a folder, for a client or a topic to follow up.
+- **Ctrl+Enter** starts from anywhere (the shortcut is written on Start), with “Did you know?” below.
+- **Documents** (PDF, screenshots…): copied outside the working folder (no risk of committing them), opened to the agent
+  (`-d`), kept with the conversation (a restart opens them again) and deleted after 30 days without use. Also for
+  analyzing a task and writing a module.
+- **Database**: “No database”, then the local databases, sorted into “With demo data” and “Customer copies”. The
+  conversation works on a throwaway copy, erased at the end. As in odev, a database that has no demo data or is
+  neutralized is taken for a copy of a customer database and asks you to retype its name; the choice is logged
+  (`db.choice`). A database is only offered in a space where “Odoo work” is ticked (Settings → Spaces).
+- **Other ways to start**, in the ▾ arrow next to `+` (or to “+ New conversation”): analyze a task, write the module,
+  fill a demo database, make a demo video (see [Odoo work](#odoo-work)); the wizard opens directly on that choice, `+`
+  alone opens a conversation.
 
-### Conversations en chat
+### Conversations as a chat
 
-Expérimental, à activer dans Réglages → Interface : une conversation s'affiche comme un chat au lieu d'un terminal,
-toujours dans le sandbox d'odev (`odev ai --structured`). L'interrupteur n'est proposé qu'avec un odev-plugin-ai qui
-connaît `--structured`.
+Experimental, turned on in Settings → Interface: a conversation is shown as a chat instead of a terminal, still in
+odev's sandbox (`odev ai --structured`). The switch is only offered with an odev-plugin-ai that knows `--structured`.
 
-**Ce qu'on voit**
+**What you see**
 
-- Réponses en markdown. Ce que fait l'assistant se replie en « N étapes » sous sa réponse, chaque étape avec ce qu'elle
-  a donné : une modification de fichier montre les lignes retirées en rouge et ajoutées en vert (« +3 −1 » dans son
-  titre). Un diff dans une réponse est coloré de la même façon.
-- **Agents en parallèle** : quand l'IA lance des assistants (sous-agents) qui travaillent en même temps, chacun a sa
-  carte dans le fil (consigne, étapes, réponse, bouton « Ouvrir ») et une bande « N agents au travail · Voir » s'affiche
-  au-dessus de la zone de saisie. Le bouton **Agents** de l'en-tête (aussi en mode terminal) compte ceux au travail et
-  ouvre leur panneau : la liste (au travail, terminé ou arrêté, depuis combien de temps, nombre d'étapes, dernière
-  action), et un clic sur l'un d'eux montre tout son travail, mis à jour en direct, même lancé en arrière-plan et
-  après la fin de la conversation. Lu depuis les fichiers que Claude Code écrit pour chaque agent, sans rien modifier.
-- La réflexion du modèle (un résumé de ce qu'il a pensé avant de répondre) se replie au-dessus de la réponse, affichée
-  ou masquée dans Réglages → Chat, avec la police, la taille, l'interligne et la largeur du texte.
-- Au démarrage, une carte coche chaque étape (vérification des dossiers, espace de travail, démarrage de l'assistant),
-  remplit une barre et compte les secondes. Vous pouvez écrire tout de suite : le message attend au-dessus de la zone de
-  texte et part dès que l'assistant est prêt.
-- Une conversation reprise affiche ses échanges précédents dès le clic, pendant le démarrage ; les plus anciens se
-  chargent en remontant.
-- Une conversation Claude déjà ouverte ailleurs (un terminal, une autre app) n'est pas relancée une seconde fois : elle
-  est suivie en direct, en lecture, et « Continuer ici » apparaît une fois fermée là-bas.
-- Un lien vers un fichier dans une réponse l'ouvre comme depuis le panneau Fichiers (une image dans Odesk), seulement
-  dans les dossiers de la conversation. Un bloc de commande a ses boutons Copier et Exécuter dans un terminal (demandé
-  d'abord ; aussi au clic droit sur un texte choisi).
-- Un clic dans le fil place le curseur dans la zone de saisie ; il y revient aussi quand vous revenez sur la fenêtre.
-- Les sites contactés ou bloqués et les services que l'assistant lance (`localhost:…`, à ouvrir d'un clic)
-  apparaissent dans le fil. Le dossier où il travaille est rappelé sous la zone de saisie ; un clic montre les dossiers
-  qu'il voit.
-- Connexion expirée : une carte le dit ; **Se reconnecter** ouvre sa connexion dans un terminal de cet ordinateur (hors
-  sandbox), puis **Relancer**.
+- Answers in markdown. What the assistant does folds into “N steps” under its answer, each step with its result: a file
+  change shows the removed lines in red and the added ones in green (“+3 −1” in its title). A diff in an answer is
+  coloured the same way.
+- **Agents in parallel**: when the AI starts helpers (sub-agents) that work at the same time, each has its card in the
+  thread (instructions, steps, answer, “Open” button) and a strip “N agents at work · See” appears above the message
+  box. The **Agents** button in the header (in terminal mode too) counts those at work and opens their panel: the list
+  (at work, finished or stopped, for how long, number of steps, last action), and a click on one of them shows all its
+  work, updated live, even when started in the background and after the conversation has ended. Read from the files
+  Claude Code writes for each agent, without changing anything.
+- The model's thinking (a summary of what it thought before answering) folds above the answer, shown or hidden in
+  Settings → Chat, along with the font, size, line spacing and width of the text.
+- On start, a card ticks each step (checking the folders, workspace, starting the assistant), fills a bar and counts the
+  seconds. You can write right away: the message waits above the message box and leaves as soon as the assistant is
+  ready.
+- A resumed conversation shows its previous exchanges as soon as you click, while it starts; older ones load as you
+  scroll up.
+- A Claude conversation already open elsewhere (a terminal, another app) is not started a second time: it is followed
+  live, read-only, and “Continue here” appears once it is closed there.
+- A link to a file in an answer opens it as from the Files panel (an image in Odesk), only within the conversation's
+  folders. A command block has Copy and Run in a terminal buttons (asks first; also by right-clicking selected text).
+- A click in the thread puts the cursor in the message box; it also goes back there when you return to the window.
+- The sites contacted or blocked and the services the assistant starts (`localhost:…`, one click to open) appear in the
+  thread. The folder it works in is shown under the message box; a click shows the folders it can see.
+- Sign-in expired: a card says so; **Sign in again** opens its sign-in in a terminal on this computer (outside the
+  sandbox), then **Restart**.
 
-**Écrire**
+**Writing**
 
-- **Échap** arrête la réponse en cours, comme dans Claude ou ChatGPT.
-- Une image collée, glissée ou ajoutée avec le trombone part dans le message, sans créer de fichier (PNG, JPEG, GIF ou
-  WebP, 5 Mo au plus). Un autre fichier est cité là où il est, sans copie, et attend en pastille jusqu'à l'envoi. S'il
-  est hors des dossiers ouverts à la conversation, l'IA ne peut pas le voir : Odesk propose alors de le copier dans le
-  dossier de la conversation.
-- `@` propose les fichiers et dossiers de la conversation pendant la frappe (↑ ↓ puis Entrée ou Tab ; un dossier choisi
-  montre son contenu). Dans un message envoyé, un clic sur un fichier cité l'ouvre.
-- `/` ouvre le menu des commandes : celles d'Odesk (`/usage` en carte au-dessus du champ), et les commandes et skills
-  annoncés par l'agent. Les réponses d'info s'affichent dans une carte fermable, sans encombrer le fil ; `/context` et
-  `/usage` répondent tout de suite, même pendant que l'assistant travaille.
-- Sous la zone de saisie, des pastilles changent le modèle en cours de conversation, le temps de réflexion (Claude et
-  Copilot) et le mode : Demander, Édition auto, Plan et Auto (Maj+Tab passe au suivant, comme dans Claude Code).
-  Auto est celui de Claude : il exécute ce qu'il juge sûr et vous demande en cas de doute.
-- Un message envoyé pendant que l'assistant travaille attend en file au-dessus de la zone : envoyé ensuite tout seul,
-  ou tout de suite avec **Envoyer maintenant**.
-- Une question à choix multiples de l'assistant devient une carte où cliquer ses choix (ou écrire dans « Autre… »),
-  envoyés en un clic. S'il y en a plusieurs, **Suivant** mène à la prochaine question sans réponse ; l'envoi n'est proposé
-  qu'une fois toutes répondues.
+- **Esc** stops the current answer, as in Claude or ChatGPT.
+- An image pasted, dropped or added with the paperclip goes in the message, without creating a file (PNG, JPEG, GIF or
+  WebP, 5 MB at most). Any other file is referred to where it is, without a copy, and waits as a chip until you send. If
+  it is outside the folders open to the conversation, the AI cannot see it: Odesk then offers to copy it into the
+  conversation's folder.
+- `@` suggests the conversation's files and folders as you type (↑ ↓ then Enter or Tab; choosing a folder shows its
+  contents). In a sent message, a click on a mentioned file opens it.
+- `/` opens the command menu: Odesk's own (`/usage` as a card above the box), and the commands and skills announced by
+  the agent. Informational answers appear in a card you can close, without cluttering the thread; `/context` and
+  `/usage` answer right away, even while the assistant is working.
+- Under the message box, chips change the model during the conversation, the thinking time (Claude and Copilot) and the
+  mode: Ask, Auto-edit, Plan and Auto (Shift+Tab moves to the next one, as in Claude Code). Auto is Claude's own: it
+  runs what it judges safe and asks you when in doubt.
+- A message sent while the assistant is working waits in a queue above the box: sent by itself afterwards, or right away
+  with **Send now**.
+- A multiple-choice question from the assistant becomes a card where you click your choices (or write in “Other…”), sent
+  in one click. When there are several, **Next** goes to the next unanswered question; sending is only offered once all
+  are answered.
 
-**Autorisations** : les demandes de l'assistant (une commande, un fichier, un site hors de la liste de l'espace)
-attendent sur une ligne en haut du champ de saisie, avec Autoriser / Refuser, plus Toujours autoriser / Toujours
-bloquer pour les sites, et Passer en auto (toujours avec Claude ; avec les autres assistants, si le mode yolo est autorisé).
-Au clavier : **Ctrl+Maj+A** autorise, **Ctrl+Maj+X** refuse. Les touches sont écrites sur les boutons de la demande
-qu'elles concernent, une à la fois ; elles valent aussi pour la carte réseau d'une conversation en terminal.
+**Permissions**: the assistant's requests (a command, a file, a site not on the space's list) wait on a line at the top
+of the message box, with Allow / Refuse, plus Always allow / Always block for sites, and Switch to auto (always with
+Claude; with the other assistants, if yolo mode is allowed). From the keyboard: **Ctrl+Shift+A** allows,
+**Ctrl+Shift+X** refuses. The keys are written on the buttons of the request they apply to, one at a time; they also
+work for the network card of a conversation in a terminal.
 
-**Autres assistants** : avec un plugin plus récent, Copilot, OpenCode et Antigravity s'affichent aussi en chat
-(protocole ACP : mêmes étapes et mêmes demandes d'autorisation, modèle au choix, historique repris par l'agent
-lui-même). Un espace qui démarre avec Sarang (sa propre commande, Réglages → Avancé) s'affiche aussi en chat, pour
-Claude, Antigravity et Copilot.
+**Other assistants**: with a more recent plugin, Copilot, OpenCode and Antigravity are also shown as a chat (ACP
+protocol: same steps and same permission requests, choice of model, history restored by the agent itself). A space that
+starts with Sarang (its own command, Settings → Advanced) is also shown as a chat, for Claude, Antigravity and Copilot.
 
-**Tâches Odoo** : avec un plugin qui le permet, l'analyse d'une tâche et l'écriture d'un module (« Vers Odesk »
-compris) s'ouvrent aussi en chat. Le premier message est celui qu'odev compose : ses consignes et le fichier où il a
-rangé la tâche, que l'IA lit comme un document et non comme vos instructions. Sinon elles restent dans un terminal.
+**Odoo tasks**: with a plugin that allows it, analyzing a task and writing a module (“To Odesk” included) also open as a
+chat. The first message is the one odev composes: its instructions and the file where it stored the task, which the AI
+reads as a document and not as your instructions. Otherwise they stay in a terminal.
 
-**Extensions de Claude Code** (les « mods » installés, comme un suivi de tâche Odoo) :
+**Claude Code extensions** (the installed “mods”, such as an Odoo task tracker):
 
-- leurs panneaux s'ouvrent à droite de la conversation, un onglet chacun (× pour le fermer ; le bord gauche se tire
-  pour l'élargir, double-clic pour la largeur par défaut) ;
-- leur ligne au-dessus de la zone de saisie, leurs messages et leur ligne d'état s'affichent aussi ;
-- boutons, liens, champs et listes répondent comme dans l'app de Claude (la touche affichée sur un bouton l'actionne
-  après un clic dans le panneau) ;
-- Odesk n'exécute aucun code d'une extension dans sa fenêtre : il dessine ce qu'elle décrit et lui transmet vos clics.
+- their panels open to the right of the conversation, one tab each (× to close it; drag the left edge to widen it,
+  double-click for the default width);
+- their line above the message box, their messages and their status line are shown too;
+- buttons, links, fields and lists respond as in Claude's app (the key shown on a button triggers it after a click in
+  the panel);
+- Odesk runs no extension code in its window: it draws what the extension describes and passes your clicks on to it.
 
 ### Terminal
 
-- **Le terminal intégré** lance `odev ai`, donc le sandbox d'odev (bwrap sous Linux, seatbelt sous macOS). Pendant la
-  vérification des dossiers, avant le démarrage, il le dit.
-- **Une tâche copiée depuis Odoo** est signalée dans l'assistant, avec son numéro quand le navigateur le donne
-  (Chrome), et odev la lit sans appui sur Entrée.
-- **Coller une image** (Ctrl+V ou clic droit → Coller) : une capture, ou une image copiée dans Fichiers ou la
-  visionneuse, arrive à l'agent comme image et non comme un chemin qu'il ne peut pas ouvrir (Linux). L'IA ne lit
-  jamais le presse-papiers elle-même : Odesk lui passe l'image que vous collez, et rien d'autre (il faut un
-  odev-plugin-ai qui connaît `--clipboard`).
-- **Les liens** (Ctrl+clic, services en écoute) s'ouvrent dans le navigateur choisi (Réglages → Interface, ou par
-  espace) ; ceux vers cet ordinateur (`localhost`, un Odoo lancé par l'IA…) peuvent aller dans un autre, le
-  **Navigateur des liens de test** (un Chromium pour les tests, Chrome pour le reste). Clic droit sur un lien : l'ouvrir
-  dans l'un ou l'autre (celui de test en premier pour `localhost`), ou le copier.
-- **Les services** : la pastille en bas de la fenêtre liste les serveurs lancés dans toutes les conversations ouvertes
-  (un Odoo démarré dans l'une reste visible depuis les autres, avec le nom de sa base si sa commande le donne), avec
-  leur icône et le nom de leur conversation (ou du terminal du panneau du bas) : un clic sur ce nom y emmène.
-- **Exécuter dans un terminal** (clic droit sur un texte sélectionné) : après confirmation (la commande est montrée en
-  entier, Entrée confirme), elle tourne sur l'ordinateur, avec vos droits et hors du sandbox de la conversation (un
-  `git push` que l'agent ne peut pas faire, par exemple), dans le terminal du panneau du bas déjà ouvert dans ce
-  dossier s'il attend une commande, sinon dans un nouveau.
-- **Le panneau du bas** : un terminal (Ctrl+Alt+T, son « + », ou Exécuter dans un terminal) s'ouvre dans le dossier de
-  la conversation ouverte, en chat aussi. Fermer un terminal arrête tout ce qui y tourne (demandé d'abord si une
-  commande est en cours). **⌨ N terminaux · N en cours**, en bas de la fenêtre, les compte même panneau masqué ; un
-  clic les affiche.
+- **The built-in terminal** runs `odev ai`, and therefore odev's sandbox (bwrap on Linux, seatbelt on macOS). While the
+  folders are being checked, before the start, it says so.
+- **A task copied from Odoo** is pointed out in the wizard, with its number when the browser gives it (Chrome), and odev
+  reads it without you pressing Enter.
+- **Pasting an image** (Ctrl+V or right-click → Paste): a screenshot, or an image copied in Files or the image viewer,
+  reaches the agent as an image and not as a path it cannot open (Linux). The AI never reads the clipboard itself: Odesk
+  hands it the image you paste, and nothing else (needs an odev-plugin-ai that knows `--clipboard`).
+- **Links** (Ctrl+click, listening services) open in the chosen browser (Settings → Interface, or per space); those to
+  this computer (`localhost`, an Odoo started by the AI…) can go to another one, the **Browser for test links** (a
+  Chromium for tests, Chrome for the rest). Right-click a link: open it in either one (the test one first for
+  `localhost`), or copy it.
+- **Services**: the chip at the bottom of the window lists the servers started in all open conversations (an Odoo
+  started in one stays visible from the others, with the name of its database if its command gives it), with their icon
+  and the name of their conversation (or of the bottom panel's terminal): a click on that name takes you there.
+- **Run in a terminal** (right-click on selected text): after confirmation (the command is shown in full, Enter
+  confirms), it runs on the computer, with your rights and outside the conversation's sandbox (a `git push` the agent
+  cannot do, for example), in the bottom panel's terminal already open in that folder if it is waiting for a command,
+  otherwise in a new one.
+- **The bottom panel**: a terminal (Ctrl+Alt+T, its “+”, or Run in a terminal) opens in the folder of the open
+  conversation, in a chat too. Closing a terminal stops everything running in it (asks first if a command is running).
+  **⌨ N terminals · N running**, at the bottom of the window, counts them even when the panel is hidden; a click shows
+  them.
 
-### Espaces, dossiers et fichiers
+### Spaces, folders and files
 
-#### Espaces
+#### Spaces
 
-Réglages → Espaces, ou « Nouvel espace… » dans le menu des espaces. Un espace regroupe les conversations de certains
-dossiers : travail, perso, un client…
+Settings → Spaces, or “New space…” in the space menu. A space gathers the conversations of some folders: work, personal,
+a client…
 
-- Une conversation va d'elle-même dans l'espace de son dossier (le dossier le plus précis l'emporte) et en prend la
-  couleur, la section dans la liste et les réglages : IA de départ, autres dossiers ouverts à ses conversations, mode
-  yolo ; sous « Avancé », la commande, le navigateur, le prompt de commit et les motifs.
-- L'espace affiché se choisit sur la barre au-dessus de la liste (ou Ctrl+1 pour Tous, Ctrl+2 pour le premier…). Le
-  bouton au bout de cette barre règle l'affichage : grouper par dossier, date ou IA, l'ordre, seulement les
-  conversations ouvertes, déplier ou replier d'un niveau ; il porte un point quand la liste n'est pas affichée comme
-  d'habitude.
-- Avec « Tous », la liste fonctionne en accordéon : ouvrir un espace replie les autres, qui restent visibles en haut et
-  en bas pendant que seul l'espace ouvert défile (Réglages → Interface → « Un seul espace ouvert à la fois » pour en
-  garder plusieurs ouverts).
-- Clic droit sur un dossier ou une conversation → **Ranger dans l'espace** : le dossier (et tout ce qu'il contient) y
-  passe, ou dans un nouvel espace. Clic droit sur un espace du menu : n'afficher que lui, l'ouvrir dans une fenêtre,
-  modifier les espaces.
-- Les anciens groupes sont devenus des espaces au premier lancement, avec leurs dossiers, leur couleur et leurs
-  réglages.
+- A conversation goes by itself to the space of its folder (the most specific folder wins) and takes its colour, its
+  section in the list and its settings: the AI it starts with, other folders open to its conversations, yolo mode; under
+  “Advanced”, the command, the browser, the commit prompt and the patterns.
+- The space shown is chosen on the bar above the list (or Ctrl+1 for All, Ctrl+2 for the first one…). The button at the
+  end of that bar sets the display: group by folder, date or AI, the order, only open conversations, unfold or fold by
+  one level; it carries a dot when the list is not displayed as usual.
+- With “All”, the list works as an accordion: opening a space folds the others, which stay visible at the top and bottom
+  while only the open space scrolls (Settings → Interface → “One space open at a time” to keep several open).
+- Right-click a folder or a conversation → **Put in the space**: the folder (and everything in it) moves there, or to a
+  new space. Right-click a space in the menu: show only that one, open it in a window, edit the spaces.
+- The former groups became spaces on the first launch, with their folders, colour and settings.
 
-#### Dossiers et panneau Fichiers
+#### Folders and the Files panel
 
-Le dossier d'une conversation (un par client ou sujet) regroupe ses fichiers, ses consignes et sa mémoire. Le panneau
-**Fichiers**, à côté de la conversation :
+A conversation's folder (one per client or topic) brings together its files, instructions and memory. The **Files**
+panel, next to the conversation:
 
-- montre ses dossiers en arbre, dépliés sur place : son dossier de travail d'abord (verrouillé), puis ceux ajoutés et
-  ceux du projet ;
-- le **+** au-dessus ajoute ou retire des dossiers ; le clic droit ou le **⋯** d'un dossier ajouté le retire, ou ouvre
-  la page de son dépôt (GitHub, Forgejo…) ; le bouton **Dossiers** en donne le nombre ;
-- glisser-déposer (les fichiers vont dans le dossier sélectionné), icônes en couleur par type (vidéos, sons et
-  sous-titres compris), clic droit ou ⋮ pour le menu ;
-- un clic ouvre : les images dans Odesk, les autres fichiers dans leur application habituelle, sauf ceux qui
-  pourraient lancer un programme (script, raccourci, installeur, page web), montrés dans leur dossier.
+- shows its folders as a tree, unfolded in place: its working folder first (locked), then the added ones and the
+  project's;
+- the **+** above adds or removes folders; right-click or the **⋯** of an added folder removes it, or opens its
+  repository's page (GitHub, Forgejo…); the **Folders** button gives their number;
+- drag and drop (files go to the selected folder), coloured icons by type (videos, sounds and subtitles included),
+  right-click or ⋮ for the menu;
+- a click opens: images in Odesk, other files in their usual application, except those that could start a program
+  (script, shortcut, installer, web page), which are shown in their folder.
 
-Une petite marque dit où en est chaque fichier, avec git comme avec Google Drive (un dossier prend la plus importante
-de ce qu'il contient ; l'info-bulle l'explique) :
+A small mark says where each file stands, with git as with Google Drive (a folder takes the most important one among its
+contents; the tooltip explains it):
 
-| Marque       | Sens                                                                          |
-| ------------ | ----------------------------------------------------------------------------- |
-| **+** vert   | nouveau, pas encore envoyé                                                    |
-| **●** orange | modifié ici, pas encore envoyé (avec git : pas encore poussé)                 |
-| **↓** bleu   | modifié sur Google Drive, à récupérer                                         |
-| **!** rouge  | modifié des deux côtés                                                        |
-| nom grisé    | jamais envoyé (ignoré par git, ou exclu de la synchro : mots de passe, clés…) |
-| **✓**        | sur le dossier du haut : tout est envoyé                                      |
+| Mark         | Meaning                                                                  |
+| ------------ | ------------------------------------------------------------------------ |
+| **+** green  | new, not sent yet                                                        |
+| **●** orange | changed here, not sent yet (with git: not pushed yet)                    |
+| **↓** blue   | changed on Google Drive, to be fetched                                   |
+| **!** red    | changed on both sides                                                    |
+| greyed name  | never sent (ignored by git, or excluded from the sync: passwords, keys…) |
+| **✓**        | on the top folder: everything is sent                                    |
 
-**Google Drive** : un dossier peut être lié à un dossier Drive (en collant son lien ou en parcourant Mon Drive / Drives
-partagés / Partagés avec moi) et synchronisé depuis le panneau Fichiers : **⇄ Synchro**, ou dans le menu ⋮ à côté
-seulement récupérer / seulement envoyer. **Ctrl+Maj+D** ouvre le panneau et lance la synchro. Il faut `rclone`, réglable dans Réglages → Interface.
+**Google Drive**: a folder can be linked to a Drive folder (by pasting its link or browsing My Drive / Shared drives /
+Shared with me) and synced from the Files panel: **⇄ Sync**, or fetch only / send only in the ⋮ menu next to it.
+**Ctrl+Shift+D** opens the panel and starts the sync. It needs `rclone`, set up in Settings → Interface.
 
-Pour ne pas oublier de synchroniser, la barre Google Drive du panneau dit ce qui attend (« ↑ 2 à envoyer · ↓ 1 à
-récupérer ») ou « À jour », et un point orange apparaît sur le bouton **Dossier**, même panneau fermé. Odesk regarde
-pour cela le dossier Drive lié à l'ouverture de la conversation, puis toutes les 5 minutes, et avec **Actualiser** ;
-rien n'est envoyé ni récupéré sans que vous le demandiez.
+So that you don't forget to sync, the panel's Google Drive bar says what is waiting (“↑ 2 to send · ↓ 1 to fetch”) or
+“Up to date”, and an orange dot appears on the **Folder** button, even with the panel closed. For this, Odesk looks at
+the linked Drive folder when the conversation opens, then every 5 minutes, and with **Refresh**; nothing is sent or
+fetched unless you ask.
 
-La synchro ne bloque jamais et n'écrase le travail de personne, même à plusieurs sur un même Drive partagé :
+The sync never gets stuck and overwrites nobody's work, even with several people on the same shared Drive:
 
-- ce qui n'a changé que sur Drive est récupéré, ce qui n'a changé que chez vous est envoyé ;
-- un fichier modifié des deux côtés garde votre version ; celle de Drive est enregistrée à côté
-  (« notes (version Google Drive).md ») et le fichier est marqué dans le panneau. Rien n'en est envoyé tant que vous
-  n'avez pas choisi : un clic sur le fichier montre les différences entre les deux versions (ou ouvre les deux, pour un
-  document ou une image) et propose **Garder la mienne**, **Garder celle de Google Drive** ou **Garder les deux** ; la
-  synchro suit aussitôt. Supprimer la copie revient à garder la vôtre ;
-- un fichier supprimé d'un côté l'est aussi de l'autre (la corbeille de Drive le garde), sauf s'il a été modifié
-  entre-temps : il revient alors.
+- what changed only on Drive is fetched, what changed only on your side is sent;
+- a file changed on both sides keeps your version; Drive's is saved next to it (“notes (Google Drive version).md”) and
+  the file is marked in the panel. None of it is sent until you have chosen: a click on the file shows the differences
+  between the two versions (or opens both, for a document or an image) and offers **Keep mine**, **Keep Google Drive's**
+  or **Keep both**; the sync follows at once. Deleting the copy amounts to keeping yours;
+- a file deleted on one side is deleted on the other too (Drive's bin keeps it), unless it was changed in the meantime:
+  it then comes back.
 
-#### Consignes et skills
+#### Instructions and skills
 
-- **Consignes d'une conversation** (bouton « Consignes ») : tous les fichiers de consignes que l'IA lit, dans l'ordre
-  (consignes générales `~/.claude/CLAUDE.md`, `CLAUDE.md` des dossiers parents, imports `@`, sous-dossiers lus à la
-  demande, fichiers cités par leur chemin `~/…`), et ceux qu'elle ne lit pas (sous Linux, le sandbox ne monte pas les
-  dossiers au-dessus de la conversation). Un clic ouvre le fichier dans un éditeur, modifiable en clair. Un dossier sans
-  consignes a sa ligne pour les écrire : elles vont dans son `AGENTS.md`, qu'Odesk fait importer par un `CLAUDE.md`
-  (`@AGENTS.md`), Claude Code ne lisant pas `AGENTS.md` de lui-même.
-- **Skills** (activation et PR distante) : rangés par dépôt (un clic sur le dépôt montre ses skills), chacun avec sa
-  branche à côté de son nom (une autre que celle de ps-ai-skills demande odev-plugin-ai 1.8.1), puis vos propres
-  skills (posés à la main dans `~/.claude/skills`, `~/.copilot/skills`…).
-- **Consignes globales** : édition de `~/.agents/` (`AGENTS.md`, son arborescence et les fichiers qu'il cite, y compris
-  ceux que cite un fichier cité), avec un historique git local.
+- **A conversation's instructions** (“Instructions” button): all the instruction files the AI reads, in order (general
+  instructions `~/.claude/CLAUDE.md`, `CLAUDE.md` of the parent folders, `@` imports, sub-folders read on demand, files
+  mentioned by their `~/…` path), and those it does not read (on Linux, the sandbox does not mount the folders above the
+  conversation's). A click opens the file in an editor, as plain text you can change. A folder without instructions has
+  its own line to write them: they go in its `AGENTS.md`, which Odesk has a `CLAUDE.md` import (`@AGENTS.md`), as Claude
+  Code does not read `AGENTS.md` by itself.
+- **Skills** (enabling and remote PR): sorted by repository (a click on the repository shows its skills), each with its
+  branch next to its name (one other than ps-ai-skills' needs odev-plugin-ai 1.8.1), then your own skills (placed by
+  hand in `~/.claude/skills`, `~/.copilot/skills`…).
+- **Global instructions**: editing `~/.agents/` (`AGENTS.md`, its tree and the files it mentions, including those
+  mentioned by a mentioned file), with a local git history.
 
-### Travail Odoo
+### Odoo work
 
-#### Tâches Odoo en un clic
+#### Odoo tasks in one click
 
-Désactivé par défaut : s'active dans un terminal avec `odesk --bookmarklet on`, se coupe avec `off`, `status` dit où il
-en est. Sur Mac, la commande s'écrit en entier : `/Applications/Odesk.app/Contents/MacOS/odesk --bookmarklet on`. Selon
-sa version, macOS peut demander si Odesk a le droit de lire ce qui a été copié dans le navigateur : accepter.
+Off by default: turned on in a terminal with `odesk --bookmarklet on`, off with `off`; `status` says where it stands. On
+a Mac, the command is written in full: `/Applications/Odesk.app/Contents/MacOS/odesk --bookmarklet on`. Depending on its
+version, macOS may ask whether Odesk may read what was copied in the browser: accept.
 
-- Réglages → Interface → Outils Odoo → « Ajouter à mon navigateur… » montre comment glisser le bouton « Vers Odesk »
-  dans la barre de favoris. La première fois, le navigateur demande d'ouvrir Odesk.
-- Sur une tâche Odoo, ce bouton copie la tâche (titre, description, lien) et ouvre Odesk (lien `odesk://task`, sans
-  contenu) : un bandeau propose d'analyser la tâche ou d'écrire le module, avec son numéro déjà rempli. Sur une
-  sous-tâche, c'est bien elle qui est prise, pas sa tâche mère.
-- Quand la tâche indique la base du client (champ `saas_database_url` d'odoo.com), le bouton la lit aussi : l'assistant
-  ouvre « Depuis une URL Odoo… » avec cette base et la vérifie aussitôt (avec la tâche pour motif) pour trouver son
-  dépôt, à cloner s'il ne l'est pas encore.
-- Le texte caché de la description (invisible à l'écran : blanc sur blanc, taille nulle…), qui pourrait donner des
-  ordres à l'IA, n'est pas copié, et le bouton le signale.
-- Désactivé, le réglage n'apparaît pas et le lien `odesk://task` est ignoré.
+- Settings → Interface → Odoo tools → “Add to my browser…” shows how to drag the “To Odesk” button to the bookmarks bar.
+  The first time, the browser asks to open Odesk.
+- On an Odoo task, this button copies the task (title, description, link) and opens Odesk (`odesk://task` link, with no
+  content): a banner offers to analyze the task or write the module, with its number already filled in. On a sub-task, it
+  is indeed the sub-task that is taken, not its parent.
+- When the task gives the client's database (odoo.com's `saas_database_url` field), the button reads it too: the wizard
+  opens “From Odoo URL…” with that database and checks it at once (with the task as the reason) to find its repository,
+  to be cloned if it is not yet.
+- Hidden text in the description (invisible on screen: white on white, zero size…), which could give orders to the AI,
+  is not copied, and the button says so.
+- When it is off, the setting is not shown and the `odesk://task` link is ignored.
 
-#### Analyser une tâche, écrire un module
+#### Analyze a task, write a module
 
-- **Depuis une URL Odoo…** (avec `odev-plugin-hosted`) : vérifie l'adresse d'une base (`odev info`), sélectionne son
-  dépôt s'il est déjà cloné, ou le clone (`odev clone`) avant de démarrer.
-- **Le plan d'abord** : avec Claude Code, « Écrire le module » propose (coché par défaut) de montrer le plan du module
-  avant de l'écrire (`odev scaffold --plan`) : l'IA explore, présente ce qu'elle compte construire, et n'écrit rien
-  avant votre accord.
-- **Une tâche est écrite par d'autres** : odev la donne à l'IA comme un fichier à lire, pas comme vos instructions ;
-  pendant ces sessions, GitHub est en lecture seule et chaque commande demande votre accord.
+- **From Odoo URL…** (with `odev-plugin-hosted`): checks a database's address (`odev info`), selects its repository if
+  it is already cloned, or clones it (`odev clone`) before starting.
+- **The plan first**: with Claude Code, “Write the module” offers (ticked by default) to show the module's plan before
+  writing it (`odev scaffold --plan`): the AI explores, presents what it intends to build, and writes nothing before you
+  agree.
+- **A task is written by others**: odev gives it to the AI as a file to read, not as your instructions; during these
+  sessions, GitHub is read-only and every command asks for your approval.
 
-#### Vidéo de démo
+#### Demo video
 
-Flèche ▾ à côté de `+` → Vidéo de démo (désactivable dans Réglages → Interface → Outils Odoo). Il faut `ffmpeg`.
+▾ arrow next to `+` → Demo video (can be turned off in Settings → Interface → Odoo tools). It needs `ffmpeg`.
 
-- Décrivez la démo avec vos mots : titre, public, applications et produits, ce qu'il faut montrer, langue, voix,
-  fichiers voulus.
-- L'IA prépare une base Odoo avec des données crédibles, écrit un scénario modifiable (`demo/demo.yaml`), le vérifie
-  puis enregistre la vidéo : curseur visible, éléments mis en évidence, écrans de titre et de résumé, voix off et
-  sous-titres.
-- Fichiers dans `demo/out/`, au choix : vidéo sous-titrée, vidéo sans sous-titres, sous-titres `.srt`, voix seule
+- Describe the demo in your own words: title, audience, applications and products, what to show, language, voice, files
+  wanted.
+- The AI prepares an Odoo database with believable data, writes a scenario you can edit (`demo/demo.yaml`), checks it,
+  then records the video: visible cursor, highlighted elements, title and summary screens, voice-over and subtitles.
+- Files in `demo/out/`, as you choose: video with subtitles, video without subtitles, `.srt` subtitles, voice alone as
   `.wav`.
-- Demandez ensuite des changements en langage courant (« plus lent », « en anglais », « sans sous-titres ») : elle
-  refait la vidéo.
-- **Voix naturelle** (Piper, hors ligne) : à télécharger une fois par langue, français ou anglais (~90 Mo, chaque
-  fichier vérifié), depuis Réglages → Interface → Outils Odoo ou depuis le formulaire. Sans elle, voix robotique
-  (espeak-ng, ou celle de macOS), sinon sous-titres seuls.
+- Then ask for changes in plain language (“slower”, “in English”, “without subtitles”): it makes the video again.
+- **Natural voice** (Piper, offline): downloaded once per language, French or English (~90 MB, each file verified), from
+  Settings → Interface → Odoo tools or from the form. Without it, a robotic voice (espeak-ng, or macOS's own), otherwise
+  subtitles only.
 
-### Contrôle de source
+### Source control
 
-- **Changements** : un bouton par fichier supprime un nouveau fichier ou annule ses modifications, après confirmation ;
-  diff, commit, push.
-- **Pull** : **⤓ Pull** apparaît quand il y a des commits à récupérer, en avance rapide seulement (rien n'est fusionné
-  tout seul).
-- **Pull request** : titre et description écrits par l'IA depuis les commits de la branche (`odev ai --headless`).
-  L'onglet **Pull request** liste ses **vérifications** (GitHub avec `gh pr checks`, Forgejo avec `tea`) : échouées
-  d'abord, puis en cours et réussies, avec leur durée ; un clic ouvre le journal du job. Suivies toutes les 15 secondes
-  tant qu'une tourne. Sur Forgejo, l'onglet montre aussi la PR.
-- **Branches** : un clic sur son nom en change (branches locales ou seulement sur GitHub) ; les modifications non
-  commitées suivent, après confirmation.
-- **Worktrees** : Push et le contrôle de source suivent celui où l'IA travaille maintenant ; ceux qui ont des commits à
-  envoyer restent dans la liste. **Nettoyer…** retire, après confirmation, les copies qui ne perdent rien (aucune
-  modification et déjà envoyées, ou dont le dossier a disparu), jamais les worktrees d'odev ni ceux utilisés ces
-  dernières 24 h.
-- Hooks git, et version d'Odoo (lue dans les `__manifest__.py`) dans la barre d'état.
-- **Dans la liste**, l'en-tête d'un dossier montre où en est le projet ; une conversation montre la branche sur
-  laquelle elle a travaillé (Claude et Copilot), grisée quand le dossier l'a quittée, et sa **pull request** (`#123`,
-  couleur selon ouverte / brouillon / fusionnée / fermée, clic pour l'ouvrir) avec l'état de ses vérifications (✓
-  réussies, ✗ échouées, ● en cours, le détail au survol). Vos PR GitHub sont lues avec `gh`, celles d'un dépôt
-  Forgejo / Gitea avec `tea` (seulement le compte `tea` du serveur du dépôt) ; toutes les 5 minutes par dépôt, toutes
-  les 30 secondes tant que des vérifications tournent (Réglages → Interface pour couper).
-- **En cas d'échec** d'un commit, d'un pull ou d'un push, **Demander à l'IA de corriger** confie l'erreur à la
-  conversation ouverte (si elle travaille dans ce dépôt) : la sortie est enregistrée dans `.git/odesk/` (jamais
-  commitée) et l'IA la lit et corrige la cause. Elle refait le commit mais ne pousse pas (elle ne le peut pas depuis
-  son sandbox) : on repousse depuis Odesk.
+- **Changes**: a button per file deletes a new file or discards its changes, after confirmation; diff, commit, push.
+- **Pull**: **⤓ Pull** appears when there are commits to fetch, fast-forward only (nothing is merged by itself).
+- **Pull request**: title and description written by the AI from the branch's commits (`odev ai --headless`). The **Pull
+  request** tab lists its **checks** (GitHub with `gh pr checks`, Forgejo with `tea`): failed first, then running and
+  passed, with their duration; a click opens the job's log. Followed every 15 seconds while one is running. On Forgejo,
+  the tab shows the PR too.
+- **Branches**: a click on the branch's name switches to another (local branches or ones only on GitHub); uncommitted
+  changes follow, after confirmation.
+- **Worktrees**: Push and source control follow the one the AI is working in now; those with commits to push stay in the
+  list. **Clean up…** removes, after confirmation, the copies that lose nothing (no changes and already pushed, or whose
+  folder is gone), never odev's worktrees nor those used in the last 24 h.
+- Git hooks, and the Odoo version (read from the `__manifest__.py` files) in the status bar.
+- **In the list**, a folder's header shows where the project stands; a conversation shows the branch it worked on
+  (Claude and Copilot), greyed once the folder has left it, and its **pull request** (`#123`, coloured by open / draft /
+  merged / closed, click to open it) with the state of its checks (✓ passed, ✗ failed, ● running, details on hover).
+  Your GitHub PRs are read with `gh`, those of a Forgejo / Gitea repository with `tea` (only the `tea` account of the
+  repository's server); every 5 minutes per repository, every 30 seconds while checks are running (Settings → Interface
+  to turn it off).
+- **When a commit, a pull or a push fails**, **Ask the AI to fix it** hands the error to the open conversation (if it
+  works in that repository): the output is saved in `.git/odesk/` (never committed) and the AI reads it and fixes the
+  cause. It makes the commit again but does not push (it cannot from its sandbox): you push again from Odesk.
 
-**Git enfermé** : git tourne hors du sandbox d'odev, dans des dossiers que l'agent peut modifier, donc Odesk l'enferme
-à son tour.
+**Git, confined**: git runs outside odev's sandbox, in folders the agent can change, so Odesk confines it in turn.
 
-- Odesk refuse un dépôt dont la configuration locale lance une commande (`filter.*`, `core.sshCommand`…, sauf le filtre
-  de git-lfs) ; le panneau dit quel réglage et quoi faire.
-- Les lectures (état, diff, historique) et le commit, hooks compris, tournent dans bwrap (Linux) ou sandbox-exec
-  (macOS) : ils voient le dépôt, le système et les outils du PATH, mais pas le reste du dossier personnel (clés,
-  tokens, réglages d'Odesk), et n'écrivent que dans le dépôt et le cache de pre-commit.
-- Fetch, pull et push ont besoin de vos identifiants, donc ils tournent dehors, sans hooks. Le hook `pre-push` est
-  lancé avant, dans le sandbox, et un échec annule le push.
-- Un commit signé par GPG ne fonctionne pas depuis Odesk, car `~/.gnupg` reste caché : faire ce commit dans un
-  terminal.
+- Odesk refuses a repository whose local configuration runs a command (`filter.*`, `core.sshCommand`…, except git-lfs's
+  filter); the panel says which setting and what to do.
+- Reads (status, diff, history) and the commit, hooks included, run in bwrap (Linux) or sandbox-exec (macOS): they see
+  the repository, the system and the tools on the PATH, but not the rest of the home folder (keys, tokens, Odesk's
+  settings), and only write to the repository and pre-commit's cache.
+- Fetch, pull and push need your credentials, so they run outside, without hooks. The `pre-push` hook is run before, in
+  the sandbox, and a failure cancels the push.
+- A GPG-signed commit does not work from Odesk, because `~/.gnupg` stays hidden: make that commit in a terminal.
 
-### Sécurité
+### Security
 
-- **Détection de secrets** : au lancement d'une conversation, puis à la demande depuis la barre d'état, ses dossiers
-  sont analysés par `odev ai-scan` (gitleaks).
-  - Le rapport liste règle et `fichier:ligne`, jamais les valeurs ; un onglet porte un ⚠ s'il y a des résultats. Le
-    journal garde le statut, le nombre et les règles (`secrets.scan`).
-  - Au démarrage (au clic pour un onglet différé, pas à la restauration), l'analyse se termine avant le terminal : s'il
-    y a des résultats, une fenêtre les liste et le démarrage attend « Lancer quand même » (journalisé
-    `secrets.override`, règles et nombre seulement) ou « Annuler ».
-  - L'étendue se règle dans Réglages → Avancé (`ai.scan_mode` d'`odev.cfg`) : scan complet (rapide sur les dépôts
-    Odoo), seulement les fichiers locaux et ignorés dans les dossiers git, ou désactivé.
-  - Odesk n'ajoute jamais `--allow-secrets` : `odev ai` refait sa propre analyse et peut redemander dans le terminal.
-    Sans gitleaks ou avec un odev trop ancien, la barre d'état l'indique sans erreur.
-- **Réseau du sandbox** : un filtre réseau, activé par défaut (Linux seulement).
-  - Réglable dans Réglages → Domaines autorisés (`ai.net_filter` d'`odev.cfg` : Désactivé, Observer seulement ou
-    Activé ; désactiver demande confirmation, chaque changement est journalisé), ou pour une seule conversation avec la
-    case **Filtre réseau** de Nouvelle conversation (`--net-filter`, avec un odev-plugin-ai qui la connaît).
-  - Les questions d'odev sur un site : « Cette conversation » est proposé (« Une fois » dans les réglages) ;
-    « Toujours autoriser » ajoute le site à la liste commune, « Toujours bloquer » le refuse partout sans plus
-    demander, y compris dans les conversations déjà ouvertes.
-  - Domaines autorisés par espace (`ai.net_allow_<espace>`), à ajouter ou retirer dans les réglages ; historique (par
-    domaine ou chronologique) et règles.
-  - Ce que Chrome contacte de lui-même quand l'IA ouvre une page (mises à jour, dictionnaire, horloge) est refusé sans
-    question ; l'historique le garde, et un de ces sites ajouté aux domaines autorisés passe.
-  - La liste commune (`ai.net_allow`) marque les domaines par défaut d'odev-plugin-ai (`net_allow_defaults.txt`) :
-    chacun se retire, et **Sync** remet ceux qui manquent, y compris les défauts ajoutés depuis l'installation. Les
-    sites bloqués (`ai.net_deny`) sont listés à part, chacun se retire d'un clic.
-  - La pastille réseau en bas compte les connexions de la conversation affichée ; grisée, « réseau : non filtré », elle
-    dit que celle-ci passe sans le filtre.
-- **Tokens GitHub** (si `gh` est installé) : un token fine-grained par organisation, enregistré chiffré par odev
-  (`odev ai-token`), jamais par Odesk ; un avertissement signale un token trop large. Avant d'utiliser le token d'une
-  autre organisation que celle du dossier, odev le demande (« L'agent veut utiliser ton accès GitHub à l'organisation
-  … », pour une fois ou cette conversation). Le `gh` de la machine n'est pas concerné : le sandbox ne le voit pas.
-- **Dossiers refusés** : ni le dossier personnel, ni un de ses dossiers principaux (Documents, Téléchargements… y
-  compris sous macOS), ni un dossier système (`/`, `/etc`…), ni un dossier de clés ou de réglages (`~/.ssh`, `~/.aws`,
-  `~/.config/odev`…) ne sont ouverts à l'agent, comme dossier de travail ou dossier ajouté : l'assistant dit pourquoi.
-- **Commandes lancées** : la page n'envoie jamais une ligne de commande. Une commande écrite par Odesk (correctif, mise
-  à jour, script git) n'est lancée que si Odesk l'a préparée. Une commande réglée par vous (lanceur, éditeur,
-  gestionnaire de fichiers, navigateur, analyse de secrets) est un modèle dont Odesk remplit et protège les valeurs,
-  lancé une fois accepté dans une fenêtre du système (« Nouvelle commande ») ; retirer une ligne de
-  `trusted-commands.json` la fait redemander.
+- **Secret detection**: when a conversation starts, then on demand from the status bar, its folders are scanned by
+  `odev ai-scan` (gitleaks).
+  - The report lists the rule and `file:line`, never the values; a tab carries a ⚠ if there are findings. The journal
+    keeps the status, the count and the rules (`secrets.scan`).
+  - On start (on click for a deferred tab, not when tabs are restored), the scan finishes before the terminal: if there
+    are findings, a window lists them and the start waits for “Start anyway” (logged as `secrets.override`, rules and
+    count only) or “Cancel”.
+  - Its scope is set in Settings → Advanced (`ai.scan_mode` in `odev.cfg`): full scan (fast on Odoo repositories), only
+    local and ignored files in git folders, or off.
+  - Odesk never adds `--allow-secrets`: `odev ai` runs its own scan again and may ask again in the terminal. Without
+    gitleaks or with an odev that is too old, the status bar says so without an error.
+- **Sandbox network**: a network filter, on by default (Linux only).
+  - Set in Settings → Allowed domains (`ai.net_filter` in `odev.cfg`: Off, Watch only or On; turning it off asks for
+    confirmation, every change is logged), or for a single conversation with the **Network filter** box of New
+    conversation (`--net-filter`, with an odev-plugin-ai that knows it).
+  - odev's questions about a site: “This conversation” is suggested (“Once” in the settings); “Always allow” adds the
+    site to the shared list, “Always block” refuses it everywhere without asking again, including in conversations
+    already open.
+  - Allowed domains per space (`ai.net_allow_<space>`), added or removed in the settings; history (by domain or
+    chronological) and rules.
+  - What Chrome contacts by itself when the AI opens a page (updates, dictionary, clock) is refused without a question;
+    the history keeps it, and one of these sites added to the allowed domains goes through.
+  - The shared list (`ai.net_allow`) marks odev-plugin-ai's default domains (`net_allow_defaults.txt`): each can be
+    removed, and **Sync** puts back the missing ones, including defaults added since the installation. Blocked sites
+    (`ai.net_deny`) are listed separately, each removed in one click.
+  - The network chip at the bottom counts the connections of the conversation shown; greyed, “net: not filtered”, it
+    says that this one goes without the filter.
+- **GitHub tokens** (if `gh` is installed): one fine-grained token per organisation, stored encrypted by odev
+  (`odev ai-token`), never by Odesk; a warning points out a token that is too broad. Before using the token of an
+  organisation other than the folder's, odev asks (whether the agent may use your GitHub access to that organisation,
+  once or for this conversation). The machine's own `gh` is not affected: the sandbox does not see it.
+- **Refused folders**: neither the home folder, nor one of its main folders (Documents, Downloads… on macOS too), nor a
+  system folder (`/`, `/etc`…), nor a folder of keys or settings (`~/.ssh`, `~/.aws`, `~/.config/odev`…) is opened to
+  the agent, as a working folder or an added one: the wizard says why.
+- **Commands run**: the page never sends a command line. A command written by Odesk (fix, update, git script) only runs
+  if Odesk prepared it. A command set by you (launcher, editor, file manager, browser, secret scan) is a template whose
+  values Odesk fills in and escapes, run once accepted in a system window (“New command”); removing a line from
+  `trusted-commands.json` makes it ask again.
 
-### Interface et raccourcis
+### Interface and shortcuts
 
-- **Palette** (Ctrl+P, Ctrl+Shift+P dans le terminal) : onglets, conversations, dossiers et commandes en une recherche
-  approximative comme dans VS Code (`lvpl` trouve « Leave Plan », mots dans n'importe quel ordre, sans accents) ; `>`
-  au début pour les commandes seules ; ce qui est choisi souvent et récemment remonte. « Nouvelle conversation dans … »
-  démarre avec l'IA du projet ou celle de l'espace (aussi via `+` ou Maj+Entrée sur un onglet ou une conversation).
-  Dès trois lettres, elle cherche aussi dans ce qui a été dit dans les conversations Claude et montre le passage trouvé.
-- **Recherche** : la loupe en haut de la liste (ou Ctrl+K) ; Échap la referme. Elle cherche dans les titres, les
-  dossiers et ce qui a été dit dans les conversations Claude : tous les mots, dans n'importe quel ordre, avec ou sans
-  accents. Copilot et les autres IA : titre et dossier seulement.
-- **Recherche dans les réglages** : le champ en haut à gauche des Réglages trouve un réglage par son nom, sa description
-  ou ses choix, sans accents ni majuscules à respecter ; un clic l'ouvre et le met en évidence.
-- **Raccourcis clavier à votre main** : Réglages → Raccourcis clavier (ou F1) les liste ; **Modifier** à côté de l'un
-  d'eux attend les nouvelles touches (Ctrl ou Alt avec une touche, ou F1 à F12 ; Échap annule), **Par défaut** le
-  remet, et les menus affichent les touches choisies. Échap reste réservé à fermer une fenêtre et à arrêter une
-  réponse ; sur macOS, il ne fait plus sortir la fenêtre du plein écran.
-- **Taille de l'interface** (Réglages → Interface, de 90 à 160 %) : agrandit toute la fenêtre, conversation comprise ;
-  la taille du texte de la conversation seule se règle à part (Réglages → Terminal, ou Ctrl+= / Ctrl+-).
-- **Liste masquée** (Ctrl+B) : une poignée reste au bord gauche ; la pointer (ou cliquer dessus) fait glisser la liste
-  par-dessus le terminal, le temps de changer de conversation (Réglages → Interface → Ouvrir la liste au survol pour
-  le couper).
-- **Le bas de la liste** : « Réglages et aide » (Réglages, nouvelle fenêtre, raccourcis, nouveautés), et la part de
-  votre abonnement déjà utilisée par l'assistant de la conversation ouverte : session de 5 heures et semaine pour
-  Claude et Antigravity (pour la famille du modèle choisi), mois pour Copilot (demandé à GitHub), plus la semaine
-  propre à un modèle quand Claude en compte une (Fable). Au survol, quand elle repart ; un clic en ouvre le détail ;
-  Réglages → Interface pour la masquer. En chat, une barre « Contexte » montre ce que l'assistant garde encore en tête,
-  à jour après chaque réponse (un clic en montre le détail, comme `/context`).
-- **Le « ⋯ »** en haut à droite regroupe ce qui touche la conversation ouverte.
-- **Une seule fenêtre** : lancer Odesk alors qu'il est déjà ouvert ramène sa fenêtre au lieu d'en ouvrir une seconde.
+- **Palette** (Ctrl+P, Ctrl+Shift+P in the terminal): tabs, conversations, folders and commands in one fuzzy search as
+  in VS Code (`lvpl` finds “Leave Plan”, words in any order, accents ignored); `>` at the start for commands only; what
+  you choose often and recently moves up. “New conversation in …” starts with the project's AI or the space's (also via
+  `+` or Shift+Enter on a tab or a conversation). From three letters on, it also searches what was said in Claude
+  conversations and shows the passage found.
+- **Search**: the magnifying glass at the top of the list (or Ctrl+K); Esc closes it. It searches titles, folders and
+  what was said in Claude conversations: all the words, in any order, with or without accents. Copilot and the other
+  AIs: title and folder only.
+- **Search in the settings**: the field at the top left of Settings finds a setting by its name, description or choices,
+  whatever the accents and capitals; a click opens it and highlights it.
+- **Your own keyboard shortcuts**: Settings → Keyboard shortcuts (or F1) lists them; **Change** next to one of them
+  waits for the new keys (Ctrl or Alt with a key, or F1 to F12; Esc cancels), **Default** puts it back, and the menus
+  show the chosen keys. Esc stays reserved for closing a window and stopping an answer; on macOS, it no longer takes the
+  window out of full screen.
+- **Interface size** (Settings → Interface, from 90 to 160%): enlarges the whole window, conversation included; the text
+  size of the conversation alone is set separately (Settings → Terminal, or Ctrl+= / Ctrl+-).
+- **Hidden list** (Ctrl+B): a handle stays at the left edge; pointing at it (or clicking it) slides the list over the
+  terminal, long enough to switch conversation (Settings → Interface → Open the list on hover to turn it off).
+- **The bottom of the list**: “Settings & help” (Settings, new window, shortcuts, what's new), and the share of your
+  subscription already used by the open conversation's assistant: 5-hour session and week for Claude and Antigravity (for
+  the chosen model's family), month for Copilot (asked to GitHub), plus a model's own week when Claude counts one
+  (Fable). On hover, when it resets; a click opens the details; Settings → Interface to hide it. In a chat, a “Context”
+  bar shows what the assistant still has in mind, updated after each answer (a click shows the details, like
+  `/context`).
+- **The “⋯”** at the top right gathers what concerns the open conversation.
+- **A single window**: launching Odesk when it is already open brings its window back instead of opening a second one.
 
-### Installation, mises à jour et réglages
+### Setup, updates and settings
 
-- **Vérification de la configuration** et assistant de première installation, jusqu'à l'extension PostgreSQL pgvector
-  sans laquelle odev ne peut créer aucune base (installée par dnf, apt, pacman ou zypper ; sous macOS, voir
+- **Configuration check** and first-time setup wizard, down to the PostgreSQL extension pgvector, without which odev
+  cannot create any database (installed by dnf, apt, pacman or zypper; on macOS, see
   <https://github.com/pgvector/pgvector#installation>).
-- **Correctifs et mises à jour** (Vérification, menu ⬆) : chacun tourne dans son onglet, sous « Tâches ». Ctrl+C
-  l'arrête ; une fois fini, un shell reste ouvert dans l'onglet pour taper d'autres commandes (Relancer, Ctrl+Maj+R,
-  pour la refaire). L'onglet se ferme à la main.
-- **Mise à jour d'Odesk** (Linux et macOS) : le bandeau des mises à jour signale une version plus récente, lue dans la
-  dernière [release GitHub](https://github.com/odoo-odev/odesk/releases/latest) (`latest.json`, une fois par heure).
-  Odesk la télécharge et vérifie sa signature avant tout : sous macOS, il remplace l'app lui-même ; sous Linux, il
-  installe le paquet avec `dnf` / `apt-get` dans un terminal (mot de passe demandé). Relancer Odesk ensuite. Sans
-  réponse de GitHub, sous Linux, la version du dépôt de paquets (cache de dnf ou d'apt) est proposée comme avant. Le
-  bouton Mettre à jour de l'en-tête n'apparaît qu'après « Plus tard ».
-- **Canal de mise à jour d'odev** (`main` / `beta`) dans Réglages → Avancé, sans éditer `odev.cfg`.
-- **Serveur d'IA** (Nouvelle conversation, flèche ▾ à côté de Claude) : Claude utilise les serveurs d'Anthropic, ou un
-  autre, celui d'Odoo par exemple. **Ajouter un serveur…** prend le fichier de réglages Claude fourni par l'équipe et en
-  garde une copie privée ; les fichiers `~/.claude/settings-<nom>.json` déjà présents sont proposés d'office. Le choix
-  vaut pour la conversation, qui le garde quand elle est reprise ; **Utiliser … par défaut** le garde pour les
-  suivantes, `odev ai` dans un terminal compris (`ai.claude_settings` dans la config d'odev). Odesk propose d'autoriser
-  l'adresse du serveur si le filtre réseau ne la connaît pas, et affiche le serveur utilisé, jamais le jeton. Avec une
-  commande de lancement personnalisée, y ajouter `[{settings}]`. Proposé avec un plugin qui connaît `--settings`.
+- **Fixes and updates** (Config check, ⬆ menu): each runs in its own tab, under “Tasks”. Ctrl+C stops it; once finished,
+  a shell stays open in the tab to type other commands (Restart, Ctrl+Shift+R, to run it again). The tab is closed by
+  hand.
+- **Updating Odesk** (Linux and macOS): the update banner points out a newer version, read from the latest
+  [GitHub release](https://github.com/odoo-odev/odesk/releases/latest) (`latest.json`, once an hour). Odesk downloads it
+  and verifies its signature before anything else: on macOS, it replaces the app itself; on Linux, it installs the
+  package with `dnf` / `apt-get` in a terminal (password asked). Restart Odesk afterwards. If GitHub does not answer, on
+  Linux, the version from the package repository (dnf or apt cache) is offered as before. The Update button in the
+  header only appears after “Later”.
+- **odev update channel** (`main` / `beta`) in Settings → Advanced, without editing `odev.cfg`.
+- **AI server** (New conversation, ▾ arrow next to Claude): Claude uses Anthropic's servers, or another one, Odoo's for
+  example. **Add a server…** takes the Claude settings file provided by the team and keeps a private copy of it;
+  `~/.claude/settings-<name>.json` files already there are offered automatically. The choice applies to the
+  conversation, which keeps it when resumed; **Use … by default** keeps it for the next ones, `odev ai` in a terminal
+  included (`ai.claude_settings` in odev's config). Odesk offers to allow the server's address if the network filter
+  does not know it, and shows the server in use, never the token. With a custom launch command, add `[{settings}]` to
+  it. Offered with a plugin that knows `--settings`.
 
-> Anciennement « Odev Desk » : les installations existantes passent à Odesk par un simple
-> `dnf upgrade` / `apt upgrade` (paquet `odesk`, la commande `odev-desk` lance toujours l'app),
-> réglages et préférences conservés.
+> Formerly “Odev Desk”: existing installations move to Odesk with a simple
+> `dnf upgrade` / `apt upgrade` (package `odesk`, the `odev-desk` command still starts the app),
+> settings and preferences kept.
 
-## Installer
+## Install
 
-Le .rpm (Fedora), le .deb (Ubuntu, Debian) et le .dmg (macOS, Apple Silicon et Intel) de chaque version sont sur
-<https://github.com/odoo-odev/odesk/releases/latest>. Ensuite, Odesk se met à jour lui-même (menu Mettre à jour).
+The .rpm (Fedora), .deb (Ubuntu, Debian) and .dmg (macOS, Apple Silicon and Intel) of each version are on
+<https://github.com/odoo-odev/odesk/releases/latest>. After that, Odesk updates itself (Update menu).
 
-- Fedora : `sudo dnf install ./odesk-*.rpm` (pas `rpm -i`, qui n'installe pas les dépendances, WebKitGTK).
-- Ubuntu / Debian : `sudo apt install ./odesk_*.deb`.
-- macOS : ouvrir le .dmg et glisser Odesk dans Applications.
+- Fedora: `sudo dnf install ./odesk-*.rpm` (not `rpm -i`, which does not install the dependencies, WebKitGTK).
+- Ubuntu / Debian: `sudo apt install ./odesk_*.deb`.
+- macOS: open the .dmg and drag Odesk to Applications.
 
-Le dépôt de paquets de SoEz reste servi pendant la transition :
+SoEz's package repository is still served during the transition:
 
-Fedora : avec `dnf`, pas `rpm -i`, qui n'installe pas les dépendances (WebKitGTK :
-`libwebkit2gtk-4.1.so.0 is needed by odesk`) et ne connaît pas la clé de signature (`NOKEY`).
-Le dépôt donne aussi les mises à jour :
+Fedora: with `dnf`, not `rpm -i`, which does not install the dependencies (WebKitGTK:
+`libwebkit2gtk-4.1.so.0 is needed by odesk`) and does not know the signing key (`NOKEY`).
+The repository also provides the updates:
 
     sudo tee /etc/yum.repos.d/soez-packages.repo <<'EOF'
     [soez-packages]
@@ -464,70 +443,70 @@ Le dépôt donne aussi les mises à jour :
     EOF
     sudo dnf install odesk
 
-ou, pour un .rpm téléchargé : `sudo rpm --import https://packages.soez.be/RPM-GPG-KEY-soez`
-puis `sudo dnf install ./odesk-*.rpm`.
+or, for a downloaded .rpm: `sudo rpm --import https://packages.soez.be/RPM-GPG-KEY-soez`
+then `sudo dnf install ./odesk-*.rpm`.
 
-WSL (WSLg) : l'échelle d'affichage de Windows est reprise au lancement (`GDK_SCALE`, entier :
-150 % et plus donnent 2). Pour une autre taille, lancer `GDK_SCALE=1 odesk` (ou 2, 3).
+WSL (WSLg): Windows' display scale is picked up at launch (`GDK_SCALE`, a whole number:
+150% and above give 2). For another size, run `GDK_SCALE=1 odesk` (or 2, 3).
 
-## Développer
+## Develop
 
-### Prérequis
+### Requirements
 
-- odev installé et dans le PATH du shell de connexion
-- Rust : `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`
+- odev installed and on the login shell's PATH
+- Rust: `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`
 - Node ≥ 18
-- Linux (Fedora) : `sudo dnf install webkit2gtk4.1-devel libsoup3-devel openssl-devel librsvg2-devel`
-- Linux (Debian/Ubuntu) : `sudo apt install libwebkit2gtk-4.1-dev libsoup-3.0-dev libssl-dev librsvg2-dev`
-- macOS : Xcode Command Line Tools
-- gitleaks (détection de secrets) : vérifié par l'assistant de démarrage, installé par apt, pacman ou brew ; sous
-  Fedora et openSUSE, voir <https://github.com/gitleaks/gitleaks#installing>
-- `gh auth login` pour proposer des modifications de skills
+- Linux (Fedora): `sudo dnf install webkit2gtk4.1-devel libsoup3-devel openssl-devel librsvg2-devel`
+- Linux (Debian/Ubuntu): `sudo apt install libwebkit2gtk-4.1-dev libsoup-3.0-dev libssl-dev librsvg2-dev`
+- macOS: Xcode Command Line Tools
+- gitleaks (secret detection): checked by the setup wizard, installed by apt, pacman or brew; on Fedora and openSUSE,
+  see <https://github.com/gitleaks/gitleaks#installing>
+- `gh auth login` to propose changes to skills
 
-### Lancer
+### Run
 
     npm install
-    npm run dev       # fenêtre de dev
+    npm run dev       # dev window
     npm run build     # .deb / .rpm (Linux), .dmg (macOS)
     npm run lint      # eslint, prettier, rustfmt, clippy
-    npm run quality   # rapport polyscan (complexité, code mort, cycles)
+    npm run quality   # polyscan report (complexity, dead code, cycles)
 
-Les badges ci-dessus sont régénérés à chaque commit par lefthook (`scripts/badges.mjs`, résultat dans
-`docs/badges/`). Les conventions du projet sont dans `AGENTS.md` (importé par `CLAUDE.md`).
+The badges above are regenerated on each commit by lefthook (`scripts/badges.mjs`, result in `docs/badges/`). The
+project's conventions are in `AGENTS.md` (imported by `CLAUDE.md`).
 
-En CI (`.github/workflows/build.yml`, GitHub Actions), chaque push sur `main` vérifie le code (lint, tests) et
-construit le .rpm et le .deb (x86_64 et arm64) et un .dmg universel. Quand la version de `tauri.conf.json` n'a pas
-encore de release, ils deviennent la release `v<version>`, avec `latest.json` (`scripts/updater-manifest.mjs`), que
-lit la mise à jour d'Odesk. Chaque fichier est signé par la clé du secret `TAURI_SIGNING_PRIVATE_KEY` (sa clé
-publique est dans `tauri.conf.json`, `plugins.updater`) : sans ce secret, rien n'est publié. Changer de clé
-empêcherait les Odesk déjà installés de se mettre à jour : la garder en lieu sûr. L'ancien workflow Forgejo
-(`.forgejo/workflows/build.yml`) publie encore sur packages.soez.be le temps de la transition. Avec un Developer ID Apple dans les secrets du dépôt (`APPLE_CERTIFICATE`,
-`APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, et pour la notarisation `APPLE_ID`, `APPLE_PASSWORD`,
-`APPLE_TEAM_ID`), le .dmg est signé et notarisé. Sinon il n'est signé qu'ad hoc : au premier lancement,
-Réglages Système → Confidentialité et sécurité → « Ouvrir quand même » (macOS 15 n'offre plus le clic droit → Ouvrir),
-ou `xattr -dr com.apple.quarantine "/Applications/Odesk.app"`.
+In CI (`.github/workflows/build.yml`, GitHub Actions), each push to `main` checks the code (lint, tests) and builds the
+.rpm and the .deb (x86_64 and arm64) and a universal .dmg. When the version in `tauri.conf.json` has no release yet,
+they become the release `v<version>`, with `latest.json` (`scripts/updater-manifest.mjs`), which Odesk's update reads.
+Each file is signed with the key in the `TAURI_SIGNING_PRIVATE_KEY` secret (its public key is in `tauri.conf.json`,
+`plugins.updater`): without that secret, nothing is published. Changing the key would prevent the Odesks already
+installed from updating: keep it somewhere safe. The former Forgejo workflow (`.forgejo/workflows/build.yml`) still
+publishes to packages.soez.be during the transition. With an Apple Developer ID in the repository's secrets
+(`APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, and for notarization `APPLE_ID`,
+`APPLE_PASSWORD`, `APPLE_TEAM_ID`), the .dmg is signed and notarized. Otherwise it is only signed ad hoc: on first
+launch, System Settings → Privacy & Security → “Open Anyway” (macOS 15 no longer offers right-click → Open), or
+`xattr -dr com.apple.quarantine "/Applications/Odesk.app"`.
 
-## Fichiers utilisés
+## Files used
 
-| Quoi                        | Où                                                                                                                                                                                                                                                                                                                              |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Conversations               | `~/.claude/projects/*/*.jsonl` (lecture seule)                                                                                                                                                                                                                                                                                  |
-| Réglages par conversation   | `~/.config/odev-desk/conversations.json`                                                                                                                                                                                                                                                                                        |
-| Conversations supprimées    | `~/.config/odev-desk/deleted.json` (identifiants des conversations retirées de la liste ; leurs fichiers ne sont pas touchés)                                                                                                                                                                                                   |
-| Réglages des dossiers       | `~/.config/odev-desk/projects.json` (dossiers supplémentaires, lanceurs, agent et yolo par dossier ; hors sandbox)                                                                                                                                                                                                              |
-| Prix des tokens             | `~/.config/odev-desk/prices.json` (estimation du coût d'une conversation ; réglages > Avancé)                                                                                                                                                                                                                                   |
-| Espaces                     | `~/.config/odev-desk/profiles.json` (dossiers, couleur et réglages de chaque espace)                                                                                                                                                                                                                                            |
-| Liens Google Drive          | `~/.config/odev-desk/drive-links.json` (dossiers Google Drive liés à des dossiers locaux, synchronisés via `rclone`, état des fichiers des deux côtés à la dernière synchronisation, fichiers modifiés des deux côtés)                                                                                                          |
-| Documents joints            | `~/.local/share/odesk/attachments/<horodatage>/` (joints à une conversation ou une tâche ; supprimés après 30 jours)                                                                                                                                                                                                            |
-| Images collées              | `~/.local/share/odesk/clipboard/<conversation>/` (l'image collée, lisible par l'IA 30 secondes ; dossier supprimé après 30 jours)                                                                                                                                                                                               |
-| Nouvelle version d'Odesk    | `~/.cache/odesk/update/` (Linux : le paquet téléchargé et vérifié, en attendant son installation ; remplacé au suivant)                                                                                                                                                                                                         |
-| Vidéos de démo              | `~/.local/share/odesk-demo/` (macOS : `~/Library/Application Support/odesk-demo/`) : consignes de l'IA, enregistreur et voix naturelle                                                                                                                                                                                          |
-| Instructions globales       | `~/.agents/` (dépôt git local pour `AGENTS.md` et ses fichiers ; sauvegarde de migration dans `~/.config/odev-desk/claude-md-history/`)                                                                                                                                                                                         |
-| Commandes autorisées        | `~/.config/odev-desk/trusted-commands.json` (modèles de lanceur, d'éditeur, de dossier, de navigateur acceptés)                                                                                                                                                                                                                 |
-| Journal de sécurité         | `~/.config/odev-desk/audit.jsonl` (réponses réseau, pushs, analyses de secrets ; réglages > Journal ; tourne à 2 Mo)                                                                                                                                                                                                            |
-| Config odev                 | `~/.config/odev/odev.cfg` (copie `odev.cfg.odev-desk.bak` au premier enregistrement)                                                                                                                                                                                                                                            |
-| Serveurs d'IA de Claude     | `~/.claude/settings-<nom>.json` (adresse, modèle et jeton ; lisible par vous seul quand Odesk le crée)                                                                                                                                                                                                                          |
-| Bouton du navigateur        | `~/.config/odev-desk/bookmarklet.html` (page d'installation du bouton « Vers Odesk », réécrite à chaque ouverture depuis les réglages)                                                                                                                                                                                          |
-| Bouton du navigateur activé | `~/.config/odev-desk/bookmarklet-authorized` (posé et retiré seulement par `odesk --bookmarklet on\|off`, jamais par l'application)                                                                                                                                                                                             |
-| Configuration odev faite    | `~/.config/odev-desk/odev-setup.done` (créé quand `odev setup` aboutit depuis l'assistant ; avant, Odoo n'est pas téléchargé)                                                                                                                                                                                                   |
-| Skills                      | `<paths.repositories>/<dépôt>/skills/*/SKILL.md`, ps-ai-skills, puis ceux en plus de `[skills] repositories` (ex. bs-ai-skills), branche de chacun dans cette même liste (`dépôt:branche`), ou dans `[skills] branch` et `branches` avec un ancien plugin AI d'odev ; vos propres skills dans le dossier de skills de chaque IA |
+| What                      | Where                                                                                                                                                                                                                                                                                                             |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Conversations             | `~/.claude/projects/*/*.jsonl` (read-only)                                                                                                                                                                                                                                                                        |
+| Settings per conversation | `~/.config/odev-desk/conversations.json`                                                                                                                                                                                                                                                                          |
+| Deleted conversations     | `~/.config/odev-desk/deleted.json` (ids of the conversations taken off the list; their files are not touched)                                                                                                                                                                                                     |
+| Folder settings           | `~/.config/odev-desk/projects.json` (additional folders, launchers, agent and yolo per folder; outside the sandbox)                                                                                                                                                                                               |
+| Token prices              | `~/.config/odev-desk/prices.json` (estimate of a conversation's cost; Settings → Advanced)                                                                                                                                                                                                                        |
+| Spaces                    | `~/.config/odev-desk/profiles.json` (folders, colour and settings of each space)                                                                                                                                                                                                                                  |
+| Google Drive links        | `~/.config/odev-desk/drive-links.json` (Google Drive folders linked to local folders, synced via `rclone`, state of the files on both sides at the last sync, files changed on both sides)                                                                                                                        |
+| Attached documents        | `~/.local/share/odesk/attachments/<timestamp>/` (attached to a conversation or a task; deleted after 30 days)                                                                                                                                                                                                     |
+| Pasted images             | `~/.local/share/odesk/clipboard/<conversation>/` (the pasted image, readable by the AI for 30 seconds; folder deleted after 30 days)                                                                                                                                                                              |
+| New version of Odesk      | `~/.cache/odesk/update/` (Linux: the package downloaded and verified, waiting to be installed; replaced by the next one)                                                                                                                                                                                          |
+| Demo videos               | `~/.local/share/odesk-demo/` (macOS: `~/Library/Application Support/odesk-demo/`): the AI's instructions, recorder and natural voice                                                                                                                                                                              |
+| Global instructions       | `~/.agents/` (local git repository for `AGENTS.md` and its files; migration backup in `~/.config/odev-desk/claude-md-history/`)                                                                                                                                                                                   |
+| Allowed commands          | `~/.config/odev-desk/trusted-commands.json` (accepted launcher, editor, folder and browser templates)                                                                                                                                                                                                             |
+| Security journal          | `~/.config/odev-desk/audit.jsonl` (network answers, pushes, secret scans; Settings → Journal; rotates at 2 MB)                                                                                                                                                                                                    |
+| odev config               | `~/.config/odev/odev.cfg` (copy in `odev.cfg.odev-desk.bak` on the first save)                                                                                                                                                                                                                                    |
+| Claude's AI servers       | `~/.claude/settings-<name>.json` (address, model and token; readable by you alone when Odesk creates it)                                                                                                                                                                                                          |
+| Browser button            | `~/.config/odev-desk/bookmarklet.html` (setup page of the “To Odesk” button, rewritten each time it is opened from the settings)                                                                                                                                                                                  |
+| Browser button turned on  | `~/.config/odev-desk/bookmarklet-authorized` (created and removed only by `odesk --bookmarklet on\|off`, never by the app)                                                                                                                                                                                        |
+| odev setup done           | `~/.config/odev-desk/odev-setup.done` (created when `odev setup` succeeds from the wizard; before that, Odoo is not downloaded)                                                                                                                                                                                   |
+| Skills                    | `<paths.repositories>/<repository>/skills/*/SKILL.md`, ps-ai-skills, then the extra ones in `[skills] repositories` (e.g. bs-ai-skills), each one's branch in that same list (`repository:branch`), or in `[skills] branch` and `branches` with an old odev AI plugin; your own skills in each AI's skills folder |

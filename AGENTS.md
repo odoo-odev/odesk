@@ -53,7 +53,7 @@ say so, never claim the Rust code was compiled.
 - **Style**: Prettier 120 columns, ESLint `--max-warnings=0`, clippy `-D warnings`. Comments only where needed, saying
   why. Code and comments in English.
 - **Docs**: a user-facing change updates `README.md`; a new file or setting under `~/.config/odev-desk/` goes in its
-  "Fichiers utilisés" table.
+  "Files used" table.
 
 ## Complexity
 
