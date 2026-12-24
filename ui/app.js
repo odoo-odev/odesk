@@ -6005,8 +6005,8 @@ function chatChips(c) {
   const { model, effort } = c.opts;
   const name = model.list.find((x) => x.value === model.current)?.label || model.current;
   $(".cv-chip-n", c.model).textContent = name || T("chat.model_default");
-  c.model.disabled = model.list.length < 2 || !c.proto?.choose;
-  c.model.title = T(c.model.disabled ? "chat.model_tip_fixed" : "chat.model_tip");
+  c.model.disabled = model.list.length < 2 || !c.proto?.choose || !!model.waiting;
+  c.model.title = T(c.model.disabled && !model.waiting ? "chat.model_tip_fixed" : "chat.model_tip");
   c.effort.hidden = !effort.list.length;
   $(".cv-chip-n", c.effort).textContent = effort.current ? effortName(effort.current) : T("chat.effort_default");
   c.effort.title = T("chat.effort_tip");
@@ -6154,7 +6154,13 @@ function chatSetAuto(c, on) {
 function chatKeepChoice(c, kind, value) {
   const key = c.t.key || c.key;
   const cur = state.current?.key === key ? state.current : state.pendingNew.find((p) => p.key === key);
-  if (cur?.draft?.[kind]) cur.draft[kind] = value;
+  // Claude's "default" is no choice: odev is then given no model.
+  const kept = c.agent === "claude" && value === "default" ? "" : value;
+  if (cur?.draft) cur.draft[kind] = kept;
+  const s = cur?.session || sessionOf(key);
+  if (!s) return; // saved with the rest once the new conversation is known
+  state.settings[s.id] = cur?.session ? keptSettings(cur.draft) : { ...settingsFor(s.id), [kind]: kept };
+  invoke("set_conv_settings", { id: s.id, settings: state.settings[s.id] }).catch(() => {});
 }
 async function chatChoose(c, kind, value) {
   try {
@@ -7532,6 +7538,21 @@ function chatOdevPrompt(c, text) {
   if (c.protoStarted) chatUser(c, text);
 }
 /** Claude Code's stream-json: its stream of events, its tools, its permission requests. */
+/** The entry of Claude's list for a model's name, short ("opus") or full, with or without its "[1m]". */
+function claudeModelOf(models, name) {
+  const bare = (x) => String(x || "").replace(/\[[^\]]*\]$/, "");
+  const full = (m) => bare(m.resolvedModel || m.value) === bare(name);
+  const list = models || [];
+  return (
+    list.find((m) => m.value === name) || list.find((m) => m.value !== "default" && full(m)) || list.find(full) || null
+  );
+}
+/** The list Claude gave last time, until this one answers: the model asked shows by its name. */
+function claudeModelsKnown(c) {
+  if (c.agent !== "claude" || otherAiServer(c.t.key || c.key)) return;
+  c.opts.model.list = state.prefs.agentChoices?.claude?.models || [];
+  c.opts.model.waiting = true;
+}
 /** Claude's models, from its answer to the handshake: each with the thinking levels it has. */
 function claudeModels(c, models) {
   if (!Array.isArray(models) || !models.length) return;
@@ -7545,7 +7566,9 @@ function claudeModels(c, models) {
   c.claudeModels = models;
   if (!otherAiServer(c.t.key || c.key)) rememberChoices("claude", { models: models.map(claudeChoice) });
   c.opts.model.list = models.map((m) => ({ value: m.value, label: m.displayName || m.value, hint: m.description }));
+  c.opts.model.waiting = false;
   c.opts.model.current ||= c.runModel || "default";
+  c.opts.model.current = claudeModelOf(models, c.opts.model.current)?.value || c.opts.model.current;
   claudeEfforts(c);
 }
 function claudeEfforts(c) {
@@ -7618,8 +7641,10 @@ function claudeLine(c, ev) {
       );
     }
     // The model in use: its name in the list when Claude gave one, else as it says it.
+    const inUse = claudeModelOf(c.claudeModels, ev.model);
     const known = (c.claudeModels || []).find((m) => m.value === c.opts.model.current);
-    if (!known || (known.resolvedModel && known.resolvedModel !== ev.model)) c.opts.model.current = ev.model;
+    const same = known && (!known.resolvedModel || claudeModelOf([known], ev.model));
+    if (!same) c.opts.model.current = inUse?.value || ev.model;
     claudeEfforts(c);
   } else if (ev.type === "system" && String(ev.subtype).startsWith("ui_")) modsEvent(c, ev);
   else if (ev.type === "control_response") claudeAnswer(c, ev.response || {});
@@ -8643,6 +8668,7 @@ function chatSetup(c, key, run) {
   c.runMode = run.draft?.mode || "";
   c.taskMode = !!run.draft?.odevArgs;
   c.opts.model.current = c.runModel;
+  claudeModelsKnown(c);
   c.autoMode = !!(state.yoloOk && run.draft?.yolo);
   c.mode = c.autoMode ? (c.proto === claudeProto ? "yolo" : "auto") : "default";
   chatChips(c);
