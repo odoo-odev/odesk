@@ -14,6 +14,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const HOOKS: jail::Access = jail::Access {
     write: true,
     settings: false,
+    net: true,
 };
 
 /// A here-document end marker that no line of `text` is.

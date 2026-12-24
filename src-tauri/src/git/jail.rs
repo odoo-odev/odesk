@@ -3,6 +3,7 @@
 //! configuration from the work tree, which the agent can write: inside the jail it sees
 //! the repository, the system and the tools on the PATH, but not the user's home (keys,
 //! tokens, Odesk's settings), and it can write only to the repository and the hook cache.
+//! On Linux it reaches only the sites tools are downloaded from (see [`super::net`]).
 //! Commands reaching a remote (fetch, push) need the user's credentials: they run outside,
 //! without hooks.
 
@@ -34,11 +35,9 @@ const KEPT_ENV: &[&str] = &[
 ];
 
 /// Files of the home git reads (user settings).
-#[cfg(target_os = "linux")]
 const HOME_GIT_FILES: &[&str] = &[".gitconfig", ".config/git"];
 
 /// Home folders a hook may need to read: tool installations, never settings or secrets.
-#[cfg(target_os = "linux")]
 const HOME_TOOL_DIRS: &[&str] = &[
     ".local/bin",
     ".local/share/pipx",
@@ -53,27 +52,17 @@ const HOME_TOOL_DIRS: &[&str] = &[
     ".cargo/git",
     ".rustup",
     ".nvm",
-];
-
-/// Under the home on macOS, where Seatbelt cannot hide but can deny reading.
-#[cfg(target_os = "macos")]
-const MAC_SECRETS: &[&str] = &[
-    ".ssh",
-    ".gnupg",
-    ".aws",
-    ".docker",
-    ".kube",
-    ".netrc",
-    ".pypirc",
-    ".npmrc",
-    ".config/gh",
-    ".config/odev",
-    ".config/odev-desk",
-    "Library/Application Support/com.odoo.odev-desk",
-    "Library/Cookies",
-    "Library/Mail",
-    "Library/Messages",
-    "Library/Safari",
+    #[cfg(target_os = "macos")]
+    ".asdf",
+    #[cfg(target_os = "macos")]
+    ".local/share/mise",
+    #[cfg(target_os = "macos")]
+    ".rbenv",
+    #[cfg(target_os = "macos")]
+    ".volta",
+    // `pip install --user` with the system's Python.
+    #[cfg(target_os = "macos")]
+    "Library/Python",
 ];
 
 /// What the confined git may do.
@@ -82,6 +71,9 @@ pub(super) struct Access {
     pub(super) write: bool,
     /// Also to its settings and hooks (see [`Guarded`]): only for a command that runs no hook.
     pub(super) settings: bool,
+    /// Reach the sites tools are downloaded from: pre-commit installs a hook's environment the
+    /// first time it runs. Without it, no network at all.
+    pub(super) net: bool,
 }
 
 /// What a hook must not rewrite in a repository, or the next git on the host, out of any jail,
@@ -321,19 +313,19 @@ fn mountable(root: &Path, home: Option<&Path>) -> bool {
 
 /// The PATH folders under the home, with the virtualenv each belongs to (its `python`
 /// links into `lib/`), so a tool installed there still starts.
-#[cfg(target_os = "linux")]
 fn home_path_dirs(home: &Path, path: &std::ffi::OsStr) -> Vec<PathBuf> {
     env::split_paths(path)
         .filter(|p| p.starts_with(home) && p != home)
         .map(|p| match p.parent() {
             Some(venv) if venv.join("pyvenv.cfg").is_file() => venv.to_path_buf(),
+            // A Homebrew of the user's own: its programs are links into its Cellar.
+            Some(brew) if brew.join("Cellar").is_dir() => brew.to_path_buf(),
             _ => p,
         })
         .collect()
 }
 
 /// Folders and files of the home the jail shows, read-only.
-#[cfg(target_os = "linux")]
 fn home_reads(home: &Path) -> Vec<PathBuf> {
     let mut reads: Vec<PathBuf> = HOME_GIT_FILES
         .iter()
@@ -391,6 +383,48 @@ fn can_disable_userns() -> bool {
     })
 }
 
+/// The program to run behind the hooks' network (see [`super::net`]): what to mount for it, and
+/// what goes before the program. Nothing when it cannot be had: the jail then has no network.
+#[cfg(target_os = "linux")]
+fn hook_network(dir: &Path) -> (Vec<String>, Vec<String>) {
+    use super::net::{socket_for, GUEST_SOCKET, OPTION};
+    let Some((odesk, socket)) = own_program().and_then(|o| Some((o, socket_for(dir)?))) else {
+        return Default::default();
+    };
+    let words = |list: &[&str]| list.iter().map(|w| w.to_string()).collect();
+    let (odesk, socket) = (odesk.to_string_lossy(), socket.to_string_lossy());
+    (
+        words(&[
+            "--ro-bind",
+            &socket,
+            GUEST_SOCKET,
+            "--ro-bind-try",
+            &odesk,
+            &odesk,
+        ]),
+        words(&[&odesk, OPTION, GUEST_SOCKET, "--"]),
+    )
+}
+
+/// Odesk's own program. The tests' is not one: they use the one built above it, if any.
+#[cfg(target_os = "linux")]
+fn own_program() -> Option<PathBuf> {
+    let exe = env::current_exe().ok()?;
+    let exe = match cfg!(test) {
+        true => exe
+            .ancestors()
+            .map(|d| d.join("odesk"))
+            .find(|p| p.is_file())?,
+        false => exe,
+    };
+    // Replaced by an update while it runs, the path the system gives leads nowhere.
+    let exe = match exe.to_str()?.strip_suffix(" (deleted)") {
+        Some(path) => PathBuf::from(path),
+        None => exe,
+    };
+    exe.is_file().then_some(exe)
+}
+
 #[cfg(target_os = "linux")]
 fn confine(
     git: &Path,
@@ -411,19 +445,16 @@ fn confine(
         // Nor become root of a namespace of its own (nftables, mounts... behind many exploits).
         a.extend(["--unshare-user".into(), "--disable-userns".into()]);
     }
-    if access.write {
-        // pre-commit installs a hook's environment the first time it runs.
-        a.push("--share-net".into());
-    }
     for sys in ["/usr", "/etc", "/opt", "/nix", "/snap"] {
         a.extend(["--ro-bind-try".into(), sys.into(), sys.into()]);
     }
     for link in ["/bin", "/sbin", "/lib", "/lib64", "/lib32"] {
         a.extend(["--ro-bind-try".into(), link.into(), link.into()]);
     }
-    // /run carries the DNS stub resolv.conf points to; the user's sockets stay hidden.
-    a.extend(["--ro-bind-try".into(), "/run".into(), "/run".into()]);
-    a.extend(["--tmpfs".into(), "/run/user".into()]);
+    // Nothing else of /run, where the sockets of Docker, D-Bus or a database are. This one is
+    // where NixOS has its programs.
+    let nixos = "/run/current-system";
+    a.extend(["--ro-bind-try".into(), nixos.into(), nixos.into()]);
     a.extend([
         "--dev".into(),
         "/dev".into(),
@@ -455,7 +486,14 @@ fn confine(
     // Only the real folders are mounted: a folder reached through a link (~/infra -> SoEz) is
     // not there under its link's name.
     let dir = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
-    a.extend(["--chdir".into(), s(&dir), "--".into(), s(git)]);
+    let (mounts, before) = match access.net {
+        true => hook_network(&dir),
+        false => Default::default(),
+    };
+    a.extend(mounts);
+    a.extend(["--chdir".into(), s(&dir), "--".into()]);
+    a.extend(before);
+    a.push(s(git));
     a.extend(args.iter().map(|x| x.to_string()));
     Some(Line {
         program: PathBuf::from("bwrap"),
@@ -474,11 +512,56 @@ pub(super) fn available() -> bool {
 }
 
 /// A path as a Seatbelt string, canonical (Seatbelt matches `/private/var`, not `/var`).
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", test))]
 fn sbpl(path: &Path) -> String {
     let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     let text = path.to_string_lossy();
     format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+/// The Seatbelt rules of [`confine`]: the last one that matches wins. `reads` are what is shown
+/// of the `home`, `writable` what can be changed.
+#[cfg(any(target_os = "macos", test))]
+fn seatbelt(
+    home: &Path,
+    reads: &[PathBuf],
+    writable: &[PathBuf],
+    guarded: &Guarded,
+    access: &Access,
+) -> String {
+    let mut p = vec!["(version 1)".to_string(), "(allow default)".into()];
+    if !access.net {
+        p.push("(deny network*)".into());
+    }
+    // The whole home, as on Linux: a list of its secrets would always miss some. What exists
+    // can still be asked: a tool looking for its settings in the folders above the repository
+    // is told there are none, rather than refused.
+    p.push(format!("(deny file-read* (subpath {}))", sbpl(home)));
+    p.push(format!(
+        "(allow file-read-metadata (subpath {}))",
+        sbpl(home)
+    ));
+    for path in reads.iter().chain(writable) {
+        p.push(format!("(allow file-read* (subpath {}))", sbpl(path)));
+    }
+    p.push("(deny file-write*)".into());
+    for dev in ["/dev/null", "/dev/zero", "/dev/tty", "/dev/dtracehelper"] {
+        p.push(format!(
+            "(allow file-write* (literal {}))",
+            sbpl(Path::new(dev))
+        ));
+    }
+    for w in writable {
+        p.push(format!("(allow file-write* (subpath {}))", sbpl(w)));
+    }
+    // After the folders they are in.
+    for folder in &guarded.folders {
+        p.push(format!("(deny file-write* (literal {}))", sbpl(folder)));
+    }
+    for kept in &guarded.read_only {
+        p.push(format!("(deny file-write* (subpath {}))", sbpl(kept)));
+    }
+    p.join("\n")
 }
 
 #[cfg(target_os = "macos")]
@@ -490,14 +573,7 @@ fn confine(
     access: &Access,
 ) -> Option<Line> {
     let home = home()?;
-    let mut p = vec!["(version 1)".to_string(), "(allow default)".into()];
-    p.push("(deny file-write*)".into());
-    for dev in ["/dev/null", "/dev/zero", "/dev/tty", "/dev/dtracehelper"] {
-        p.push(format!(
-            "(allow file-write* (literal {}))",
-            sbpl(Path::new(dev))
-        ));
-    }
+    let mut reads = home_reads(&home);
     let mut writable = vec![PathBuf::from("/private/tmp")];
     if let Some(tmp) = env::var_os("TMPDIR") {
         writable.push(PathBuf::from(tmp));
@@ -508,30 +584,15 @@ fn confine(
         writable.push(cache);
         writable.extend(roots.iter().cloned());
     } else {
-        p.push("(deny network*)".into());
+        reads.extend(roots.iter().cloned());
     }
-    for w in &writable {
-        p.push(format!("(allow file-write* (subpath {}))", sbpl(w)));
-    }
-    // After the folders they are in: the last rule that matches wins.
-    if access.write && !access.settings {
-        let guarded = Guarded::of(roots);
-        for folder in &guarded.folders {
-            p.push(format!("(deny file-write* (literal {}))", sbpl(folder)));
-        }
-        for kept in &guarded.read_only {
-            p.push(format!("(deny file-write* (subpath {}))", sbpl(kept)));
-        }
-    }
-    for secret in MAC_SECRETS {
-        let path = home.join(secret);
-        if path.exists() {
-            p.push(format!("(deny file-read* (subpath {}))", sbpl(&path)));
-        }
-    }
+    let guarded = match access.write && !access.settings {
+        true => Guarded::of(roots),
+        false => Guarded::default(),
+    };
     let mut a = vec![
         "-p".to_string(),
-        p.join("\n"),
+        seatbelt(&home, &reads, &writable, &guarded, access),
         git.to_string_lossy().into_owned(),
     ];
     a.extend(args.iter().map(|x| x.to_string()));
@@ -586,12 +647,53 @@ mod tests {
             &Access {
                 write: false,
                 settings: false,
+                net: false,
             },
         );
         let _ = std::fs::remove_dir_all(&tmp);
         let args = line.expect("a home to confine in").args;
         let at = args.iter().position(|a| a == "--chdir").unwrap();
         assert_eq!(args[at + 1], real.to_string_lossy());
+    }
+
+    /// The rules macOS gets, checked here too: the home denied as a whole, then what is shown.
+    #[test]
+    fn on_macos_the_home_is_denied_before_what_is_shown_of_it() {
+        let home = Path::new("/nowhere/me");
+        let repo = home.join("src/repo");
+        let guarded = Guarded {
+            folders: vec![repo.join(".git")],
+            read_only: vec![repo.join(".git/config")],
+        };
+        let access = |net| Access {
+            write: true,
+            settings: false,
+            net,
+        };
+        let reads = [home.join(".gitconfig")];
+        let rules = |net| {
+            seatbelt(
+                home,
+                &reads,
+                std::slice::from_ref(&repo),
+                &guarded,
+                &access(net),
+            )
+        };
+        let text = rules(true);
+        let at = |rule: &str| {
+            text.lines()
+                .position(|l| l == rule)
+                .unwrap_or_else(|| panic!("no {rule} in\n{text}"))
+        };
+        let denied = at("(deny file-read* (subpath \"/nowhere/me\"))");
+        assert!(denied < at("(allow file-read* (subpath \"/nowhere/me/.gitconfig\"))"));
+        assert!(denied < at("(allow file-read* (subpath \"/nowhere/me/src/repo\"))"));
+        let writable = at("(allow file-write* (subpath \"/nowhere/me/src/repo\"))");
+        assert!(at("(deny file-write*)") < writable);
+        assert!(writable < at("(deny file-write* (subpath \"/nowhere/me/src/repo/.git/config\"))"));
+        assert!(!text.contains("network"));
+        assert!(rules(false).contains("(deny network*)"));
     }
 
     #[test]

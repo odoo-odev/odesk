@@ -142,6 +142,16 @@ fn shared() -> Vec<String> {
         .unwrap_or_else(net_allow_defaults)
 }
 
+/// The hosts the sandbox of `profile` reaches without asking: the shared ones and its own.
+#[cfg(target_os = "linux")]
+pub(crate) fn hosts_of(profile: &str) -> Vec<String> {
+    let mut hosts = shared();
+    if valid_profile(profile) {
+        hosts.extend(current(profile));
+    }
+    hosts
+}
+
 fn write_shared(hosts: &[String]) -> Result<(), String> {
     set_odev_cfg(SECTION.into(), SHARED_KEY.into(), hosts.join(","))
 }

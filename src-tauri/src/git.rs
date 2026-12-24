@@ -12,6 +12,8 @@ mod info;
 mod jail;
 pub(crate) mod marks;
 mod nested;
+#[cfg(target_os = "linux")]
+pub(crate) mod net;
 mod odoo;
 mod porcelain;
 pub mod pr;
@@ -471,7 +473,7 @@ fn commit(path: &str, message: &str) -> GitRun {
     if message.trim().is_empty() {
         return GitRun::fail("Write a commit message.");
     }
-    let opts = Opts::write(COMMIT_TIMEOUT).stdin(message);
+    let opts = Opts::write(COMMIT_TIMEOUT).net().stdin(message);
     run(path, &["commit", "-F", "-"], opts)
 }
 
@@ -518,7 +520,7 @@ pub(crate) fn read_git(dir: &Path, args: &[&str]) -> Result<String, String> {
 
 /// A command changing the repository, confined to it with its hooks (see [`jail`]).
 pub(crate) fn change_git(dir: &Path, args: &[&str]) -> Result<String, String> {
-    result(&git(dir, args, &Opts::write(COMMIT_TIMEOUT)))
+    result(&git(dir, args, &Opts::write(COMMIT_TIMEOUT).net()))
 }
 
 /// A command writing the repository's settings (a branch and its upstream): confined, without

@@ -76,7 +76,7 @@ pub(super) fn plan(root: &Path, upstream: bool) -> Option<Plan> {
 pub(super) fn run(root: &Path, upstream: bool) -> Option<GitOut> {
     let plan = plan(root, upstream)?;
     let args: Vec<&str> = plan.args.iter().map(String::as_str).collect();
-    let opts = Opts::write(COMMIT_TIMEOUT).stdin(&plan.input);
+    let opts = Opts::write(COMMIT_TIMEOUT).net().stdin(&plan.input);
     Some(confined(&plan.hook, root, &args, &opts))
 }
 

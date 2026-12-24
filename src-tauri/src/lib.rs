@@ -50,6 +50,8 @@ mod wsl;
 
 /// Command-line options that do their work and exit instead of opening the app.
 pub fn command_line() -> bool {
+    #[cfg(target_os = "linux")]
+    git::net::handle_cli();
     gates::handle_cli()
 }
 

@@ -37,6 +37,9 @@ pub(super) struct Opts<'a> {
     online: bool,
     /// Writes the repository's settings or hooks, which a commit's hooks cannot: runs none.
     settings: bool,
+    /// Runs hooks, or what they are made of: reaches the sites tools are downloaded from
+    /// (see [`jail::Access`]).
+    net: bool,
 }
 
 impl<'a> Opts<'a> {
@@ -49,6 +52,7 @@ impl<'a> Opts<'a> {
             cap: READ_CAP,
             online: false,
             settings: false,
+            net: false,
         }
     }
 
@@ -62,6 +66,7 @@ impl<'a> Opts<'a> {
             cap: RUN_CAP,
             online: false,
             settings: false,
+            net: false,
         }
     }
 
@@ -89,6 +94,11 @@ impl<'a> Opts<'a> {
             settings: true,
             ..self
         }
+    }
+
+    /// For a command that runs hooks or installs them, which may have tools to download.
+    pub(super) fn net(self) -> Self {
+        Opts { net: true, ..self }
     }
 
     pub(super) fn cap(self, cap: usize) -> Self {
@@ -268,6 +278,7 @@ fn jail_access(opts: &Opts) -> jail::Access {
     jail::Access {
         write: !opts.read_only,
         settings: opts.settings,
+        net: opts.net,
     }
 }
 
@@ -395,6 +406,91 @@ mod tests {
             settings.ok(),
             "{}",
             String::from_utf8_lossy(&settings.stdout)
+        );
+    }
+
+    /// Commit in a new repository named `name` with `script` as its pre-commit hook, and give
+    /// back what the commit said and what the hook wrote in `seen`.
+    fn commit_with_hook(name: &str, script: &str, opts: &Opts) -> (GitOut, String) {
+        let repo = env_dir(name);
+        let init = git(&repo, &["init", "-q"], &Opts::write(WRITE_TIMEOUT));
+        assert!(init.ok(), "{}", String::from_utf8_lossy(&init.stdout));
+        let hook = repo.join(".git/hooks/pre-commit");
+        fs::write(&hook, format!("#!/bin/sh\n{script}\nexit 0\n")).unwrap();
+        fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+        let commit = ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q"];
+        let commit: Vec<&str> = commit
+            .into_iter()
+            .chain(["--allow-empty", "-m", "x"])
+            .collect();
+        let out = git(&repo, &commit, opts);
+        let seen = fs::read_to_string(repo.join("seen")).unwrap_or_default();
+        let _ = fs::remove_dir_all(&repo);
+        assert!(out.ok(), "{}", String::from_utf8_lossy(&out.stdout));
+        (out, seen)
+    }
+
+    /// Nor read the user's files: a token anywhere in the home, not only in the known places.
+    #[test]
+    fn a_commit_hook_cannot_read_the_home() {
+        if !jail::available() {
+            return;
+        }
+        let home = dirs::home_dir().unwrap();
+        let secret = home.join(format!(".odesk-test-secret-{}", std::process::id()));
+        fs::write(&secret, "token").unwrap();
+        let script = format!(
+            "cat '{}' > seen 2>/dev/null; echo ran >> seen",
+            secret.display()
+        );
+        let opts = Opts::write(WRITE_TIMEOUT).net();
+        let (_, seen) = commit_with_hook("odesk-jail-home", &script, &opts);
+        let _ = fs::remove_file(&secret);
+        assert_eq!(seen, "ran\n");
+    }
+
+    /// Nor reach what runs on this computer: its ports, the sockets in /run (Docker, D-Bus).
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_commit_hook_reaches_nothing_of_this_computer() {
+        if !jail::available() {
+            return;
+        }
+        let server = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = server.local_addr().unwrap().port();
+        let script = format!(
+            "ls /run > seen
+            bash -c 'exec 3<>/dev/tcp/127.0.0.1/{port}' 2>/dev/null && echo reached >> seen
+            curl -sS -m 5 https://example.invalid || true"
+        );
+        let opts = Opts::write(WRITE_TIMEOUT).net();
+        let (out, seen) = commit_with_hook("odesk-jail-net", &script, &opts);
+        let said = String::from_utf8_lossy(&out.stdout);
+        // Without Odesk's program beside the tests there is no door at all, and no message.
+        let door = seen.contains("odesk");
+        assert!(["", "odesk\n"].contains(&seen.as_str()), "{seen}");
+        if door && Command::new("curl").arg("-V").output().is_ok() {
+            assert!(said.contains("wanted to reach example.invalid"), "{said}");
+        }
+    }
+
+    /// What pre-commit downloads for a hook still comes: `cargo test -- --ignored`, with the
+    /// internet, pre-commit and Odesk's program built.
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "needs the internet"]
+    fn a_commit_hook_downloads_its_tools() {
+        let script = "curl -sS -o /dev/null -w '%{http_code} ' https://pypi.org/simple/pip/ > seen
+            git ls-remote https://github.com/pre-commit/pre-commit-hooks HEAD | wc -l >> seen
+            printf 'repos:\\n- repo: https://github.com/pre-commit/pre-commit-hooks\\n  rev: v5.0.0\\n  hooks:\\n  - id: check-json\\n' > c.yaml
+            PRE_COMMIT_HOME=/tmp/pc pre-commit run -c c.yaml --all-files 2>&1 || true";
+        let opts = Opts::write(COMMIT_TIMEOUT).net();
+        let (out, seen) = commit_with_hook("odesk-jail-tools", script, &opts);
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert_eq!(seen, "200 1\n", "{said}");
+        assert!(
+            said.contains("Check JSON") || said.contains("check json"),
+            "{said}"
         );
     }
 

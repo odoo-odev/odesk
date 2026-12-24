@@ -88,7 +88,8 @@ fn switch(path: &str, branch: &str) -> GitRun {
     run(
         path,
         &["switch", "--no-guess", branch, "--"],
-        Opts::write(NETWORK_TIMEOUT),
+        // The files of a big repository, some downloaded by git-lfs, and its hooks.
+        Opts::write(NETWORK_TIMEOUT).net(),
     )
 }
 
