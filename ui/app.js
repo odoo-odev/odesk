@@ -8331,11 +8331,13 @@ function chatNetSettled(c, session, message) {
   step.classList.add(message.decision === "deny" ? "no" : "ok");
   chatAnswered(c, step);
 }
+/** Announce the services started since the last call: one that stopped then came back is new again. */
 function chatPorts(c, session, ports) {
-  const entries = Object.entries(ports || {});
-  const sig = JSON.stringify(ports);
-  if (!entries.length || c.portsSig === sig) return;
-  c.portsSig = sig;
+  const all = Object.entries(ports || {});
+  const before = c.portsUp || new Set();
+  c.portsUp = new Set(all.map(String));
+  const entries = all.filter((e) => !before.has(String(e)));
+  if (!entries.length) return;
   const row = el("div", "cv-services");
   row.append(el("span", "", `🔌 ${T("chat.services")}`));
   for (const [inner, outer] of entries) {
