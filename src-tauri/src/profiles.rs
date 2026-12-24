@@ -245,18 +245,6 @@ pub(crate) fn load_profiles() -> Vec<Profile> {
     read_profiles_at(&profiles_file()).unwrap_or_default()
 }
 
-fn upsert_profile_at(path: &Path, profile: Profile) -> Result<Profile, String> {
-    let normalized = normalize_profile(profile)?;
-    let mut all = read_profiles_at(path)?;
-    if let Some(existing) = all.iter_mut().find(|p| p.id == normalized.id) {
-        *existing = normalized.clone();
-    } else {
-        all.push(normalized.clone());
-    }
-    write_profiles_at(path, &all)?;
-    Ok(normalized)
-}
-
 pub(crate) fn replace_profiles_at(
     path: &Path,
     profiles: Vec<Profile>,
@@ -296,46 +284,16 @@ pub(crate) fn remove_profile_dir(id: &str, dir: &str) -> Result<(), String> {
     write_profiles_at(&path, &all)
 }
 
-fn delete_profile_at(path: &Path, id: &str) -> Result<bool, String> {
-    let mut all = read_profiles_at(path)?;
-    let before = all.len();
-    all.retain(|p| p.id != id);
-    let removed = all.len() != before;
-    if removed {
-        write_profiles_at(path, &all)?;
-    }
-    Ok(removed)
-}
-
 /// List all profiles configured in `~/.config/odev-desk/profiles.json`.
 #[tauri::command]
 pub fn list_profiles() -> Result<Vec<Profile>, String> {
     read_profiles_at(&profiles_file())
 }
 
-/// Return a single profile by its `id`, if it exists.
-#[tauri::command]
-pub fn get_profile(id: String) -> Result<Option<Profile>, String> {
-    let all = read_profiles_at(&profiles_file())?;
-    Ok(all.into_iter().find(|p| p.id == id))
-}
-
-/// Create or update a profile in `~/.config/odev-desk/profiles.json`.
-#[tauri::command]
-pub fn save_profile(profile: Profile) -> Result<Profile, String> {
-    upsert_profile_at(&profiles_file(), profile)
-}
-
 /// Replace the full ordered list of profiles in `~/.config/odev-desk/profiles.json`.
 #[tauri::command]
 pub fn save_profiles(profiles: Vec<Profile>) -> Result<Vec<Profile>, String> {
     replace_profiles_at(&profiles_file(), profiles)
-}
-
-/// Delete a profile by `id` from `~/.config/odev-desk/profiles.json`.
-#[tauri::command]
-pub fn delete_profile(id: String) -> Result<bool, String> {
-    delete_profile_at(&profiles_file(), &id)
 }
 
 /// Resolve the profile matching `cwd` by longest matching root.
@@ -443,18 +401,16 @@ mod tests {
     }
 
     #[test]
-    fn crud_round_trip_and_validation() {
+    fn round_trip_and_validation() {
         let name = format!("odev-desk-profiles-crud-{}", std::process::id());
         let dir = std::env::temp_dir().join(name);
         let file = dir.join("profiles.json");
         let _ = fs::remove_dir_all(&dir);
 
-        let saved = upsert_profile_at(&file, sample("", "Odoo", &["~/odoo"])).unwrap();
-        assert_eq!(saved.id, "odoo");
-
-        let mut updated = saved.clone();
-        updated.accent = Some("#714b67".into());
-        upsert_profile_at(&file, updated).unwrap();
+        let mut odoo = sample("", "Odoo", &["~/odoo"]);
+        odoo.accent = Some("#714b67".into());
+        let saved = replace_profiles_at(&file, vec![odoo]).unwrap();
+        assert_eq!(saved[0].id, "odoo");
         let all = read_profiles_at(&file).unwrap();
         assert_eq!(all.len(), 1);
         assert_eq!(all[0].accent.as_deref(), Some("#714b67"));
@@ -473,8 +429,7 @@ mod tests {
         exposing.dirs = vec!["~/.config/odev-desk".into()];
         assert!(replace_profiles_at(&file, vec![exposing]).is_err());
 
-        assert!(delete_profile_at(&file, "odoo").unwrap());
-        assert!(!delete_profile_at(&file, "odoo").unwrap());
+        replace_profiles_at(&file, vec![]).unwrap();
         assert!(read_profiles_at(&file).unwrap().is_empty());
 
         let _ = fs::remove_dir_all(&dir);

@@ -521,12 +521,6 @@ pub async fn chat_cwd(id: String) -> Option<String> {
         .flatten()
 }
 
-/// The protocol of conversation `id`'s agent, as [`chat_spawn`] told it.
-#[tauri::command]
-pub fn chat_protocol(id: String) -> Option<Protocol> {
-    chats().get(&id).map(|c| c.protocol)
-}
-
 #[tauri::command]
 pub fn chat_kill(id: String) {
     let chat = chats().remove(&id);

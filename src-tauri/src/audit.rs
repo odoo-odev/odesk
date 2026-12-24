@@ -104,12 +104,6 @@ pub fn audit_add(kind: String, detail: Value) -> Result<(), String> {
     Ok(())
 }
 
-/// Where the journal lives, for the "open the folder" button of its view.
-#[tauri::command]
-pub fn audit_path() -> String {
-    file().to_string_lossy().into_owned()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
