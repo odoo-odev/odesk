@@ -11619,7 +11619,7 @@ function renderDriveBrowser() {
   root.onclick = () => browseDriveFolder(null, []);
   crumbs.append(root);
   gdrive.crumbs.forEach((c, idx) => {
-    crumbs.append(el("span", "crumb-sep", "/"));
+    crumbs.append(icon("chevron-right", "crumb-sep"));
     const b = el("button", "crumb", c.name);
     b.type = "button";
     b.onclick = () => browseDriveFolder(c.id, gdrive.crumbs.slice(0, idx + 1));
@@ -11631,7 +11631,9 @@ function renderDriveBrowser() {
   const shown =
     q && !isDriveUrlInput(q) ? gdrive.folders.filter((f) => f.name.toLowerCase().includes(q)) : gdrive.folders;
   if (!shown.length) {
-    ul.replaceChildren(el("li", "hint", T("drive.no_folders")));
+    // Not a dead end: a folder without sub-folders is often the very one to use.
+    const usable = !$("#wizDriveUse").hidden && !q;
+    ul.replaceChildren(el("li", "drive-empty", T(usable ? "drive.no_folders_use" : "drive.no_folders")));
     return;
   }
   ul.replaceChildren(
