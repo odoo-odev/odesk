@@ -3241,7 +3241,8 @@ function focusTerm(t) {
 /** xterm's focus() lets WebKitGTK scroll the viewport to its top, where the helper textarea sits:
  * a terminal read higher up (a selection, say) jumped away from what the user was looking at. */
 function focusKeepScroll(term) {
-  if (term.textarea) term.textarea.focus({ preventScroll: true });
+  // A chat over it has put its own focus() on the terminal: its box, not the terminal hidden below.
+  if (term.textarea && !Object.hasOwn(term, "focus")) term.textarea.focus({ preventScroll: true });
   else term.focus();
 }
 
@@ -4851,6 +4852,7 @@ function chatComposer(c) {
       c.manualStop = true;
       return c.proto.stop?.(c);
     }
+    if (c.preparing) return chatQueueAdd(c);
     chatSlashClose(c);
     const text = input.value.trim();
     if (!text && !c.images.length && !c.files.length) return;
@@ -4915,6 +4917,8 @@ function chatQueueAdd(c) {
   chatSlashClose(c);
   const text = c.input.value.trim();
   if (!text && !c.images.length && !c.files.length) return;
+  // A command needs the agent: it stays in the box until the agent is there.
+  if (c.preparing && text.startsWith("/")) return;
   // Local slash popovers (/usage, /model…) still run right away even while busy.
   if (!c.images.length && !c.files.length && text.startsWith("/")) {
     const cmd = text.slice(1).split(/\s+/)[0]?.toLowerCase() || "";
@@ -4962,7 +4966,8 @@ function chatQueueDraw(c) {
         c.queued.splice(idx, 1);
         chatQueueDraw(c);
       };
-      actions.append(now, edit, rm);
+      if (!c.preparing) actions.append(now);
+      actions.append(edit, rm);
       row.append(label, actions);
       return row;
     }),
@@ -4991,7 +4996,7 @@ function chatQueueSendNow(c, idx) {
   c.proto.stop?.(c);
 }
 function chatQueueFlush(c) {
-  if (c.busy || c.ended || !c.queued?.length) return false;
+  if (c.busy || c.ended || c.preparing || !c.queued?.length) return false;
   const next = c.queued.shift();
   chatQueueDraw(c);
   chatUser(c, next.text, next.images, next.files);
@@ -5170,7 +5175,7 @@ function chatSlashDraw(c, items) {
 }
 function chatSlashSync(c) {
   const m = /^\/([^\s]*)$/.exec(c.input.value);
-  if (!m) return void chatAtSync(c);
+  if (!m || c.preparing) return void chatAtSync(c);
   const q = m[1].toLowerCase();
   const items = chatAllCmds(c).filter(
     (x) => !q || x.name.toLowerCase().includes(q) || x.desc.toLowerCase().includes(q),
@@ -7881,20 +7886,45 @@ function chatSetup(c, key, run) {
 /** The chat at once, its history drawn, while the folders are checked and the agent starts:
  * rather than a terminal, which looked like nothing was happening. */
 function chatEarly(key, t, cur, cwd) {
-  const old = chats.get(key);
+  const old = chats.get(key) || t.unsent;
+  t.unsent = null;
   old?.unlisten?.forEach((u) => u());
   clearInterval(old?.followTimer);
   const c = chatPanel(key, t, cwd);
   chatSetup(c, key, cur);
-  c.early = true;
+  c.early = c.preparing = true;
   chats.set(key, c);
-  c.input.disabled = c.go.disabled = true;
+  c.input.placeholder = T("chat.placeholder_early");
+  if (old) chatKeepUnsent(c, old);
+  t.term.focus = () => !c.ended && c.input.focus();
+  chatFocus(c);
   chatBoot(c, !cur.draft?.preScan && state.prefs.scanMode !== "off");
   chatBootStep(c, c.boot.steps[0]);
   c.replayed = Promise.resolve(cur.session ? c.proto.replay?.(c, cur.session.id) : null).then(
     () => c.startLine && chatAdd(c, c.col, c.startLine),
   );
   return c;
+}
+/** To the box of the chat on screen, unless the user is typing elsewhere (a search, Settings). */
+function chatFocus(c) {
+  const at = document.activeElement;
+  if (state.current?.key === c.key && (at === document.body || c.t.el.contains(at))) c.input.focus();
+}
+/** What was written and not sent in `old`, the panel `c` replaces: back in the box, to be sent or not. */
+function chatKeepUnsent(c, old) {
+  const waiting = old.queued.splice(0);
+  c.input.value = [...waiting.map((m) => m.text), old.input.value].filter((text) => text.trim()).join("\n\n");
+  c.images.push(...waiting.flatMap((m) => m.images), ...old.images);
+  c.files.push(...waiting.flatMap((m) => m.files), ...old.files);
+  chatThumbs(c);
+  chatGrow(c.input);
+}
+/** The agent takes messages: those written while it was getting ready go now. */
+function chatPrepared(c) {
+  c.preparing = false;
+  c.input.placeholder = T("chat.placeholder");
+  chatQueueDraw(c);
+  chatQueueFlush(c);
 }
 /** Getting a conversation ready takes from a few seconds to a minute: one card that names its
  * steps, ticks those done and fills a bar, rather than lines that come and go. Folders already
@@ -7980,6 +8010,8 @@ function chatDropEarly(key) {
   chatStartGone(c);
   c.root.remove();
   chats.delete(key);
+  c.t.unsent = c;
+  delete c.t.term.focus; // the terminal's own again
 }
 async function chatStart(key, t, run, cwd, scannedDirs) {
   const force = scannedDirs.length > 0;
@@ -8008,7 +8040,6 @@ async function chatStart(key, t, run, cwd, scannedDirs) {
   if (c.early) await c.replayed;
   else if (run.session) await c.proto.replay?.(c, run.session.id);
   c.early = false;
-  c.input.disabled = c.go.disabled = false;
   chatStarting(c);
   const line = await chatSpawn(c, quiet, agent, cwd, force, scannedDirs).catch((e) => {
     chatStartGone(c);
@@ -8019,7 +8050,8 @@ async function chatStart(key, t, run, cwd, scannedDirs) {
   if (c.odevPrompt) chatUser(c, c.odevPrompt);
   if (prompt) chatUser(c, prompt);
   await started;
-  setTimeout(() => c.input.focus(), 0);
+  chatPrepared(c);
+  setTimeout(() => chatFocus(c), 0);
   return line;
 }
 /** odev ai as a chat; or the folder's own Sarang command, filled as for the terminal (its
@@ -8062,6 +8094,7 @@ async function chatFollow(key, t, cur, cwd) {
   const c = chats.get(key)?.early ? chats.get(key) : chatEarly(key, t, cur, cwd);
   await c.replayed;
   chatStartGone(c);
+  c.input.disabled = c.go.disabled = true;
   c.input.placeholder = T("chat.elsewhere_ph");
   const here = el("button", "cv-btn", T("chat.continue_here"));
   here.type = "button";

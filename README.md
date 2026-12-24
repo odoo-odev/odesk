@@ -82,7 +82,8 @@ connaît `--structured`.
 - La réflexion du modèle (un résumé de ce qu'il a pensé avant de répondre) se replie au-dessus de la réponse, affichée
   ou masquée dans Réglages → Chat, avec la police, la taille, l'interligne et la largeur du texte.
 - Au démarrage, une carte coche chaque étape (vérification des dossiers, espace de travail, démarrage de l'assistant),
-  remplit une barre, compte les secondes et dit quand vous pouvez écrire.
+  remplit une barre et compte les secondes. Vous pouvez écrire tout de suite : le message attend au-dessus de la zone de
+  texte et part dès que l'assistant est prêt.
 - Une conversation reprise affiche ses échanges précédents dès le clic, pendant le démarrage ; les plus anciens se
   chargent en remontant.
 - Une conversation Claude déjà ouverte ailleurs (un terminal, une autre app) n'est pas relancée une seconde fois : elle
