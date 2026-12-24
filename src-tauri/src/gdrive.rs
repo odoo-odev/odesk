@@ -42,6 +42,12 @@ const SYNC_EXCLUDES: &[&str] = &[
     "*.pfx",
     "*credentials*.json",
 ];
+/// Videos and sound recordings: heavy, and the AIs cannot read them. They stay on Drive until the
+/// user asks for one.
+const MEDIA: &[&str] = &[
+    "mp4", "m4v", "mov", "avi", "mkv", "webm", "wmv", "flv", "mpg", "mpeg", "3gp", "m2ts", "ogv",
+    "mp3", "wav", "m4a", "aac", "flac", "ogg", "oga", "opus", "wma", "aiff", "amr",
+];
 /// Past either, the user is asked first: nobody knows how much is a lot for their project.
 const MANY_FILES: u64 = 200;
 const MANY_BYTES: u64 = 250 * 1024 * 1024;
@@ -108,20 +114,27 @@ pub struct DriveLinkResult {
     pub link: DriveLink,
 }
 
-/// What a Drive folder holds.
+/// What a Drive folder holds: what comes here, and the videos and recordings that stay there.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DriveSize {
     files: u64,
     bytes: u64,
+    media: u64,
 }
 
 impl DriveSize {
     fn of(files: &Files) -> Self {
-        DriveSize {
-            files: files.len() as u64,
-            bytes: files.values().map(|e| e.size).sum(),
+        let mut size = DriveSize::default();
+        for (path, e) in files {
+            if is_media(path) {
+                size.media += 1;
+            } else {
+                size.files += 1;
+                size.bytes += e.size;
+            }
         }
+        size
     }
 
     fn is_a_lot(&self) -> bool {
@@ -390,6 +403,13 @@ struct Plan {
     settled: Vec<String>,
     /// Changed, but not this way (a Pull leaves local edits): they still count as changed.
     left: Vec<String>,
+    /// Videos and recordings that are only on Drive, and stay there.
+    held: Vec<String>,
+}
+
+fn is_media(path: &str) -> bool {
+    let ext = Path::new(path).extension().and_then(|e| e.to_str());
+    ext.is_some_and(|e| MEDIA.contains(&e.to_ascii_lowercase().as_str()))
 }
 
 fn local_changed(link: &DriveLink, path: &str, now: Option<&Entry>) -> bool {
@@ -454,6 +474,12 @@ fn plan(link: &DriveLink, way: Way, local: &Files, remote: &Files) -> Plan {
             } else if there.is_some_and(|t| t.stamp != c.seen) {
                 plan.save_copy.push(path.into());
             }
+            continue;
+        }
+        // Even one that was here: deleting it makes room on this computer, and never deletes it
+        // on Drive.
+        if here.is_none() && there.is_some() && is_media(path) {
+            plan.held.push(path.into());
             continue;
         }
         let act = decide(
@@ -534,6 +560,16 @@ fn exclude_args() -> Vec<String> {
         args.push((*pat).into());
     }
     args
+}
+
+/// Written both ways, "*.mp4" and "*.MP4": rclone tells them apart, and only its later versions
+/// can be told not to for one pattern.
+fn media_exclude_args() -> Vec<String> {
+    MEDIA
+        .iter()
+        .flat_map(|ext| [ext.to_string(), ext.to_uppercase()])
+        .flat_map(|ext| ["--exclude".to_string(), format!("*.{ext}")])
+        .collect()
 }
 
 fn drive_status() -> DriveStatus {
@@ -721,6 +757,7 @@ fn link_now(
     let mut args = vec!["copy".into(), format!("{}:", link.remote), path.clone()];
     args.extend(drive_args(&link));
     args.extend(exclude_args());
+    args.extend(media_exclude_args());
     run_rclone(&args)?;
     let mut local = list_entries(&path, &[])?;
     local.retain(|p, _| safe_rel(p));
@@ -1114,6 +1151,32 @@ pub async fn gdrive_sync(
         .map_err(|e| e.to_string())?
 }
 
+/// Bring one video or recording that is only on Drive. A file already here is never replaced.
+#[tauri::command]
+pub async fn gdrive_fetch(dir: String, path: String) -> Result<(), String> {
+    let (canonical, link) = linked(dir)?;
+    checked_remote(&link.remote)?;
+    if !safe_rel(&path) || !is_media(&path) {
+        return Err("Invalid file name".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let head = vec![
+            "copy".into(),
+            format!("{}:", link.remote),
+            canonical.clone(),
+            "--ignore-existing".into(),
+        ];
+        rclone_files(&link, head, std::slice::from_ref(&path))?;
+        // rclone says nothing of a file that is no longer there.
+        match Path::new(&canonical).join(&path).is_file() {
+            true => Ok(()),
+            false => Err("This file is no longer on Google Drive.".into()),
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1247,6 +1310,59 @@ mod tests {
         assert!(!DriveSize::of(&sized(200, 1024)).is_a_lot());
         assert!(DriveSize::of(&sized(201, 0)).is_a_lot());
         assert!(DriveSize::of(&sized(2, 200 * 1024 * 1024)).is_a_lot());
+    }
+
+    #[test]
+    fn videos_and_recordings_stay_on_drive_until_asked_for() {
+        // "seen.mp4" was here and was deleted, "kept.mp3" is here, "gone.mov" was deleted on Drive.
+        let base = [("seen.mp4", "s"), ("kept.mp3", "k"), ("gone.mov", "g")];
+        let l = link(&base, 100);
+        let local = md5s(&[("kept.mp3", "k2"), ("gone.mov", "g"), ("mine.wav", "m")]);
+        let remote = md5s(&[
+            ("a.pdf", "a"),
+            ("sub/Demo.MP4", "d"),
+            ("seen.mp4", "s"),
+            ("kept.mp3", "k"),
+        ]);
+        for way in [Way::Both, Way::Pull] {
+            let got = plan(&l, way, &local, &remote);
+            assert_eq!(got.held, names(&["seen.mp4", "sub/Demo.MP4"]));
+            assert_eq!(got.download, names(&["a.pdf"]));
+            assert!(got.delete_there.is_empty());
+        }
+        let got = plan(&l, Way::Both, &local, &remote);
+        assert_eq!(got.upload, names(&["kept.mp3", "mine.wav"]));
+        assert_eq!(got.delete_here, names(&["gone.mov"]));
+        let size = DriveSize::of(&remote);
+        assert_eq!((size.files, size.media), (1, 3));
+        assert!(!is_media("mp4") && !is_media("notes.mp4.txt") && !is_media("module.mts"));
+    }
+
+    /// With rclone itself, on a folder standing for Drive.
+    #[test]
+    fn the_first_copy_leaves_the_media() {
+        let base = std::env::temp_dir().join(format!("odesk-media-{}", std::process::id()));
+        let (drive, here) = (base.join("drive"), base.join("here"));
+        fs::create_dir_all(drive.join("sub")).unwrap();
+        fs::create_dir_all(&here).unwrap();
+        for f in ["a.pdf", "b.mp4", "sub/C.MOV", "sub/d.txt"] {
+            fs::write(drive.join(f), f).unwrap();
+        }
+        let mut args = vec![
+            "copy".into(),
+            drive.display().to_string(),
+            here.display().to_string(),
+        ];
+        args.extend(exclude_args());
+        args.extend(media_exclude_args());
+        let copied = run_rclone(&args);
+        let there = |f: &str| here.join(f).exists();
+        let ok = there("a.pdf") && there("sub/d.txt") && !there("b.mp4") && !there("sub/C.MOV");
+        let _ = fs::remove_dir_all(&base);
+        // Not every machine that runs the tests has rclone.
+        if copied.is_ok() {
+            assert!(ok);
+        }
     }
 
     fn md5s(list: &[(&str, &str)]) -> Files {

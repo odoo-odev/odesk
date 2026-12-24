@@ -10919,6 +10919,7 @@ function showDriveDue() {
 }
 function showDriveState() {
   showDriveDue();
+  renderDriveHeld();
   if (filesp.syncing) return;
   const p = drivePending(filesp.dir);
   const meta = $("#filesDriveMeta");
@@ -11670,12 +11671,12 @@ async function linkDrive(folderInput, name) {
       accepted,
     });
   const res = await link(false);
-  if (res.done) return res.done;
+  if (res.done) return { ...res.done, media: res.size.media };
   const what = { n: res.size.files.toLocaleString(getLang()), size: sizeText(res.size.bytes) };
   const yes = await confirmAction(T("drive.large_text", what), T("drive.large_ok"));
   if (!yes) return null;
   setWizDriveStatus(T("drive.large_busy", what), { busy: true });
-  return (await link(true)).done;
+  return { ...(await link(true)).done, media: res.size.media };
 }
 async function syncDriveFolder(folderInput, name = null) {
   const d = wiz.draft;
@@ -11693,7 +11694,8 @@ async function syncDriveFolder(folderInput, name = null) {
     if (wiz.panel === "folder") wiz.panel = "";
     renderWizard();
     renderTabs();
-    toast(T("drive.synced", { name: res.link.name }));
+    const media = res.media ? ` ${tn("drive.held_left", res.media)}` : "";
+    toast(T("drive.synced", { name: res.link.name }) + media);
   } catch (e) {
     setWizDriveStatus(String(e), { isErr: true });
   } finally {
@@ -11816,6 +11818,48 @@ function showDriveLink(link) {
     filesp.clashes = clashes;
     renderFilesTree();
   }
+}
+/** The videos and recordings that are only on Drive, each with a button to get it. */
+function renderDriveHeld() {
+  const held = (filesp.link && drivePending(filesp.dir)?.held) || [];
+  const box = $("#filesDriveHeld");
+  box.hidden = !held.length;
+  const sig = JSON.stringify([filesp.dir, held, filesp.fetching, filesp.syncing, getLang()]);
+  if (sig === filesp.heldSig) return;
+  filesp.heldSig = sig;
+  $("#filesDriveHeldSum").textContent = tn("drive.held", held.length);
+  $("#filesDriveHeldList").replaceChildren(
+    ...held.map((f) => {
+      const li = el("li", "drive-item");
+      const name = el("span", "file-name", f.path);
+      name.title = f.path;
+      const mine = filesp.fetching === f.path;
+      const get = el("button", "btn xs", T(mine ? "drive.held_busy" : "drive.held_get"));
+      get.type = "button";
+      get.disabled = !!filesp.syncing;
+      get.setAttribute("aria-label", `${T("drive.held_get")}: ${f.path}`);
+      get.onclick = () => fetchDriveFile(f.path);
+      li.append(name, el("span", "hint", f.size ? sizeText(f.size) : ""), get);
+      return li;
+    }),
+  );
+}
+/** Get one of them. No sync meanwhile: it would send the half of the file already here. */
+async function fetchDriveFile(path) {
+  if (!filesp.dir || filesp.syncing) return;
+  const dir = filesp.dir;
+  Object.assign(filesp, { syncing: true, fetching: path });
+  renderDriveHeld();
+  try {
+    await invoke("gdrive_fetch", { dir, path });
+    toast(T("drive.held_done", { name: baseName(path) }));
+  } catch (e) {
+    toast(String(e), true);
+  }
+  Object.assign(filesp, { syncing: false, fetching: "" });
+  await loadFileMarks(dir, true, false);
+  showDriveState();
+  refreshFilesPanel();
 }
 function driveMeta(link) {
   if (!link) return "";

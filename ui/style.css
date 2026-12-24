@@ -7115,6 +7115,26 @@ p.hint.dirs-warn {
   gap: 4px;
   flex: none;
 }
+.files-drive-held {
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 11.5px;
+}
+.files-drive-held summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.files-drive-held .hint {
+  margin: 6px 0;
+}
+.files-drive-held .drive-list {
+  max-height: 180px;
+  overflow-y: auto;
+}
+.files-drive-held .file-name {
+  flex: 1;
+  min-width: 0;
+}
 .wiz-drive-panel {
   display: flex;
   flex-direction: column;

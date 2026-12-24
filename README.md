@@ -242,6 +242,9 @@ So that you don't forget to sync, the panel's Google Drive bar says what is wait
 the linked Drive folder when the conversation opens, then every 5 minutes, and with **Refresh**; nothing is sent or
 fetched unless you ask.
 
+**Videos and recordings** stay on Google Drive: they are heavy and the AI cannot read them. The Files panel lists them
+under the Google Drive bar, each with **Get it**. Deleting one here only makes room on this computer, it stays on Drive.
+
 The sync never gets stuck and overwrites nobody's work, even with several people on the same shared Drive:
 
 - what changed only on Drive is fetched, what changed only on your side is sent;

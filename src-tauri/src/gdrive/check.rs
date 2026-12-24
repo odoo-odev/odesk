@@ -16,6 +16,14 @@ use std::time::Instant;
 /// Entries looked at for the files never sent: enough for any folder small enough to sync.
 const MAX_WALK: usize = 5000;
 
+/// A video or a recording that is only on Drive.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Held {
+    path: String,
+    /// 0 while Drive was not looked at.
+    size: u64,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Pending {
@@ -24,6 +32,7 @@ pub struct Pending {
     /// Files it would bring from Drive, or remove here.
     to_get: usize,
     clashes: usize,
+    held: Vec<Held>,
     /// When Drive itself was last looked at (seconds), `None` when it was not since the start.
     checked: Option<u64>,
     /// Why Drive could not be looked at just now.
@@ -149,6 +158,14 @@ fn describe(link: &DriveLink, plan: &Plan, local: &Files, remote: &Files) -> (Ma
         to_send: plan.upload.len() + plan.delete_there.len(),
         to_get: plan.download.len() + plan.delete_here.len(),
         clashes: clashes.len(),
+        held: plan
+            .held
+            .iter()
+            .map(|p| Held {
+                path: p.clone(),
+                size: remote.get(p).map_or(0, |e| e.size),
+            })
+            .collect(),
         ..Pending::default()
     };
     (marks, pending)
@@ -312,6 +329,19 @@ mod tests {
         assert_eq!((pending.to_send, pending.to_get), (2, 0));
         assert!(!pending.up_to_date());
         assert!(!Pending::default().up_to_date(), "Drive was not looked at");
+    }
+
+    #[test]
+    fn a_video_left_on_drive_is_listed_but_waits_for_nothing() {
+        let link = link(&[("a", "1")]);
+        let (marks, pending) = check(
+            &link,
+            &files(&[("a", "1")]),
+            &files(&[("a", "1"), ("demo.mp4", "2")]),
+        );
+        assert!(marks.is_empty());
+        assert_eq!(pending.held[0].path, "demo.mp4");
+        assert_eq!(pending.to_get, 0);
     }
 
     #[test]

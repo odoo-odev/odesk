@@ -817,6 +817,16 @@ const I18N = {
     "size.mb": "{n} MB",
     "size.gb": "{n} GB",
     "size.tb": "{n} TB",
+    "drive.held_one": "1 video or recording left on Google Drive",
+    "drive.held_other": "{n} videos and recordings left on Google Drive",
+    "drive.held_hint":
+      "Videos and recordings are heavy and the AI cannot read them: they stay on Google Drive until you get them.",
+    "drive.held_get": "Get it",
+    "drive.held_busy": "Getting it…",
+    "drive.held_done": "“{name}” is now in the folder.",
+    "drive.held_left_one": "1 video or recording stays on Google Drive: get it from the Files panel if you need it.",
+    "drive.held_left_other":
+      "{n} videos and recordings stay on Google Drive: get them from the Files panel if you need them.",
     "drive.sync": "⇄ Sync",
     "drive.open_web": "Open in Google Drive",
     "clash.title": "Changed on both sides",
@@ -2857,6 +2867,17 @@ const I18N = {
     "size.mb": "{n} Mo",
     "size.gb": "{n} Go",
     "size.tb": "{n} To",
+    "drive.held_one": "1 vidéo ou enregistrement laissé sur Google Drive",
+    "drive.held_other": "{n} vidéos et enregistrements laissés sur Google Drive",
+    "drive.held_hint":
+      "Les vidéos et enregistrements sont lourds et l'IA ne peut pas les lire : ils restent sur Google Drive tant que vous ne les récupérez pas.",
+    "drive.held_get": "Récupérer",
+    "drive.held_busy": "Récupération…",
+    "drive.held_done": "« {name} » est maintenant dans le dossier.",
+    "drive.held_left_one":
+      "1 vidéo ou enregistrement reste sur Google Drive : récupérez-le depuis le panneau Fichiers si besoin.",
+    "drive.held_left_other":
+      "{n} vidéos et enregistrements restent sur Google Drive : récupérez-les depuis le panneau Fichiers si besoin.",
     "drive.sync": "⇄ Synchro",
     "drive.open_web": "Ouvrir dans Google Drive",
     "clash.title": "Modifié des deux côtés",
