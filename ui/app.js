@@ -11644,23 +11644,50 @@ function renderDriveBrowser() {
     }),
   );
 }
-async function syncDriveFolder(folderInput, name = null) {
-  const d = wiz.draft;
-  if (!d || gdrive.busy) return;
-  const remote = activeDriveRemote();
-  if (!remote || !folderInput) return setWizDriveStatus(T("drive.need_fields"), { isErr: true });
-  setDriveBusy(true);
-  setWizDriveStatus(name ? T("drive.syncing_name", { name }) : T("drive.syncing"), { busy: true });
-  try {
-    const res = await invoke("gdrive_link_workspace", {
+/** A size for people: "850 KB", "1.2 GB". */
+function sizeText(bytes) {
+  const units = ["KB", "MB", "GB", "TB"];
+  let n = bytes / 1024;
+  let u = 0;
+  while (n >= 1000 && u < units.length - 1) {
+    n /= 1024;
+    u++;
+  }
+  const digits = u > 1 && n < 10 ? 1 : 0;
+  const text = n.toLocaleString(getLang(), { maximumFractionDigits: digits });
+  return T(`size.${units[u].toLowerCase()}`, { n: n > 0 && n < 1 && !digits ? 1 : text });
+}
+/** Link the Drive folder `folderInput` to a new folder here: its path and link, or null when it is
+ * large and the user would rather not. */
+async function linkDrive(folderInput, name) {
+  const link = (accepted) =>
+    invoke("gdrive_link_workspace", {
       projectsDir: state.prefs.projectsDir || null,
-      remote,
+      remote: activeDriveRemote(),
       folderInput,
       name: name || null,
       label: T("drive.copy_label"),
+      accepted,
     });
-    d.driveOpen = false;
+  const res = await link(false);
+  if (res.done) return res.done;
+  const what = { n: res.size.files.toLocaleString(getLang()), size: sizeText(res.size.bytes) };
+  const yes = await confirmAction(T("drive.large_text", what), T("drive.large_ok"));
+  if (!yes) return null;
+  setWizDriveStatus(T("drive.large_busy", what), { busy: true });
+  return (await link(true)).done;
+}
+async function syncDriveFolder(folderInput, name = null) {
+  const d = wiz.draft;
+  if (!d || gdrive.busy) return;
+  if (!activeDriveRemote() || !folderInput) return setWizDriveStatus(T("drive.need_fields"), { isErr: true });
+  setDriveBusy(true);
+  setWizDriveStatus(name ? T("drive.syncing_name", { name }) : T("drive.syncing"), { busy: true });
+  try {
+    const res = await linkDrive(folderInput, name);
     setWizDriveStatus("");
+    if (!res) return;
+    d.driveOpen = false;
     setWizCwd(d, res.path);
     wiz.dirty = true;
     if (wiz.panel === "folder") wiz.panel = "";
@@ -14054,20 +14081,14 @@ async function startFolder(draft) {
   if (draft.driveOpen && isDriveUrlInput(folderInput)) return linkDriveFolder(draft, folderInput);
   return ensureConvCwd("");
 }
-/** Sync the Google Drive folder at `folderInput`: where it is on this computer, "" when it failed. */
+/** Sync the Google Drive folder at `folderInput`: where it is on this computer, "" when it failed or was declined. */
 async function linkDriveFolder(draft, folderInput) {
-  const remote = activeDriveRemote();
   setWizDriveStatus(T("drive.syncing"), { busy: true });
   try {
-    const res = await invoke("gdrive_link_workspace", {
-      projectsDir: state.prefs.projectsDir || null,
-      remote,
-      folderInput,
-      name: null,
-      label: T("drive.copy_label"),
-    });
-    draft.driveOpen = false;
+    const res = await linkDrive(folderInput, null);
     setWizDriveStatus("");
+    if (!res) return "";
+    draft.driveOpen = false;
     return res.path;
   } catch (e) {
     setWizDriveStatus(String(e), { isErr: true });

@@ -42,8 +42,9 @@ const SYNC_EXCLUDES: &[&str] = &[
     "*.pfx",
     "*credentials*.json",
 ];
-const MAX_SYNC_FILES: u64 = 200;
-const MAX_SYNC_BYTES: u64 = 250 * 1024 * 1024;
+/// Past either, the user is asked first: nobody knows how much is a lot for their project.
+const MANY_FILES: u64 = 200;
+const MANY_BYTES: u64 = 250 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -82,6 +83,8 @@ struct Entry {
     md5: Option<String>,
     stamp: String,
     mtime: i64,
+    /// 0 for a Google Doc, which has none until it is exported.
+    size: u64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -103,6 +106,36 @@ pub struct DriveFolder {
 pub struct DriveLinkResult {
     pub path: String,
     pub link: DriveLink,
+}
+
+/// What a Drive folder holds.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DriveSize {
+    files: u64,
+    bytes: u64,
+}
+
+impl DriveSize {
+    fn of(files: &Files) -> Self {
+        DriveSize {
+            files: files.len() as u64,
+            bytes: files.values().map(|e| e.size).sum(),
+        }
+    }
+
+    fn is_a_lot(&self) -> bool {
+        self.files > MANY_FILES || self.bytes > MANY_BYTES
+    }
+}
+
+/// The answer to a link: made (`done`), or not yet because the folder is large and the user has
+/// not agreed to it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DriveLinkAnswer {
+    done: Option<DriveLinkResult>,
+    size: DriveSize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -291,7 +324,13 @@ fn parse_entries(raw: &str) -> Result<BTreeMap<String, Entry>, String> {
         let mtime = chrono::DateTime::parse_from_rfc3339(modtime)
             .map(|d| d.timestamp())
             .unwrap_or(0);
-        out.insert(path.to_string(), Entry { md5, stamp, mtime });
+        let entry = Entry {
+            md5,
+            stamp,
+            mtime,
+            size: it["Size"].as_u64().unwrap_or(0),
+        };
+        out.insert(path.to_string(), entry);
     }
     Ok(out)
 }
@@ -631,39 +670,6 @@ pub async fn gdrive_list_folders(
     .map_err(|e| e.to_string())?
 }
 
-#[derive(Deserialize)]
-struct RcloneSize {
-    #[serde(default)]
-    count: u64,
-    #[serde(default)]
-    bytes: u64,
-}
-
-fn check_drive_folder_size(remote: &str, folder_id: &str) -> Result<(), String> {
-    let mut args = vec![
-        "size".into(),
-        "--json".into(),
-        format!("{remote}:"),
-        "--drive-root-folder-id".into(),
-        folder_id.into(),
-    ];
-    args.extend(exclude_args());
-    let Ok(raw) = run_rclone(&args) else {
-        return Ok(());
-    };
-    let Ok(sz) = serde_json::from_str::<RcloneSize>(&raw) else {
-        return Ok(());
-    };
-    if sz.count > MAX_SYNC_FILES || sz.bytes > MAX_SYNC_BYTES {
-        let mb = sz.bytes / (1024 * 1024);
-        return Err(format!(
-            "This folder is too large ({} files, {} MB). Pick a more specific project sub-folder instead.",
-            sz.count, mb
-        ));
-    }
-    Ok(())
-}
-
 fn is_empty_dir(path: &str) -> bool {
     fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_none())
 }
@@ -694,11 +700,13 @@ fn workspace_for(
     Err(format!("Too many folders are already named “{name}”."))
 }
 
-/// Bring the Drive folder of `link` in a folder of its own, and keep the link. One already here is
+/// Bring the Drive folder of `link`, holding `remote` when it was listed `at`, in a folder of its own, and keep the link. One already here is
 /// only brought up to date: what was changed in it stays.
 fn link_now(
     projects_dir: Option<String>,
     mut link: DriveLink,
+    at: Instant,
+    remote: &Files,
     label: &str,
 ) -> Result<DriveLinkResult, String> {
     let mut links = load_links();
@@ -714,15 +722,18 @@ fn link_now(
     args.extend(drive_args(&link));
     args.extend(exclude_args());
     run_rclone(&args)?;
-    if let Ok((local, remote)) = listings(&link, &path) {
-        record_state(&mut link, &local, &remote, &BTreeSet::new());
-    }
+    let mut local = list_entries(&path, &[])?;
+    local.retain(|p, _| safe_rel(p));
+    // As listed before the copy: what changed on Drive meanwhile comes with the next sync.
+    record_state(&mut link, &local, remote, &BTreeSet::new());
+    check::remember(&path, &link, at, remote);
     let mut links = load_links();
     links.insert(path.clone(), link.clone());
     save_links(&links)?;
     Ok(DriveLinkResult { path, link })
 }
 
+/// Link a Drive folder to a local one. A large folder is only brought here once `accepted`.
 #[tauri::command]
 pub async fn gdrive_link_workspace(
     projects_dir: Option<String>,
@@ -730,7 +741,8 @@ pub async fn gdrive_link_workspace(
     folder_input: String,
     name: Option<String>,
     label: Option<String>,
-) -> Result<DriveLinkResult, String> {
+    accepted: bool,
+) -> Result<DriveLinkAnswer, String> {
     let folder_id = extract_folder_id(&folder_input)
         .ok_or("Enter a valid Google Drive folder URL or folder ID.")?;
     if is_drive_root(&folder_id) {
@@ -744,7 +756,6 @@ pub async fn gdrive_link_workspace(
         .unwrap_or_else(|| format!("drive-{}", &folder_id[..folder_id.len().min(8)]));
     let remote = checked_remote(&remote)?;
     tauri::async_runtime::spawn_blocking(move || {
-        check_drive_folder_size(&remote, &folder_id)?;
         let link = DriveLink {
             url: format!("https://drive.google.com/drive/folders/{folder_id}"),
             remote,
@@ -755,7 +766,20 @@ pub async fn gdrive_link_workspace(
             local_state: None,
             conflicts: BTreeMap::new(),
         };
-        link_now(projects_dir, link, &copy_label(label))
+        let at = Instant::now();
+        let files = remote_files(&link)?;
+        let size = DriveSize::of(&files);
+        let done = match size.is_a_lot() && !accepted {
+            true => None,
+            false => Some(link_now(
+                projects_dir,
+                link,
+                at,
+                &files,
+                &copy_label(label),
+            )?),
+        };
+        Ok(DriveLinkAnswer { done, size })
     })
     .await
     .map_err(|e| e.to_string())?
@@ -802,9 +826,13 @@ fn listings(link: &DriveLink, dir: &str) -> Result<(Files, Files), String> {
     let copies: BTreeSet<&str> = link.conflicts.values().map(|c| c.copy.as_str()).collect();
     let mut local = list_entries(dir, &[])?;
     local.retain(|p, _| safe_rel(p) && !copies.contains(p.as_str()));
+    Ok((local, remote_files(link)?))
+}
+
+fn remote_files(link: &DriveLink) -> Result<Files, String> {
     let mut remote = list_entries(&format!("{}:", link.remote), &drive_args(link))?;
     remote.retain(|p, _| safe_rel(p));
-    Ok((local, remote))
+    Ok(remote)
 }
 
 /// The conflict on `path` ends with the local file as the one to keep: it counts as changed
@@ -1153,6 +1181,7 @@ mod tests {
             md5: md5.map(str::to_string),
             stamp: md5.map_or_else(|| format!("-1@{mtime}"), str::to_string),
             mtime,
+            size: 0,
         }
     }
 
@@ -1200,6 +1229,24 @@ mod tests {
         links.clear(); // no longer linked, but still holding files
         assert!(place("client-c", &mut links).ends_with("Documents 3"));
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_large_folder_is_asked_about() {
+        let sized = |n: usize, size: u64| -> Files {
+            (0..n)
+                .map(|i| {
+                    let e = Entry {
+                        size,
+                        ..entry(Some("x"), 0)
+                    };
+                    (format!("{i}.pdf"), e)
+                })
+                .collect()
+        };
+        assert!(!DriveSize::of(&sized(200, 1024)).is_a_lot());
+        assert!(DriveSize::of(&sized(201, 0)).is_a_lot());
+        assert!(DriveSize::of(&sized(2, 200 * 1024 * 1024)).is_a_lot());
     }
 
     fn md5s(list: &[(&str, &str)]) -> Files {
@@ -1418,7 +1465,9 @@ mod tests {
         let raw = r#"[{"Path":"a.txt","Size":2,"ModTime":"1970-01-01T00:01:40Z","Hashes":{"md5":"ab"}},
                       {"Path":"Doc","Size":-1,"ModTime":"1970-01-01T00:02:30Z"}]"#;
         let got = parse_entries(raw).unwrap();
-        assert_eq!(got["a.txt"], entry(Some("ab"), 100));
+        assert_eq!((got["a.txt"].size, got["Doc"].size), (2, 0));
+        assert_eq!(got["a.txt"].md5.as_deref(), Some("ab"));
+        assert_eq!(got["a.txt"].mtime, 100);
         assert_eq!(got["Doc"].md5, None);
         assert_eq!(got["Doc"].stamp, "-1@1970-01-01T00:02:30Z");
         assert_eq!(got["Doc"].mtime, 150);

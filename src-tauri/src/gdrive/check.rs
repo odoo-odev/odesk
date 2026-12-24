@@ -2,7 +2,7 @@
 //! the user of it, and marks the files. The plan is the Sync's own, so both always agree.
 
 use super::{
-    drive_args, link_of, list_entries, plan, release_dropped_copies, run_rclone, safe_rel,
+    link_of, list_entries, plan, release_dropped_copies, remote_files, run_rclone, safe_rel,
     DriveLink, Entry, Files, Plan, Way, SYNC_EXCLUDES,
 };
 use crate::marks::{raise, Mark, Marks};
@@ -88,8 +88,7 @@ pub(super) fn remember(dir: &str, link: &DriveLink, at: Instant, files: &Files) 
 fn look_online(dir: &str, link: &DriveLink) -> Result<(), String> {
     super::checked_remote(&link.remote)?;
     let at = Instant::now();
-    let mut files = list_entries(&format!("{}:", link.remote), &drive_args(link))?;
-    files.retain(|p, _| safe_rel(p));
+    let files = remote_files(link)?;
     remember(dir, link, at, &files);
     Ok(())
 }
@@ -122,6 +121,7 @@ fn as_last_synced(link: &DriveLink) -> Files {
         md5: (!stamp.contains('@')).then(|| stamp.clone()),
         stamp: stamp.clone(),
         mtime: 0,
+        size: 0,
     };
     let state = link.remote_state.iter();
     state.map(|(p, s)| (p.clone(), entry(s))).collect()
@@ -239,6 +239,7 @@ mod tests {
             md5: Some(md5.into()),
             stamp: md5.into(),
             mtime: 0,
+            size: 0,
         };
         list.iter()
             .map(|(p, md5)| (p.to_string(), entry(md5)))
