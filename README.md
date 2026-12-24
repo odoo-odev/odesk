@@ -116,7 +116,8 @@ connaît `--structured`.
 - Un message envoyé pendant que l'assistant travaille attend en file au-dessus de la zone : envoyé ensuite tout seul,
   ou tout de suite avec **Envoyer maintenant**.
 - Une question à choix multiples de l'assistant devient une carte où cliquer ses choix (ou écrire dans « Autre… »),
-  envoyés en un clic.
+  envoyés en un clic. S'il y en a plusieurs, **Suivant** mène à la prochaine question sans réponse ; l'envoi n'est proposé
+  qu'une fois toutes répondues.
 
 **Autorisations** : les demandes de l'assistant (une commande, un fichier, un site hors de la liste de l'espace)
 attendent sur une ligne en haut du champ de saisie, avec Autoriser / Refuser, plus Toujours autoriser / Toujours

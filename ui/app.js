@@ -6286,6 +6286,13 @@ function chatQuestionAnswer(q, st, raw) {
   if (st.other.trim()) vals.push(st.other.trim());
   return vals.join(", ");
 }
+/** The question the main button leads to: the next one with no answer, back to the first ones if
+ * they were passed over; -1 when only `active` is left, or none: the answers can then be sent. */
+function chatQuestionNext(states, active) {
+  const open = (st, i) => i !== active && !chatQuestionAnswered(st);
+  const after = states.findIndex((st, i) => i > active && open(st, i));
+  return after >= 0 ? after : states.findIndex(open);
+}
 function chatQuestionOptEl(q, opt, oi, st, onPick) {
   const sel = st.picked.has(oi);
   const btn = el("button", sel ? "cv-q-opt sel" : "cv-q-opt");
@@ -6316,13 +6323,19 @@ function chatQuestionShow(c, questions, { onSubmit, onCancel } = {}) {
     const map = {};
     const list = [];
     questions.forEach((q, i) => {
-      if (!chatQuestionAnswered(states[i])) return;
       map[q.question] = chatQuestionAnswer(q, states[i], true);
       list.push({ index: i, question: q.question, answer: chatQuestionAnswer(q, states[i], false) });
     });
-    if (!list.length) return;
     chatQuestionClear(c);
     onSubmit?.({ map, list });
+  };
+  // "Next" until every question has its answer: sending from the first one would skip the others.
+  const advance = () => {
+    if (!chatQuestionAnswered(states[active])) return;
+    const next = chatQuestionNext(states, active);
+    if (next < 0) return submit();
+    active = next;
+    draw();
   };
   const applyRec = () => {
     questions.forEach((q, i) => {
@@ -6344,11 +6357,12 @@ function chatQuestionShow(c, questions, { onSubmit, onCancel } = {}) {
     card
       .querySelectorAll(".cv-q-tab")
       .forEach((tab, i) => tab.classList.toggle("done", chatQuestionAnswered(states[i])));
-    const done = states.filter(chatQuestionAnswered).length;
     const send = card.querySelector(".cv-q-send");
-    send.disabled = done === 0;
+    send.disabled = !chatQuestionAnswered(st);
     send.textContent =
-      questions.length > 1 ? T("chat.q_send_many", { done, total: questions.length }) : T("chat.q_send_one");
+      chatQuestionNext(states, active) >= 0
+        ? `${T("chat.q_next")} →`
+        : T(questions.length > 1 ? "chat.q_send_many" : "chat.q_send_one");
   };
   const draw = () => {
     const q = questions[active];
@@ -6423,10 +6437,7 @@ function chatQuestionShow(c, questions, { onSubmit, onCancel } = {}) {
     other.onkeydown = (e) => {
       if (e.key !== "Enter") return;
       e.preventDefault();
-      if (active < questions.length - 1) {
-        active++;
-        draw();
-      } else submit();
+      advance();
     };
     body.append(prompt, opts, other);
     const foot = el("div", "cv-q-foot");
@@ -6439,14 +6450,7 @@ function chatQuestionShow(c, questions, { onSubmit, onCancel } = {}) {
         active--;
         draw();
       };
-      const next = el("button", "cv-btn", `${T("chat.q_next")} →`);
-      next.type = "button";
-      next.disabled = active === questions.length - 1;
-      next.onclick = () => {
-        active++;
-        draw();
-      };
-      nav.append(prev, next);
+      nav.append(prev);
       foot.append(nav);
     }
     const actions = el("div", "cv-q-actions");
@@ -6455,7 +6459,7 @@ function chatQuestionShow(c, questions, { onSubmit, onCancel } = {}) {
     dismiss.onclick = cancel;
     const send = el("button", "cv-btn primary cv-q-send", "");
     send.type = "button";
-    send.onclick = submit;
+    send.onclick = advance;
     actions.append(dismiss, send);
     foot.append(actions);
     card.append(body, foot);
