@@ -1062,6 +1062,10 @@ const I18N = {
     "chat.thought": "Thought",
     "chat.seconds": "{s} s",
     "chat.paste_none": "Nothing was pasted: the copied file could not be read. Add it with the 📎 button instead.",
+    "chat.paste_empty":
+      "Nothing to paste: no text or picture could be read from what you copied. A picture can be added with the 📎 button.",
+    "chat.paste_link":
+      "Only a link to the picture was copied. In your browser, right-click the picture, choose “Copy image”, then paste again.",
     "chat.paste_failed": "{file} could not be added: {error}",
     "chatset.thinking": "The model's thinking",
     "chatset.thinking_sub": "A summary of what it thought before answering, when it gives one.",
@@ -2923,6 +2927,10 @@ const I18N = {
     "chat.thought": "Réflexion",
     "chat.seconds": "{s} s",
     "chat.paste_none": "Rien n'a été collé : le fichier copié n'a pas pu être lu. Ajoutez-le plutôt avec le bouton 📎.",
+    "chat.paste_empty":
+      "Rien à coller : aucun texte ni aucune image n'a pu être lu dans ce que vous avez copié. Une image peut être ajoutée avec le bouton 📎.",
+    "chat.paste_link":
+      "Seul un lien vers l'image a été copié. Dans votre navigateur, faites un clic droit sur l'image, choisissez « Copier l'image », puis collez à nouveau.",
     "chat.paste_failed": "{file} n'a pas pu être ajouté : {error}",
     "chatset.thinking": "La réflexion du modèle",
     "chatset.thinking_sub": "Un résumé de ce qu'il a pensé avant de répondre, quand il en donne un.",

@@ -4895,6 +4895,7 @@ function chatComposer(c) {
     chatQueueSyncBtn(c);
   };
   input.addEventListener("paste", (e) => chatPaste(c, e));
+  input.addEventListener("keydown", (e) => chatPasteKey(c, e));
   input.onkeydown = (e) => {
     if (chatSlashKey(c, e)) return;
     if (e.key === "Escape" && c.infoPop && !c.infoPop.hidden) {
@@ -5647,6 +5648,7 @@ const CHAT_IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 const CHAT_IMAGE_MAX = 5 * 1024 * 1024;
 /** Pasted images join the message, shown as thumbnails above the text; text pastes as usual. */
 function chatPaste(c, e, elsewhere = false) {
+  clearTimeout(c.pasteWait);
   const data = e.clipboardData;
   const images = [...(data?.files || [])].filter((f) => f.type.startsWith("image/"));
   const paths = images.length ? [] : pastedPaths(data);
@@ -5661,15 +5663,40 @@ function chatPaste(c, e, elsewhere = false) {
     return invoke("pasted_files").then((found) => {
       if (found.length) return chatPasteFiles(c, found, text);
       if (text) return chatType(c, text);
-      toast(T("chat.paste_none"), true);
+      return chatPasteUnseen(c, data.getData("text/html"), "chat.paste_none");
     });
+  }
+  const html = data?.getData("text/html") || "";
+  if (!images.length && !paths.length && (!text || (!text.trim() && /<img\b/i.test(html)))) {
+    e.preventDefault();
+    c.input.focus();
+    return chatPasteUnseen(c, html);
   }
   if (!images.length && !paths.length && !elsewhere) return; // plain text: the box takes it
   e.preventDefault();
   c.input.focus();
-  if (images.length) for (const f of images) chatAddImage(c, f);
+  if (images.length) for (const f of images) chatAddImage(c, f, () => chatPasteUnseen(c, ""));
   else if (paths.length) chatPasteFiles(c, paths, data.getData("text/plain"));
   else chatType(c, data?.getData("text/plain") || "");
+}
+/** A paste the webview shows nothing of: WebKitGTK may hide a copied picture (seen on X11, Ubuntu
+ * 24.04), which Odesk then reads itself. A selection copied from a web page holds its pictures
+ * embedded, or only their links: never fetched, the user is told how to copy the picture. */
+async function chatPasteUnseen(c, html, none = "chat.paste_empty") {
+  const srcs = [...new DOMParser().parseFromString(html || "", "text/html").images].map((i) => i.src);
+  const embedded = srcs.filter((s) => CHAT_IMAGE_TYPES.some((t) => s.startsWith(`data:${t};base64,`)));
+  const found = embedded.length ? embedded : [await invoke("clip_image").catch(() => null)].filter(Boolean);
+  for (const url of found) {
+    if ((url.length - url.indexOf(",")) * 0.75 > CHAT_IMAGE_MAX) toast(T("chat.image_big"), true);
+    else chatImageUrl(c, url);
+  }
+  if (!found.length) toast(T(srcs.length ? "chat.paste_link" : none), true);
+}
+/** Ctrl+V the webview answers with no paste event at all: read as a paste it shows nothing of. */
+function chatPasteKey(c, e) {
+  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.repeat || e.key.toLowerCase() !== "v") return;
+  clearTimeout(c.pasteWait);
+  c.pasteWait = setTimeout(() => chatPasteUnseen(c, ""), 500); // stopped by chatPaste
 }
 function chatType(c, text) {
   if (!text) return;
@@ -5716,13 +5743,15 @@ function chatAttach(c, names) {
   chatThumbs(c);
   c.input.focus();
 }
-function chatAddImage(c, file) {
+function chatAddImage(c, file, unread = () => toast(T("chat.paste_empty"), true)) {
+  if (!file.size) return unread(); // announced by the webview, but handed over empty
   if (!CHAT_IMAGE_TYPES.includes(file.type)) return toast(T("chat.image_type"), true);
   if (file.size > CHAT_IMAGE_MAX) return toast(T("chat.image_big"), true);
   const reader = new FileReader();
   reader.onload = () => {
     chatImageUrl(c, String(reader.result));
   };
+  reader.onerror = () => unread();
   reader.readAsDataURL(file);
 }
 /** A picture (`data:` URL) joins the next message. */

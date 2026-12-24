@@ -332,6 +332,7 @@ pub fn run() {
             system::pasted_files,
             system::clip_image_file,
             clip::clip_folder,
+            clip::clip_image,
             clip::clip_stage,
             task_copy::task_copy,
             git::conversation_worktrees,

@@ -100,7 +100,8 @@ odev's sandbox (`odev ai --structured`). The switch is only offered with an odev
 - An image pasted, dropped or added with the paperclip goes in the message, without creating a file (PNG, JPEG, GIF or
   WebP, 5 MB at most). Any other file is referred to where it is, without a copy, and waits as a chip until you send. If
   it is outside the folders open to the conversation, the AI cannot see it: Odesk then offers to copy it into the
-  conversation's folder.
+  conversation's folder. When nothing can be pasted, Odesk says why: a selection copied from a web page may hold only a
+  link to its picture (use the browser's "Copy image").
 - `@` suggests the conversation's files and folders as you type (↑ ↓ then Enter or Tab; choosing a folder shows its
   contents). In a sent message, a click on a mentioned file opens it.
 - `/` opens the command menu: Odesk's own (`/usage` as a card above the box), and the commands and skills announced by
