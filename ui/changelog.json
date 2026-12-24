@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.54.0",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "On Linux, minimize and maximize buttons can be added next to the ✕ at the top right: Settings → Interface → “Minimize and maximize buttons”",
+        "fr": "Sous Linux, des boutons réduire et agrandir peuvent être ajoutés à côté du ✕ en haut à droite : Réglages → Interface → « Boutons réduire et agrandir »"
+      }
+    ]
+  },
+  {
     "version": "0.53.4",
     "date": "2026-12-24",
     "items": [
