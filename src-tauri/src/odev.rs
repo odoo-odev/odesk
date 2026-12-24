@@ -7,6 +7,7 @@
 //! (see [`ai_command`]).
 
 use crate::git::read_git;
+use crate::pty::shell_quote;
 use crate::system::{run_fed, run_in, run_with, Out};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -97,11 +98,6 @@ const COMMIT_INPUT: &str = "The input holds the last commits, the list of the st
 
 /// Bytes of a diff given to the AI: the list of the files, before it, is always whole.
 const DIFF_MAX: usize = 150_000;
-
-/// `s` as one single-quoted shell word.
-pub(crate) fn shell_quote(s: &str) -> String {
-    format!("'{}'", s.replace('\'', r"'\''"))
-}
 
 pub(crate) fn commit_prompt_for(profile: Option<&crate::profiles::Profile>) -> &str {
     if let Some(custom) = profile.and_then(|p| p.commit_prompt.as_deref()) {

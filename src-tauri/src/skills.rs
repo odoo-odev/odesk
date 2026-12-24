@@ -6,7 +6,7 @@
 //! is never touched.
 
 use crate::config::{cfg_get, set_odev_cfg};
-use crate::git::{change_git, gh_cli, read_git, remote_git, settings_git};
+use crate::git::{change_git, gh_cli, read_git, remote_git, settings_git, valid_branch};
 use chrono::Local;
 use serde::Serialize;
 use std::fs;
@@ -346,15 +346,6 @@ pub fn set_skill_enabled(name: String, enabled: bool) -> Result<(), String> {
     set_odev_cfg("skills".into(), "disabled".into(), off.join(","))
 }
 
-fn valid_branch(name: &str) -> bool {
-    name.is_empty()
-        || (!name.starts_with('-')
-            && !name.contains("..")
-            && name
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/')))
-}
-
 /// Switch the clone of `repo` in place, so existing odev symlinks keep pointing to the same
 /// directory, then set the branch odev installs its skills from (see `save_branch`). Nothing is saved when the switch fails.
 #[tauri::command]
@@ -448,7 +439,8 @@ fn save_branch(repo: &str, branch: &str) -> Result<(), String> {
 
 fn set_skills_branch_sync(repo: String, branch: String) -> Result<String, String> {
     let clean = branch.trim().to_string();
-    if !valid_branch(&clean) {
+    // None: the default branch.
+    if !clean.is_empty() && !valid_branch(&clean) {
         return Err(format!("Invalid branch name: {clean}"));
     }
     if !is_source(&repo) {

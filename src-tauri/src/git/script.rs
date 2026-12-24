@@ -6,6 +6,7 @@
 //! run outside the jail without hooks, after its `pre-push` hook ran confined.
 
 use super::exec::{git, Opts};
+use super::pr::valid_branch;
 use super::{guard, jail, prepush, root_of};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -90,15 +91,6 @@ pub struct Pr {
     base_is_branch: String,
 }
 
-/// A branch name git and the shell take as it is.
-fn valid_branch(b: &str) -> bool {
-    !b.is_empty()
-        && b.chars()
-            .all(|c| c.is_ascii_alphanumeric() || "_./-".contains(c))
-        && !b.starts_with(['-', '/', '.'])
-        && !b.contains("..")
-}
-
 /// `gh pr create` for the current branch, pushed first when GitHub lacks its last commits (gh
 /// cannot push without asking), on GitHub under its upstream's name.
 fn pr_create(root: &Path, pr: &Pr) -> Result<String, String> {
@@ -181,14 +173,6 @@ mod tests {
         assert_eq!(rest, format!("Fix $HOME `x`\nbody\n{end}"));
         let chained = with_stdin("hook", " && git push", "line\n");
         assert!(chained.lines().next().unwrap().ends_with("' && git push"));
-    }
-
-    #[test]
-    fn branch_names_are_checked() {
-        assert!(valid_branch("17.0-fix_x/y"));
-        for bad in ["", "-x", "/x", ".x", "a..b", "a b", "a;b", "a$(b)"] {
-            assert!(!valid_branch(bad), "{bad}");
-        }
     }
 
     #[test]

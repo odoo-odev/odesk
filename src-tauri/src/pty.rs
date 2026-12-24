@@ -35,6 +35,7 @@ fn lock(state: &PtyState) -> MutexGuard<'_, HashMap<String, Pty>> {
     state.0.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// `arg` as one word of a shell line, quoted when it needs to be.
 pub(crate) fn shell_quote(arg: &str) -> String {
     if !arg.is_empty()
         && arg

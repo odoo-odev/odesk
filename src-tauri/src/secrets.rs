@@ -3,7 +3,7 @@
 //! keeps even less: the status, the count and the rule names.
 
 use crate::audit;
-use crate::odev::shell_quote;
+use crate::pty::shell_quote;
 use crate::system::{run_with, Out};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -293,7 +293,7 @@ mod tests {
         assert_eq!(
             build_commands(None, &dirs),
             one(
-                "nice -n 10 odev ai-scan --format json '/tmp/a' '/tmp/b' 2>/dev/null",
+                "nice -n 10 odev ai-scan --format json /tmp/a /tmp/b 2>/dev/null",
                 &dirs
             )
         );
@@ -301,18 +301,18 @@ mod tests {
             build_commands(Some("gitleaks detect --source {dir}"), &dirs),
             vec![
                 (
-                    "gitleaks detect --source '/tmp/a'".to_string(),
+                    "gitleaks detect --source /tmp/a".to_string(),
                     vec!["/tmp/a".to_string()]
                 ),
                 (
-                    "gitleaks detect --source '/tmp/b'".to_string(),
+                    "gitleaks detect --source /tmp/b".to_string(),
                     vec!["/tmp/b".to_string()]
                 ),
             ]
         );
         assert_eq!(
             build_commands(Some("odev ai-scan --format json {dirs}"), &dirs),
-            one("odev ai-scan --format json '/tmp/a' '/tmp/b'", &dirs)
+            one("odev ai-scan --format json /tmp/a /tmp/b", &dirs)
         );
         let raw = "[{\"RuleID\":\"generic-api-key\",\"File\":\"/tmp/a/x.js\",\"StartLine\":12}]";
         let r = parse(&out(1, raw), &dirs);

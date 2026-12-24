@@ -28,6 +28,7 @@ use crate::system::strip_ansi;
 use cleanup::CleanResult;
 use exec::{git, GitOut, Opts, COMMIT_TIMEOUT, NETWORK_TIMEOUT, WRITE_TIMEOUT};
 use porcelain::{GitFile, Parsed};
+pub(crate) use pr::valid_branch;
 use remote::GitRemote;
 use serde::Serialize;
 use std::collections::HashMap;

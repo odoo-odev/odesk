@@ -82,8 +82,8 @@ pub struct Commit {
     body: String,
 }
 
-/// A branch name safe to pass to git and gh: no option, no range, no odd character.
-pub(super) fn valid_branch(name: &str) -> bool {
+/// A branch name safe to pass to git, gh and a shell: no option, no range, no odd character.
+pub(crate) fn valid_branch(name: &str) -> bool {
     !name.is_empty()
         && !name.starts_with(['-', '/', '.'])
         && !name.contains("..")
@@ -602,6 +602,8 @@ mod tests {
         assert!(!valid_branch("-x"));
         assert!(!valid_branch("a..b"));
         assert!(!valid_branch("a b"));
-        assert!(!valid_branch(""));
+        for bad in ["", "/x", ".x", "a;b", "a$(b)"] {
+            assert!(!valid_branch(bad), "{bad}");
+        }
     }
 }
