@@ -149,6 +149,9 @@ const ICONS = {
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
   chevron: '<path d="M7 10l5 5 5-5"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  "win-min": '<path d="M5 12h14"/>',
+  "win-max": '<rect x="5" y="5" width="14" height="14" rx="1.5"/>',
+  "win-restore": '<rect x="4" y="9" width="11" height="11" rx="1.5"/><path d="M9 5h9a1.5 1.5 0 0 1 1.5 1.5V15"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
   refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
   branch:
@@ -318,6 +321,7 @@ const PREF_DEFAULTS = {
   chatView: false, // experimental: Claude conversations as a chat (chat.rs) instead of a terminal
   chatMode: "", // permission mode last chosen in a Claude chat, set again when the next one starts
   headIcons: true, // GNOME-style header: + and ▾ on the left, overview and ☰ menu on the right
+  winButtons: false, // minimize and maximize next to the ✕, when the header is the title bar (GNOME shows only ✕)
   sbHidden: [], // status bar items turned off from its right-click menu
   projectDirs: {}, // project folder -> other folders every conversation in it can open
   projectAgent: {}, // project folder -> the AI its new conversations start with
@@ -2404,7 +2408,7 @@ function setPref(key, value) {
   state.prefs[key] = value;
   savePrefs();
   if (key === "lang") return applyLang();
-  if (key === "headIcons" || key === "tabStyle" || key === "tabOverflow") applyHeadLayout();
+  if (["headIcons", "winButtons", "tabStyle", "tabOverflow"].includes(key)) applyHeadLayout();
   if (key === "sbHidden") applySbItems();
   if (key === "uiZoom") applyUiZoom();
   if (key === "listPrs") prCache.clear();
@@ -14347,6 +14351,10 @@ function applyHeadLayout() {
   document.body.classList.toggle("tab-chrome", state.prefs.tabStyle === "chrome");
   document.body.classList.toggle("tab-scroll", state.prefs.tabOverflow === "scroll");
   document.body.classList.toggle("csd", csd);
+  document.body.classList.toggle("win-buttons", !!state.prefs.winButtons);
+  // Only where Odesk draws the title bar: elsewhere the system's own already has its buttons.
+  $("#winButtonsField").hidden = !(on && csdOk());
+  syncMaxButton();
   syncConvBar();
   if (/Linux/.test(navigator.userAgent))
     try {
@@ -14358,6 +14366,29 @@ function applyHeadLayout() {
       document.body.classList.remove("csd");
     }
 }
+/** The maximize button turns into "restore" on a maximized window, however it got there. */
+async function syncMaxButton() {
+  if (!document.body.matches(".csd.win-buttons")) return;
+  const max = await window.__TAURI__.window
+    .getCurrentWindow()
+    .isMaximized()
+    .catch(() => false);
+  const btn = $("#winMax");
+  const key = max ? "head.win_restore" : "head.win_max";
+  if (btn.dataset.i18nTitle === key) return;
+  btn.dataset.i18nTitle = btn.dataset.i18nAria = key; // read again when the language changes
+  btn.title = T(key);
+  btn.setAttribute("aria-label", T(key));
+  btn.dataset.icon = max ? "win-restore" : "win-max"; // same for applyIcons
+  btn.replaceChildren(svgIcon(btn.dataset.icon));
+}
+let maxTimer;
+window.addEventListener("resize", () => {
+  clearTimeout(maxTimer);
+  maxTimer = setTimeout(syncMaxButton, 100);
+});
+$("#winMin").onclick = () => window.__TAURI__.window.getCurrentWindow().minimize();
+$("#winMax").onclick = () => window.__TAURI__.window.getCurrentWindow().toggleMaximize();
 $("#winClose").onclick = () => window.__TAURI__.window.getCurrentWindow().close();
 // Without the system title bar, GTK no longer resizes the window from its edges: do it here.
 $$(".win-resize [data-dir]").forEach(

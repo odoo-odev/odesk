@@ -389,6 +389,8 @@ version, macOS may ask whether Odesk may read what was copied in the browser: ac
   bar shows what the assistant still has in mind, updated after each answer (a click shows the details, like
   `/context`).
 - **The “⋯”** at the top right gathers what concerns the open conversation.
+- **Window buttons** (Linux): with “Icons in the header”, the top bar only has a ✕, as in GNOME; Settings → Interface →
+  “Minimize and maximize buttons” adds the other two.
 - **A single window**: launching Odesk when it is already open brings its window back instead of opening a second one.
 
 ### Setup, updates and settings

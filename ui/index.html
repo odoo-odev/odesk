@@ -352,7 +352,25 @@
             data-i18n-aria="head.conv_menu"
           ></button>
           <button
-            class="icon-btn csd-only win-close"
+            class="icon-btn csd-only win-btn win-size"
+            id="winMin"
+            data-icon="win-min"
+            title="Minimize the window"
+            aria-label="Minimize the window"
+            data-i18n-title="head.win_min"
+            data-i18n-aria="head.win_min"
+          ></button>
+          <button
+            class="icon-btn csd-only win-btn win-size"
+            id="winMax"
+            data-icon="win-max"
+            title="Maximize the window"
+            aria-label="Maximize the window"
+            data-i18n-title="head.win_max"
+            data-i18n-aria="head.win_max"
+          ></button>
+          <button
+            class="icon-btn csd-only win-btn"
             id="winClose"
             data-icon="close"
             title="Close the window"
@@ -1419,6 +1437,21 @@
                   data-pref-bool="headIcons"
                   aria-label="Icons in the header"
                   data-i18n-aria="ui.head_icons"
+                />
+              </div>
+              <div class="field" id="winButtonsField" hidden>
+                <div>
+                  <div class="f-lbl" data-i18n="ui.win_buttons">Minimize and maximize buttons</div>
+                  <div class="f-sub" data-i18n="ui.win_buttons_sub">
+                    Next to the ✕ at the top right, as in most apps. Without them, double-click the top bar to maximize.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  class="switch"
+                  data-pref-bool="winButtons"
+                  aria-label="Minimize and maximize buttons"
+                  data-i18n-aria="ui.win_buttons"
                 />
               </div>
               <div class="field">

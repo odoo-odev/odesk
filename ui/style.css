@@ -4940,22 +4940,25 @@ body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"]::after {
 body.csd .csd-only {
   display: inline-grid !important;
 }
+body:not(.win-buttons) .win-size {
+  display: none !important;
+}
 body.csd .chat-head {
   user-select: none;
   -webkit-user-select: none;
 }
-.win-close {
+.win-btn {
   border-radius: 50%;
   width: 24px;
   height: 24px;
   margin-left: 4px;
   background: var(--surface-2);
 }
-.win-close .i {
+.win-btn .i {
   width: 12px;
   height: 12px;
 }
-.win-close:hover {
+.win-btn:hover {
   background: var(--line);
 }
 
