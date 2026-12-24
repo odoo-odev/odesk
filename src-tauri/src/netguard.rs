@@ -22,7 +22,7 @@ use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 
@@ -37,6 +37,11 @@ fn asked() -> &'static Mutex<HashMap<(String, String), String>> {
 fn sessions() -> &'static Mutex<HashMap<String, UnixStream>> {
     static SESSIONS: OnceLock<Mutex<HashMap<String, UnixStream>>> = OnceLock::new();
     SESSIONS.get_or_init(Default::default)
+}
+
+/// Even after a panic while it was locked: the questions of the other sessions still need answers.
+fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
+    shared.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 fn runtime_root() -> PathBuf {
@@ -95,7 +100,7 @@ fn scan(app: &AppHandle) {
         let (Some(id), Some(approve)) = (info["id"].as_str(), info["approve"].as_str()) else {
             continue;
         };
-        if sessions().lock().unwrap().contains_key(id) {
+        if lock(sessions()).contains_key(id) {
             continue;
         }
         let Ok(stream) = UnixStream::connect(approve) else {
@@ -104,7 +109,7 @@ fn scan(app: &AppHandle) {
         let Ok(writer) = stream.try_clone() else {
             continue;
         };
-        sessions().lock().unwrap().insert(id.to_string(), writer);
+        lock(sessions()).insert(id.to_string(), writer);
         let (app, id, info) = (app.clone(), id.to_string(), info.clone());
         std::thread::spawn(move || follow(app, id, info, stream));
     }
@@ -131,7 +136,7 @@ fn follow(app: AppHandle, id: String, mut info: Value, stream: UnixStream) {
             },
         );
     }
-    sessions().lock().unwrap().remove(&id);
+    lock(sessions()).remove(&id);
     let _ = app.emit(
         "net-event",
         NetEvent {
@@ -149,11 +154,11 @@ fn journal(session: &str, info: &Value, message: &Value) {
     match message["type"].as_str() {
         Some("ask") => {
             if let Some(host) = message["host"].as_str() {
-                asked().lock().unwrap().insert(key, host.to_string());
+                lock(asked()).insert(key, host.to_string());
             }
         }
         Some("settled") => {
-            let host = asked().lock().unwrap().remove(&key);
+            let host = lock(asked()).remove(&key);
             audit::record(
                 "net.decision",
                 serde_json::json!({
@@ -169,7 +174,7 @@ fn journal(session: &str, info: &Value, message: &Value) {
 }
 
 fn send_json(session: &str, line: Value) -> Result<(), String> {
-    let mut all = sessions().lock().unwrap();
+    let mut all = lock(sessions());
     let stream = all
         .get_mut(session)
         .ok_or_else(|| "this run has ended".to_string())?;
