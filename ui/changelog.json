@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.54.0",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "Dictate your messages: click the microphone beside Send and speak. Your voice is turned into text on your computer and never sent anywhere",
+        "fr": "Dictez vos messages : cliquez sur le micro à côté d'Envoyer et parlez. Votre voix est transformée en texte sur votre ordinateur, jamais envoyée ailleurs"
+      },
+      {
+        "en": "The first time, Odesk offers to install what dictation needs. Language, accuracy and automatic sending are in Settings → Chat",
+        "fr": "La première fois, Odesk propose d'installer ce qu'il faut pour la dictée. Langue, précision et envoi automatique sont dans Réglages → Chat"
+      }
+    ]
+  },
+  {
     "version": "0.53.4",
     "date": "2026-12-24",
     "items": [
