@@ -79,7 +79,7 @@ describe("translations", () => {
   test("English and French have the same texts, with the same variables", async () => {
     const odd = await odesk.run(() => {
       // The back end's own labels are in English already: only their French is here.
-      const fromBackEnd = /^(check|cat|dbg\.sec|setup\.step)\./;
+      const fromBackEnd = /^(cat|dbg\.sec|setup\.step)\./;
       // "{n}", not the "${MY_TOKEN}" of an example.
       const vars = (text) => [...new Set(text?.match(/\{[a-z]\w*\}/g))].sort().join();
       return [...new Set([...Object.keys(I18N.en), ...Object.keys(I18N.fr)])].filter((k) => {

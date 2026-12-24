@@ -15950,7 +15950,7 @@ function renderCheck(c) {
     sec.append(h);
     for (const ch of list) {
       const row = el("div", `chk ${ch.ok ? "ok" : "ko"}`);
-      const label = T(`check.${ch.id}`, {}, ch.label);
+      const label = T(`check.${ch.id}`);
       row.append(el("span", "st", ch.ok ? "✓" : "✗"), el("span", "", label));
       if (!ch.ok && ch.fix) {
         const b = el("button", "btn sm fx", T("sys.fix"));
