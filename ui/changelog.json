@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.63.4",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "Chat: one line says what the assistant is doing, for how long and in how many steps, instead of two lines with two timers; past a minute on the same thing, it says it is still on it",
+        "fr": "Chat : une seule ligne dit ce que fait l'assistant, depuis combien de temps et en combien d'étapes, au lieu de deux lignes avec deux compteurs ; après une minute sur la même chose, elle dit que c'est toujours en cours"
+      },
+      {
+        "en": "Chat: opening “Thought” shows the thought at once, no longer a second “Thought” to open",
+        "fr": "Chat : ouvrir « Réflexion » montre directement la réflexion, et non plus une seconde « Réflexion » à ouvrir"
+      }
+    ]
+  },
+  {
     "version": "0.63.3",
     "date": "2026-12-24",
     "items": [
