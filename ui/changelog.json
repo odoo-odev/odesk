@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.53.4",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "When the assistant asks several questions, the button says “Next” until all are answered, then “Send”: none is skipped by mistake",
+        "fr": "Quand l'assistant pose plusieurs questions, le bouton indique « Suivant » jusqu'à la dernière réponse, puis « Envoyer » : aucune n'est sautée par erreur"
+      }
+    ]
+  },
+  {
     "version": "0.53.3",
     "date": "2026-12-24",
     "items": [
