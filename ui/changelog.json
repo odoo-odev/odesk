@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.58.0",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "Secret scan: each result says what was found and where, with buttons to show the file or copy its path; long paths no longer run out of the panel",
+        "fr": "Détection de secrets : chaque résultat dit ce qui a été trouvé et où, avec des boutons pour montrer le fichier ou copier son chemin ; les longs chemins ne débordent plus"
+      },
+      {
+        "en": "“Not a secret” sets an example or a harmless value aside: Odesk no longer counts it nor asks about it",
+        "fr": "« Pas un secret » met de côté un exemple ou une valeur sans risque : Odesk ne le compte plus et ne demande plus rien à son sujet"
+      },
+      {
+        "en": "Safer display of the AI's answers, and updated security components",
+        "fr": "Affichage plus sûr des réponses de l'IA, et composants de sécurité à jour"
+      }
+    ]
+  },
+  {
     "version": "0.57.0",
     "date": "2026-12-24",
     "items": [
