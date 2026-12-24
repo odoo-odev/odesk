@@ -6,6 +6,20 @@
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { build } from "esbuild";
 
+// Toast UI carries its own DOMPurify, 2.3.3 from 2021, with known holes: it cleans the HTML of the AI's
+// answers and of what is pasted in the editor. The one of package.json takes its place everywhere.
+const OLD_PURIFY = "var purify = createDOMPurify();";
+const freshPurify = {
+  name: "fresh-dompurify",
+  setup: (b) =>
+    b.onLoad({ filter: /@toast-ui[\\/]editor[\\/]dist[\\/]esm[\\/]index\.js$/ }, ({ path }) => {
+      const src = readFileSync(path, "utf8");
+      if (src.split(OLD_PURIFY).length !== 2)
+        throw new Error("scripts/vendor.mjs: Toast UI's code changed, review how its DOMPurify is replaced");
+      return { contents: src.replace(OLD_PURIFY, 'import purify from "dompurify";'), loader: "js" };
+    }),
+};
+
 const out = new URL("../ui/vendor/", import.meta.url);
 const mod = (f) => new URL(`../node_modules/${f}`, import.meta.url);
 mkdirSync(out, { recursive: true });
@@ -41,6 +55,7 @@ await build({
     resolveDir: new URL("..", import.meta.url).pathname,
   },
   bundle: true,
+  plugins: [freshPurify],
   minify: true,
   format: "iife",
   target: "es2020",
