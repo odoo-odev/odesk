@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.61.0",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "Tokens in the status bar: a click opens a small window that explains them, with what the AI wrote, what was new, what it only read again, and the estimate of each part; the status bar no longer counts what is read again",
+        "fr": "Tokens de la barre du bas : un clic ouvre une petite fenêtre qui les explique, avec ce que l'IA a écrit, ce qui était nouveau, ce qu'elle a seulement relu, et l'estimation de chaque part ; la barre du bas ne compte plus les relectures"
+      },
+      {
+        "en": "The estimated cost of a conversation was far too high: it now uses the current prices, and includes the helper agents",
+        "fr": "Le coût estimé d'une conversation était beaucoup trop élevé : il suit maintenant les prix actuels, et compte les agents assistants"
+      }
+    ]
+  },
+  {
     "version": "0.60.0",
     "date": "2026-12-24",
     "items": [
