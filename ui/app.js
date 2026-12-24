@@ -5791,6 +5791,7 @@ function chatPanel(key, t, cwd) {
   main.append(log, foot);
   root.append(main, c.mods.side);
   root.addEventListener("click", () => chatSlashClose(c));
+  log.addEventListener("click", (e) => chatClickFocus(c, e));
   t.el.append(root);
   return c;
 }
@@ -7922,6 +7923,13 @@ function chatEarly(key, t, cur, cwd) {
     () => c.startLine && chatAdd(c, c.col, c.startLine),
   );
   return c;
+}
+/** A click in the thread puts the cursor in the message box, unless it was on something to use there
+ * or ended a selection, which the focus would clear. */
+function chatClickFocus(c, e) {
+  if (e.defaultPrevented || !getSelection().isCollapsed) return;
+  if (e.target.closest("a, button, input, textarea, select, label, summary, [role='button'], [tabindex]")) return;
+  c.t.term.focus();
 }
 /** To the box of the chat on screen, unless the user is typing elsewhere (a search, Settings). */
 function chatFocus(c) {
@@ -14778,6 +14786,22 @@ function refocusTerm() {
     if (t) focusKeepScroll(t.term);
   });
 }
+/** Back in the window: the cursor goes to the open conversation, wherever a click had left it (a row,
+ * a tab, a button), but never out of a field, a menu or a dialog, nor over a selected text. */
+function focusOnReturn() {
+  let pressed = false;
+  const press = () => (pressed = true);
+  // The click that brought the window back decides by itself.
+  window.addEventListener("pointerdown", press, { capture: true, once: true });
+  setTimeout(() => {
+    window.removeEventListener("pointerdown", press, true);
+    const a = document.activeElement;
+    if (pressed || wizVisible() || !getSelection().isCollapsed || overlayOpen()) return;
+    if (a?.closest("input, textarea, select, [contenteditable], .menu, .overlay, [tabindex='-1']")) return;
+    const t = state.terms.get(state.current.key);
+    if (t) focusKeepScroll(t.term);
+  }, 100);
+}
 /** For xterm's attachCustomKeyEventHandler: false keeps an app shortcut from reaching the shell. */
 const terminalKeyFilter = (e) => !(e.type === "keydown" && shortcutFor(e, true));
 
@@ -18135,6 +18159,7 @@ window.addEventListener("unhandledrejection", (e) =>
   // odesk://task, opened by the browser button: the task is on the clipboard (bookmarklet.rs).
   listen("task-link", () => checkTaskCopy());
   window.addEventListener("focus", () => {
+    focusOnReturn();
     checkTaskCopy();
     const t = state.terms.get(state.current?.key);
     if (t && (t.waiting || t.notified)) {
