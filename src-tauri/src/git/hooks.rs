@@ -314,7 +314,9 @@ pub async fn git_hooks_install(repo: String, tool: String) -> Result<GitRun, Str
             "lefthook" => ("lefthook", &["install"]),
             other => return Err(format!("Unsupported hook tool: {other}")),
         };
-        let out = confined(Path::new(program), &root, args, &Opts::write(WRITE_TIMEOUT));
+        // Installing writes the hooks, which a commit's own hooks cannot.
+        let opts = Opts::write(WRITE_TIMEOUT).settings();
+        let out = confined(Path::new(program), &root, args, &opts);
         let mut combined = out.stdout_text();
         let err = String::from_utf8_lossy(&out.stderr);
         if !err.trim().is_empty() {

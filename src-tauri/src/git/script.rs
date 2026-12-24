@@ -10,6 +10,12 @@ use super::{guard, jail, prepush, root_of};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+/// A commit and its hooks: the repository, but neither its settings nor its hooks.
+const HOOKS: jail::Access = jail::Access {
+    write: true,
+    settings: false,
+};
+
 /// A here-document end marker that no line of `text` is.
 fn marker(prefix: &str, text: &str) -> String {
     let nanos = SystemTime::now()
@@ -43,7 +49,7 @@ fn commit(root: &Path, message: &str) -> Result<String, String> {
     }
     let mut argv: Vec<&str> = guard::ALWAYS.to_vec();
     argv.extend(["commit", "-F", "-"]);
-    let line = jail::line(Path::new("git"), root, &argv, &jail::Access { write: true });
+    let line = jail::line(Path::new("git"), root, &argv, &HOOKS);
     Ok(with_stdin(&line.shell(), "", message))
 }
 
@@ -62,7 +68,7 @@ fn push(root: &Path) -> Result<String, String> {
         return Ok(push);
     };
     let args: Vec<&str> = plan.args.iter().map(String::as_str).collect();
-    let hook = jail::line(&plan.hook, root, &args, &jail::Access { write: true });
+    let hook = jail::line(&plan.hook, root, &args, &HOOKS);
     Ok(with_stdin(
         &hook.shell(),
         &format!(" && {push}"),
@@ -106,8 +112,10 @@ fn pr_create(root: &Path, pr: &Pr) -> Result<String, String> {
     let ahead = host_git(&["rev-list", "--count", "@{u}..HEAD"]);
     let upstream = host_git(&["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]);
     let draft = if pr.draft { " --draft" } else { "" };
+    // gh runs git by itself: with the same settings as the lines above.
+    let gh = jail::Line::host_tool(Path::new("gh"), &[]).shell();
     let gh = format!(
-        "gh pr create --base {base} --head \"$head\" --title {} --body-file -{draft}",
+        "{gh} pr create --base {base} --head \"$head\" --title {} --body-file -{draft}",
         q(&pr.title)
     );
     Ok([

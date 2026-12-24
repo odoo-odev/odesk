@@ -166,7 +166,7 @@ pub(super) fn clean(path: &str, paths: &[String]) -> Result<CleanResult, String>
         let out = git(
             &root,
             &["branch", "-d", branch],
-            &Opts::write(WRITE_TIMEOUT),
+            &Opts::write(WRITE_TIMEOUT).settings(),
         );
         result.branches += u32::from(out.ok());
     }

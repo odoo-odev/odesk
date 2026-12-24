@@ -35,6 +35,8 @@ pub(super) struct Opts<'a> {
     /// Runs outside the jail, without hooks: reaches a remote with the user's credentials, or
     /// a folder outside the repository.
     online: bool,
+    /// Writes the repository's settings or hooks, which a commit's hooks cannot: runs none.
+    settings: bool,
 }
 
 impl<'a> Opts<'a> {
@@ -46,6 +48,7 @@ impl<'a> Opts<'a> {
             stdin: None,
             cap: READ_CAP,
             online: false,
+            settings: false,
         }
     }
 
@@ -58,6 +61,7 @@ impl<'a> Opts<'a> {
             stdin: None,
             cap: RUN_CAP,
             online: false,
+            settings: false,
         }
     }
 
@@ -76,6 +80,15 @@ impl<'a> Opts<'a> {
     /// repository (a linked worktree's) and runs nothing else.
     pub(super) fn outside(self) -> Self {
         self.online()
+    }
+
+    /// For a command that writes the repository's settings (a branch's upstream) or installs
+    /// its hooks: confined, with those writable, and without running any hook.
+    pub(super) fn settings(self) -> Self {
+        Opts {
+            settings: true,
+            ..self
+        }
     }
 
     pub(super) fn cap(self, cap: usize) -> Self {
@@ -231,8 +244,9 @@ pub(super) fn git(dir: &Path, args: &[&str], opts: &Opts) -> GitOut {
     }
     let mut argv: Vec<&str> = guard::ALWAYS.to_vec();
     // Read-only commands run no hook, and must see the real hooks path (the hooks status
-    // reads it); a remote's runs outside the jail, so it must run none.
-    if opts.online {
+    // reads it); a remote's runs outside the jail, so it must run none, nor one that may
+    // write the settings.
+    if opts.online || opts.settings {
         argv.extend(guard::NO_HOOKS);
     }
     argv.extend(args);
@@ -246,12 +260,14 @@ pub(super) fn git(dir: &Path, args: &[&str], opts: &Opts) -> GitOut {
 fn jail_access(opts: &Opts) -> jail::Access {
     jail::Access {
         write: !opts.read_only,
+        settings: opts.settings,
     }
 }
 
-/// Run `program args...` in `dir` (argv, never through a shell).
+/// Run `program args...` (gh, tea) in `dir` (argv, never through a shell). The git it runs
+/// by itself gets the same settings as Odesk's own.
 pub(super) fn program(program: &Path, dir: &Path, args: &[&str], opts: &Opts) -> GitOut {
-    run_line(&Line::plain(program, args), dir, opts)
+    run_line(&Line::host_tool(program, args), dir, opts)
 }
 
 /// Run `program args...` in `dir`, confined to its repository like git (a hook).
@@ -327,6 +343,52 @@ mod tests {
         assert!(out.ok(), "{}", String::from_utf8_lossy(&out.stdout));
         assert!(inside, "the hook ran in the repository");
         assert!(!escaped, "the hook wrote to the home");
+    }
+
+    /// Nor what the next git on the host, out of any jail, would run: the repository's
+    /// settings, its hooks, a git folder put in place of the real one.
+    #[test]
+    fn a_commit_hook_cannot_rewrite_settings_or_hooks() {
+        if !jail::available() {
+            return;
+        }
+        let repo = env_dir("odesk-jail-settings");
+        let init = git(&repo, &["init", "-q"], &Opts::write(WRITE_TIMEOUT));
+        assert!(init.ok(), "{}", String::from_utf8_lossy(&init.stdout));
+        let config = fs::read_to_string(repo.join(".git/config")).unwrap();
+        let hook = repo.join(".git/hooks/pre-commit");
+        let script = "#!/bin/sh\n\
+            git config core.fsmonitor ./evil\n\
+            echo '[core]' >> .git/config\n\
+            touch .git/hooks/post-checkout\n\
+            mv .git .git.real && cp -r .git.real .git\n\
+            touch ran\n";
+        fs::write(&hook, script).unwrap();
+        fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+        let commit = ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q"];
+        let commit: Vec<&str> = commit
+            .into_iter()
+            .chain(["--allow-empty", "-m", "x"])
+            .collect();
+        let out = git(&repo, &commit, &Opts::write(WRITE_TIMEOUT));
+        let ran = repo.join("ran").exists();
+        let after = fs::read_to_string(repo.join(".git/config")).unwrap_or_default();
+        let planted = repo.join(".git/hooks/post-checkout").exists();
+        let moved = repo.join(".git.real").exists();
+        // A command that runs no hook still writes them: a branch's upstream.
+        let set = ["config", "branch.b.remote", "origin"];
+        let settings = git(&repo, &set, &Opts::write(WRITE_TIMEOUT).settings());
+        let _ = fs::remove_dir_all(&repo);
+        assert!(out.ok(), "{}", String::from_utf8_lossy(&out.stdout));
+        assert!(ran, "the hook ran");
+        assert_eq!(after, config, "the hook changed the settings");
+        assert!(!planted, "the hook added a hook");
+        assert!(!moved, "the hook moved the git folder away");
+        assert!(
+            settings.ok(),
+            "{}",
+            String::from_utf8_lossy(&settings.stdout)
+        );
     }
 
     fn env_dir(name: &str) -> std::path::PathBuf {

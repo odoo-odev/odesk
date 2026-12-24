@@ -6,7 +6,7 @@
 //! is never touched.
 
 use crate::config::{cfg_get, set_odev_cfg};
-use crate::git::{change_git, gh_cli, read_git, remote_git};
+use crate::git::{change_git, gh_cli, read_git, remote_git, settings_git};
 use chrono::Local;
 use serde::Serialize;
 use std::fs;
@@ -401,7 +401,7 @@ fn switch_clone(clone: &Path, branch: &str) -> Result<(), String> {
         return Err(UNSENT.into());
     }
     let remote_ref = format!("origin/{target}");
-    change_git(clone, &["checkout", "-B", &target, &remote_ref, "--"])?;
+    settings_git(clone, &["checkout", "-B", &target, &remote_ref, "--"])?;
     Ok(())
 }
 
@@ -557,7 +557,7 @@ fn propose_skill_pr_sync(
     let _ = remote_git(&clone, &["worktree", "remove", "--force", &wt]);
     let _ = fs::remove_dir_all(&worktree);
     if result.is_err() {
-        let _ = change_git(&clone, &["branch", "-D", &branch]);
+        let _ = settings_git(&clone, &["branch", "-D", &branch]);
     }
     result
 }

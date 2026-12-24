@@ -521,6 +521,12 @@ pub(crate) fn change_git(dir: &Path, args: &[&str]) -> Result<String, String> {
     result(&git(dir, args, &Opts::write(COMMIT_TIMEOUT)))
 }
 
+/// A command writing the repository's settings (a branch and its upstream): confined, without
+/// hooks, which could otherwise leave a setting behind for the next git on the host.
+pub(crate) fn settings_git(dir: &Path, args: &[&str]) -> Result<String, String> {
+    result(&git(dir, args, &Opts::write(COMMIT_TIMEOUT).settings()))
+}
+
 /// A command reaching a remote (fetch, push) or writing outside the repository (adding a
 /// worktree): outside the jail, without hooks.
 pub(crate) fn remote_git(dir: &Path, args: &[&str]) -> Result<String, String> {

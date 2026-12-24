@@ -1,7 +1,7 @@
 //! Switching the branch of a repository: the branches offered, and `git switch`, which
 //! carries uncommitted changes along and refuses when they would be overwritten.
 
-use super::exec::{git, Opts, NETWORK_TIMEOUT};
+use super::exec::{git, Opts, NETWORK_TIMEOUT, WRITE_TIMEOUT};
 use super::pr::{current_branch, origin_branches, valid_branch};
 use super::{root_of, run, GitRun};
 use serde::Serialize;
@@ -75,12 +75,21 @@ fn switch(path: &str, branch: &str) -> GitRun {
         Ok(root) => root,
         Err(e) => return GitRun::fail(e),
     };
-    let tracking = format!("origin/{branch}");
-    let args: Vec<&str> = match local_branches(&root).iter().any(|b| b == branch) {
-        true => vec!["switch", "--no-guess", branch, "--"],
-        false => vec!["switch", "--create", branch, "--track", &tracking, "--"],
-    };
-    run(path, &args, Opts::write(NETWORK_TIMEOUT))
+    // A branch of origin is created first, on its own: that writes its upstream in the
+    // repository's settings, which the switch and its hooks cannot.
+    if !local_branches(&root).iter().any(|b| b == branch) {
+        let tracking = format!("origin/{branch}");
+        let create = ["branch", "--track", branch, &tracking];
+        let made = run(path, &create, Opts::write(WRITE_TIMEOUT).settings());
+        if !made.ok {
+            return made;
+        }
+    }
+    run(
+        path,
+        &["switch", "--no-guess", branch, "--"],
+        Opts::write(NETWORK_TIMEOUT),
+    )
 }
 
 /// The branches the repository containing `path` can switch to.

@@ -80,6 +80,92 @@ const MAC_SECRETS: &[&str] = &[
 pub(super) struct Access {
     /// Write to the repository (stage, commit) and run its hooks.
     pub(super) write: bool,
+    /// Also to its settings and hooks (see [`Guarded`]): only for a command that runs no hook.
+    pub(super) settings: bool,
+}
+
+/// What a hook must not rewrite in a repository, or the next git on the host, out of any jail,
+/// would run what it left there: a setting naming a command, another hook, or a whole new git
+/// folder put in place of the real one. odev keeps the same from the agent.
+#[derive(Default, Debug, PartialEq)]
+struct Guarded {
+    /// Git folders, each mounted on itself: a mount point cannot be moved away.
+    folders: Vec<PathBuf>,
+    /// Settings, hooks, and the files naming another git folder.
+    read_only: Vec<PathBuf>,
+}
+
+const GUARDED_ENTRIES: &[&str] = &["config", "config.worktree", "hooks"];
+const GUARDED_LINKS: &[&str] = &["commondir", "gitdir", "config.worktree"];
+/// How deep submodules nest under `modules/` (a submodule's name may hold slashes).
+const MODULES_DEPTH: u8 = 6;
+
+fn is_git_dir(dir: &Path) -> bool {
+    dir.join("HEAD").is_file() && dir.join("objects").is_dir()
+}
+
+impl Guarded {
+    fn of(roots: &[PathBuf]) -> Self {
+        let mut guarded = Guarded::default();
+        for root in roots {
+            let dot_git = root.join(".git");
+            if dot_git.is_dir() {
+                guarded.folders.push(dot_git.clone());
+                guarded.git_dir(&dot_git);
+            } else if dot_git.is_file() {
+                // A linked worktree: the file names its git folder.
+                guarded.read_only.push(dot_git);
+            }
+            if is_git_dir(root) {
+                guarded.git_dir(root);
+            }
+        }
+        guarded
+    }
+
+    fn git_dir(&mut self, dir: &Path) {
+        // Missing, a hook would create it: an empty one can be kept read-only (as odev does).
+        let hooks = dir.join("hooks");
+        if hooks.symlink_metadata().is_err() {
+            let _ = std::fs::create_dir(&hooks);
+        }
+        self.keep(dir, GUARDED_ENTRIES);
+        for worktree in subdirs(&dir.join("worktrees")) {
+            self.keep(&worktree, GUARDED_LINKS);
+        }
+        self.modules(&dir.join("modules"), MODULES_DEPTH);
+    }
+
+    fn modules(&mut self, dir: &Path, depth: u8) {
+        for sub in subdirs(dir) {
+            if is_git_dir(&sub) {
+                self.keep(&sub, GUARDED_ENTRIES);
+                self.modules(&sub.join("modules"), depth.saturating_sub(1));
+            } else if depth > 0 {
+                self.modules(&sub, depth - 1);
+            }
+        }
+    }
+
+    /// A link is left alone: what it points to is not the repository's.
+    fn keep(&mut self, dir: &Path, names: &[&str]) {
+        let found = names.iter().map(|n| dir.join(n));
+        self.read_only
+            .extend(found.filter(|p| p.symlink_metadata().is_ok_and(|m| !m.is_symlink())));
+    }
+}
+
+fn subdirs(dir: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut dirs: Vec<PathBuf> = entries
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .map(|e| e.path())
+        .collect();
+    dirs.sort();
+    dirs
 }
 
 /// A command line ready to start: the program, its arguments, and whether the environment
@@ -88,6 +174,8 @@ pub(super) struct Line {
     pub(super) program: PathBuf,
     pub(super) args: Vec<String>,
     pub(super) clear_env: bool,
+    /// Variables of its own, set in both cases.
+    pub(super) env: Vec<(String, String)>,
 }
 
 impl Line {
@@ -96,6 +184,15 @@ impl Line {
             program: program.to_path_buf(),
             args: args.iter().map(|a| a.to_string()).collect(),
             clear_env: false,
+            env: Vec::new(),
+        }
+    }
+
+    /// A program that runs git by itself, on the host: with [`super::guard::env`].
+    pub(super) fn host_tool(program: &Path, args: &[&str]) -> Self {
+        Line {
+            env: super::guard::env(),
+            ..Line::plain(program, args)
         }
     }
 
@@ -112,6 +209,7 @@ impl Line {
                 }
             }
         }
+        words.extend(self.env.iter().map(|(k, v)| q(&format!("{k}={v}"))));
         words.push(q(&self.program.to_string_lossy()));
         words.extend(self.args.iter().map(|a| q(a)));
         words.join(" ")
@@ -129,6 +227,7 @@ impl Line {
                 }
             }
         }
+        cmd.envs(self.env.iter().map(|(k, v)| (k, v)));
         cmd
     }
 }
@@ -344,6 +443,15 @@ fn confine(
     for root in roots {
         a.extend([bind.into(), s(root), s(root)]);
     }
+    if access.write && !access.settings {
+        let guarded = Guarded::of(roots);
+        for folder in &guarded.folders {
+            a.extend(["--bind-try".into(), s(folder), s(folder)]);
+        }
+        for kept in &guarded.read_only {
+            a.extend(["--ro-bind-try".into(), s(kept), s(kept)]);
+        }
+    }
     // Only the real folders are mounted: a folder reached through a link (~/infra -> SoEz) is
     // not there under its link's name.
     let dir = dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf());
@@ -353,6 +461,7 @@ fn confine(
         program: PathBuf::from("bwrap"),
         args: a,
         clear_env: true,
+        env: Vec::new(),
     })
 }
 
@@ -404,6 +513,16 @@ fn confine(
     for w in &writable {
         p.push(format!("(allow file-write* (subpath {}))", sbpl(w)));
     }
+    // After the folders they are in: the last rule that matches wins.
+    if access.write && !access.settings {
+        let guarded = Guarded::of(roots);
+        for folder in &guarded.folders {
+            p.push(format!("(deny file-write* (literal {}))", sbpl(folder)));
+        }
+        for kept in &guarded.read_only {
+            p.push(format!("(deny file-write* (subpath {}))", sbpl(kept)));
+        }
+    }
     for secret in MAC_SECRETS {
         let path = home.join(secret);
         if path.exists() {
@@ -420,6 +539,7 @@ fn confine(
         program: PathBuf::from(SANDBOX_EXEC),
         args: a,
         clear_env: true,
+        env: Vec::new(),
     })
 }
 
@@ -463,7 +583,10 @@ mod tests {
             &tmp.join("infra"),
             &["status"],
             std::slice::from_ref(&real),
-            &Access { write: false },
+            &Access {
+                write: false,
+                settings: false,
+            },
         );
         let _ = std::fs::remove_dir_all(&tmp);
         let args = line.expect("a home to confine in").args;
