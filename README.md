@@ -80,6 +80,8 @@ odev's sandbox (`odev ai --structured`). The switch is only offered with an odev
 
 **What you see**
 
+- One line says what the assistant is doing (“Run the tests · 1 min 12 s · 5 steps”); a click on it shows the steps. Past a
+  minute on the same thing, it says it is still on it.
 - Answers in markdown. What the assistant does folds into “N steps” under its answer, each step with its result: a file
   change shows the removed lines in red and the added ones in green (“+3 −1” in its title). A diff in an answer is
   coloured the same way.

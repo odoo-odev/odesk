@@ -6529,16 +6529,48 @@ function chatBusy(c, busy) {
     chatStepsEnd(c);
     return;
   }
-  const since = Date.now();
+  c.busySince = Date.now();
+  c.doing = null;
   c.working = el("div", "cv-working");
-  const tick = () => {
-    const s = Math.round((Date.now() - since) / 1000);
-    c.working.textContent = `✶ ${T(c.waiting ? "chat.waiting" : "chat.thinking", { s })}`;
-    if (c.steps?.since) chatStepsCount(c.steps);
-  };
-  tick();
-  c.timer = setInterval(tick, 1000);
+  c.timer = setInterval(() => chatWorkingLine(c), 1000);
+  chatWorkingLine(c);
   chatAdd(c, c.col, c.working);
+}
+/** The same thing for that long: said to be still going on, as the agent itself says nothing then. */
+const STILL_MS = 60 * 1000;
+/** What the agent is doing right now, from its last running step, its thoughts or its text. */
+function chatDoing(c) {
+  if (c.waiting) return T("chat.waiting");
+  const step = [...(c.steps?.querySelectorAll(".cv-step.run") || [])].at(-1);
+  const what = step
+    ? step.querySelector("summary").textContent.replace(/\s+/g, " ").trim()
+    : T(c.thought ? "chat.thought_now" : c.text ? "chat.writing" : "chat.thinking");
+  // The step itself, not its words alone: the same command run again starts a new wait.
+  const on = step || what;
+  if (c.doing?.on !== on) c.doing = { on, at: Date.now() };
+  const short = what.length > 70 ? `${what.slice(0, 70).trimEnd()}…` : what;
+  return Date.now() - c.doing.at < STILL_MS ? short : T("chat.still", { what: short });
+}
+/** "52 s", "3 min 05 s": the seconds stay, seen moving they say it goes on. */
+function chatTime(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return T("chat.seconds", { s });
+  return T("chat.minutes", { m: Math.floor(s / 60), s: String(s % 60).padStart(2, "0") });
+}
+/** The one line that says the agent is at work: on the list of its steps while there is one, folded;
+ * else last in the thread. */
+function chatWorkingLine(c) {
+  if (!c.working) return;
+  const steps = c.steps?.since && !c.steps.until ? c.steps : null;
+  const now = `${chatDoing(c)} · ${chatTime(Date.now() - c.busySince)}`;
+  const onSteps = !!steps && !steps.open;
+  c.working.hidden = onSteps;
+  c.working.textContent = `✶ ${now}`;
+  if (!steps) return;
+  steps.now = onSteps ? now : "";
+  // Opened or folded by hand: the line moves at once, not at the next second.
+  steps.ontoggle ||= () => c.steps === steps && chatWorkingLine(c);
+  chatStepsCount(steps);
 }
 /** Keeps the "working…" line last in the thread. */
 function chatTail(c) {
@@ -6635,11 +6667,24 @@ function chatStepsCount(steps) {
   const label = pending ? "chat.steps_ask" : running ? "chat.steps_running" : "chat.steps";
   // Only thoughts so far: the line says the model is thinking, not "0 steps".
   const live = steps.since && !steps.until;
-  const what = n ? `✶ ${tn(label, n, { n })}` : `💭 ${T(live ? "chat.thought_now" : "chat.thought")}`;
-  const s = steps.since ? Math.round(((steps.until || Date.now()) - steps.since) / 1000) : -1;
-  steps.querySelector("summary").textContent = s < 0 ? what : `${what} · ${T("chat.seconds", { s })}`;
+  const count = n && tn(live && !pending ? "chat.steps" : label, n, { n });
+  const time = steps.until - steps.since >= 500 ? chatTime(steps.until - steps.since) : "";
+  const text =
+    live && steps.now
+      ? [`✶ ${steps.now}`, count]
+      : [n ? `✶ ${count}` : `💭 ${T(live ? "chat.thought_now" : "chat.thought")}`, time];
+  steps.querySelector("summary").textContent = text.filter(Boolean).join(" · ");
+  chatThoughtAlone(steps, !n);
   steps.classList.toggle("ask", !!pending);
   if (pending) steps.open = true;
+}
+/** Only a thought in the list: opening the list shows it, not a second "Thought" to open. */
+function chatThoughtAlone(steps, alone) {
+  if (steps.classList.contains("thought-only") === alone) return;
+  steps.classList.toggle("thought-only", alone);
+  // Being read as a first step comes: left open.
+  const open = alone || steps.open || state.prefs.chatThinking === "open";
+  for (const box of steps.querySelectorAll(".cv-thought")) box.open = open;
 }
 function chatStep(c, cls, label, detail, steps = chatSteps(c)) {
   const step = chatStepNode(cls, label, detail);
@@ -9056,7 +9101,8 @@ const foldKey = (d) =>
   `${d.className.split(" ")[0]}|${(d.querySelector(".cv-steps-list summary") || d.querySelector("summary"))?.textContent}`;
 async function chatRedraw(c) {
   const log = c.log;
-  const opened = new Set([...c.col.querySelectorAll("details[open]")].map(foldKey));
+  const isOpen = [...c.col.querySelectorAll("details[open]")].filter((d) => !d.matches(".thought-only .cv-thought"));
+  const opened = new Set(isOpen.map(foldKey));
   const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
   const top = log.scrollTop;
   const old = c.col;

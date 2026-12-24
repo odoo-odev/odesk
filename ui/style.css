@@ -7811,6 +7811,9 @@ p.hint.dirs-warn {
   opacity: 0.75;
   padding: 2px 0;
 }
+.thought-only .cv-thought > summary {
+  display: none;
+}
 .cv-thought-text {
   margin: 4px 0 2px;
   padding-left: 12px;
@@ -7821,6 +7824,11 @@ p.hint.dirs-warn {
   line-height: var(--cv-line, 1.6);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.thought-only .cv-thought-text {
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 .cv-steps-sum::-webkit-details-marker,
 .cv-step > summary::-webkit-details-marker,
@@ -8489,6 +8497,9 @@ p.hint.dirs-warn {
 }
 .cv-link:hover {
   text-decoration: underline;
+}
+.cv-working[hidden] {
+  display: none;
 }
 .cv-working {
   margin-left: 38px;
