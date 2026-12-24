@@ -1095,6 +1095,11 @@ const I18N = {
     "voice.model_ok": "Download",
     "voice.model_busy": "Downloading, this can take a few minutes. You can keep working.",
     "voice.model_done": "Dictation is ready: click the microphone and speak.",
+    "ui.voice": "Dictation",
+    "ui.voice_sub":
+      "A microphone beside your messages: speak, the text is written on this computer. Its settings are then in Chat.",
+    "ui.sec_experimental": "Experimental",
+    "ui.experimental_hint": "Still being tested: these may not work well yet.",
     "ui.voice_delay": "Send by itself",
     "ui.voice_delay_sub": "After this long without speaking. You can cancel until then.",
     "ui.voice_draft": "Show the text while I speak",
@@ -3101,6 +3106,11 @@ const I18N = {
     "voice.model_busy":
       "Téléchargement en cours, cela peut prendre quelques minutes. Vous pouvez continuer à travailler.",
     "voice.model_done": "La dictée est prête : cliquez sur le micro et parlez.",
+    "ui.voice": "Dictée",
+    "ui.voice_sub":
+      "Un micro à côté de vos messages : parlez, le texte est écrit sur cet ordinateur. Ses réglages sont alors dans Chat.",
+    "ui.sec_experimental": "Expérimental",
+    "ui.experimental_hint": "Encore en test : ces fonctions peuvent mal marcher.",
     "ui.voice_delay": "Envoi automatique",
     "ui.voice_delay_sub": "Après ce temps sans parler. Vous pouvez annuler jusque-là.",
     "ui.voice_draft": "Afficher le texte pendant que je parle",

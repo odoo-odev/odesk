@@ -278,7 +278,8 @@ const PREF_DEFAULTS = {
   theme: "system",
   lang: "en",
   feeder: false, // "Demo database" (odoo-feeder) in New conversation
-  demo: true, // "Demo video" in New conversation
+  demo: false, // "Demo video" in New conversation
+  voice: false, // dictation: the microphone of the messages, and its settings
   docs: false, // the setup assistant also clones odoo/documentation
   density: "comfortable",
   startOn: "last",
@@ -405,6 +406,10 @@ function loadPrefs() {
       if (p.role === "marketing") p.docs = true;
       delete p.role;
     }
+    // Not tested enough yet: off for everyone once, then as chosen in Settings → Interface.
+    if (!p.experimental) Object.assign(p, { experimental: 1, demo: false, feeder: false, voice: false });
+    // The home folder was only the former default: empty now opens the projects folder.
+    if (p.pickDir === "~") p.pickDir = "";
     // The list slid in from an invisible strip over the terminal: a handle beside it took its place.
     delete p.sidePeek;
     delete p.sidePeekEdge;
@@ -763,6 +768,9 @@ function applyTheme() {
   applyBrand();
   $("#prefFeeder").checked = !!state.prefs.feeder;
   $("#prefDemo").checked = !!state.prefs.demo;
+  $("#demoVoiceField").hidden = !state.prefs.demo;
+  document.body.classList.toggle("voice-on", !!state.prefs.voice);
+  $$(".voice-set").forEach((e) => (e.hidden = !state.prefs.voice));
   $("#prefDocs").checked = $("#setupDocs").checked = !!state.prefs.docs;
   mdTheme();
 }
@@ -13913,8 +13921,9 @@ $("#wizPrompt").addEventListener("voicetext", $("#wizPrompt").oninput);
 const wizVoice = { input: $("#wizPrompt"), root: $("#wizPrompt"), neverSends: true, draft: () => wiz.draft };
 function renderWizVoice() {
   if (wizVoice.mic) return;
-  $("#wizAttach").append(voiceButton(wizVoice));
-  $("#wizAttach").before(wizVoice.voiceBar);
+  const mic = voiceButton(wizVoice);
+  // On the microphone's own line: a line of its own resized the window and moved its buttons.
+  $("#wizAttach").append(wizVoice.voiceBar, mic);
 }
 $("#wizYolo").onchange = (e) => {
   wiz.draft.yolo = e.target.checked;

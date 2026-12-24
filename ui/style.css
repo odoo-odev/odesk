@@ -8900,6 +8900,20 @@ p.hint.dirs-warn {
 #wizAttach .cv-mic {
   margin-left: auto;
 }
+#wizAttach .cv-voice {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0 0 0 auto;
+  justify-content: flex-end;
+}
+#wizAttach .cv-voice span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body:not(.voice-on) .cv-mic {
+  display: none;
+}
 .cv-mic .ic {
   display: inline-grid;
 }

@@ -1649,34 +1649,6 @@
             <div class="card">
               <div class="field">
                 <div>
-                  <div class="f-lbl" data-i18n="ui.feeder">Demo databases (odoo-feeder)</div>
-                  <div class="f-sub" data-i18n="ui.feeder_sub">
-                    Adds “Demo database” to New conversation: fill an Odoo database with a prospect's data.
-                  </div>
-                </div>
-                <input type="checkbox" class="switch" id="prefFeeder" aria-label="Demo databases" data-i18n-aria="ui.feeder" />
-              </div>
-              <div class="field">
-                <div>
-                  <div class="f-lbl" data-i18n="ui.demo">Demo videos</div>
-                  <div class="f-sub" data-i18n="ui.demo_sub">
-                    Adds “Demo video” to New conversation: describe a demo, get a video with a voice-over and subtitles.
-                  </div>
-                </div>
-                <input type="checkbox" class="switch" id="prefDemo" aria-label="Demo videos" data-i18n-aria="ui.demo" />
-              </div>
-              <div class="field">
-                <div>
-                  <div class="f-lbl" data-i18n="ui.demo_voice">Natural voice for demo videos</div>
-                  <div class="f-sub" id="demoVoiceSub"></div>
-                </div>
-                <div class="row">
-                  <button class="btn sm" id="demoGetFr" data-i18n="ui.demo_get_fr">Download French</button>
-                  <button class="btn sm" id="demoGetEn" data-i18n="ui.demo_get_en">Download English</button>
-                </div>
-              </div>
-              <div class="field">
-                <div>
                   <div class="f-lbl" data-i18n="ui.docs">Odoo documentation</div>
                   <div class="f-sub" data-i18n="ui.docs_sub">
                     Download odoo/documentation next to the code, to write or check docs. Ticking it opens the setup assistant.
@@ -1693,6 +1665,47 @@
                   </div>
                 </div>
                 <button class="btn sm" id="bookmarkletInstall" type="button" data-i18n="ui.bookmarklet_btn">Add to my browser…</button>
+              </div>
+            </div>
+            <h4 class="set-sec-h" data-i18n="ui.sec_experimental">Experimental</h4>
+            <p class="hint" data-i18n="ui.experimental_hint">Still being tested: these may not work well yet.</p>
+            <div class="card">
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.voice">Dictation</div>
+                  <div class="f-sub" data-i18n="ui.voice_sub">
+                    A microphone beside your messages: speak, the text is written on this computer. Its settings are then in Chat.
+                  </div>
+                </div>
+                <input type="checkbox" class="switch" data-pref-bool="voice" aria-label="Dictation" data-i18n-aria="ui.voice" />
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.feeder">Demo databases (odoo-feeder)</div>
+                  <div class="f-sub" data-i18n="ui.feeder_sub">
+                    Adds “Demo database” to New conversation: fill an Odoo database with a prospect's data.
+                  </div>
+                </div>
+                <input type="checkbox" class="switch" id="prefFeeder" aria-label="Demo databases" data-i18n-aria="ui.feeder" />
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.demo">Demo videos</div>
+                  <div class="f-sub" data-i18n="ui.demo_sub">
+                    Adds “Demo video” to New conversation: describe a demo, get a video with a voice-over and subtitles.
+                  </div>
+                </div>
+                <input type="checkbox" class="switch" id="prefDemo" aria-label="Demo videos" data-i18n-aria="ui.demo" />
+              </div>
+              <div class="field" id="demoVoiceField">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.demo_voice">Natural voice for demo videos</div>
+                  <div class="f-sub" id="demoVoiceSub"></div>
+                </div>
+                <div class="row">
+                  <button class="btn sm" id="demoGetFr" data-i18n="ui.demo_get_fr">Download French</button>
+                  <button class="btn sm" id="demoGetEn" data-i18n="ui.demo_get_en">Download English</button>
+                </div>
               </div>
             </div>
             <p class="hint" data-i18n="ui.hint">Grouping and sorting are set at the top of the conversation list.</p>
@@ -1905,8 +1918,8 @@
                 </select>
               </div>
             </div>
-            <h4 class="set-sec-h" data-i18n="ui.sec_voice">Dictation</h4>
-            <div class="card">
+            <h4 class="set-sec-h voice-set" data-i18n="ui.sec_voice">Dictation</h4>
+            <div class="card voice-set">
               <div class="field">
                 <div>
                   <div class="f-lbl" data-i18n="ui.voice_lang">Language</div>
