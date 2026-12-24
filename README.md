@@ -106,7 +106,7 @@ odev's sandbox (`odev ai --structured`). The switch is only offered with an odev
 **Writing**
 
 - **Esc** stops the current answer, as in Claude or ChatGPT.
-- **Dictate**: the microphone beside Send writes what you say, then sends the message after a few seconds of silence (a
+- **Dictate**: the microphone beside Send writes what you say in the message as you speak, corrects it at each pause, then sends the message after a few seconds of silence (a
   countdown you stop by speaking, typing or with Esc). It is also in New conversation, where nothing is sent by itself.
   Your voice is turned into text on the computer by `whisper-cli`, never sent nor recorded. On the first click, Odesk
   offers to install that program (also in the system check: built from a fixed version of whisper.cpp on Linux, Homebrew
