@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.57.0",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "New conversation: choose the model, how long it thinks and its mode (Ask, Auto-edit, Plan, Auto) before you start; your last choice is kept",
+        "fr": "Nouvelle conversation : choisissez le modèle, son temps de réflexion et son mode (Demander, Édition auto, Plan, Auto) avant de démarrer ; votre dernier choix est gardé"
+      },
+      {
+        "en": "Analyzing a task or writing a module as a chat no longer switches to the last mode used: the plan is shown first, as asked",
+        "fr": "Analyser une tâche ou écrire un module en chat ne reprend plus le dernier mode utilisé : le plan est bien montré d'abord, comme demandé"
+      }
+    ]
+  },
+  {
     "version": "0.56.1",
     "date": "2026-12-24",
     "items": [
