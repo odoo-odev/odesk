@@ -318,6 +318,7 @@ const PREF_DEFAULTS = {
   spaceAccordion: true, // one space open at a time in the list: opening one folds the others
   chatView: false, // experimental: Claude conversations as a chat (chat.rs) instead of a terminal
   voiceDelay: "4", // dictation: seconds of silence before the message is sent, "0" never
+  voiceDraft: true, // dictation: what is being said, shown before the phrase is over
   voiceLang: "auto", // dictation: "auto", "fr" or "en"
   chatMode: "", // permission mode last chosen in a Claude chat, set again when the next one starts
   headIcons: true, // GNOME-style header: + and ▾ on the left, overview and ☰ menu on the right
@@ -4911,6 +4912,7 @@ const VOICE_PAUSE_MS = 700; // a silence this long ends a phrase
 const VOICE_MIN_MS = 300; // shorter is a click or a cough
 const VOICE_MAX_MS = 25000; // whisper reads 30 s at a time
 const VOICE_LOW_HZ = 150; // lower is not a voice
+const VOICE_DRAFT_MS = 1500; // said since the last draft before a new one
 const VOICE_DEAF_S = 6; // listening this long without a voice: says so
 const VOICE_ROOM_PIECES = 40; // 4 s, whose quietest moment is the noise of the room
 /** Cuts the sound into phrases: call it with each piece, it answers `{ speaking, phrase }`, the
@@ -4965,6 +4967,7 @@ function voiceCutter(rate) {
       return over ? { speaking: false, phrase: end() } : { speaking: true, phrase: null };
     },
     flush: () => (phrase ? end() : null),
+    current: () => phrase || [],
     levels: () => ({ loudest: Math.max(0, ...levels), room: levels.length ? room() : 0 }),
   };
 }
@@ -5039,7 +5042,17 @@ async function voiceStart(c) {
 }
 async function voiceOpen(c) {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("getUserMedia");
-  const run = { cut: null, heard: Date.now(), pending: 0, queue: Promise.resolve(), timer: 0, left: 0 };
+  const run = {
+    cut: null,
+    heard: Date.now(),
+    phrase: 0,
+    drafted: 0,
+    draft: "",
+    pending: 0,
+    queue: Promise.resolve(),
+    timer: 0,
+    left: 0,
+  };
   voice.c = c;
   voice.run = run;
   run.stream = await navigator.mediaDevices.getUserMedia({
@@ -5093,16 +5106,36 @@ function voicePiece(c, run, piece) {
     voiceHold(run);
     run.heard = Date.now();
   }
+  if (speaking) voiceDraft(c, run);
   if (phrase) voiceWrite(c, run, phrase);
   if (speaking !== run.speaking) {
     run.speaking = speaking;
     voiceBar(c, run);
   }
 }
+/** While the user speaks, what they said so far, read again from the start of the phrase each time:
+ * shown under the message, never in it. One at a time, and none while a phrase is being written. */
+async function voiceDraft(c, run) {
+  const said = run.cut.current();
+  if (!state.prefs.voiceDraft || run.drafting || run.pending) return;
+  if ((said.length - run.drafted) * VOICE_PIECE_MS < VOICE_DRAFT_MS) return;
+  run.drafted = said.length;
+  run.drafting = true;
+  const phrase = run.phrase;
+  const headers = { lang: state.prefs.voiceLang, draft: "1" };
+  // A draft that fails is only missing: the phrase itself says what goes wrong.
+  const text = await invoke("voice_transcribe", voicePcm(said, run.ctx.sampleRate), { headers }).catch(() => "");
+  run.drafting = false;
+  if (!text || phrase !== run.phrase) return;
+  run.draft = text;
+  voiceBar(c, run);
+}
 /** One phrase after the other, or a short one would be written before the long one it follows. */
 function voiceWrite(c, run, phrase) {
   const pcm = voicePcm(phrase, run.ctx.sampleRate);
   run.pending++;
+  run.phrase++; // a draft still on its way is too late
+  run.drafted = 0;
   voiceBar(c, run);
   run.queue = run.queue.then(async () => {
     const text = await invoke("voice_transcribe", pcm, { headers: { lang: state.prefs.voiceLang } }).catch((e) => {
@@ -5110,6 +5143,7 @@ function voiceWrite(c, run, phrase) {
       return "";
     });
     run.pending--;
+    if (!run.pending) run.draft = "";
     if (text && !c.ended) {
       const had = c.input.value.trimEnd();
       c.input.value = had ? `${had} ${text}` : text;
@@ -5172,6 +5206,11 @@ function voiceBar(c, run) {
     el("span", "cv-voice-dot"),
     el("span", "", T(`voice.${key}`, { n: run.left, ...voiceLevels(run) })),
   );
+  if (run.draft && !run.timer) {
+    const draft = el("span", "cv-voice-draft", run.draft);
+    draft.setAttribute("aria-live", "off"); // changes all the time: only the state is read aloud
+    bar.append(draft);
+  }
   if (!run.timer) return;
   const cancel = el("button", "cv-btn", T("voice.cancel"));
   cancel.type = "button";

@@ -9,7 +9,8 @@ use serde::Serialize;
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
+use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 use tauri::ipc::{InvokeBody, Request};
 
@@ -158,9 +159,24 @@ fn window(samples: usize) -> String {
     steps.next_multiple_of(64).min(1500).to_string()
 }
 
-fn transcribe(pcm: &[u8], lang: &str) -> Result<String, String> {
-    let engine = engine().ok_or("whisper-cli not found")?;
-    let mut child = Command::new(engine)
+/// The draft being written, if any: only one at a time, stopped as soon as a phrase is over.
+static DRAFT: Mutex<Option<Child>> = Mutex::new(None);
+
+fn draft() -> MutexGuard<'static, Option<Child>> {
+    DRAFT.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Stop the draft under way: its phrase is over, and needs the processor for its real text.
+fn drop_draft() {
+    if let Some(mut child) = draft().take() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+}
+
+fn whisper(pcm: &[u8], lang: &str) -> Result<Command, String> {
+    let mut command = Command::new(engine().ok_or("whisper-cli not found")?);
+    command
         .arg("-m")
         .arg(model_path())
         .args(["-l", lang, "-t", &threads(), "-ac", &window(pcm.len() / 2)])
@@ -169,30 +185,65 @@ fn transcribe(pcm: &[u8], lang: &str) -> Result<String, String> {
         .args(["-nt", "-np", "-f", "-", "-of", "/dev/null"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| e.to_string())?;
+        .stderr(Stdio::null());
+    Ok(command)
+}
+
+/// Hand `pcm` to a whisper just started, and read what it writes.
+fn talk(child: &mut Child, pcm: &[u8]) -> Result<impl FnOnce() -> Result<String, String>, String> {
+    let mut stdin = child.stdin.take().ok_or("no stdin")?;
+    let mut stdout = child.stdout.take().ok_or("no stdout")?;
+    let sound = wav(pcm);
     // whisper reads all its input before it writes: no deadlock on the two pipes.
-    let sent = child
-        .stdin
-        .take()
-        .ok_or("no stdin")?
-        .write_all(&wav(pcm))
-        .map_err(|e| e.to_string());
-    let mut text = String::new();
-    if let Some(mut out) = child.stdout.take() {
-        let _ = out.read_to_string(&mut text);
-    }
+    Ok(move || {
+        stdin.write_all(&sound).map_err(|e| e.to_string())?;
+        drop(stdin);
+        let mut text = String::new();
+        stdout
+            .read_to_string(&mut text)
+            .map_err(|e| e.to_string())?;
+        Ok(clean(&text))
+    })
+}
+
+fn transcribe(pcm: &[u8], lang: &str) -> Result<String, String> {
+    drop_draft();
+    let mut child = whisper(pcm, lang)?.spawn().map_err(|e| e.to_string())?;
+    let text = talk(&mut child, pcm).and_then(|read| read());
     let status = child.wait().map_err(|e| e.to_string())?;
-    sent?;
     if !status.success() {
         return Err(format!("whisper-cli: {status}"));
     }
-    Ok(clean(&text))
+    text
+}
+
+/// What has been said so far of a phrase not over yet: quicker and less careful, and empty when
+/// the phrase ended meanwhile.
+fn transcribe_draft(pcm: &[u8], lang: &str) -> Result<String, String> {
+    let mut command = whisper(pcm, lang)?;
+    command.args(["-bs", "1", "-bo", "1"]);
+    drop_draft();
+    let read = {
+        let mut current = draft();
+        let mut child = command.spawn().map_err(|e| e.to_string())?;
+        let read = talk(&mut child, pcm);
+        *current = Some(child);
+        read?
+    };
+    let text = read();
+    // Gone: stopped by the end of its phrase.
+    let Some(mut child) = draft().take() else {
+        return Ok(String::new());
+    };
+    let status = child.wait().map_err(|e| e.to_string())?;
+    if !status.success() {
+        return Err(format!("whisper-cli: {status}"));
+    }
+    text
 }
 
 /// The text of one phrase: 16-bit mono samples at 16 kHz as the request's body, the language in
-/// its `lang` header.
+/// its `lang` header, and `draft` when the phrase is not over.
 #[tauri::command]
 pub async fn voice_transcribe(request: Request<'_>) -> Result<String, String> {
     let InvokeBody::Raw(pcm) = request.body() else {
@@ -206,8 +257,12 @@ pub async fn voice_transcribe(request: Request<'_>) -> Result<String, String> {
         Some("en") => "en",
         _ => "auto",
     };
+    let write = match request.headers().contains_key("draft") {
+        true => transcribe_draft,
+        false => transcribe,
+    };
     let pcm = pcm.clone();
-    tauri::async_runtime::spawn_blocking(move || transcribe(&pcm, lang))
+    tauri::async_runtime::spawn_blocking(move || write(&pcm, lang))
         .await
         .map_err(|e| e.to_string())?
 }

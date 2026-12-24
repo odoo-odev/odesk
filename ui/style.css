@@ -8667,6 +8667,14 @@ p.hint.dirs-warn {
   border-radius: 50%;
   background: currentColor;
 }
+.cv-voice-dot {
+  flex: none;
+}
+.cv-voice-draft {
+  flex: 1;
+  min-width: 0;
+  font-style: italic;
+}
 .cv-voice.speaking .cv-voice-dot {
   background: var(--accent);
 }
