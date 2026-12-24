@@ -144,6 +144,7 @@ jobs:
           rustup toolchain install "$RUST_VERSION" --profile minimal
           rustup default "$RUST_VERSION"
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          rustup component add clippy
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           dirname "$(command -v rustup)" >> "$GITHUB_PATH"
           cargo --version
@@ -165,13 +166,14 @@ jobs:
             odesk-cargo-macos-${{ env.RUST_VERSION }}-
 
       # The macOS-only code (git's Seatbelt jail, lsof, the login shell's PATH) is compiled and
-      # tested here only; the lint is in checks.yml.
-      - name: Test
+      # tested here only, and linted: clippy sees nothing but the code of the system it runs on.
+      - name: Lint & test
         shell: bash
         run: |
           set -euo pipefail
           npm ci --ignore-scripts
           npm run vendor
+          cargo clippy --quiet --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
           cargo test --quiet --manifest-path src-tauri/Cargo.toml
 
       # One .dmg for Apple Silicon and Intel Macs, and the same app as an .app.tar.gz for Odesk's
