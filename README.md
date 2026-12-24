@@ -483,19 +483,21 @@ WSL (WSLg): Windows' display scale is picked up at launch (`GDK_SCALE`, a whole 
     npm run test:ui   # the interface, in a headless Firefox (tests/ui)
     npm run quality   # polyscan report (complexity, dead code, cycles)
 
-`.github/workflows/checks.yml` tests the interface and looks for secrets in the history: a release waits for both, and
-pull requests get them too. `.github/workflows/audit.yml` looks for known holes in the npm and Rust dependencies, on each
+`.github/workflows/checks.yml` runs the lint and the tests, the interface's in a browser, and looks for secrets in the
+history: a release waits for all three, and pull requests get them too. `.github/workflows/audit.yml` looks for known holes in the npm and Rust dependencies, on each
 push and every week. It does not hold a release back, which may be the one that fixes them.
 
 The badges above are regenerated on each commit by lefthook (`scripts/badges.mjs`, result in `docs/badges/`). The
 project's conventions are in `AGENTS.md` (imported by `CLAUDE.md`).
 
-In CI (`.github/workflows/build.yml`, GitHub Actions), each push to `main` checks the code (lint, tests) and builds the
+In CI (`.github/workflows/build.yml`, GitHub Actions), each push to `main` checks the code (`checks.yml`) and builds the
 .rpm and the .deb (x86_64 and arm64) and a universal .dmg. When the version in `tauri.conf.json` has no release yet,
 they become the release `v<version>`, with `latest.json` (`scripts/updater-manifest.mjs`), which Odesk's update reads.
 Each file is signed with the key in the `TAURI_SIGNING_PRIVATE_KEY` secret (its public key is in `tauri.conf.json`,
 `plugins.updater`): without that secret, nothing is published. Changing the key would prevent the Odesks already
-installed from updating: keep it somewhere safe.
+installed from updating: keep it somewhere safe. Only the release job reads it, in the `release` environment of the
+repository, which is open to `main` alone: keep the secret in that environment, not in the repository's own secrets,
+which a workflow pushed on any branch can read.
 With an Apple Developer ID in the repository's secrets
 (`APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, and for notarization `APPLE_ID`,
 `APPLE_PASSWORD`, `APPLE_TEAM_ID`), the .dmg is signed and notarized. Otherwise it is only signed ad hoc: on first

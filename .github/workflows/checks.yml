@@ -1,7 +1,7 @@
 name: checks
 
 # What must pass before anything is released: build.yml calls it and its release waits for it. On a pull
-# request too, where build.yml does not run.
+# request too, where build.yml does not run: lint and tests, the interface in a browser, no secret.
 on:
   pull_request:
   workflow_call:
@@ -10,6 +10,48 @@ permissions:
   contents: read
 
 jobs:
+  # The hooks' checks (lefthook.yml), which a machine without cargo skips.
+  code:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install what Tauri is built with
+        run: |
+          set -e
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libsoup-3.0-dev libssl-dev librsvg2-dev libgtk-3-dev
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      - name: Cache Cargo
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: odesk-checks-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: |
+            odesk-checks-
+      - name: Lint & test
+        run: |
+          set -euo pipefail
+          rustup component add rustfmt clippy
+          # --ignore-scripts: "prepare" would install the lefthook git hooks, useless here.
+          npm ci --ignore-scripts
+          npm run vendor
+          npx eslint --max-warnings=0 .
+          npx prettier --check .
+          npx polyscan check --quiet .
+          cargo fmt --manifest-path src-tauri/Cargo.toml --check
+          cargo clippy --quiet --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+          cargo test --quiet --manifest-path src-tauri/Cargo.toml
+
   interface:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
