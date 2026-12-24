@@ -1933,6 +1933,20 @@ body.starting #profileSwitch {
 .folder-card .hint {
   margin: 0;
 }
+.dom-browsers summary {
+  cursor: pointer;
+}
+.dom-browser {
+  justify-content: space-between;
+  margin-top: 6px;
+}
+.dom-browser .mono {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.net-why {
+  margin: 4px 0 8px;
+}
 .dom-chip {
   display: inline-flex;
   align-items: center;

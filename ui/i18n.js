@@ -1342,6 +1342,8 @@ const I18N = {
     "net.sec_watched": "Let through, but not on your list",
     "net.sec_reached": "Allowed sites it reached",
     "net.sec_browser": "What browsers contact by themselves, always refused",
+    "net.browser_why":
+      "Updates, start page, usage figures: the AI did not ask for them and pages work without. They stay closed because a site you allow is open to every program the AI runs, which could send data to it.",
     "net.none_refused": "Nothing was refused.",
     "net.refused_one": "Refused at {ts}",
     "net.refused_other": "Refused {n} times, last at {ts}",
@@ -1935,6 +1937,11 @@ const I18N = {
     "dom.remove": "Stop allowing {host}",
     "dom.blocked": "Blocked sites",
     "dom.blocked_hint": "Refused in every space without asking. Remove one and the AI asks about it again.",
+    "dom.browser": "What browsers contact by themselves: refused without asking",
+    "dom.browser_show": "Show the {n} sites",
+    "dom.browser_allow": "Allow {host}",
+    "dom.browser_confirm":
+      "Allow {host} in every space, for good? Every program the AI runs will be able to reach it, not only the browser.",
     "dom.unblock": "Stop blocking {host}",
     "dom.unblock_confirm": "Stop blocking {host}? The AI will ask about it again.",
     "audit.k.git.push": "Git: push",
@@ -3329,6 +3336,8 @@ const I18N = {
     "net.sec_watched": "Laissés passer, mais hors de votre liste",
     "net.sec_reached": "Sites autorisés atteints",
     "net.sec_browser": "Contacté par les navigateurs eux-mêmes, toujours refusé",
+    "net.browser_why":
+      "Mises à jour, page d'accueil, statistiques : l'IA ne les a pas demandés et les pages marchent sans. Ils restent fermés car un site autorisé est ouvert à tous les programmes que l'IA lance, qui pourraient y envoyer des données.",
     "net.none_refused": "Rien n'a été refusé.",
     "net.refused_one": "Refusé à {ts}",
     "net.refused_other": "Refusé {n} fois, la dernière à {ts}",
@@ -3931,6 +3940,11 @@ const I18N = {
     "dom.remove": "Ne plus autoriser {host}",
     "dom.blocked": "Sites bloqués",
     "dom.blocked_hint": "Refusés dans tous les espaces sans demander. Retirez-en un et l'IA le redemandera.",
+    "dom.browser": "Contacté par les navigateurs eux-mêmes : refusé sans demander",
+    "dom.browser_show": "Voir les {n} sites",
+    "dom.browser_allow": "Autoriser {host}",
+    "dom.browser_confirm":
+      "Autoriser {host} dans tous les espaces, pour de bon ? Tous les programmes que l'IA lance pourront y accéder, pas seulement le navigateur.",
     "dom.unblock": "Ne plus bloquer {host}",
     "dom.unblock_confirm": "Ne plus bloquer {host} ? L'IA le redemandera.",
     "audit.k.git.push": "Git : push",

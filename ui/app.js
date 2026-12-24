@@ -4736,6 +4736,7 @@ function netSection(title, count, rows, id = "") {
   sec.append(head, ...(open ? rows() : []));
   return sec;
 }
+const netBrowserRows = (sites) => [el("p", "hint net-why", T("net.browser_why")), ...sites.map(netRefusedRow)];
 function netActivity(sessions) {
   const { refused, browser, watched, reached } = netSorted(sessions);
   const out = [];
@@ -4745,7 +4746,7 @@ function netActivity(sessions) {
   const sorted = () => [netSortBar(), ...[...reached].sort(NET_SORTS[net.sort]).map(netReachedRow)];
   if (reached.length) out.push(netSection(T("net.sec_reached"), reached.length, sorted, "reached"));
   if (browser.length)
-    out.push(netSection(T("net.sec_browser"), browser.length, () => browser.map(netRefusedRow), "browser"));
+    out.push(netSection(T("net.sec_browser"), browser.length, () => netBrowserRows(browser), "browser"));
   return out;
 }
 /** The patterns of several runs, each once; `x.com` and `*.x.com` are one line. */
@@ -18316,6 +18317,28 @@ function blockedDomainCard(hosts) {
   card.append(chips, el("p", "hint", T("dom.blocked_hint")));
   return card;
 }
+function browserDomainRow(host) {
+  const row = el("div", "row dom-browser");
+  const add = el("button", "btn sm", T("dom.add"));
+  add.setAttribute("aria-label", T("dom.browser_allow", { host }));
+  add.onclick = async () => {
+    if (!(await confirmAction(T("dom.browser_confirm", { host }), T("dom.add")))) return;
+    await call("net_allow_shared_add", { host });
+    renderDomains();
+  };
+  row.append(el("span", "mono", host), add);
+  return row;
+}
+/** What browsers contact by themselves, refused without a question: listed so the user knows, and can allow one. */
+function browserDomainCard(allowed) {
+  const hosts = [...BROWSER_OWN_HOSTS].filter((h) => !allowed.some((p) => netPatternMatch(h, p.toLowerCase())));
+  if (!hosts.length) return [];
+  const card = el("div", "card dom-card");
+  const list = el("details", "dom-browsers");
+  list.append(el("summary", "", T("dom.browser_show", { n: hosts.length })), ...hosts.sort().map(browserDomainRow));
+  card.append(el("div", "f-lbl", T("dom.browser")), el("p", "hint", T("net.browser_why")), list);
+  return [card];
+}
 function domainCard(list) {
   const profile = list.profile;
   const card = el("div", "card dom-card");
@@ -18564,6 +18587,7 @@ async function renderDomains() {
   $("#domLists").replaceChildren(
     ...lists.map((list) => (list.profile ? domainCard(list) : sharedDomainCard(list, defaults))),
     ...(net.blocked.length ? [blockedDomainCard(net.blocked)] : []),
+    ...browserDomainCard(lists.find((list) => !list.profile)?.hosts || []),
   );
 }
 
