@@ -264,6 +264,15 @@ mod tests {
     }
 
     #[test]
+    fn an_answer_handed_back_is_said_and_no_step() {
+        let handback = r##"{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"t2","name":"SubagentHandback","input":{"message":"# Report\nAll good."}}]}}"##;
+        let (_, steps, last, _) = scan_text(handback);
+        assert_eq!((steps, last.as_str()), (0, "# Report All good."));
+        let msg = crate::transcript::parse_record_steps(handback).unwrap();
+        assert_eq!(msg.blocks, [Block::Text("# Report\nAll good.".into())]);
+    }
+
+    #[test]
     fn only_plain_agent_ids_are_read() {
         assert!(valid_agent_id("a7be11a25fdba0d23"));
         assert!(!valid_agent_id("../x"));

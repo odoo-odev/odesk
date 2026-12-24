@@ -9568,8 +9568,11 @@ body:not(.voice-on) .cv-mic {
 .agent-read .cv-me {
   max-width: 100%;
 }
-.agent-steps {
-  margin: 0 0 0 4px;
+.agent-steps > .cv-steps-sum::before {
+  content: "▸ ";
+}
+.agent-steps[open] > .cv-steps-sum::before {
+  content: "▾ ";
 }
 .agent-read .cv-text .toastui-editor-contents {
   font-size: 13px;

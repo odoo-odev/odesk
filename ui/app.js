@@ -7233,7 +7233,10 @@ function claudeSubEvent(c, pid, ev) {
   if (!parent?.isSubagent) return;
   if (ev.type === "assistant") {
     for (const b of ev.message?.content || []) {
-      if (b.type === "tool_use") {
+      if (b.name === "SubagentHandback") {
+        // How Claude Code's agents give their answer: no step, and it replaces what they said on the way.
+        subagentSetOut(c, parent, b.input?.message);
+      } else if (b.type === "tool_use") {
         const child = el("details", "cv-step run");
         const sum = el("summary", "", stepLabel(b.name, b.input || {}));
         sum.onclick = (e) => {
@@ -11620,18 +11623,31 @@ async function agentRead(id) {
   }
   const atEnd = body.scrollHeight - body.scrollTop - body.clientHeight < 60;
   const opened = new Set([...body.querySelectorAll("details")].flatMap((d, i) => (d.open ? [i] : [])));
-  const fresh = !body.querySelector(".agent-read");
   const top = body.scrollTop;
-  body.replaceChildren(agentDrawHistory(a, st, page));
-  [...body.querySelectorAll("details")].forEach((d, i) => !fresh && (d.open = opened.has(i)));
-  body.scrollTop = atEnd && !fresh ? body.scrollHeight : top;
+  // Another agent, or this one just over: laid out anew, on its answer.
+  const shown = `${id}|${st === "run"}`;
+  const fresh = body.querySelector(".agent-read")?.dataset.shown !== shown;
+  const box = agentDrawHistory(a, st, page);
+  box.dataset.shown = shown;
+  body.replaceChildren(box);
+  if (fresh) return agentShowAnswer(body, st);
+  [...body.querySelectorAll("details")].forEach((d, i) => (d.open = opened.has(i)));
+  body.scrollTop = atEnd ? body.scrollHeight : top;
+}
+/** Once over, its answer is what is looked for: in view, unless it is already. */
+function agentShowAnswer(body, st) {
+  body.scrollTop = 0;
+  const answer = [...body.querySelectorAll(".agent-read > .cv-text")].pop();
+  if (st === "run" || !answer) return;
+  const at = answer.getBoundingClientRect().top - body.getBoundingClientRect().top;
+  if (at > body.clientHeight / 2) body.scrollTop = at - 12;
 }
 function agentInfo(info, a, st) {
   info.className = `agent-read-info ${st}`;
   const facts = [a.kind, T(`agents.state_${st}`), tn("chat.subagent_steps", a.steps, { n: a.steps }), agentWhen(a, st)];
   info.replaceChildren(el("span", "agent-dot"), facts.filter(Boolean).join(" · "));
 }
-/** Its task (open), its steps folded as in a chat, and what it said, laid out as it went. */
+/** Its task, its steps and what it said, laid out as it went; task and steps fold once it is over. */
 function agentDrawHistory(a, st, page) {
   const box = el("div", "agent-read");
   const info = el("div");
@@ -11646,14 +11662,14 @@ function agentDrawHistory(a, st, page) {
     steps = msg.user ? null : steps;
     if (msg.user) {
       const text = msg.blocks.map((b) => b.text || "").join("\n\n");
-      if (text) box.append(task ? agentTask(text) : el("div", "cv-me", text));
+      if (text) box.append(task ? agentTask(text, st === "run") : el("div", "cv-me", text));
       task = task && !text;
       for (const b of msg.blocks) if (b.result !== undefined) agentStepDone(tools.get(b.result), b);
       continue;
     }
     for (const b of msg.blocks) {
       if (b.tool) {
-        if (!steps) box.append((steps = el("div", "cv-steps-list agent-steps")));
+        if (!steps) box.append(agentSteps((steps = el("div", "cv-steps-list")), st === "run"));
         const step = agentStep(b);
         if (b.id) tools.set(b.id, step);
         steps.append(step);
@@ -11668,11 +11684,21 @@ function agentDrawHistory(a, st, page) {
   }
   // Over without a word on them: they ended with it.
   if (st !== "run") for (const s of box.querySelectorAll(".cv-step.run")) s.classList.replace("run", "ok");
+  for (const list of box.querySelectorAll(".agent-steps > .cv-steps-list")) {
+    const n = list.childElementCount;
+    list.previousElementSibling.textContent = tn("chat.subagent_steps", n, { n });
+  }
   return box;
 }
-function agentTask(text) {
+function agentSteps(list, open) {
+  const d = el("details", "agent-steps");
+  d.open = open;
+  d.append(el("summary", "cv-steps-sum"), list);
+  return d;
+}
+function agentTask(text, open) {
   const d = el("details", "cv-sub-prompt agent-task");
-  d.open = true;
+  d.open = open;
   d.append(el("summary", "", T("chat.subagent_prompt")), el("pre", "", text));
   return d;
 }

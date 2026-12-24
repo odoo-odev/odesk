@@ -121,6 +121,23 @@ describe("translations", () => {
 describe("chat", () => {
   beforeEach(withChat);
 
+  test("the answer an agent hands back is on its card, and is no step", async () => {
+    const seen = await odesk.run(() => {
+      const c = openChat("sub");
+      const say = (event) => chatLine(c, JSON.stringify(event));
+      const use = (id, name, input) => ({ message: { content: [{ type: "tool_use", id, name, input }] } });
+      say({ type: "assistant", ...use("a", "Agent", { description: "Look", prompt: "Look for it" }) });
+      const sub = { type: "assistant", parent_tool_use_id: "a" };
+      say({ ...sub, ...use("t1", "Bash", { command: "ls" }) });
+      say({ ...sub, ...use("t2", "SubagentHandback", { message: "**Found** it" }) });
+      const done = [{ type: "tool_result", tool_use_id: "t2", content: "Report delivered to your caller." }];
+      say({ type: "user", parent_tool_use_id: "a", message: { content: done } });
+      const card = $(".cv-subagent", c.col);
+      return [$$(".cv-sub-steps > .cv-step", card).length, $(".cv-sub-out", card).textContent.trim()];
+    });
+    assert.deepEqual(seen, [1, "Found it"]);
+  });
+
   test("a resumed answer looks as it did live", async () => {
     const [live, resumed] = await odesk.run((answer) => {
       const calls = [{ type: "tool_use", id: "t1", name: "Bash", input: { command: "ls" } }];

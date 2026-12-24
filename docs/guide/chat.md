@@ -14,8 +14,9 @@ odev's sandbox (`odev ai --structured`). The switch is only offered with an odev
   coloured the same way.
 - **Agents in parallel**: when the AI starts helpers (sub-agents) that work at the same time, each has its card in the
   thread (instructions, steps, answer, “Open” button). The **Agents** button in the header (in terminal mode too) is the
-  one place that counts those at work; its panel lists them and shows the whole work of one, live. Odesk reads the file
-  Claude Code writes for each agent, without changing anything.
+  one place that counts those at work; its panel lists them and shows the whole work of one, live; once it is over, its
+  answer is in view and its task and steps are folded above. Odesk reads the file Claude Code writes for each agent,
+  without changing anything.
 - **Go back here** (Claude), under one of your messages when you point at it: the AI forgets that message and all that
   follows, and its text returns to the box to be changed. With a recent odev AI plugin, it can also undo what the AI
   wrote in your files since. What a command did (a database, a file it moved) is not undone.

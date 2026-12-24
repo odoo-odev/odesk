@@ -151,6 +151,11 @@ fn part_block(part: &Value, user: bool, steps: bool) -> Option<Block> {
             let text = part.get("thinking").and_then(Value::as_str)?.trim();
             (!text.is_empty()).then(|| Block::Thought(text.to_string()))
         }
+        // How a sub-agent of Claude Code gives its answer: what it says, not a step.
+        "tool_use" if str_of(part, "name") == "SubagentHandback" => {
+            let text = str_of(part.get("input")?, "message").trim().to_string();
+            (!text.is_empty()).then_some(Block::Text(text))
+        }
         "tool_use" => Some(Block::Tool {
             id: str_of(part, "id"),
             name: part.get("name").and_then(Value::as_str)?.to_string(),
