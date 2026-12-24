@@ -30,7 +30,7 @@ portable-pty = "=0.8.1"
 dirs = "=5.0.1"
 chrono = "=0.4.46"
 libc = "=0.2.191"
-notify = "=8.2.2"
+notify = "=9.0.0"
 rusqlite = { version = "=0.43.0", features = ["bundled"] }
 
 # Already in through Tauri: reads the clipboard from inside Odesk (see system::paste_text).
