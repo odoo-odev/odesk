@@ -20,6 +20,10 @@
         "fr": "Moins de questions sur les sites : ce que le navigateur contacte pour lui-même (mises à jour, dictionnaire, horloge) est refusé sans vous déranger"
       },
       {
+        "en": "A conversation started with attached files no longer checks every folder twice, nor asks twice about the same passwords and keys",
+        "fr": "Une conversation démarrée avec des fichiers joints ne vérifie plus tous les dossiers deux fois, et ne redemande plus pour les mêmes mots de passe et clés"
+      },
+      {
         "en": "Back on a chat tab, what you type goes to its message box again",
         "fr": "De retour sur l'onglet d'un chat, ce que vous tapez va bien dans sa zone de message"
       }

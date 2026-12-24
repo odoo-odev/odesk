@@ -3803,21 +3803,27 @@ async function startAgent(key, cur, run, t, cwd, scannedDirs) {
     ...size,
   });
 }
-/** Run or reuse the pre-launch secret scan for `folders`; returns the scanned dirs or `null` if cancelled. */
+/** Two reports on different folders as one: findings win, then whatever kept a scan from being clean. */
+function mergeScans(a, b) {
+  if (!a || !b) return a || b;
+  const both = [a, b];
+  const status = both.find((r) => r.status === "findings") || both.find((r) => r.status !== "clean") || a;
+  const all = (k) => both.flatMap((r) => r[k] || []);
+  return { status: status.status, scanned: all("scanned"), findings: all("findings"), failed: all("failed") };
+}
+/** Run or reuse the pre-launch secret scan for `folders`; returns the scanned dirs or `null` if cancelled.
+ * What New conversation checked, and the user's answer to it, stand: only the folders added since (the
+ * attached documents') are checked, and asked about if something is found there. */
 async function prepareScan(key, cur, run, t, folders) {
   if (state.prefs.scanMode === "off") return [];
   const preScan = cur.draft?.preScan;
-  const preMatched = preScan && wizScanSig(preScan.paths) === wizScanSig(folders);
-  // The scan can take a while on big folders: say so rather than leave an empty terminal.
-  if (!preMatched) t.term.write(`\x1b[90m${T("term.checking")}\x1b[0m\r\n`);
-  if (preMatched) {
-    secrets.reports.set(key, preScan.report);
-    if (preScan.allowed) run.draft.allowSecrets = true;
-    renderTabs();
-    renderSecrets();
-  } else {
+  const left = folders.filter((d) => d && !preScan?.paths.includes(d));
+  if (preScan?.allowed) run.draft.allowSecrets = true;
+  if (left.length || !preScan) {
+    // The scan can take a while on big folders: say so rather than leave an empty terminal.
+    t.term.write(`\x1b[90m${T("term.checking")}\x1b[0m\r\n`);
     chatScanning(key);
-    const gate = await secretsGate(key, folders);
+    const gate = await secretsGate(key, left);
     if (!gate) {
       chatDropEarly(key);
       t.term.write(`\x1b[33m${T("sec.cancelled")}\x1b[0m\r\n`);
@@ -3826,6 +3832,11 @@ async function prepareScan(key, cur, run, t, folders) {
       return null;
     }
     if (gate === "override") run.draft.allowSecrets = true;
+  }
+  if (preScan) {
+    secrets.reports.set(key, mergeScans(preScan.report, left.length ? secrets.reports.get(key) : null));
+    renderTabs();
+    renderSecrets();
   }
   const report = secrets.reports.get(key);
   writeScanOutcome(t, report, !!run.draft.allowSecrets);
