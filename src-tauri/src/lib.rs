@@ -222,12 +222,19 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
-        // Only the microphone, which the page opens on a click on its button (voice.rs).
+        // Only the microphone, and only for Odesk's own page, which opens it on a click on its
+        // button (voice.rs).
         .plugin(voice::plugin())
-        .on_permission_request(|_, kind| match kind {
-            tauri::webview::PermissionKind::Microphone => tauri::webview::PermissionResponse::Allow,
-            _ => tauri::webview::PermissionResponse::Default,
+        .on_permission_request(|webview, kind| {
+            use tauri::webview::{PermissionKind, PermissionResponse};
+            let own = webview.url().is_ok_and(|url| windows::is_own_page(&url));
+            match kind {
+                PermissionKind::Microphone if own => PermissionResponse::Allow,
+                PermissionKind::Microphone => PermissionResponse::Deny,
+                _ => PermissionResponse::Default,
+            }
         })
+        .plugin(windows::stay_home())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         // Window size, position and maximised state, restored at the next launch.

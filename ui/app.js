@@ -15712,6 +15712,21 @@ function focusOnReturn() {
 /** For xterm's attachCustomKeyEventHandler: false keeps an app shortcut from reaching the shell. */
 const terminalKeyFilter = (e) => !(e.type === "keydown" && shortcutFor(e, true));
 
+// No link is followed in place: it would replace Odesk's own page by one that could pass for it. Capture:
+// before any handler, and whatever the link (one of an answer, of a preview, drawn in an SVG) or the button
+// (the middle one fires no click). A link nobody opens (an answer's and the page's own have their handler)
+// goes to the browser, but for one being edited.
+const XLINK = "http://www.w3.org/1999/xlink";
+function keepLinkOut(e) {
+  const a = e.target.closest?.("a, area");
+  const href = a && (a.getAttribute("href") ?? a.getAttributeNS(XLINK, "href"));
+  if (href == null) return;
+  e.preventDefault();
+  const handled = e.type === "click" && (a.onclick || a.closest(".cv-text"));
+  if (!handled && !a.isContentEditable && /^https?:\/\//i.test(href)) void openUrl(href).catch(() => {});
+}
+document.addEventListener("click", keepLinkOut, true);
+document.addEventListener("auxclick", (e) => e.button === 1 && keepLinkOut(e), true);
 document.addEventListener("contextmenu", (e) => {
   if (!e.target.closest("input, textarea, [contenteditable], .xterm, .toastui-editor-defaultUI, pre"))
     e.preventDefault();

@@ -4,6 +4,28 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
+/// Whether `url` is Odesk's own page. Anything else shown in the window would look like Odesk,
+/// with no address to tell it apart.
+pub(crate) fn is_own_page(url: &tauri::Url) -> bool {
+    match url.scheme() {
+        "tauri" => url.host_str() == Some("localhost"),
+        "about" => url.path() == "blank",
+        // `npm run dev` serves the page from this machine.
+        "http" => {
+            cfg!(debug_assertions) && matches!(url.host_str(), Some("localhost" | "127.0.0.1"))
+        }
+        _ => false,
+    }
+}
+
+/// No window ever leaves Odesk's page: a link clicked in an answer or a preview opens in the
+/// browser (the page asks for it), and one the page did not catch goes nowhere.
+pub fn stay_home<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    tauri::plugin::Builder::new("stay-home")
+        .on_navigation(|_, url| is_own_page(url))
+        .build()
+}
+
 /// Percent-encode `s` for a URL query value.
 fn encode(s: &str) -> String {
     s.bytes()
@@ -151,5 +173,23 @@ pub fn notify_tab(
             }
         });
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_odesk_s_own_page_is_shown() {
+        let own = |u: &str| is_own_page(&u.parse().unwrap());
+        assert!(own("tauri://localhost/index.html?project=%2Fhome%2Fme"));
+        assert!(own("about:blank"));
+        assert!(!own("https://example.com/"));
+        assert!(!own("https://localhost.example.com/"));
+        assert!(!own("tauri://example.com/"));
+        assert!(!own("file:///etc/passwd"));
+        assert!(!own("javascript:alert(1)"));
+        assert!(!own("data:text/html,x"));
     }
 }
