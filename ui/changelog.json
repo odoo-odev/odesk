@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.55.1",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "Internet access (the network figures at the bottom of the window): the sites the AI was refused come first, to allow in one click, for the conversation or for good; the allowed ones it reached are folded below. It shows the conversation on screen, or all the open ones",
+        "fr": "Accès à internet (les chiffres du réseau en bas de la fenêtre) : les sites refusés à l'IA viennent en premier, à autoriser en un clic, pour la conversation ou pour de bon ; les sites autorisés qu'elle a atteints sont repliés dessous. Le panneau montre la conversation affichée, ou toutes celles ouvertes"
+      },
+      {
+        "en": "Allowed sites: each site is listed once, those you added apart from those included by default",
+        "fr": "Sites autorisés : chaque site n'apparaît qu'une fois, ceux que vous avez ajoutés à part de ceux inclus par défaut"
+      }
+    ]
+  },
+  {
     "version": "0.55.0",
     "date": "2026-12-24",
     "items": [
