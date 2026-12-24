@@ -101,6 +101,12 @@ connaît `--structured`.
 **Écrire**
 
 - **Échap** arrête la réponse en cours, comme dans Claude ou ChatGPT.
+- **Dicter** : le micro à côté d'Envoyer écrit ce que vous dites, puis envoie le message après quelques secondes de
+  silence (décompte annulable en parlant, en tapant ou avec Échap). La voix est transformée en texte sur l'ordinateur,
+  par `whisper-cli`, sans être envoyée ni enregistrée. Au premier clic, Odesk propose d'installer ce programme (aussi
+  dans la vérification du système : compilé depuis une version fixe de whisper.cpp sous Linux, Homebrew sous macOS),
+  puis de télécharger le modèle (181 Mo ; 547 Mo de plus pour « Plus précis »). Langue, précision, texte en direct et
+  envoi automatique : Réglages → Chat → Dictée.
 - Une image collée, glissée ou ajoutée avec le trombone part dans le message, sans créer de fichier (PNG, JPEG, GIF ou
   WebP, 5 Mo au plus). Un autre fichier est cité là où il est, sans copie, et attend en pastille jusqu'à l'envoi. S'il
   est hors des dossiers ouverts à la conversation, l'IA ne peut pas le voir : Odesk propose alors de le copier dans le
@@ -521,6 +527,7 @@ ou `xattr -dr com.apple.quarantine "/Applications/Odesk.app"`.
 | Documents joints            | `~/.local/share/odesk/attachments/<horodatage>/` (joints à une conversation ou une tâche ; supprimés après 30 jours)                                                                                                                                                                                                            |
 | Images collées              | `~/.local/share/odesk/clipboard/<conversation>/` (l'image collée, lisible par l'IA 30 secondes ; dossier supprimé après 30 jours)                                                                                                                                                                                               |
 | Nouvelle version d'Odesk    | `~/.cache/odesk/update/` (Linux : le paquet téléchargé et vérifié, en attendant son installation ; remplacé au suivant)                                                                                                                                                                                                         |
+| Dictée                      | `~/.local/share/odesk/voice/` (modèles téléchargés) ; `~/.local/bin/whisper-cli` sous Linux                                                                                                                                                                                                                                     |
 | Vidéos de démo              | `~/.local/share/odesk-demo/` (macOS : `~/Library/Application Support/odesk-demo/`) : consignes de l'IA, enregistreur et voix naturelle                                                                                                                                                                                          |
 | Instructions globales       | `~/.agents/` (dépôt git local pour `AGENTS.md` et ses fichiers ; sauvegarde de migration dans `~/.config/odev-desk/claude-md-history/`)                                                                                                                                                                                         |
 | Commandes autorisées        | `~/.config/odev-desk/trusted-commands.json` (modèles de lanceur, d'éditeur, de dossier, de navigateur acceptés)                                                                                                                                                                                                                 |

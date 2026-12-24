@@ -53,6 +53,8 @@ const MAX_SECONDS: usize = 30;
 #[derive(Serialize)]
 pub struct VoiceStatus {
     engine: bool,
+    /// The command installing the engine when it is missing, if Odesk knows one here.
+    install: Option<String>,
     /// Size of what is left to download, 0 when nothing is.
     missing_mb: u32,
 }
@@ -66,17 +68,26 @@ fn model_path(model: &Model) -> PathBuf {
         .join(model.file)
 }
 
-/// `whisper-cli` in the PATH.
-fn engine() -> Option<PathBuf> {
-    std::env::split_paths(&std::env::var_os("PATH")?)
+/// `whisper-cli` in the PATH, or where the setup check installs it: a session started before
+/// `~/.local/bin` existed does not have it in its PATH.
+pub(crate) fn engine() -> Option<PathBuf> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&path)
+        .chain([home().join(".local/bin")])
         .map(|dir| dir.join("whisper-cli"))
         .find(|p| p.is_file())
 }
 
 #[tauri::command]
-pub fn voice_status(precise: bool) -> VoiceStatus {
+pub async fn voice_status(precise: bool) -> VoiceStatus {
+    let engine = engine().is_some();
+    let install = match engine {
+        true => None,
+        false => crate::system::whisper_fix().map(crate::trust::issue),
+    };
     VoiceStatus {
-        engine: engine().is_some(),
+        engine,
+        install,
         missing_mb: missing(precise).iter().map(|m| m.mb).sum(),
     }
 }

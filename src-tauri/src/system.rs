@@ -887,6 +887,8 @@ const PACKAGES: &[(&str, [&str; 5])] = &[
     ("sasl",           ["cyrus-sasl-devel",    "libsasl2-dev",      "libsasl",           "cyrus-sasl-devel",          "cyrus-sasl"]),
     ("libjpeg",        ["libjpeg-turbo-devel", "libjpeg-dev",       "libjpeg-turbo",     "libjpeg8-devel",            "jpeg-turbo"]),
     ("gh",             ["gh",                  "gh",                "github-cli",        "gh",                        "gh"]),
+    // Linux: what builds it (see `WHISPER_COMMIT`), no distribution ships the program reliably.
+    ("whisper",        ["git cmake gcc-c++ make", "git cmake g++ make", "git cmake gcc make", "git cmake gcc-c++ make", "whisper-cpp"]),
 ];
 
 /// Packages providing `item` for a package manager.
@@ -934,6 +936,11 @@ const GITLEAKS_SHA256_X64: &str =
 const GITLEAKS_SHA256_ARM64: &str =
     "e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080";
 
+/// whisper.cpp v1.9.6, which writes what is dictated. Built from this very commit, which git
+/// checks by its hash: Fedora packages its libraries without the program, and its authors
+/// publish no Linux binary.
+const WHISPER_COMMIT: &str = "96ec4d9823e9d0211944172da35f9f29134af990";
+
 /// Fix that is not a package install, run after the packages.
 fn extra_fix(item: &str, pm: &str) -> Option<String> {
     let s = match (item, pm) {
@@ -976,6 +983,19 @@ fn extra_fix(item: &str, pm: &str) -> Option<String> {
                  && echo \"{RTK_SCRIPT_SHA256}  $f\" \
                  | {{ sha256sum -c - 2>/dev/null || shasum -a 256 -c -; }} \
                  && RTK_VERSION={RTK_VERSION} sh \"$f\") && ~/.local/bin/{RTK_HOOK}"
+            ))
+        }
+        // Half the cores: the user keeps working meanwhile.
+        ("whisper", "apt" | "dnf" | "zypper" | "pacman") => {
+            return Some(format!(
+                "(d=$(mktemp -d) && trap 'rm -rf \"$d\"' EXIT && git -C \"$d\" init -q \
+                 && git -C \"$d\" fetch -q --depth 1 https://github.com/ggml-org/whisper.cpp {WHISPER_COMMIT} \
+                 && git -C \"$d\" checkout -q --detach {WHISPER_COMMIT} \
+                 && cmake -Wno-dev -S \"$d\" -B \"$d/build\" -DCMAKE_BUILD_TYPE=Release \
+                 -DBUILD_SHARED_LIBS=OFF -DWHISPER_BUILD_TESTS=OFF \
+                 && cmake --build \"$d/build\" -j $(( ($(nproc) + 1) / 2 )) --target whisper-cli \
+                 && mkdir -p ~/.local/bin \
+                 && install -m 755 \"$d/build/bin/whisper-cli\" ~/.local/bin/whisper-cli)"
             ))
         }
         // Not packaged on Debian/Ubuntu, Fedora or openSUSE: install the pinned release binary into ~/.local/bin.
@@ -1327,6 +1347,23 @@ fn gh_probe(c: &Ctx, id: &str) -> (bool, String) {
     }
 }
 
+fn whisper_probe(_: &Ctx, _: &str) -> (bool, String) {
+    match crate::voice::engine() {
+        Some(path) => (true, path.display().to_string()),
+        None => (false, "not installed — write a message by speaking".into()),
+    }
+}
+
+/// The command installing what dictation needs, `None` on a system Odesk does not know.
+pub(crate) fn whisper_fix() -> Option<String> {
+    let pm = detect_os().pkg_manager?;
+    combined_fix(
+        &pm,
+        packages("whisper", &pm),
+        extra_fix("whisper", &pm).iter(),
+    )
+}
+
 /// Every item, in display order.
 #[rustfmt::skip]
 const ITEMS: &[(&str, &str, &str, Probe)] = &[
@@ -1355,10 +1392,11 @@ const ITEMS: &[(&str, &str, &str, Probe)] = &[
     ("claude",         "Claude Code",                               ODEV,     version_probe),
     ("gh",             "GitHub CLI (gh, optional)",                 ODEV,     gh_probe),
     ("rtk",            "rtk (fewer tokens, optional)",              ODEV,     rtk_probe),
+    ("whisper",        "Dictation (whisper-cli, optional)",         TOOLS,    whisper_probe),
 ];
 
 /// Items left out of `fix_all`.
-const OPTIONAL: &[&str] = &["gh", "rtk"];
+const OPTIONAL: &[&str] = &["gh", "rtk", "whisper"];
 
 /// Server binary of PostgreSQL, wherever the distribution puts it (run by `sh`: no
 /// glob error whatever the login shell).
@@ -1910,6 +1948,18 @@ mod tests {
         assert!(fix.contains("sha256sum -c -"));
         assert!(fix.contains("~/.local/bin"));
         assert_eq!(packages("gitleaks", "brew"), vec!["gitleaks"]);
+    }
+
+    #[test]
+    fn whisper_is_built_from_a_pinned_commit_on_linux() {
+        for pm in ["dnf", "apt", "pacman", "zypper"] {
+            assert!(packages("whisper", pm).contains(&"cmake"));
+            let fix = extra_fix("whisper", pm).expect("whisper fix");
+            assert_eq!(fix.matches(super::WHISPER_COMMIT).count(), 2);
+        }
+        assert_eq!(packages("whisper", "brew"), vec!["whisper-cpp"]);
+        assert!(extra_fix("whisper", "brew").is_none());
+        assert!(super::OPTIONAL.contains(&"whisper"));
     }
 
     #[test]

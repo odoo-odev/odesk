@@ -5032,12 +5032,23 @@ function voiceButton(c) {
   c.voiceBar.hidden = true;
   return b;
 }
+/** Offer to install the program that writes what is said, in a task the user can follow. */
+async function voiceInstall(command) {
+  if (!command) return toast(T("voice.no_engine"), true);
+  const yes = await askUser(T("voice.engine_text"), {
+    title: T("voice.model_title"),
+    ok: T("voice.engine_ok"),
+    cancel: T("confirm.cancel"),
+    enterOk: true,
+  });
+  if (yes) runTask(T("voice.engine_task"), command, (ok) => ok !== false && toast(T("voice.engine_done")));
+}
 /** What dictation needs is there: offers the model's download, says how to get the rest. */
 async function voiceReady() {
   const precise = state.prefs.voiceModel === "precise";
   const has = await call("voice_status", { precise }).catch(() => null);
   if (!has) return false;
-  if (!has.engine) return (toast(T("voice.no_engine"), true), false);
+  if (!has.engine) return (await voiceInstall(has.install), false);
   if (!has.missing_mb) return true;
   const yes = await askUser(T("voice.model_text", { mb: has.missing_mb }), {
     title: T("voice.model_title"),

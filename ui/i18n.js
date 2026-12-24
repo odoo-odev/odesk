@@ -1054,7 +1054,12 @@ const I18N = {
     "voice.sending": "Sending in {n} s",
     "voice.cancel": "Don't send yet",
     "voice.no_engine":
-      "Dictation is on trial: the program that writes what you say (whisper-cli) is not on this computer yet.",
+      "Dictation needs a program that Odesk cannot install on this system (whisper-cli). Ask your technical contact for it.",
+    "voice.engine_text":
+      "Dictation needs a small program, installed once on this computer. It takes a few minutes, and your computer's password may be asked. Your voice is never sent anywhere.",
+    "voice.engine_ok": "Install",
+    "voice.engine_task": "Install dictation",
+    "voice.engine_done": "Installed. Go back to your chat and click the microphone.",
     "voice.no_mic":
       "The microphone cannot be used. Check that one is plugged in and that Odesk may use it, then try again.",
     "voice.failed": "What you said could not be written. Please say it again.",
@@ -2945,7 +2950,12 @@ const I18N = {
     "voice.sending": "Envoi dans {n} s",
     "voice.cancel": "Ne pas envoyer",
     "voice.no_engine":
-      "La dictée est à l'essai : le programme qui écrit ce que vous dites (whisper-cli) n'est pas encore sur cet ordinateur.",
+      "La dictée a besoin d'un programme qu'Odesk ne peut pas installer sur ce système (whisper-cli). Demandez-le à votre contact technique.",
+    "voice.engine_text":
+      "La dictée a besoin d'un petit programme, installé une seule fois sur cet ordinateur. Cela prend quelques minutes, et le mot de passe de l'ordinateur peut être demandé. Votre voix n'est jamais envoyée ailleurs.",
+    "voice.engine_ok": "Installer",
+    "voice.engine_task": "Installer la dictée",
+    "voice.engine_done": "C'est installé. Revenez à votre chat et cliquez sur le micro.",
     "voice.no_mic":
       "Le micro n'est pas utilisable. Vérifiez qu'il est branché et qu'Odesk a le droit de s'en servir, puis réessayez.",
     "voice.failed": "Ce que vous avez dit n'a pas pu être écrit. Merci de le répéter.",
@@ -3801,6 +3811,7 @@ const I18N = {
     "check.ldap": "En-têtes OpenLDAP (python-ldap)",
     "check.sasl": "En-têtes SASL (python-ldap)",
     "check.gh": "GitHub CLI (gh, facultatif)",
+    "check.whisper": "Dictée (whisper-cli, facultatif)",
     "dbg.sec.System": "Système",
     "dbg.sec.Checks": "Vérifications",
     "dbg.sec.odev config": "Config odev",
