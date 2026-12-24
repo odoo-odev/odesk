@@ -319,6 +319,7 @@ const PREF_DEFAULTS = {
   chatView: false, // experimental: Claude conversations as a chat (chat.rs) instead of a terminal
   voiceDelay: "4", // dictation: seconds of silence before the message is sent, "0" never
   voiceDraft: true, // dictation: what is being said, shown before the phrase is over
+  voiceModel: "fast", // dictation: "fast", or "precise" for a computer with a graphics chip
   voiceLang: "auto", // dictation: "auto", "fr" or "en"
   chatMode: "", // permission mode last chosen in a Claude chat, set again when the next one starts
   headIcons: true, // GNOME-style header: + and ▾ on the left, overview and ☰ menu on the right
@@ -5007,11 +5008,12 @@ function voiceButton(c) {
 }
 /** What dictation needs is there: offers the model's download, says how to get the rest. */
 async function voiceReady() {
-  const has = await call("voice_status").catch(() => null);
+  const precise = state.prefs.voiceModel === "precise";
+  const has = await call("voice_status", { precise }).catch(() => null);
   if (!has) return false;
   if (!has.engine) return (toast(T("voice.no_engine"), true), false);
-  if (has.model) return true;
-  const yes = await askUser(T("voice.model_text"), {
+  if (!has.missing_mb) return true;
+  const yes = await askUser(T("voice.model_text", { mb: has.missing_mb }), {
     title: T("voice.model_title"),
     ok: T("voice.model_ok"),
     cancel: T("confirm.cancel"),
@@ -5019,7 +5021,7 @@ async function voiceReady() {
   });
   if (!yes) return false;
   toast(T("voice.model_busy"));
-  const done = await call("voice_fetch_model").then(
+  const done = await call("voice_fetch_model", { precise }).then(
     () => true,
     () => false,
   );
@@ -5138,7 +5140,9 @@ function voiceWrite(c, run, phrase) {
   run.drafted = 0;
   voiceBar(c, run);
   run.queue = run.queue.then(async () => {
-    const text = await invoke("voice_transcribe", pcm, { headers: { lang: state.prefs.voiceLang } }).catch((e) => {
+    const headers = { lang: state.prefs.voiceLang };
+    if (state.prefs.voiceModel === "precise") headers.precise = "1";
+    const text = await invoke("voice_transcribe", pcm, { headers }).catch((e) => {
       toast(T("voice.failed"), true, String(e));
       return "";
     });

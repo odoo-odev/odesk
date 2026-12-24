@@ -14,10 +14,38 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 use tauri::ipc::{InvokeBody, Request};
 
-const MODEL: &str = "ggml-small-q5_1.bin";
-const MODEL_URL: &str =
-    "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin";
-const MODEL_SHA256: &str = "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb";
+/// A speech model of whisper's, from its authors' page.
+struct Model {
+    file: &'static str,
+    sha256: &'static str,
+    mb: u32,
+}
+
+const MODELS_URL: &str = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main";
+/// Writes the drafts, and the phrases too unless the user prefers the other one.
+const SMALL: Model = Model {
+    file: "ggml-small-q5_1.bin",
+    sha256: "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb",
+    mb: 181,
+};
+/// Half the mistakes in French, but 15 s a phrase without a graphics chip.
+const TURBO: Model = Model {
+    file: "ggml-large-v3-turbo-q5_0.bin",
+    sha256: "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
+    mb: 547,
+};
+
+/// The models dictation needs and does not have.
+fn missing(precise: bool) -> Vec<&'static Model> {
+    let needed: &[&Model] = if precise {
+        &[&SMALL, &TURBO]
+    } else {
+        &[&SMALL]
+    };
+    let gone = |m: &&&'static Model| !model_path(m).is_file();
+    needed.iter().filter(gone).copied().collect()
+}
+
 const RATE: u32 = 16_000;
 /// A phrase is cut at 25 s by the page (whisper reads 30 s at a time): more is not one.
 const MAX_SECONDS: usize = 30;
@@ -25,16 +53,17 @@ const MAX_SECONDS: usize = 30;
 #[derive(Serialize)]
 pub struct VoiceStatus {
     engine: bool,
-    model: bool,
+    /// Size of what is left to download, 0 when nothing is.
+    missing_mb: u32,
 }
 
-fn model_path() -> PathBuf {
+fn model_path(model: &Model) -> PathBuf {
     std::env::var_os("XDG_DATA_HOME")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| home().join(".local/share"))
         .join("odesk/voice")
-        .join(MODEL)
+        .join(model.file)
 }
 
 /// `whisper-cli` in the PATH.
@@ -45,10 +74,10 @@ fn engine() -> Option<PathBuf> {
 }
 
 #[tauri::command]
-pub fn voice_status() -> VoiceStatus {
+pub fn voice_status(precise: bool) -> VoiceStatus {
     VoiceStatus {
         engine: engine().is_some(),
-        model: model_path().is_file(),
+        missing_mb: missing(precise).iter().map(|m| m.mb).sum(),
     }
 }
 
@@ -62,27 +91,24 @@ fn sha256(path: &Path) -> Option<String> {
         .then(|| out.text.split_whitespace().next().map(str::to_string))?
 }
 
-/// Download the speech model; an interrupted download goes on where it stopped.
-fn fetch_model() -> Result<(), String> {
-    let path = model_path();
-    if path.is_file() {
-        return Ok(());
-    }
+/// Download a speech model; an interrupted download goes on where it stopped.
+fn fetch(model: &Model) -> Result<(), String> {
+    let path = model_path(model);
     let dir = path.parent().ok_or("no folder")?;
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let part = dir.join(format!("{MODEL}.part"));
+    let part = dir.join(format!("{}.part", model.file));
     let status = Command::new("curl")
         .args(["-fsSL", "--proto", "=https", "--proto-redir", "=https"])
         .args(["--connect-timeout", "20", "-C", "-", "-o"])
         .arg(&part)
-        .arg(MODEL_URL)
+        .arg(format!("{MODELS_URL}/{}", model.file))
         .stdin(Stdio::null())
         .status()
         .map_err(|e| e.to_string())?;
     if !status.success() {
         return Err(format!("curl: {status}"));
     }
-    if sha256(&part).as_deref() != Some(MODEL_SHA256) {
+    if sha256(&part).as_deref() != Some(model.sha256) {
         let _ = fs::remove_file(&part);
         return Err("the downloaded file is not the expected one".into());
     }
@@ -90,8 +116,9 @@ fn fetch_model() -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn voice_fetch_model() -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(fetch_model)
+pub async fn voice_fetch_model(precise: bool) -> Result<(), String> {
+    let all = move || missing(precise).into_iter().try_for_each(fetch);
+    tauri::async_runtime::spawn_blocking(all)
         .await
         .map_err(|e| e.to_string())?
 }
@@ -174,12 +201,18 @@ fn drop_draft() {
     }
 }
 
-fn whisper(pcm: &[u8], lang: &str) -> Result<Command, String> {
+fn whisper(pcm: &[u8], lang: &str, model: &Model) -> Result<Command, String> {
+    // The large model repeats itself when it reads less than its whole window (40% of the words
+    // wrong instead of 9%).
+    let window = match model.file == TURBO.file {
+        true => "0".into(),
+        false => window(pcm.len() / 2),
+    };
     let mut command = Command::new(engine().ok_or("whisper-cli not found")?);
     command
         .arg("-m")
-        .arg(model_path())
-        .args(["-l", lang, "-t", &threads(), "-ac", &window(pcm.len() / 2)])
+        .arg(model_path(model))
+        .args(["-l", lang, "-t", &threads(), "-ac", &window])
         // Without an output name of its own, sound read from stdin is printed nowhere. No output
         // format is asked for: no file is written.
         .args(["-nt", "-np", "-f", "-", "-of", "/dev/null"])
@@ -206,9 +239,11 @@ fn talk(child: &mut Child, pcm: &[u8]) -> Result<impl FnOnce() -> Result<String,
     })
 }
 
-fn transcribe(pcm: &[u8], lang: &str) -> Result<String, String> {
+fn transcribe(pcm: &[u8], lang: &str, model: &Model) -> Result<String, String> {
     drop_draft();
-    let mut child = whisper(pcm, lang)?.spawn().map_err(|e| e.to_string())?;
+    let mut child = whisper(pcm, lang, model)?
+        .spawn()
+        .map_err(|e| e.to_string())?;
     let text = talk(&mut child, pcm).and_then(|read| read());
     let status = child.wait().map_err(|e| e.to_string())?;
     if !status.success() {
@@ -220,7 +255,7 @@ fn transcribe(pcm: &[u8], lang: &str) -> Result<String, String> {
 /// What has been said so far of a phrase not over yet: quicker and less careful, and empty when
 /// the phrase ended meanwhile.
 fn transcribe_draft(pcm: &[u8], lang: &str) -> Result<String, String> {
-    let mut command = whisper(pcm, lang)?;
+    let mut command = whisper(pcm, lang, &SMALL)?;
     command.args(["-bs", "1", "-bo", "1"]);
     drop_draft();
     let read = {
@@ -243,7 +278,7 @@ fn transcribe_draft(pcm: &[u8], lang: &str) -> Result<String, String> {
 }
 
 /// The text of one phrase: 16-bit mono samples at 16 kHz as the request's body, the language in
-/// its `lang` header, and `draft` when the phrase is not over.
+/// its `lang` header, `draft` when the phrase is not over, `precise` for the large model.
 #[tauri::command]
 pub async fn voice_transcribe(request: Request<'_>) -> Result<String, String> {
     let InvokeBody::Raw(pcm) = request.body() else {
@@ -257,14 +292,18 @@ pub async fn voice_transcribe(request: Request<'_>) -> Result<String, String> {
         Some("en") => "en",
         _ => "auto",
     };
-    let write = match request.headers().contains_key("draft") {
-        true => transcribe_draft,
-        false => transcribe,
+    let draft = request.headers().contains_key("draft");
+    let model = match request.headers().contains_key("precise") {
+        true => &TURBO,
+        false => &SMALL,
     };
     let pcm = pcm.clone();
-    tauri::async_runtime::spawn_blocking(move || write(&pcm, lang))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || match draft {
+        true => transcribe_draft(&pcm, lang),
+        false => transcribe(&pcm, lang, model),
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// WebKitGTK gives a page no microphone at all unless its settings say so. The view's

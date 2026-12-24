@@ -1062,7 +1062,7 @@ const I18N = {
     "voice.failed": "What you said could not be written. Please say it again.",
     "voice.model_title": "Prepare dictation",
     "voice.model_text":
-      "Your voice is turned into text on this computer: it is never sent anywhere. This needs a file of 181 MB, downloaded once from Hugging Face.",
+      "Your voice is turned into text on this computer: it is never sent anywhere. This needs {mb} MB of files, downloaded once from Hugging Face.",
     "voice.model_ok": "Download",
     "voice.model_busy": "Downloading, this can take a few minutes. You can keep working.",
     "voice.model_done": "Dictation is ready: click the microphone and speak.",
@@ -1070,6 +1070,11 @@ const I18N = {
     "ui.voice_delay_sub": "After this long without speaking. You can cancel until then.",
     "ui.voice_draft": "Dictation: show the text while I speak",
     "ui.voice_draft_sub": "A first version, corrected when you pause. Uses more battery.",
+    "ui.voice_model": "Dictation: accuracy",
+    "ui.voice_model_sub":
+      "“More accurate” is for a computer with a graphics chip: without one, each phrase takes far longer.",
+    "voice.m_fast": "Fast",
+    "voice.m_precise": "More accurate",
     "ui.voice_lang": "Dictation: language",
     "ui.voice_lang_sub": "Choosing yours gives fewer mistakes than guessing it.",
     "voice.s2": "After 2 seconds",
@@ -2949,7 +2954,7 @@ const I18N = {
     "voice.failed": "Ce que vous avez dit n'a pas pu être écrit. Merci de le répéter.",
     "voice.model_title": "Préparer la dictée",
     "voice.model_text":
-      "Votre voix est transformée en texte sur cet ordinateur : elle n'est jamais envoyée ailleurs. Il faut pour cela un fichier de 181 Mo, téléchargé une seule fois depuis Hugging Face.",
+      "Votre voix est transformée en texte sur cet ordinateur : elle n'est jamais envoyée ailleurs. Il faut pour cela {mb} Mo de fichiers, téléchargés une seule fois depuis Hugging Face.",
     "voice.model_ok": "Télécharger",
     "voice.model_busy":
       "Téléchargement en cours, cela peut prendre quelques minutes. Vous pouvez continuer à travailler.",
@@ -2958,6 +2963,11 @@ const I18N = {
     "ui.voice_delay_sub": "Après ce temps sans parler. Vous pouvez annuler jusque-là.",
     "ui.voice_draft": "Dictée : afficher le texte pendant que je parle",
     "ui.voice_draft_sub": "Une première version, corrigée quand vous faites une pause. Utilise plus de batterie.",
+    "ui.voice_model": "Dictée : précision",
+    "ui.voice_model_sub":
+      "« Plus précis » est fait pour un ordinateur avec une puce graphique : sans elle, chaque phrase prend bien plus longtemps.",
+    "voice.m_fast": "Rapide",
+    "voice.m_precise": "Plus précis",
     "ui.voice_lang": "Dictée : langue",
     "ui.voice_lang_sub": "Choisir la vôtre donne moins d'erreurs que la deviner.",
     "voice.s2": "Après 2 secondes",
