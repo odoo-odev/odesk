@@ -23,7 +23,7 @@ tauri-plugin-deep-link = "=2.6.3"
 tauri-plugin-single-instance = { version = "=2.5.5", features = ["deep-link"] }
 # Odesk's own updates (updates.rs): finds the new release on GitHub, downloads it and checks its
 # signature; on macOS it also replaces the app.
-tauri-plugin-updater = "=2.10.1"
+tauri-plugin-updater = "=2.14.1"
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
 portable-pty = "=0.8.1"
