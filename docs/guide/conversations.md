@@ -28,6 +28,11 @@
   from a folder above is shown greyed, with where it comes from. A launch command of its own is set in Settings →
   Advanced, yolo mode in the space.
 
+## Side panel
+
+Git, Files and Agents open to the right of the conversation, one at a time. Each conversation has its own: open in one,
+closed in another, and found again as you left it, after a restart too. It starts closed.
+
 ## New conversation
 
 - The message first (the cursor is waiting there), then a row of chips for the folder, the additional folders and the

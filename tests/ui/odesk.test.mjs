@@ -399,7 +399,7 @@ describe("settings", () => {
 });
 
 describe("side panels", () => {
-  test("New conversation has none; Git comes back with the conversation", async () => {
+  test("New conversation has none; the conversation finds its own again", async () => {
     const seen = await odesk.run(async () => {
       state.current = {
         key: "k",
@@ -428,7 +428,7 @@ describe("side panels", () => {
       const before = shown();
       openWizard();
       const wizard = shown();
-      const kept = state.prefs.gitDock;
+      const kept = state.prefs.panels.k;
       showCurrent();
       const back = shown();
       setFilesDock(true);
@@ -437,9 +437,91 @@ describe("side panels", () => {
     });
     assert.deepEqual(seen.before, [true, false, false, false, false]);
     assert.deepEqual(seen.wizard, [false, false, true, true, true]);
-    assert.equal(seen.kept, true);
+    assert.equal(seen.kept, "git");
     assert.deepEqual(seen.back, seen.before);
     assert.deepEqual(seen.files, [false, false, true, true, true]);
+  });
+
+  test("each conversation has its own, kept when its key changes", async () => {
+    const seen = await odesk.run(() => {
+      const go = (key) => {
+        state.current = { key, session: { id: key, agent: "claude", cwd: "/h/x" }, draft: { cwd: "/h/x", dirs: [] } };
+        showCurrent();
+        return panelShown();
+      };
+      const first = go("pa");
+      openGitPanel();
+      const other = go("pb");
+      setFilesDock(true);
+      const third = go("pc");
+      setAgentsDock(true);
+      const back = [go("pa"), go("pb"), go("pc")];
+      movePanel("pb", "pb2");
+      const moved = [go("pb2"), go("pb")];
+      go("pa");
+      $("#gitClose").click();
+      go("pc");
+      return { first, other, third, back, moved, closed: go("pa"), kept: JSON.parse(localStorage[PREFS_KEY]).panels };
+    });
+    assert.deepEqual([seen.first, seen.other, seen.third], ["", "", ""]);
+    assert.deepEqual(seen.back, ["git", "files", "agents"]);
+    assert.deepEqual(seen.moved, ["files", ""]);
+    assert.equal(seen.closed, "");
+    assert.equal(seen.kept.pb2, "files");
+    assert.ok(!("pa" in seen.kept));
+  });
+
+  test("Git left open before it was per conversation stays so for the last one only", async () => {
+    const seen = await odesk.run(() => {
+      const former = localStorage[PREFS_KEY];
+      localStorage[PREFS_KEY] = JSON.stringify({ gitDock: true, lastOpen: "last" });
+      const p = loadPrefs();
+      if (former) localStorage[PREFS_KEY] = former;
+      else localStorage.removeItem(PREFS_KEY);
+      return [p.panels, "gitDock" in p];
+    });
+    assert.deepEqual(seen, [{ last: "git" }, false]);
+  });
+
+  test("an agent that is over shows its answer, its steps folded", async () => {
+    const seen = await odesk.run(async () => {
+      const step = (i) => ({ tool: "Bash", summary: "ls", id: `t${i}`, input: { command: `ls ${i}` } });
+      window.answers.session_agents = ({ session }) =>
+        session === "ag"
+          ? [{ id: "a1", description: "Look", kind: "Explore", steps: 40, started: 1, updated: 2, finished: true }]
+          : [];
+      window.answers.agent_history = () => ({
+        hidden: 0,
+        messages: [
+          { user: true, blocks: [{ text: "Look for it" }] },
+          { user: false, blocks: Array.from({ length: 40 }, (_, i) => step(i)) },
+          { user: false, blocks: [{ text: "# Report\n\nFound." }] },
+        ],
+      });
+      const wait = () => new Promise((r) => setTimeout(r, 60));
+      const go = async (key) => {
+        state.current = { key, session: { id: key, agent: "claude", cwd: "/h/x" }, draft: { cwd: "/h/x", dirs: [] } };
+        showCurrent();
+        await wait();
+      };
+      await go("ag");
+      agentOpen("a1");
+      await wait();
+      const read = () => ({
+        open: $$("#agentsBody details").filter((d) => d.open).length,
+        steps: $("#agentsBody .agent-steps > summary")?.textContent,
+        answer: $("#agentsBody .cv-text")?.innerText,
+      });
+      const first = read();
+      await go("elsewhere");
+      const left = agentsOpen();
+      await go("ag");
+      return { first, left, again: read() };
+    });
+    assert.deepEqual([seen.first.open, seen.first.steps], [0, "40 steps"]);
+    assert.match(seen.first.answer, /Report\s+Found\./);
+    assert.equal(seen.left, false);
+    assert.deepEqual(seen.again, seen.first);
   });
 });
 

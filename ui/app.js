@@ -485,6 +485,9 @@ function loadPrefs() {
     // The list slid in from an invisible strip over the terminal: a handle beside it took its place.
     delete p.sidePeek;
     delete p.sidePeekEdge;
+    // Git stayed open from one conversation to the next: each has its own side panel now.
+    if (p.gitDock && p.lastOpen) p.panels = { [p.lastOpen]: "git", ...p.panels };
+    delete p.gitDock;
     // Notifications were a switch: on is now Claude's own signals only.
     if (typeof p.notify === "boolean") p.notify = p.notify ? "claude" : "off";
     // Spaces are always the list's sections: grouping by them became grouping by folder inside.
@@ -3433,11 +3436,10 @@ function syncCurrentProfile(cur) {
 function showCurrent() {
   const cur = state.current;
   wiz.active = false;
-  if (wiz.gitBack) setDock(true);
-  wiz.gitBack = false;
   syncCurrentProfile(cur);
   endHeaderRename(false);
   syncHeader(cur);
+  showPanel(state.prefs.panels?.[cur.key]);
   // The docked source control follows the conversation shown (the same one: read again only,
   // the commit message being typed is kept).
   if (dockOpen()) gitp.conv && gitp.root === (curCwd() || null) ? gitRefresh() : openGitPanel();
@@ -4425,6 +4427,7 @@ function adoptNewSessions() {
     state.terms.delete(p.key);
     state.terms.set(match.id, t);
     moveSecrets(p.key, match.id);
+    movePanel(p.key, match.id);
     moveChat(p.key, match.id);
     // An analysis or scaffold is now a conversation: out of "Tasks", into its folder's group.
     if (p.task) state.tasks = state.tasks.filter((x) => x.key !== p.key);
@@ -4469,6 +4472,7 @@ function moveTerm(from, t, s) {
   state.terms.delete(from);
   state.terms.set(s.id, t);
   moveSecrets(from, s.id);
+  movePanel(from, s.id);
   // Event names keep the original key: the PTY was spawned under it.
   t.respawnKey ||= from;
   t.key = s.id;
@@ -10008,8 +10012,43 @@ function syncGitWatch(paths) {
   gitp.watchSig = sig;
   invoke("git_watch_repos", { paths: next }).catch(() => {});
 }
-/** Open or close the Git panel; `keep`: remembered for the next conversations and launches. */
-function setDock(open, keep = true) {
+/* The side panel (Git, Files or Agents) belongs to the conversation: open in one, closed in another,
+   and found again as left, after a restart too. */
+const PANELS_KEPT = 200;
+let panelRestoring = false;
+const panelShown = () => (dockOpen() ? "git" : filesDockOpen() ? "files" : agentsOpen() ? "agents" : "");
+/** The user opened or closed a panel: remembered for the conversation shown. */
+function keepPanel() {
+  const key = state.current?.key;
+  if (panelRestoring || wiz.active || !key) return;
+  const { [key]: was = "", ...others } = state.prefs.panels || {};
+  const now = panelShown();
+  if (now === was) return;
+  const kept = Object.entries(others).slice(1 - PANELS_KEPT);
+  state.prefs.panels = Object.fromEntries(now ? [...kept, [key, now]] : kept);
+  savePrefs();
+}
+/** Show side panel `name` alone ("" or none: no panel), without it being the user's choice. */
+function showPanel(name = "") {
+  if (panelShown() === name) return;
+  panelRestoring = true;
+  setDock(name === "git");
+  setFilesDock(name === "files");
+  setAgentsDock(name === "agents");
+  panelRestoring = false;
+}
+/** A conversation's panel follows its key. */
+function movePanel(from, to) {
+  const { [from]: name, ...others } = state.prefs.panels || {};
+  if (name) {
+    state.prefs.panels = { ...others, [to]: name };
+    savePrefs();
+  }
+  if (agentsRead.has(from)) agentsRead.set(to, agentsRead.get(from));
+  agentsRead.delete(from);
+}
+/** Open or close the Git panel. */
+function setDock(open) {
   if (open && filesDockOpen()) setFilesDock(false);
   if (open && agentsOpen()) setAgentsDock(false);
   const saved = snapshotTermScroll();
@@ -10021,10 +10060,7 @@ function setDock(open, keep = true) {
   }
   clearInterval(gitp.poll);
   gitp.poll = open ? setInterval(() => !document.hidden && !gitp.busy && !prTab() && gitRefresh(), 3000) : 0;
-  if (keep && !!state.prefs.gitDock !== open) {
-    state.prefs.gitDock = open;
-    savePrefs();
-  }
+  keepPanel();
   applyGitWidth(saved);
   if (open && !gitp.repos.length) renderRepos();
   updateGitButton();
@@ -11458,6 +11494,7 @@ function setFilesDock(open) {
   clearInterval(filesp.poll);
   filesp.poll = open ? setInterval(() => !document.hidden && refreshFilesPanel(), 4000) : 0;
   if (!open) closeFilePreview();
+  keepPanel();
   applyGitWidth(saved);
   if (open) refreshFilesPanel();
   updateFilesButton();
@@ -11468,6 +11505,8 @@ function setFilesDock(open) {
    counts those at work, its panel lists them and shows one whole (its task, its steps, its answer),
    live while it works. In a chat, each one's card in the thread opens it there too. */
 const agentsp = { session: "", list: [], reading: "", readSig: "", seq: 0, readSeq: 0, tick: 0 };
+/** The agent being read in each conversation, by its key. */
+const agentsRead = new Map();
 /** An agent left unfinished that has written nothing for so long is no longer at work. */
 const AGENT_IDLE_MS = 10 * 60 * 1000;
 const agentsOpen = () => !$("#agentsPanel").hidden;
@@ -11503,7 +11542,7 @@ async function agentsRefresh() {
   const seq = ++agentsp.seq;
   const list = session ? await invoke("session_agents", { session }).catch(() => []) : [];
   if (seq !== agentsp.seq) return;
-  if (session !== agentsp.session) agentsp.reading = "";
+  if (session !== agentsp.session) agentsp.reading = agentsRead.get(state.current?.key) || "";
   agentsp.session = session;
   agentsp.list = list;
   agentsDraw();
@@ -11556,6 +11595,7 @@ function setAgentsDock(open) {
   const saved = snapshotTermScroll();
   $("#agentsPanel").hidden = !open;
   document.body.classList.toggle("agents-dock", open);
+  keepPanel();
   applyGitWidth(saved);
   agentsp.readSig = "";
   if (open) agentsDraw();
@@ -11564,12 +11604,14 @@ function setAgentsDock(open) {
 /** Opens the panel on agent `id`, its whole work. */
 function agentOpen(id) {
   agentsp.reading = id;
+  agentsRead.set(state.current?.key, id);
   agentsp.readSig = "";
   if (agentsOpen()) agentsDraw();
   else setAgentsDock(true);
 }
 function agentsBackToList() {
   agentsp.reading = "";
+  agentsRead.delete(state.current?.key);
   agentsp.readSig = "";
   agentsDrawList();
 }
@@ -13851,15 +13893,10 @@ function focusWizard() {
   // A conversation starts with what to ask: the cursor waits there.
   $(wiz.mode === "conv" ? "#wizPrompt" : "#wizNext").focus();
 }
-/** New conversation has no side panel: what they show is the conversation left's. The Git one comes
- * back with the next conversation, as it stays open from one to the other. */
+/** New conversation has no side panel: what they show is the conversation left's, which finds its own
+ * again. */
 function closeWizDocks() {
-  if (filesDockOpen()) setFilesDock(false);
-  if (agentsOpen()) setAgentsDock(false);
-  if (dockOpen()) {
-    wiz.gitBack = true;
-    setDock(false, false);
-  }
+  showPanel();
   updateGitButton();
   updateFilesButton();
 }
@@ -20121,8 +20158,6 @@ window.addEventListener("unhandledrejection", (e) =>
   applyUiZoom();
   document.body.classList.toggle("no-side", !!state.prefs.sideHidden);
   applySideWidth();
-  // The source control left open at the last quit: open again, filled once a conversation shows.
-  if (state.prefs.gitDock) setDock(true);
   window.addEventListener("resize", () => dockOpen() && applyGitWidth());
   state.wsl = await invoke("is_wsl").catch(() => false);
   applyHeadLayout();
