@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.56.1",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "Dictation: what you say appears in the message box as you speak, then is corrected when you pause",
+        "fr": "Dictée : ce que vous dites s'écrit dans la zone de message pendant que vous parlez, puis est corrigé quand vous faites une pause"
+      },
+      {
+        "en": "Dictation notices much sooner that you stopped speaking, even in a noisy room",
+        "fr": "La dictée voit bien plus vite que vous avez fini de parler, même dans une pièce bruyante"
+      },
+      {
+        "en": "If “More accurate” is too slow on your computer, dictation goes back to “Fast” and tells you",
+        "fr": "Si « Plus précis » est trop lent sur votre ordinateur, la dictée repasse en « Rapide » et vous le dit"
+      }
+    ]
+  },
+  {
     "version": "0.56.0",
     "date": "2026-12-24",
     "items": [
