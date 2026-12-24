@@ -909,6 +909,7 @@ const PACKAGES: &[(&str, [&str; 5])] = &[
     ("sasl",           ["cyrus-sasl-devel",    "libsasl2-dev",      "libsasl",           "cyrus-sasl-devel",          "cyrus-sasl"]),
     ("libjpeg",        ["libjpeg-turbo-devel", "libjpeg-dev",       "libjpeg-turbo",     "libjpeg8-devel",            "jpeg-turbo"]),
     ("gh",             ["gh",                  "gh",                "github-cli",        "gh",                        "gh"]),
+    ("rclone",         ["rclone",              "rclone",            "rclone",            "rclone",                    "rclone"]),
     // Linux: what builds it (see `WHISPER_COMMIT`), no distribution ships the program reliably.
     ("whisper",        ["git cmake gcc-c++ make", "git cmake g++ make", "git cmake gcc make", "git cmake gcc-c++ make", "whisper-cpp"]),
 ];
@@ -1417,6 +1418,13 @@ fn gh_probe(c: &Ctx, id: &str) -> (bool, String) {
     }
 }
 
+fn rclone_probe(c: &Ctx, id: &str) -> (bool, String) {
+    match version_probe(c, id) {
+        (false, detail) => (false, format!("{detail} — folders from Google Drive")),
+        ok => ok,
+    }
+}
+
 fn whisper_probe(_: &Ctx, _: &str) -> (bool, String) {
     match crate::voice::engine() {
         Some(path) => (true, path.display().to_string()),
@@ -1424,14 +1432,10 @@ fn whisper_probe(_: &Ctx, _: &str) -> (bool, String) {
     }
 }
 
-/// The command installing what dictation needs, `None` on a system Odesk does not know.
-pub(crate) fn whisper_fix() -> Option<String> {
+/// The command installing `item`, `None` on a system Odesk does not know.
+pub(crate) fn fix_of(item: &str) -> Option<String> {
     let pm = detect_os().pkg_manager?;
-    combined_fix(
-        &pm,
-        packages("whisper", &pm),
-        extra_fix("whisper", &pm).iter(),
-    )
+    combined_fix(&pm, packages(item, &pm), extra_fix(item, &pm).iter())
 }
 
 /// Every item, in display order.
@@ -1463,10 +1467,11 @@ const ITEMS: &[(&str, &str, &str, Probe)] = &[
     ("gh",             "GitHub CLI (gh, optional)",                 ODEV,     gh_probe),
     ("rtk",            "rtk (fewer tokens, optional)",              ODEV,     rtk_probe),
     ("whisper",        "Dictation (whisper-cli, optional)",         TOOLS,    whisper_probe),
+    ("rclone",         "Google Drive folders (rclone, optional)",   TOOLS,    rclone_probe),
 ];
 
 /// Items left out of `fix_all`.
-const OPTIONAL: &[&str] = &["gh", "rtk", "whisper"];
+const OPTIONAL: &[&str] = &["gh", "rtk", "whisper", "rclone"];
 
 /// Server binary of PostgreSQL, wherever the distribution puts it (run by `sh`: no
 /// glob error whatever the login shell).
@@ -1482,6 +1487,7 @@ const PROBES: &[(&str, &str)] = &[
     ("git", "git --version"),
     ("curl", "curl --version"),
     ("gitleaks", "gitleaks version"),
+    ("rclone", "rclone version"),
     ("wkhtmltopdf", "wkhtmltopdf --version"),
     ("node", "node --version"),
     ("rtlcss", "rtlcss --version"),

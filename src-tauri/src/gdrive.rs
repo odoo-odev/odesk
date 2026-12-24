@@ -15,7 +15,8 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const SYNC_EXCLUDES: &[&str] = &[
     ".git/**",
@@ -97,6 +98,8 @@ struct Entry {
 #[serde(rename_all = "camelCase")]
 pub struct DriveStatus {
     pub rclone_available: bool,
+    /// The command that installs rclone, when it is missing and Odesk knows how.
+    pub install: Option<String>,
     pub remotes: Vec<String>,
 }
 
@@ -237,27 +240,38 @@ fn checked_remote(remote: &str) -> Result<String, String> {
     }
 }
 
-fn drive_remotes() -> (bool, Vec<String>) {
-    let Ok(out) = Command::new("rclone")
+/// The names and kinds of rclone's accounts, `None` without rclone.
+fn all_remotes() -> Option<Result<Vec<(String, String)>, String>> {
+    let out = Command::new("rclone")
         .args(["listremotes", "--long"])
         .output()
-    else {
-        return (false, vec![]);
-    };
+        .ok()?;
     if !out.status.success() {
-        return (true, vec![]);
+        return Some(Err(
+            "rclone's settings could not be read. Are they protected by a password?".into(),
+        ));
     }
-    let text = String::from_utf8_lossy(&out.stdout);
-    let remotes = text
-        .lines()
+    Some(Ok(parse_remotes(&String::from_utf8_lossy(&out.stdout))))
+}
+
+/// The lines of `rclone listremotes --long`, "name: kind", then a description in later versions.
+fn parse_remotes(text: &str) -> Vec<(String, String)> {
+    text.lines()
         .filter_map(|line| {
-            let mut parts = line.split_whitespace();
-            let name = parts.next()?.trim_end_matches(':');
-            let kind = parts.next()?;
-            (kind == "drive").then(|| name.to_string())
+            let (name, more) = line.split_once(':')?;
+            let kind = more.split_whitespace().next()?;
+            Some((name.trim().to_string(), kind.to_string()))
         })
-        .collect();
-    (true, remotes)
+        .collect()
+}
+
+/// A name no account has: creating one under a name already used would replace it.
+fn free_remote_name(taken: &[(String, String)]) -> String {
+    let free = |name: &String| !taken.iter().any(|(n, _)| n == name);
+    std::iter::once("odesk-gdrive".to_string())
+        .chain((2..).map(|n| format!("odesk-gdrive-{n}")))
+        .find(free)
+        .unwrap_or_default()
 }
 
 fn run_rclone(args: &[String]) -> Result<String, String> {
@@ -573,10 +587,21 @@ fn media_exclude_args() -> Vec<String> {
 }
 
 fn drive_status() -> DriveStatus {
-    let (rclone_available, remotes) = drive_remotes();
+    let remotes = all_remotes();
+    let install = match remotes {
+        Some(_) => None,
+        None => crate::system::fix_of("rclone").map(crate::trust::issue),
+    };
     DriveStatus {
-        rclone_available,
-        remotes,
+        rclone_available: remotes.is_some(),
+        install,
+        remotes: remotes
+            .and_then(Result::ok)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|(_, kind)| kind == "drive")
+            .map(|(name, _)| name)
+            .collect(),
     }
 }
 
@@ -602,17 +627,54 @@ fn with_secret(text: &str, name: &str, secret: &str) -> Option<String> {
     Some(lines.join("\n") + "\n")
 }
 
+/// Set by "Cancel" while rclone waits for the user in the browser.
+static SIGN_IN_STOP: AtomicBool = AtomicBool::new(false);
+/// A sign-in left there is over.
+const SIGN_IN_MAX: Duration = Duration::from_secs(10 * 60);
+
+/// Run rclone while the user signs in: it waits for them for as long as it takes, so it is stopped
+/// when they give up. Whether it went to its end.
+fn run_sign_in(args: &[String]) -> Result<bool, String> {
+    let mut child = Command::new("rclone")
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("rclone failed to start: {e}"))?;
+    let since = Instant::now();
+    while child.try_wait().map_err(|e| e.to_string())?.is_none() {
+        if SIGN_IN_STOP.load(Ordering::Relaxed) || since.elapsed() > SIGN_IN_MAX {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Ok(false);
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    if out.status.success() {
+        return Ok(true);
+    }
+    let said = String::from_utf8_lossy(&out.stderr);
+    Err(said
+        .trim()
+        .lines()
+        .last()
+        .unwrap_or("rclone failed")
+        .to_string())
+}
+
 /// Create the Google Drive remote `name`, the user signing in in the browser. The secret is
 /// written in rclone's own file, never given on its command line, which every user of the
 /// computer can read while it runs.
-fn create_remote(name: &str, id: Option<&str>, secret: Option<&str>) -> Result<(), String> {
+fn create_remote(name: &str, id: Option<&str>, secret: Option<&str>) -> Result<bool, String> {
     let words = |list: &[&str]| -> Vec<String> { list.iter().map(|w| w.to_string()).collect() };
     let mut create = words(&["config", "create", name, "drive", "scope", "drive"]);
     if let Some(id) = id {
         create.extend(words(&["client_id", id]));
     }
     let Some(secret) = secret else {
-        return run_rclone(&create).map(drop);
+        return run_sign_in(&create);
     };
     if secret.chars().any(char::is_control) {
         return Err("This secret holds characters it should not: copy it again.".into());
@@ -630,22 +692,33 @@ fn create_remote(name: &str, id: Option<&str>, secret: Option<&str>) -> Result<(
          \"rclone config\".",
     )?;
     crate::config::write_private(&file, &text)?;
-    run_rclone(&words(&["config", "update", name])).map(drop)
+    run_sign_in(&words(&["config", "update", name]))
 }
 
+/// Add a Google Drive account; given up, the accounts are as they were.
 #[tauri::command]
 pub async fn gdrive_connect(
-    remote: String,
     client_id: Option<String>,
     client_secret: Option<String>,
 ) -> Result<DriveStatus, String> {
-    let name = checked_remote(&remote)?;
+    SIGN_IN_STOP.store(false, Ordering::Relaxed);
     tauri::async_runtime::spawn_blocking(move || {
-        create_remote(&name, given(&client_id), given(&client_secret))?;
-        Ok(drive_status())
+        let taken = all_remotes().ok_or("rclone is not installed.")??;
+        let name = free_remote_name(&taken);
+        let made = create_remote(&name, given(&client_id), given(&client_secret));
+        if !matches!(made, Ok(true)) {
+            // Nothing had this name before: only the account half made goes.
+            let _ = run_rclone(&["config".into(), "delete".into(), name]);
+        }
+        made.map(|_| drive_status())
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn gdrive_connect_cancel() {
+    SIGN_IN_STOP.store(true, Ordering::Relaxed);
 }
 
 #[derive(Deserialize)]
@@ -1191,6 +1264,16 @@ mod tests {
         }
         assert!(!is_drive_root("1XyZ_987-abcdefgh"));
         assert!(!is_drive_root("0B1234567890abc"));
+    }
+
+    #[test]
+    fn a_new_account_never_takes_the_name_of_another() {
+        let taken =
+            parse_remotes("odesk-gdrive:   drive\nmy files: s3\nodesk-gdrive-2: local a: b\n");
+        assert_eq!(taken[1], ("my files".to_string(), "s3".to_string()));
+        assert_eq!(taken[2].1, "local");
+        assert_eq!(free_remote_name(&taken), "odesk-gdrive-3");
+        assert_eq!(free_remote_name(&[]), "odesk-gdrive");
     }
 
     #[test]

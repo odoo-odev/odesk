@@ -7140,6 +7140,27 @@ p.hint.dirs-warn {
   flex-direction: column;
   gap: 6px;
 }
+.drive-setup {
+  display: flex;
+  font-size: 0.82rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.drive-setup[hidden] {
+  display: none;
+}
+.drive-setup p,
+.drive-setup ol {
+  margin: 0;
+}
+.drive-setup ol {
+  padding-left: 20px;
+  line-height: 1.6;
+}
+.drive-setup details .row {
+  margin-top: 6px;
+}
 .drive-pick {
   border: 1px solid var(--line);
   border-radius: 8px;

@@ -439,29 +439,7 @@
                       <div class="choices" id="wizCwds"></div>
                       <div class="choices wiz-cwd-actions" id="wizCwdActions"></div>
                       <div class="task-url-panel wiz-drive-panel" id="wizDrivePanel" hidden>
-                        <div id="wizDriveSetup" hidden>
-                          <p class="hint" id="wizDriveSetupMsg"></p>
-                          <div class="row" id="wizDriveOAuthRow">
-                            <input
-                              class="input"
-                              id="wizDriveClientId"
-                              type="text"
-                              autocomplete="off"
-                              spellcheck="false"
-                              data-i18n-placeholder="drive.client_id_ph"
-                            />
-                            <input
-                              class="input"
-                              id="wizDriveClientSec"
-                              type="password"
-                              autocomplete="off"
-                              data-i18n-placeholder="drive.client_sec_ph"
-                            />
-                            <button class="btn sm primary" id="wizDriveConnect" type="button" data-i18n="drive.connect">
-                              Connect Google Drive
-                            </button>
-                          </div>
-                        </div>
+                        <div class="drive-setup" id="wizDriveSetup" hidden></div>
                         <div class="drive-pick" id="wizDriveReady" hidden>
                           <div class="drive-top">
                             <div class="seg" id="wizDriveScope" role="radiogroup" aria-label="Google Drive">
@@ -1351,7 +1329,7 @@
                 <div>
                   <div class="f-lbl" data-i18n="drive.settings_lbl">Google Drive accounts</div>
                   <div class="f-sub" data-i18n="drive.settings_sub">
-                    Connected rclone Drive remotes used to sync Google Drive folders into local folders.
+                    The accounts whose folders can be brought here, to work on them with the AI.
                   </div>
                 </div>
                 <div class="row">
@@ -1360,6 +1338,7 @@
                   <button type="button" class="btn sm" id="prefDriveAdd" data-i18n="drive.add_account">+ Account</button>
                 </div>
               </div>
+              <div class="drive-setup card" id="prefDriveSetup" hidden></div>
               <div class="field">
                 <div>
                   <div class="f-lbl" data-i18n="ui.agents">Conversations from</div>

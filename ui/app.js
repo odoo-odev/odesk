@@ -11571,7 +11571,11 @@ function setDriveBusy(busy) {
 }
 /** Asked when Settings or the Drive panel opens, never at startup: it runs rclone. */
 async function refreshWizDriveStatus(autoBrowse = false) {
-  gdrive.status = await invoke("gdrive_status").catch(() => ({ rcloneAvailable: false, remotes: [] }));
+  gdrive.status = await invoke("gdrive_status").catch(() => ({
+    rcloneAvailable: false,
+    install: null,
+    remotes: [],
+  }));
   renderWizDrivePanel();
   if (autoBrowse && gdrive.status?.remotes?.length) browseDriveFolder(null, []);
 }
@@ -11585,14 +11589,11 @@ function renderWizDrivePanel() {
   const st = gdrive.status;
   if (!st) return;
   const hasRemotes = st.remotes && st.remotes.length > 0;
-  $("#wizDriveSetup").hidden = hasRemotes;
   $("#wizDriveReady").hidden = !hasRemotes;
+  $("#wizDriveSetup").hidden = hasRemotes;
+  $("#wizDriveSetup").replaceChildren(...(hasRemotes ? [] : driveSetup()));
   renderDriveSettings();
-  if (!hasRemotes) {
-    $("#wizDriveSetupMsg").textContent = T(st.rcloneAvailable ? "drive.setup_oauth" : "drive.no_rclone");
-    $("#wizDriveOAuthRow").hidden = !st.rcloneAvailable;
-    return;
-  }
+  if (!hasRemotes) return;
   $$("#wizDriveScope button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.scope === gdrive.scope)));
 }
 const isDriveUrlInput = (s) => /drive\.google\.com\/|\/folders\//.test(s || "");
@@ -11732,7 +11733,77 @@ async function browseDriveFolder(parentId, nextCrumbs) {
     if (seq === gdrive.seq) setDriveBusy(false);
   }
 }
+/** Setting Google Drive up, step by step: the program it needs, then the account. */
+function driveSetup() {
+  const st = gdrive.status;
+  if (!st.rcloneAvailable) return driveSetupProgram(st.install);
+  if (gdrive.connecting) {
+    const stop = el("button", "btn sm", T("drive.connect_cancel"));
+    stop.type = "button";
+    stop.onclick = () => invoke("gdrive_connect_cancel").catch(() => {});
+    const wait = el("p", "drive-status is-busy");
+    wait.append(el("span", "drive-spin"), el("span", "", T("drive.connecting")));
+    return [wait, stop];
+  }
+  const steps = el("ol");
+  steps.append(...["drive.step_open", "drive.step_accept", "drive.step_back"].map((k) => el("li", "", T(k))));
+  const [more, fields] = driveSetupCompany();
+  const go = el("button", "btn sm primary", T("drive.connect"));
+  go.type = "button";
+  go.onclick = () => connectDrive(...fields.map((f) => f.value.trim() || null));
+  return [el("p", "", T("drive.setup_text")), steps, go, more];
+}
+function driveSetupProgram(command) {
+  const text = el("p", "", T("drive.no_rclone"));
+  if (!command) return [text, el("p", "hint", T("drive.no_rclone_manual"))];
+  const install = el("button", "btn sm primary", T("drive.install"));
+  install.type = "button";
+  install.onclick = () =>
+    runTask(T("drive.install_task"), command, async (ok) => {
+      if (ok === false) return;
+      await refreshWizDriveStatus(true);
+      if (gdrive.status.rcloneAvailable) toast(T("drive.installed"));
+    });
+  return [text, el("p", "hint", T("drive.install_hint")), install];
+}
+/** For the accounts of a company that only lets its own connection in: folded, few need it. */
+function driveSetupCompany() {
+  const more = el("details");
+  const row = el("div", "row");
+  const field = (key, type) => {
+    const input = el("input", "input");
+    Object.assign(input, { type, autocomplete: "off", spellcheck: false, placeholder: T(key) });
+    input.setAttribute("aria-label", T(key));
+    return input;
+  };
+  const fields = [field("drive.client_id_ph", "text"), field("drive.client_sec_ph", "password")];
+  row.append(...fields);
+  more.append(el("summary", "", T("drive.company")), el("p", "hint", T("drive.company_hint")), row);
+  return [more, fields];
+}
+/** Sign in to Google in the browser. Meanwhile the panel only offers to give up. */
+async function connectDrive(clientId, clientSecret) {
+  if (gdrive.connecting) return;
+  const before = gdrive.status.remotes.length;
+  gdrive.connecting = true;
+  renderWizDrivePanel();
+  try {
+    gdrive.status = await invoke("gdrive_connect", { clientId, clientSecret });
+    if (gdrive.status.remotes.length > before) {
+      gdrive.adding = false;
+      toast(T("drive.connected"));
+    }
+  } catch (e) {
+    toast(T("drive.connect_failed", { error: String(e) }), true);
+  }
+  gdrive.connecting = false;
+  renderWizDrivePanel();
+  if (wiz.draft?.driveOpen && gdrive.status.remotes.length) browseDriveFolder(null, []);
+}
 function renderDriveSettings() {
+  const setup = $("#prefDriveSetup");
+  setup.hidden = !gdrive.adding;
+  setup.replaceChildren(...(gdrive.adding ? driveSetup() : []));
   const elRemotes = $("#prefDriveRemotes");
   const sel = $("#prefDriveDefault");
   if (!elRemotes || !sel) return;
@@ -11753,46 +11824,10 @@ $("#prefDriveDefault").onchange = (e) => {
   if (wiz.draft?.driveOpen) browseDriveFolder(null, []);
 };
 $("#prefDriveAdd").onclick = async () => {
-  if (gdrive.busy) return;
-  const name = window.prompt(T("drive.remote_prompt"), "odoo-gdrive");
-  if (!name?.trim()) return;
-  const clientId = window.prompt(T("drive.client_id_prompt"), "") || "";
-  const clientSecret = clientId.trim() ? window.prompt(T("drive.client_sec_prompt"), "") || "" : "";
-  gdrive.busy = true;
-  toast(T("drive.connecting"));
-  try {
-    gdrive.status = await invoke("gdrive_connect", {
-      remote: name.trim(),
-      clientId: clientId.trim() || null,
-      clientSecret: clientSecret.trim() || null,
-    });
-    renderWizDrivePanel();
-    toast(T("drive.connected", { name: name.trim() }));
-  } catch (e) {
-    toast(String(e), true);
-  } finally {
-    gdrive.busy = false;
-  }
-};
-$("#wizDriveConnect").onclick = async () => {
-  if (gdrive.busy) return;
-  setDriveBusy(true);
-  setWizDriveStatus(T("drive.connecting"), { busy: true });
-  const count = (gdrive.status?.remotes || []).length;
-  const remote = count ? `odesk-gdrive-${count + 1}` : "odesk-gdrive";
-  try {
-    gdrive.status = await invoke("gdrive_connect", {
-      remote,
-      clientId: $("#wizDriveClientId").value.trim() || null,
-      clientSecret: $("#wizDriveClientSec").value.trim() || null,
-    });
-    setWizDriveStatus("");
-    renderWizDrivePanel();
-  } catch (e) {
-    setWizDriveStatus(String(e), { isErr: true });
-  } finally {
-    setDriveBusy(false);
-  }
+  if (gdrive.connecting) return;
+  gdrive.adding = !gdrive.adding;
+  await refreshWizDriveStatus();
+  $("#prefDriveSetup").scrollIntoView({ block: "nearest" });
 };
 $$("#wizDriveScope button").forEach((b) => {
   b.onclick = () => {

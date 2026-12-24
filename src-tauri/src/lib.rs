@@ -416,6 +416,7 @@ pub fn run() {
             marks::folder_marks,
             gdrive::gdrive_status,
             gdrive::gdrive_connect,
+            gdrive::gdrive_connect_cancel,
             gdrive::gdrive_list_folders,
             gdrive::gdrive_link_workspace,
             gdrive::gdrive_get_link,

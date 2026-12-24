@@ -83,7 +83,7 @@ pub async fn voice_status(precise: bool) -> VoiceStatus {
     let engine = engine().is_some();
     let install = match engine {
         true => None,
-        false => crate::system::whisper_fix().map(crate::trust::issue),
+        false => crate::system::fix_of("whisper").map(crate::trust::issue),
     };
     VoiceStatus {
         engine,

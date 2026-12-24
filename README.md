@@ -235,7 +235,9 @@ Shared with me) and synced from the Files panel: **⇄ Sync**, or fetch only / s
 also stops syncing the folder (no file is deleted). A whole Drive or shared drive cannot be linked: open the project's
 folder first. A large folder (more than 200 files or 250 MB) can be: Odesk says how much there is and asks first. Two
 Drive folders of the same name each get their own folder here (“Documents”, “Documents 2”).
-**Ctrl+Shift+D** opens the panel and starts the sync. It needs `rclone`, set up in Settings → Interface.
+**Ctrl+Shift+D** opens the panel and starts the sync. The first time, the Google
+Drive panel guides you: it installs the program it needs (`rclone`), then opens Google's page in your browser to connect
+your account, with **Cancel** to give up. More accounts are added in Settings → Interface.
 
 So that you don't forget to sync, the panel's Google Drive bar says what is waiting (“↑ 2 to send · ↓ 1 to fetch”) or
 “Up to date”, and an orange dot appears on the **Folder** button, even with the panel closed. For this, Odesk looks at
