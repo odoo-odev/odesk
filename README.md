@@ -457,25 +457,6 @@ The .rpm (Fedora), .deb (Ubuntu, Debian) and .dmg (macOS, Apple Silicon and Inte
 - Ubuntu / Debian: `sudo apt install ./odesk_*.deb`.
 - macOS: open the .dmg and drag Odesk to Applications.
 
-SoEz's package repository is still served during the transition:
-
-Fedora: with `dnf`, not `rpm -i`, which does not install the dependencies (WebKitGTK:
-`libwebkit2gtk-4.1.so.0 is needed by odesk`) and does not know the signing key (`NOKEY`).
-The repository also provides the updates:
-
-    sudo tee /etc/yum.repos.d/soez-packages.repo <<'EOF'
-    [soez-packages]
-    name=SoEz Packages Repository
-    baseurl=https://packages.soez.be/fedora/
-    enabled=1
-    gpgcheck=1
-    gpgkey=https://packages.soez.be/RPM-GPG-KEY-soez
-    EOF
-    sudo dnf install odesk
-
-or, for a downloaded .rpm: `sudo rpm --import https://packages.soez.be/RPM-GPG-KEY-soez`
-then `sudo dnf install ./odesk-*.rpm`.
-
 WSL (WSLg): Windows' display scale is picked up at launch (`GDK_SCALE`, a whole number:
 150% and above give 2). For another size, run `GDK_SCALE=1 odesk` (or 2, 3).
 
@@ -514,8 +495,8 @@ In CI (`.github/workflows/build.yml`, GitHub Actions), each push to `main` check
 they become the release `v<version>`, with `latest.json` (`scripts/updater-manifest.mjs`), which Odesk's update reads.
 Each file is signed with the key in the `TAURI_SIGNING_PRIVATE_KEY` secret (its public key is in `tauri.conf.json`,
 `plugins.updater`): without that secret, nothing is published. Changing the key would prevent the Odesks already
-installed from updating: keep it somewhere safe. The former Forgejo workflow (`.forgejo/workflows/build.yml`) still
-publishes to packages.soez.be during the transition. With an Apple Developer ID in the repository's secrets
+installed from updating: keep it somewhere safe.
+With an Apple Developer ID in the repository's secrets
 (`APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, and for notarization `APPLE_ID`,
 `APPLE_PASSWORD`, `APPLE_TEAM_ID`), the .dmg is signed and notarized. Otherwise it is only signed ad hoc: on first
 launch, System Settings → Privacy & Security → “Open Anyway” (macOS 15 no longer offers right-click → Open), or

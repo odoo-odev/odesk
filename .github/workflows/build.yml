@@ -96,7 +96,7 @@ jobs:
           cargo test --quiet --manifest-path src-tauri/Cargo.toml
 
       # Package release/revision = 1000 + this workflow's run number: a rebuild without a version
-      # bump is still an upgrade, and above every package once built on packages.soez.be.
+      # bump is still an upgrade, and above every package built before the move to GitHub.
       - name: Build RPM & DEB
         shell: bash
         run: |
