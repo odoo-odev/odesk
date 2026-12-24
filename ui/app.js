@@ -4334,16 +4334,18 @@ function netPanel() {
   }
   return panel;
 }
-function netDrawerEl() {
-  let drawer = $("#netDrawer");
+/** A drawer of the status bar, added to the page, closed, the first time it is asked for. */
+function drawerEl(id, tag, cls) {
+  let drawer = $(`#${id}`);
   if (!drawer) {
-    drawer = el("section", "net-drawer");
-    drawer.id = "netDrawer";
+    drawer = el(tag, cls);
+    drawer.id = id;
     drawer.hidden = true;
     document.body.append(drawer);
   }
   return drawer;
 }
+const netDrawerEl = () => drawerEl("netDrawer", "section", "net-drawer");
 /** Answer a network question. "everywhere" and "block" are Odesk's own: odev's shared lists, read
  * by a sandbox only when it starts, so the running ones get a grant or are refused by Odesk. */
 async function netDecide(ask, decision) {
@@ -16844,16 +16846,7 @@ const hooksState = {
   busy: new Set(),
 };
 
-function hooksDrawerEl() {
-  let d = $("#hooksDrawer");
-  if (!d) {
-    d = el("aside", "hooks-drawer");
-    d.id = "hooksDrawer";
-    d.hidden = true;
-    document.body.append(d);
-  }
-  return d;
-}
+const hooksDrawerEl = () => drawerEl("hooksDrawer", "aside", "hooks-drawer");
 
 function repoHookHealth(r) {
   const hasConfig = r.pre_commit_config || !!r.lefthook_config;
@@ -17161,16 +17154,7 @@ function serviceIcon(svc) {
   return null;
 }
 
-function servicesDrawerEl() {
-  let d = $("#servicesDrawer");
-  if (!d) {
-    d = el("aside", "svc-drawer");
-    d.id = "servicesDrawer";
-    d.hidden = true;
-    document.body.append(d);
-  }
-  return d;
-}
+const servicesDrawerEl = () => drawerEl("servicesDrawer", "aside", "svc-drawer");
 
 /** A service's name, with its database for an Odoo. */
 const serviceLabel = (svc) => (svc.database ? `${svc.name} · ${svc.database}` : svc.name);
@@ -17589,16 +17573,7 @@ function writeScanOutcome(t, report, overridden) {
   else if (report?.status === "unavailable") t.term.write(`\x1b[33m${T("sec.unavailable")}\x1b[0m\r\n`);
   else t.term.write(`\x1b[33m${T("sec.term_handoff")}\x1b[0m\r\n`);
 }
-function secretsDrawerEl() {
-  let d = $("#secretsDrawer");
-  if (!d) {
-    d = el("aside", "hooks-drawer");
-    d.id = "secretsDrawer";
-    d.hidden = true;
-    document.body.append(d);
-  }
-  return d;
-}
+const secretsDrawerEl = () => drawerEl("secretsDrawer", "aside", "hooks-drawer");
 function renderSecretsPill() {
   const pill = $("#sbSecrets");
   const key = state.current?.key;
