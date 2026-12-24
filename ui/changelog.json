@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.63.0",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "Google Drive: videos and recordings stay on Google Drive instead of filling your computer; the Files panel lists them, with a button to get the ones you need",
+        "fr": "Google Drive : les vidéos et enregistrements restent sur Google Drive au lieu de remplir votre ordinateur ; le panneau Fichiers les liste, avec un bouton pour récupérer ceux dont vous avez besoin"
+      },
+      {
+        "en": "Google Drive: a large folder is no longer refused; Odesk says how much there is and asks you first",
+        "fr": "Google Drive : un gros dossier n'est plus refusé ; Odesk indique combien il contient et vous demande d'abord"
+      },
+      {
+        "en": "Google Drive: connecting your account the first time is now guided, step by step, and can be cancelled",
+        "fr": "Google Drive : la première connexion de votre compte est maintenant guidée, étape par étape, et peut être annulée"
+      },
+      {
+        "en": "Google Drive: two folders with the same name (“Documents” of two clients) are no longer mixed in one folder on your computer",
+        "fr": "Google Drive : deux dossiers du même nom (« Documents » de deux clients) ne sont plus mélangés dans un seul dossier sur votre ordinateur"
+      }
+    ]
+  },
+  {
     "version": "0.62.0",
     "date": "2026-12-24",
     "items": [
