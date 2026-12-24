@@ -15635,8 +15635,10 @@ function quotaModel() {
   const key = state.current?.key;
   const m = chats.get(key)?.opts?.model;
   const picked = m?.list?.find((x) => x.value === m.current);
-  return picked?.label || m?.current || state.current?.draft?.model || "";
+  return picked?.label || m?.current || chats.get(key)?.runModel || state.current?.draft?.model || "";
 }
+/** "Gemini Models" → "Gemini". */
+const quotaFamilyName = (group) => group.replace(/\s*\bmodels?$/i, "").trim() || group;
 /** Limits without a family apply to every model; Claude adds the week of a model with its own (Fable),
  * shown when that model is in use or nearly used up. */
 function quotaFamily(limits) {
@@ -15646,7 +15648,8 @@ function quotaFamily(limits) {
   const model = quotaModel().toLowerCase();
   return [...shared, ...own.filter((l) => l.percent >= 75 || model.includes(l.group.toLowerCase()))];
 }
-/** Antigravity counts per model family: the family of the model in use, else the most used. */
+/** Antigravity counts per model family: the family of the model in use, else all of them (the most
+ * used one alone would announce Claude's limit to someone working with Gemini). */
 function quotaPickFamily(limits) {
   const groups = [...new Set(limits.map((l) => l.group))];
   if (groups.length < 2) return limits;
@@ -15657,9 +15660,17 @@ function quotaPickFamily(limits) {
       .split(/\W+/)
       .filter((w) => w.length > 2 && w !== "models" && w !== "and");
   const mine = groups.find((g) => model && word(g).some((w) => model.includes(w)));
-  const top = (g) => Math.max(...limits.filter((l) => l.group === g).map((l) => l.percent));
-  const group = mine || groups.reduce((x, y) => (top(y) > top(x) ? y : x));
-  return limits.filter((l) => l.group === group);
+  return mine ? limits.filter((l) => l.group === mine) : limits;
+}
+/** Several families: one row each, its fullest limit; the others are in the tip. */
+function quotaRows(shown, families, what) {
+  if (families.length < 2) return shown.map((l) => quotaRow(what(l), l));
+  return families.map((g) => {
+    const fullest = shown.filter((l) => l.group === g).reduce((x, y) => (y.percent > x.percent ? y : x));
+    const row = quotaRow(quotaFamilyName(g), fullest);
+    row.classList.add("q-family");
+    return row;
+  });
 }
 const QUOTA_ORDER = ["session", "week", "month"];
 /** The open conversation's context, as a row of the box under the list; null when unknown. */
@@ -15684,22 +15695,25 @@ function drawQuota(agent, limits) {
   const shown = quotaFamily(limits).sort(
     (x, y) => !!x.group - !!y.group || QUOTA_ORDER.indexOf(x.window) - QUOTA_ORDER.indexOf(y.window),
   );
-  const family = shown[0].group ? ` (${shown[0].group})` : "";
+  const families = shown[0].group ? [...new Set(shown.map((l) => l.group))] : [];
+  const family = families.length === 1 ? ` (${quotaFamilyName(families[0])})` : "";
   // Next to the shared limits, a model's own week is named after the model.
-  const what = (l) => (l.group && !family ? l.group : T(`quota.${l.window}`));
+  const what = (l) => (l.group && !families.length ? l.group : T(`quota.${l.window}`));
+  const whatFull = (l) => (families.length > 1 ? `${quotaFamilyName(l.group)}, ${what(l).toLowerCase()}` : what(l));
   const head = el("span", "q-head");
   const who = el("span", "q-head-who");
   if (agent in ICONS) who.append(icon(agent, `a-${agent}`));
-  who.append(el("span", "", `${AGENT_LABEL[agent] || agent}${family}`));
+  who.append(el("span", "q-head-name", `${AGENT_LABEL[agent] || agent}${family}`));
   head.append(who);
-  const firstReset = shown.find((l) => l.resets_at)?.resets_at;
+  // Of several families, one date would not say whose it is.
+  const firstReset = families.length < 2 && shown.find((l) => l.resets_at)?.resets_at;
   if (firstReset) head.append(el("span", "q-head-when", T("chat.usage_reset", { when: quotaWhen(firstReset) })));
-  box.replaceChildren(head, ...shown.map((l) => quotaRow(what(l), l)), ...(ctx ? [ctx] : []));
+  box.replaceChildren(head, ...quotaRows(shown, families, what), ...(ctx ? [ctx] : []));
   box.title = [
     T("quota.tip_head", { agent: `${AGENT_LABEL[agent] || agent}${family}` }),
     ...shown.map((l) =>
       T(l.resets_at ? "quota.tip_line" : "quota.tip_line_full", {
-        what: what(l),
+        what: whatFull(l),
         n: Math.round(l.percent),
         when: quotaWhen(l.resets_at),
       }),

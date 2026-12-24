@@ -357,6 +357,11 @@ kbd {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.q-head-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .q-head-who svg {
   width: 12px;
   height: 12px;
@@ -381,6 +386,9 @@ kbd {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.q-family .q-l {
+  width: 96px;
 }
 .q-bar {
   flex: 1;
