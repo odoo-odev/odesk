@@ -10626,7 +10626,7 @@ function fileRootMenu(root) {
     gitCache.get(root) !== null && [T("files.repo_page"), "", () => openRepoPage(root), "external"],
     (own || project) && "-",
     own && [T("files.remove_dir"), "", () => removeConvDir(root), "close", true],
-    project && [T("files.remove_dir_project"), "", () => openProjectSettings(project), "sliders"],
+    project && [T("files.remove_dir_project"), "", () => openProjectSettings(project, "dirs"), "sliders"],
   ];
 }
 /** Open the online page (GitHub, Forgejo…) of the repository holding `dir`, if it has one. */
@@ -15319,10 +15319,25 @@ function setWizCwd(d, cwd) {
     renderTabs();
   }
 }
-// Right-click on a folder → Folder settings: its other folders and its MCP servers, saved
-// together by the dialog's Save.
+// Right-click on a folder → Folder settings: a section at a time, all saved together by the
+// dialog's Save.
 const pdirs = { folder: "", dirs: [] };
-async function openProjectSettings(folder) {
+/** Show one section of the dialog; the first one offered when `name` is not. */
+function showProjSection(name) {
+  const tabs = $$("#projModal [data-proj]").filter((b) => !b.hidden);
+  const on = tabs.find((b) => b.dataset.proj === name) || tabs[0];
+  for (const b of $$("#projModal [data-proj]")) b.setAttribute("aria-selected", b === on);
+  for (const p of $$("#projModal .proj-pane")) p.hidden = p.dataset.pane !== on.dataset.proj;
+  $("#projModal .proj-panes").scrollTop = 0;
+}
+for (const b of $$("#projModal [data-proj]")) b.onclick = () => showProjSection(b.dataset.proj);
+/** How many folders or tools a section holds, next to its name. */
+function projCount(name, n) {
+  const tab = $(`#projTab-${name}`);
+  tab.querySelector(".proj-n")?.remove();
+  if (n) tab.append(el("span", "proj-n", String(n)));
+}
+async function openProjectSettings(folder, section = "ai") {
   if (!(await loadMcp(folder))) return;
   await loadAiOptions();
   pdirs.folder = folder;
@@ -15340,6 +15355,7 @@ async function openProjectSettings(folder) {
   renderMcp();
   pdirs.yolo = (state.prefs.projectYolo || {})[folder];
   renderProjectYolo();
+  showProjSection(section);
   $("#projModal").hidden = false;
 }
 // Yolo by default: only offered once the command line authorized yolo. A folder can also say
@@ -15388,7 +15404,7 @@ function renderProjectDirs() {
   renderDirList($("#pdirsList"), pdirs.dirs, rerender);
   const chips = $("#pdirsRecent");
   chips.replaceChildren(
-    ...recentFolders(10)
+    ...recentFolders(6)
       .filter((f) => f !== pdirs.folder && !pdirs.dirs.includes(f))
       .map((f) => {
         const c = el("button", "chip", `+ ${baseName(f)}`);
@@ -15398,6 +15414,7 @@ function renderProjectDirs() {
       }),
   );
   renderDirRisks($("#pdirsRisk"), pdirs.dirs);
+  projCount("dirs", pdirs.dirs.length);
 }
 /** The command `folder` gets without its own: a parent folder's, else the default one. */
 const inheritedLauncher = (folder) => launcherFor(folder, folder);
@@ -15427,7 +15444,7 @@ function renderProjectAgent() {
       return b;
     }),
   );
-  $("#pagentSec").hidden = shown.length < 2 && !pdirs.agent;
+  $("#projTab-ai").hidden = shown.length < 2 && !pdirs.agent;
 }
 function saveProjectAgent() {
   const all = { ...(state.prefs.projectAgent || {}) };
@@ -15455,7 +15472,8 @@ $("#pdirsAdd").onclick = async () => {
 
 // ------------------------------------------------------------------ MCP servers of a folder
 // The folder's servers in odev's ai-mcp.json: a remote URL (with its headers) or a local command
-// (with its variables), and what each may do: `access`, applied by odev (its common/mcp_proxy.py). Fields the editor does not know are kept as they were.
+// (with its variables), and what each may do: `access`, applied by odev (its common/mcp_proxy.py).
+// Fields the editor does not know are kept as they were.
 const mcp = { dir: "", config: null, rows: [] };
 /** "a b 'c d'" → ["a", "b", "c d"]: quotes group, nothing else is interpreted. */
 function splitArgs(line) {
@@ -15535,6 +15553,7 @@ function mcpAccess(r) {
   return [row, mcpAccessNote(r)];
 }
 function renderMcp() {
+  projCount("mcp", mcp.rows.length);
   const list = $("#mcpList");
   if (!mcp.rows.length) return list.replaceChildren(el("p", "hint", T("mcp.empty")));
   list.replaceChildren(
@@ -15616,6 +15635,7 @@ $("#mcpSave").onclick = async () => {
   } catch (e) {
     $("#mcpError").textContent = String(e);
     $("#mcpError").hidden = false;
+    showProjSection("mcp");
     return;
   }
   saveProjectLauncher();

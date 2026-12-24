@@ -1411,6 +1411,7 @@ body.starting #profileSwitch {
   margin: 10px 10px 0;
 }
 .settings nav,
+.proj-nav,
 .set-results {
   flex: 1;
   min-height: 0;
@@ -1466,7 +1467,8 @@ body.starting #profileSwitch {
 .nav-grp:first-child {
   padding-top: 4px;
 }
-.settings nav button {
+.settings nav button,
+.proj-nav button {
   text-align: left;
   border: 0;
   background: none;
@@ -1479,15 +1481,18 @@ body.starting #profileSwitch {
   align-items: center;
   gap: 8px;
 }
-.settings nav button:hover {
+.settings nav button:hover,
+.proj-nav button:hover {
   background: var(--surface-2);
 }
-.settings nav button[aria-selected="true"] {
+.settings nav button[aria-selected="true"],
+.proj-nav button[aria-selected="true"] {
   background: var(--accent-soft);
   color: var(--accent-text);
   font-weight: 500;
 }
-.settings nav .ico {
+.settings nav .ico,
+.proj-nav .ico {
   width: 16px;
   text-align: center;
   color: var(--muted);
@@ -5077,25 +5082,71 @@ body.csd .win-resize {
   align-items: center;
   gap: 8px;
 }
-.mcp-body > .btn {
-  align-self: flex-start;
-}
 
 /* project settings: its folders, then its MCP servers */
+.modal.proj {
+  width: min(980px, calc(100vw - 48px));
+  height: min(700px, calc(100vh - 48px));
+}
+.proj-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+}
+.proj-nav {
+  border-right: 1px solid var(--line);
+  background: var(--side);
+}
+.proj-nav button[hidden] {
+  display: none;
+}
+.proj-n {
+  margin-left: auto;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.proj-panes {
+  overflow: auto;
+  padding: 20px 24px;
+}
+.proj-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.proj-pane[hidden] {
+  display: none;
+}
+.modal.proj > .risk {
+  margin: 0 20px 12px;
+}
+@media (max-width: 720px) {
+  .proj-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .proj-nav {
+    flex-direction: row;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}
 .proj-sec {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
-.proj-sec + .proj-sec {
+.proj-sec:not([hidden]) + .proj-sec {
   border-top: 1px solid var(--line);
-  padding-top: 14px;
+  padding-top: 18px;
 }
 .proj-sec h3 {
   margin: 0;
   font-size: 0.92rem;
 }
-.proj-sec > .btn {
+.proj-sec > .btn,
+.proj-sec > .seg {
   align-self: flex-start;
 }
 
