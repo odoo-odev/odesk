@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.63.3",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "Files panel: a small badge on each icon says where the file stands (sent, new, changed, to fetch, changed on both sides), with git as with Google Drive",
+        "fr": "Panneau Fichiers : une petite pastille sur chaque icône indique où en est le fichier (envoyé, nouveau, modifié, à récupérer, modifié des deux côtés), avec git comme avec Google Drive"
+      }
+    ]
+  },
+  {
     "version": "0.63.2",
     "date": "2026-12-24",
     "items": [
