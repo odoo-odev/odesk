@@ -7425,6 +7425,9 @@ p.hint.dirs-warn {
   border-radius: 10px;
   object-fit: cover;
 }
+.cv-me-nopic {
+  color: var(--muted);
+}
 .cv-thumbs {
   display: flex;
   flex-wrap: wrap;

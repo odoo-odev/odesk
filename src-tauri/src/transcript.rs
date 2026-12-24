@@ -13,6 +13,11 @@ const STEP_TEXT_MAX: usize = 4000;
 #[derive(Debug, PartialEq)]
 pub(crate) enum Block {
     Text(String),
+    /// A picture the user sent, in base64, in the chat's history only.
+    Image {
+        media_type: String,
+        data: String,
+    },
     /// What the model thought, when the record kept it (Claude Code may leave it empty).
     Thought(String),
     Tool {
@@ -122,6 +127,7 @@ fn result_text(content: Option<&Value>) -> String {
 fn part_block(part: &Value, user: bool, steps: bool) -> Option<Block> {
     match part.get("type").and_then(Value::as_str)? {
         "text" => visible_text(part.get("text").and_then(Value::as_str)?, user),
+        "image" if steps && user => image_block(part.get("source")?),
         "thinking" if !user => {
             let text = part.get("thinking").and_then(Value::as_str)?.trim();
             (!text.is_empty()).then(|| Block::Thought(text.to_string()))
@@ -139,6 +145,16 @@ fn part_block(part: &Value, user: bool, steps: bool) -> Option<Block> {
         }),
         _ => None,
     }
+}
+
+/// A picture held in the record itself, of a type the chat sends: a link would be fetched.
+fn image_block(source: &Value) -> Option<Block> {
+    let media_type = str_of(source, "media_type");
+    let inline = source.get("type").and_then(Value::as_str) == Some("base64");
+    (inline && crate::chat::IMAGE_TYPES.contains(&media_type.as_str())).then(|| Block::Image {
+        media_type,
+        data: str_of(source, "data"),
+    })
 }
 
 fn str_of(v: &Value, key: &str) -> String {
@@ -201,7 +217,7 @@ pub(crate) fn to_markdown<'a>(title: &str, lines: impl Iterator<Item = &'a str>)
         for block in msg.blocks {
             match block {
                 Block::Text(t) => out.push_str(&format!("\n{t}\n")),
-                Block::Thought(_) | Block::Result { .. } => {}
+                Block::Thought(_) | Block::Image { .. } | Block::Result { .. } => {}
                 Block::Tool { name, summary, .. } if summary.is_empty() => {
                     out.push_str(&format!("\n> 🔧 {name}\n"))
                 }

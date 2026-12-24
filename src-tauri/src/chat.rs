@@ -301,7 +301,7 @@ fn spawn_chat(
 }
 
 /// Images the user pasted or dropped, sent inline: no file is written, nothing is read on disk.
-const IMAGE_TYPES: [&str; 4] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+pub(crate) const IMAGE_TYPES: [&str; 4] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
 /// A user's message: plain text, or text and inline images. A tool result, a document or an
 /// image by URL or by path would let the page speak for the agent or reach outside: refused.
@@ -546,7 +546,12 @@ fn history_page(len: usize, before: Option<usize>) -> std::ops::Range<usize> {
     end.saturating_sub(HISTORY_MAX)..end
 }
 
-fn history_json(msg: crate::transcript::Message) -> Value {
+/// What the pictures of a page may weigh, in base64: a page is drawn again as a conversation open
+/// elsewhere goes on. Past it, the older ones are only said to be there.
+const HISTORY_IMAGES_MAX: usize = 12_000_000;
+
+/// `room`: what is left for the pictures of the page.
+fn history_json(msg: crate::transcript::Message, room: &mut usize) -> Value {
     use crate::transcript::Block;
     let blocks: Vec<Value> = msg
         .blocks
@@ -554,6 +559,13 @@ fn history_json(msg: crate::transcript::Message) -> Value {
         .map(|b| match b {
             Block::Text(text) => serde_json::json!({"text": text}),
             Block::Thought(text) => serde_json::json!({"thought": text}),
+            Block::Image { media_type, data } => match room.checked_sub(data.len()) {
+                Some(left) => {
+                    *room = left;
+                    serde_json::json!({"image": format!("data:{media_type};base64,{data}")})
+                }
+                None => serde_json::json!({"image": ""}),
+            },
             Block::Tool {
                 id,
                 name,
@@ -592,12 +604,16 @@ pub(crate) fn with_results(
 pub(crate) fn history_value(all: Vec<crate::transcript::Message>, before: Option<usize>) -> Value {
     let page = history_page(all.len(), before);
     let hidden = page.start;
-    let messages: Vec<Value> = all
+    let mut room = HISTORY_IMAGES_MAX;
+    // The latest first, for their pictures to be the ones kept.
+    let mut messages: Vec<Value> = all
         .into_iter()
+        .take(page.end)
         .skip(page.start)
-        .take(page.len())
-        .map(history_json)
+        .rev()
+        .map(|msg| history_json(msg, &mut room))
         .collect();
+    messages.reverse();
     serde_json::json!({"messages": messages, "hidden": hidden})
 }
 
@@ -835,6 +851,35 @@ mod tests {
         let all = with_results(lines.iter().filter_map(|l| parse_record_steps(l)));
         assert_eq!(all.len(), 3);
         assert!(matches!(&all[1].blocks[1], Block::Result { id, .. } if id == "t1"));
+    }
+
+    #[test]
+    fn history_keeps_the_pictures_sent() {
+        use crate::transcript::{parse_record, parse_record_steps};
+        let sent = |source: Value| {
+            json!({"type": "user", "message": {"content": [{"type": "image", "source": source}]}})
+                .to_string()
+        };
+        let png =
+            |data: &str| sent(json!({"type": "base64", "media_type": "image/png", "data": data}));
+        let all = |lines: &[String]| {
+            with_results(lines.iter().filter_map(|l| parse_record_steps(l))).into_iter()
+        };
+        let page = history_value(all(&[png("AAAA")]).collect(), None);
+        assert_eq!(
+            page["messages"][0]["blocks"][0]["image"],
+            "data:image/png;base64,AAAA"
+        );
+        // The latest are kept when they weigh too much together.
+        let big = "A".repeat(HISTORY_IMAGES_MAX);
+        let page = history_value(all(&[png("AAAA"), png(&big)]).collect(), None);
+        assert_eq!(page["messages"][0]["blocks"][0]["image"], "");
+        assert_ne!(page["messages"][1]["blocks"][0]["image"], "");
+        // Nothing to fetch, no page; and the search and the export go without.
+        let link = sent(json!({"type": "url", "url": "https://example.com/a.png"}));
+        let html = sent(json!({"type": "base64", "media_type": "text/html", "data": "PGI+"}));
+        assert_eq!(all(&[link, html]).count(), 0);
+        assert!(parse_record(&png("AAAA")).is_none());
     }
 
     #[test]

@@ -6384,6 +6384,22 @@ function chatBusy(c, busy) {
 function chatTail(c) {
   if (c.working) c.col.append(c.working);
 }
+/** The pictures of a message, above its text; "" for one too heavy to be shown again. */
+function chatMePics(me, urls) {
+  if (!urls.length) return;
+  const pics = el("div", "cv-me-pics");
+  for (const url of urls) {
+    if (!url) {
+      pics.append(el("span", "cv-me-nopic", `🖼 ${T("chat.picture")}`));
+      continue;
+    }
+    const pic = el("img");
+    pic.src = url;
+    pic.alt = "";
+    pics.append(pic);
+  }
+  me.prepend(pics);
+}
 function chatUser(c, text, images = [], files = []) {
   if (c.ended) return;
   if (images.length && !c.proto.images(c)) {
@@ -6403,16 +6419,10 @@ function chatUser(c, text, images = [], files = []) {
     // The agent reads them where they are, by their @ mention.
     text = [text, files.map(fileMention).join(" ")].filter(Boolean).join("\n\n");
   }
-  if (images.length) {
-    const pics = el("div", "cv-me-pics");
-    for (const img of images) {
-      const pic = el("img");
-      pic.src = img.url;
-      pic.alt = "";
-      pics.append(pic);
-    }
-    me.prepend(pics);
-  }
+  chatMePics(
+    me,
+    images.map((img) => img.url),
+  );
   chatAdd(c, c.col, me);
   c.log.scrollTop = c.log.scrollHeight;
   chatBusy(c, true);
@@ -6614,7 +6624,7 @@ function subagentSetOut(c, parent, text) {
     parent.subMd = chatMarkdown(c);
     parent.subOut.replaceChildren(parent.subMd.box);
   }
-  parent.subMd.viewer.setMarkdown(text);
+  chatDrawMd(parent.subMd, text);
 }
 function claudeSubEvent(c, pid, ev) {
   const parent = c.tools.get(pid);
@@ -7124,12 +7134,16 @@ async function chatOpenPath(c, path) {
   }
   openWorkspaceFileExternally({ root, relPath });
 }
+/** Markdown on screen, live or read back from the record: its code blocks with their buttons. */
+function chatDrawMd(md, text) {
+  md.viewer.setMarkdown(text);
+  chatCodeTools(md.box);
+}
 function chatRender(c, piece, now) {
   clearTimeout(piece.timer);
   const draw = () => {
     const stick = chatNearBottom(c);
-    piece.viewer.setMarkdown(piece.src);
-    chatCodeTools(piece.box);
+    chatDrawMd(piece, piece.src);
     if (stick) c.log.scrollTop = c.log.scrollHeight;
   };
   if (now) draw();
@@ -7528,7 +7542,7 @@ function claudeMessage(c, message) {
       const title = c.ephemeralCmd ? `/${c.ephemeralCmd}` : c.agentName;
       c.ephemeralCmd = null;
       const md = chatMarkdown(c);
-      md.viewer.setMarkdown(b.text);
+      chatDrawMd(md, b.text);
       chatInfoShow(c, title, md.box);
       chatLoginLost(c, b.text);
     }
@@ -7897,7 +7911,7 @@ function modMarkdown(c, n, p, at) {
   let md = c.mods.md.get(key);
   if (!md) {
     md = chatMarkdown(c);
-    md.viewer.setMarkdown(p.text || "");
+    chatDrawMd(md, p.text || "");
     md.box.classList.add("md-markdown");
     c.mods.md.set(key, md);
   }
@@ -8449,7 +8463,7 @@ function acpUpdate(c, u) {
         c.ephemeralMd = chatMarkdown(c);
         chatInfoShow(c, `/${c.ephemeralCmd}`, c.ephemeralMd.box);
       }
-      c.ephemeralMd.viewer.setMarkdown(c.ephemeralBuf);
+      chatDrawMd(c.ephemeralMd, c.ephemeralBuf);
       return;
     }
     chatText(c, u.content.text);
@@ -8626,6 +8640,8 @@ function chatPrepared(c) {
   c.input.placeholder = T("chat.placeholder");
   chatQueueDraw(c);
   chatQueueFlush(c);
+  // Resumed on a question left open: it can be answered with a click, as when it was asked.
+  if (c.past && !c.busy) chatMaybeQuestions(c);
 }
 /** Getting a conversation ready takes from a few seconds to a minute: one card that names its
  * steps, ticks those done and fills a bar, rather than lines that come and go. Folders already
@@ -8860,7 +8876,7 @@ async function chatOlder(c) {
   const page = await call("chat_history", { session: past.session, before: past.before }).catch(() => null);
   past.loading = false;
   if (!page?.messages?.length) return;
-  const live = { col: c.col, turn: c.turn, steps: c.steps, text: c.text, working: c.working };
+  const live = { col: c.col, turn: c.turn, steps: c.steps, text: c.text, working: c.working, lastAnswer: c.lastAnswer };
   const col = el("div");
   Object.assign(c, { col, turn: null, steps: null, text: null, working: null });
   try {
@@ -8881,9 +8897,13 @@ function chatDrawPast(c, messages) {
   for (const msg of messages) {
     if (msg.user) {
       const text = msg.blocks.map((b) => b.text || "").join("\n\n");
-      if (text) {
+      const pics = msg.blocks.filter((b) => b.image !== undefined).map((b) => b.image);
+      if (text || pics.length) {
         c.turn = c.steps = c.text = null;
-        chatAdd(c, c.col, chatMe(c, text));
+        c.lastAnswer = "";
+        const me = chatMe(c, text);
+        chatMePics(me, pics);
+        chatAdd(c, c.col, me);
       }
       continue;
     }
@@ -8896,7 +8916,8 @@ function chatDrawPast(c, messages) {
         const piece = chatMarkdown(c);
         piece.src = b.text;
         chatAdd(c, chatTurn(c), piece.box);
-        piece.viewer.setMarkdown(b.text);
+        chatDrawMd(piece, b.text);
+        c.lastAnswer = b.text;
       }
     }
   }
@@ -10944,7 +10965,7 @@ function agentDrawHistory(a, st, page) {
         steps = null;
         const md = chatMarkdown(ctx);
         box.append(md.box);
-        md.viewer.setMarkdown(b.text);
+        chatDrawMd(md, b.text);
       }
     }
   }
