@@ -8,13 +8,13 @@ name = "odesk_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "=2.7.6", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
-tauri-plugin-dialog = "2"
-tauri-plugin-notification = "2"
-tauri-plugin-window-state = "2"
+tauri = { version = "=2.12.7", features = [] }
+tauri-plugin-dialog = "=2.8.4"
+tauri-plugin-notification = "=2.8.1"
+tauri-plugin-window-state = "=2.5.0"
 # odesk://task, opened by the browser button for Odoo tasks (bookmarklet.rs): the link starts
 # Odesk, or reaches the one running, which comes forward.
 tauri-plugin-deep-link = "=2.6.3"
@@ -22,14 +22,14 @@ tauri-plugin-single-instance = { version = "=2.5.5", features = ["deep-link"] }
 # Odesk's own updates (updates.rs): finds the new release on GitHub, downloads it and checks its
 # signature; on macOS it also replaces the app.
 tauri-plugin-updater = "=2.10.1"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-portable-pty = "0.8"
-dirs = "5"
-chrono = "0.4"
-libc = "0.2"
-notify = "8"
-rusqlite = { version = "0.43", features = ["bundled"] }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+portable-pty = "=0.8.1"
+dirs = "=5.0.1"
+chrono = "=0.4.46"
+libc = "=0.2.191"
+notify = "=8.2.2"
+rusqlite = { version = "=0.43.0", features = ["bundled"] }
 
 # Already in through Tauri: reads the clipboard from inside Odesk (see system::paste_text).
 [target.'cfg(target_os = "linux")'.dependencies]

@@ -1,0 +1,12 @@
+# Read by `cargo audit` (pre-push hook, .github/workflows/audit.yml).
+[advisories]
+# zip 4, through tauri-plugin-updater, which uses it on Windows only: Odesk is not built for Windows,
+# so none of it is compiled in. To be removed with an updater >= 2.14.1 (zip 9).
+ignore = [
+  "RUSTSEC-2026-0367",
+  "RUSTSEC-2026-0368",
+  "RUSTSEC-2026-0369",
+  "RUSTSEC-2026-0429",
+  "RUSTSEC-2026-0545",
+  "RUSTSEC-2026-0548",
+]
