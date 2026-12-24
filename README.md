@@ -213,8 +213,8 @@ panel, next to the conversation:
   repository's page (GitHub, Forgejo…); the **Folders** button gives their number;
 - drag and drop (files go to the selected folder), coloured icons by type (videos, sounds and subtitles included),
   right-click or ⋮ for the menu;
-- a click opens: images in Odesk, other files in their usual application, except those that could start a program
-  (script, shortcut, installer, web page), which are shown in their folder.
+- a click opens: images in Odesk, documents, media and plain text in their usual application. Anything else (a script, a
+  web page, an unknown type) is shown in its folder.
 
 A small mark says where each file stands, with git as with Google Drive (a folder takes the most important one among its
 contents; the tooltip explains it):
@@ -229,7 +229,8 @@ contents; the tooltip explains it):
 | **✓**        | on the top folder: everything is sent                                    |
 
 **Google Drive**: a folder can be linked to a Drive folder (by pasting its link or browsing My Drive / Shared drives /
-Shared with me) and synced from the Files panel: **⇄ Sync**, or fetch only / send only in the ⋮ menu next to it.
+Shared with me) and synced from the Files panel: **⇄ Sync**, or fetch only / send only in the ⋮ menu next to it, which
+also stops syncing the folder (no file is deleted).
 **Ctrl+Shift+D** opens the panel and starts the sync. It needs `rclone`, set up in Settings → Interface.
 
 So that you don't forget to sync, the panel's Google Drive bar says what is waiting (“↑ 2 to send · ↓ 1 to fetch”) or
