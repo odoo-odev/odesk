@@ -3673,7 +3673,7 @@ async function ensureTerm(key, onExit) {
     showMenu(
       [
         ...linkEntries(box.hoverLink),
-        sel && [T("term.copy"), "", () => copyText(sel), "copy"],
+        sel && [T("term.copy"), "", () => copyText(sel, T("copy.done")), "copy"],
         sel && [T("term.run"), "", () => runSelection(sel), "play"],
         [T("term.paste"), "", paste, "paste"],
         [T("term.select_all"), "", () => (term.selectAll(), term.focus()), "select"],
@@ -6979,7 +6979,7 @@ function chatCodeTools(box) {
     const tools = el("div", "cv-code-tools");
     const copy = el("button", "", T("term.copy"));
     copy.type = "button";
-    copy.onclick = () => copyText(code());
+    copy.onclick = () => copyText(code(), T("copy.done"));
     tools.append(copy);
     if (SHELL_LANGS.has(lang) && !pre.classList.contains("cv-diff-block")) {
       const run = el("button", "", `▶ ${T("term.run")}`);
@@ -6990,16 +6990,128 @@ function chatCodeTools(box) {
     pre.append(tools);
   }
 }
+/* ---- A selection of the chat, back to the Markdown it was drawn from. */
+const mdInline = (node) => [...node.childNodes].map(mdNode).join("");
+/** `text` between two marks, its outer spaces left outside: `** a**` is not bold. */
+function mdMarked(text, mark) {
+  const inner = text.trim();
+  return inner ? text.replace(inner, () => mark + inner + mark) : text;
+}
+/** Inline code or a block's fence, longer than any run of backquotes inside. */
+function mdFence(text, least) {
+  const runs = (text.match(/`+/g) || []).map((r) => r.length);
+  let n = least;
+  while (least === 1 ? runs.includes(n) : runs.some((r) => r >= n)) n++;
+  return "`".repeat(n);
+}
+function mdCode(node) {
+  const text = node.textContent;
+  const fence = mdFence(text, 1);
+  const pad = /^`|`$/.test(text) ? " " : "";
+  return text && fence + pad + text + pad + fence;
+}
+function mdPre(node) {
+  const text = node.textContent.replace(/\n$/, "");
+  const fence = mdFence(text, 3);
+  return `\n\n${fence}${node.className.match(/lang-([\w-]+)/)?.[1] || ""}\n${text}\n${fence}\n\n`;
+}
+function mdLink(node) {
+  const href = node.getAttribute("href");
+  const text = mdInline(node);
+  return href && text.trim() ? `[${text}](${href})` : text;
+}
+function mdList(node) {
+  let n = node.start || 1;
+  const items = [...node.children].map((li) => {
+    const mark = node.tagName === "OL" ? `${n++}. ` : "- ";
+    const box = li.classList.contains("task-list-item") ? `[${li.classList.contains("checked") ? "x" : " "}] ` : "";
+    const body = mdTidy(mdInline(li))
+      .replace(/\n{2,}(?=(?:- |\d+\. ))/g, "\n")
+      .replace(/\n(?=[^\n])/g, `\n${" ".repeat(mark.length)}`);
+    return mark + box + body;
+  });
+  // Inside an item, its list follows its text with no blank line.
+  const gap = node.parentElement?.tagName === "LI" ? "\n" : "\n\n";
+  return gap + items.join("\n") + gap;
+}
+function mdTable(node) {
+  const rows = [...node.querySelectorAll("tr")].map((tr) =>
+    [...tr.children].map((td) => mdTidy(mdInline(td)).replace(/\n+/g, " ").replace(/\|/g, "\\|")),
+  );
+  if (!rows.length) return "";
+  const line = (cells) => `| ${cells.join(" | ")} |`;
+  return `\n\n${[line(rows[0]), line(rows[0].map(() => "---")), ...rows.slice(1).map(line)].join("\n")}\n\n`;
+}
+const mdQuote = (node) => `\n\n${mdTidy(mdInline(node)).replace(/^/gm, "> ").replace(/^> $/gm, ">")}\n\n`;
+const mdHeading = (node) => `\n\n${"#".repeat(+node.tagName[1])} ${mdInline(node).trim()}\n\n`;
+const MD_TAGS = {
+  STRONG: (n) => mdMarked(mdInline(n), "**"),
+  B: (n) => mdMarked(mdInline(n), "**"),
+  EM: (n) => mdMarked(mdInline(n), "*"),
+  I: (n) => mdMarked(mdInline(n), "*"),
+  DEL: (n) => mdMarked(mdInline(n), "~~"),
+  CODE: mdCode,
+  PRE: mdPre,
+  A: mdLink,
+  UL: mdList,
+  OL: mdList,
+  TABLE: mdTable,
+  BLOCKQUOTE: mdQuote,
+  BR: () => "\n",
+  HR: () => "\n\n---\n\n",
+  ...Object.fromEntries(["H1", "H2", "H3", "H4", "H5", "H6"].map((h) => [h, mdHeading])),
+};
+const MD_BLOCKS = new Set(["P", "DIV", "SECTION", "DETAILS", "SUMMARY"]);
+function mdNode(node) {
+  // What the user wrote is shown as typed, line breaks included.
+  if (node.nodeType === Node.TEXT_NODE) return node.data;
+  const draw = MD_TAGS[node.tagName];
+  if (draw) return draw(node);
+  const text = mdInline(node);
+  return MD_BLOCKS.has(node.tagName) ? `\n\n${text}\n\n` : text;
+}
+const mdTidy = (text) =>
+  text
+    .replace(/^[ \t]+$/gm, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+/** The page's selection as Markdown. Rows or items picked without their table or list get it
+ * back; the buttons of code blocks and the folded steps, not selected to the eye, are left out. */
+function selectionMarkdown() {
+  const sel = window.getSelection();
+  const parts = Array.from({ length: sel?.rangeCount || 0 }, (_, i) => {
+    const range = sel.getRangeAt(i);
+    const root = el("div");
+    root.append(range.cloneContents());
+    $$(".cv-code-tools, button, svg, [hidden], details:not([open])", root).forEach((x) => x.remove());
+    const at = range.commonAncestorContainer;
+    const around = (at.nodeType === Node.ELEMENT_NODE ? at : at.parentElement)?.closest(
+      "ul, ol, table, li, td, th, pre",
+    );
+    if (around?.tagName === "PRE") return root.textContent;
+    if (!/^(UL|OL|TABLE)$/.test(around?.tagName)) return mdInline(root);
+    const wrap = around.cloneNode(false);
+    wrap.append(...root.childNodes);
+    return mdNode(wrap);
+  });
+  return mdTidy(parts.join("\n\n"));
+}
+/** Text that may be a command: one line, or picked inside a code block. Sentences are not. */
+function mayBeCommand(sel, target) {
+  return !!target.closest("pre") || !sel.trim().includes("\n");
+}
 /** Right-click on the chat: what the terminal's menu offers for a selection. */
 function chatContextMenu(e) {
   const sel = window.getSelection()?.toString() || "";
   if (!sel.trim() || e.target.closest("textarea, input")) return;
+  const md = selectionMarkdown();
   e.preventDefault();
   e.stopPropagation();
   showMenu(
     [
-      [T("term.copy"), "", () => copyText(sel), "copy"],
-      [T("term.run"), "", () => runSelection(sel), "play"],
+      [T("term.copy"), "", () => copyText(sel, T("copy.done")), "copy"],
+      md && [T("chat.copy_md"), "", () => copyText(md, T("chat.copied_md")), "hash"],
+      mayBeCommand(sel, e.target) && [T("term.run"), "", () => runSelection(sel), "play"],
     ],
     null,
     e.clientX,
@@ -9829,7 +9941,7 @@ function bpTerminal(key) {
     showMenu(
       [
         ...linkEntries(box.hoverLink),
-        sel && [T("term.copy"), "", () => copyText(sel), "copy"],
+        sel && [T("term.copy"), "", () => copyText(sel, T("copy.done")), "copy"],
         sel && [T("term.run"), "", () => runSelection(sel), "play"],
         // The menu took the focus: back to the terminal, or Enter would go nowhere until a click.
         key !== "out" && [
@@ -10053,7 +10165,10 @@ async function runSelection(sel) {
   const still = open && (await idleBpTerm(dir)) === open;
   if (!still) return openBpTerm(dir, run);
   showBp(open.key);
-  invoke("pty_write", { id: open.key, data: `${run}\r` }).catch(() => {});
+  invoke("pty_write", { id: open.key, data: `${run}\r` }).then(
+    () => toast(T("term.run_sent")),
+    (e) => toast(T("term.cmd_failed"), true, String(e)),
+  );
   open.term.focus();
 }
 /** A shell of the panel already open in `dir` and waiting at its prompt (nothing running in
@@ -10094,7 +10209,11 @@ async function openBpTerm(dir, input = "") {
       rows: term.rows,
     });
     // Waits in the terminal until the shell is ready to read it.
-    if (input) invoke("pty_write", { id: key, data: `${input}\r` }).catch(() => {});
+    if (input)
+      invoke("pty_write", { id: key, data: `${input}\r` }).then(
+        () => toast(T("term.run_sent")),
+        (e) => toast(T("term.cmd_failed"), true, String(e)),
+      );
     bpWatchBusy();
   } catch {
     term.write(`\x1b[31m${T("term.cmd_failed")}\x1b[0m\r\n`);

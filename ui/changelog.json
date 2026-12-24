@@ -10,6 +10,14 @@
       {
         "en": "The first time, Odesk offers to install what dictation needs. Language, accuracy and automatic sending are in Settings → Chat",
         "fr": "La première fois, Odesk propose d'installer ce qu'il faut pour la dictée. Langue, précision et envoi automatique sont dans Réglages → Chat"
+      },
+      {
+        "en": "Right-click on a text selected in a chat: “Copy as Markdown” keeps its titles, lists, bold and code",
+        "fr": "Clic droit sur un texte choisi dans un chat : « Copier en Markdown » garde ses titres, listes, gras et code"
+      },
+      {
+        "en": "Copy and “Run in a terminal” now confirm that it worked; running is offered for commands only, no longer for paragraphs",
+        "fr": "Copier et « Exécuter dans un terminal » confirment maintenant que c'est fait ; l'exécution n'est proposée que pour une commande, plus pour des paragraphes"
       }
     ]
   },

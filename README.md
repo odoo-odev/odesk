@@ -90,7 +90,8 @@ connaît `--structured`.
   est suivie en direct, en lecture, et « Continuer ici » apparaît une fois fermée là-bas.
 - Un lien vers un fichier dans une réponse l'ouvre comme depuis le panneau Fichiers (une image dans Odesk), seulement
   dans les dossiers de la conversation. Un bloc de commande a ses boutons Copier et Exécuter dans un terminal (demandé
-  d'abord ; aussi au clic droit sur un texte choisi).
+  d'abord ; aussi au clic droit sur une commande choisie). Le clic droit sur un texte choisi propose aussi **Copier en
+  Markdown**, qui garde titres, listes, gras, tableaux et code.
 - Un clic dans le fil place le curseur dans la zone de saisie ; il y revient aussi quand vous revenez sur la fenêtre.
 - Les sites contactés ou bloqués et les services que l'assistant lance (`localhost:…`, à ouvrir d'un clic)
   apparaissent dans le fil. Le dossier où il travaille est rappelé sous la zone de saisie ; un clic montre les dossiers
