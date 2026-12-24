@@ -1969,9 +1969,11 @@ body.starting #profileSwitch {
   left: 50%;
   bottom: 38px;
   transform: translateX(-50%);
-  background: var(--fg);
-  color: var(--bg);
-  padding: 9px 16px;
+  background: var(--surface-2);
+  color: var(--fg);
+  padding: 10px 16px;
+  border: 1px solid var(--line-strong);
+  border-left: 4px solid var(--accent);
   border-radius: 8px;
   font-size: 0.84rem;
   z-index: 20;
@@ -1979,8 +1981,8 @@ body.starting #profileSwitch {
   box-shadow: var(--shadow);
 }
 .toast.err {
-  background: var(--danger);
-  color: #fff;
+  background: color-mix(in srgb, var(--danger) 14%, var(--surface-2));
+  border-color: var(--danger);
 }
 .toast-copy {
   margin-left: 12px;
