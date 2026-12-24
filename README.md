@@ -218,17 +218,18 @@ panel, next to the conversation:
 - a click opens: images in Odesk, documents, media and plain text in their usual application. Anything else (a script, a
   web page, an unknown type) is shown in its folder.
 
-A small mark says where each file stands, with git as with Google Drive (a folder takes the most important one among its
-contents; the tooltip explains it):
+A small badge on the corner of each icon says where the file stands, with git as with Google Drive (a folder takes the
+most important one among its contents; the tooltip explains it):
 
-| Mark         | Meaning                                                                  |
-| ------------ | ------------------------------------------------------------------------ |
-| **+** green  | new, not sent yet                                                        |
-| **●** orange | changed here, not sent yet (with git: not pushed yet)                    |
-| **↓** blue   | changed on Google Drive, to be fetched                                   |
-| **!** red    | changed on both sides                                                    |
-| greyed name  | never sent (ignored by git, or excluded from the sync: passwords, keys…) |
-| **✓**        | on the top folder: everything is sent                                    |
+| Badge             | Meaning                                                                        |
+| ----------------- | ------------------------------------------------------------------------------ |
+| **✓** green       | sent: the same online (on a folder: everything in it)                          |
+| **+** purple      | new, not sent yet                                                              |
+| **pencil** orange | changed here, not sent yet (with git: not pushed yet)                          |
+| **↓** blue        | changed on Google Drive, to be fetched                                         |
+| **!** red         | changed on both sides                                                          |
+| greyed, no badge  | never sent (ignored by git, or excluded from the sync: passwords, keys…)       |
+| no badge          | not followed, or not known yet (Google Drive not looked at, no server for git) |
 
 **Google Drive**: a folder can be linked to a Drive folder (by pasting its link or browsing My Drive / Shared drives /
 Shared with me) and synced from the Files panel: **⇄ Sync**, or fetch only / send only in the ⋮ menu next to it, which

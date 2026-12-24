@@ -10849,7 +10849,14 @@ const MARKS_CLOSED_MS = 60 * 1000;
 const DRIVE_LOOK_MS = 5 * 60 * 1000;
 const fileMarks = new Map(); // folder -> { data, sig, own, whole, up, at, lookedAt, git, busy, again }
 const MARK_RANK = { ignored: 0, new: 1, changed: 2, online: 3, clash: 4 };
-const MARK_GLYPH = { new: "+", changed: "●", online: "↓", clash: "!", sent: "✓" };
+// Drawn, not typed: at this size a font's own signs are neither centred nor of one weight.
+const MARK_GLYPH = {
+  new: '<path d="M6 3.2v5.6M3.2 6h5.6"/>',
+  changed: '<path d="M3.6 8.4l.4-1.7 3.5-3.5 1.3 1.3-3.5 3.5z"/>',
+  online: '<path d="M6 3v5.6M3.6 6.3L6 8.7l2.4-2.4"/>',
+  clash: '<path d="M6 2.9v3.6M6 8.9v.1"/>',
+  sent: '<path d="M3.3 6.2l1.9 1.9 3.5-3.9"/>',
+};
 const parentsOf = (path) => {
   const parts = path.split("/").slice(0, -1);
   return ["", ...parts.map((_, i) => parts.slice(0, i + 1).join("/"))];
@@ -10876,16 +10883,21 @@ function fileMarkOf(root, rel, isDir) {
   if (found) return found;
   if (!rel) return m.data.allSent ? "sent" : "";
   const above = parentsOf(rel).find((p) => m.whole.has(p));
-  return above === undefined ? "" : m.whole.get(above);
+  if (above !== undefined) return m.whole.get(above);
+  // git's own folder is followed by nothing: no promise about it.
+  return m.data.known && !rel.split("/").includes(".git") ? "sent" : "";
 }
+/** The mark as a small badge on the corner of the row's icon; its meaning in the row's tip. */
 function addFileMark(li, main, mark, isDir) {
-  const e = el("span", "file-mark", MARK_GLYPH[mark] || "");
-  main.append(e); // even without a mark: the sizes stay aligned
   if (!mark) return;
   li.classList.add(`mark-${mark}`);
-  e.title = T(isDir && mark !== "ignored" ? `files.mark_dir_${mark}` : `files.mark_${mark}`);
+  const text = T(isDir && mark !== "ignored" ? `files.mark_dir_${mark}` : `files.mark_${mark}`);
+  main.title = `${main.title}\n${text}`;
+  const e = el("span", "file-mark");
   e.role = "img";
-  e.setAttribute("aria-label", e.title);
+  e.setAttribute("aria-label", text);
+  if (MARK_GLYPH[mark]) e.innerHTML = `<svg viewBox="0 0 12 12" aria-hidden="true">${MARK_GLYPH[mark]}</svg>`;
+  $(".ftype", main).append(e);
 }
 async function loadFileMarks(root, withGit, online) {
   const m = fileMarks.get(root) || { at: 0, lookedAt: 0 };

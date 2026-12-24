@@ -34,28 +34,32 @@ pub struct FolderMarks {
     marks: Marks,
     /// Everything here is known to be online too.
     all_sent: bool,
+    /// What has no mark is known to be online: each file can be said sent, not only the whole.
+    known: bool,
     drive: Option<gdrive::check::Pending>,
 }
 
 fn merge(git: Option<git::marks::GitMarks>, drive: Option<gdrive::check::Checked>) -> FolderMarks {
     let mut out = FolderMarks {
-        all_sent: git.is_some() || drive.is_some(),
+        known: git.is_some() || drive.is_some(),
         ..FolderMarks::default()
     };
     if let Some(g) = git {
-        out.all_sent &= g.complete;
+        out.known &= g.complete;
         out.marks = g.marks;
     }
+    let mut waiting = false;
     if let Some(d) = drive {
         // What git leaves out may well be on Drive: only Drive's own exclusions count then.
         out.marks.retain(|_, m| *m != Mark::Ignored);
         for (path, mark) in &d.marks {
             raise(&mut out.marks, path, *mark);
         }
-        out.all_sent &= d.pending.up_to_date();
+        out.known &= d.complete && d.pending.looked_at();
+        waiting = !d.pending.up_to_date();
         out.drive = Some(d.pending);
     }
-    out.all_sent &= out.marks.values().all(|m| *m == Mark::Ignored);
+    out.all_sent = out.known && !waiting && out.marks.values().all(|m| *m == Mark::Ignored);
     out
 }
 
@@ -92,6 +96,23 @@ mod tests {
         assert!(merge(git(&[("x", Mark::Ignored)], true), None).all_sent);
         assert!(!merge(git(&[], false), None).all_sent);
         assert!(!merge(git(&[("x", Mark::New)], true), None).all_sent);
+    }
+
+    #[test]
+    fn the_other_files_are_known_to_be_sent_while_one_waits() {
+        let waiting = merge(git(&[("x", Mark::New)], true), None);
+        assert!(waiting.known && !waiting.all_sent);
+        assert!(!merge(git(&[("x", Mark::New)], false), None).known);
+        assert!(!merge(None, None).known);
+        // Drive not looked at yet, or not wholly read: nothing is promised, whatever git says.
+        for complete in [true, false] {
+            let drive = gdrive::check::Checked {
+                marks: Marks::new(),
+                pending: gdrive::check::Pending::default(),
+                complete,
+            };
+            assert!(!merge(git(&[], true), Some(drive)).known);
+        }
     }
 
     #[test]

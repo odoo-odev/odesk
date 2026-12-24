@@ -41,14 +41,20 @@ pub struct Pending {
 
 impl Pending {
     pub(crate) fn up_to_date(&self) -> bool {
-        let none = self.to_send + self.to_get + self.clashes == 0;
-        none && self.checked.is_some() && self.error.is_none()
+        self.to_send + self.to_get + self.clashes == 0 && self.looked_at()
+    }
+
+    /// Drive itself was seen, and the last look did not fail.
+    pub(crate) fn looked_at(&self) -> bool {
+        self.checked.is_some() && self.error.is_none()
     }
 }
 
 pub(crate) struct Checked {
     pub(crate) marks: Marks,
     pub(crate) pending: Pending,
+    /// Every file here was looked at: one a Sync leaves out has its mark.
+    pub(crate) complete: bool,
 }
 
 /// Drive's files as listed at `at`.
@@ -229,17 +235,21 @@ pub(crate) fn of_folder(dir: String, online: bool) -> Result<Option<Checked>, St
     let mut out = Checked {
         marks: Marks::new(),
         pending: Pending::default(),
+        complete: true,
     };
     // A link made by an older version says nothing of Drive until it is looked at.
     if seen.is_some() || !link.remote_state.is_empty() {
         let remote = seen.map_or_else(|| as_last_synced(&link), |(_, files)| files);
         let copies: BTreeSet<&str> = link.conflicts.values().map(|c| c.copy.as_str()).collect();
         let mut local = local_files(&dir)?;
+        out.complete = local.keys().all(|p| safe_rel(p));
         local.retain(|p, _| safe_rel(p) && !copies.contains(p.as_str()));
         let plan = plan(&link, Way::Both, &local, &remote);
         (out.marks, out.pending) = describe(&link, &plan, &local, &remote);
     }
-    mark_excluded(root, "", &mut MAX_WALK.clone(), &mut out.marks);
+    let mut left = MAX_WALK;
+    mark_excluded(root, "", &mut left, &mut out.marks);
+    out.complete &= left > 0;
     out.pending.checked = checked;
     out.pending.error = error;
     Ok(Some(out))
