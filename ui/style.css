@@ -7878,8 +7878,24 @@ p.hint.dirs-warn {
   gap: 4px;
 }
 .cv-queue-item .cv-btn {
-  padding: 2px 8px;
-  font-size: 11.5px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12.5px;
+}
+.cv-queue-item .cv-queue-ic {
+  width: 28px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.cv-queue-ic .ic,
+.cv-queue-wait {
+  flex: none;
+  display: grid;
+  font-size: 16px;
+}
+.cv-queue-wait {
+  color: var(--muted);
 }
 .cv-go.queue {
   background: var(--surface-2);

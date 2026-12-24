@@ -5482,19 +5482,21 @@ function chatQueueDraw(c) {
       const row = el("div", "cv-queue-item");
       const extra = item.images.length + item.files.length;
       const summary = [item.text.replace(/\s+/g, " "), extra ? `📎 ${extra}` : ""].filter(Boolean).join(" · ");
-      const label = el("span", "cv-queue-text", `⏳ ${summary}`);
+      const label = el("span", "cv-queue-text", summary);
       label.title = item.text || summary;
       const actions = el("div", "cv-queue-actions");
       const now = el("button", "cv-btn primary", T("chat.queue_send_now"));
       now.type = "button";
       now.title = T("chat.queue_send_now_tip");
       now.onclick = () => chatQueueSendNow(c, idx);
-      const edit = el("button", "cv-btn", "✎");
+      const edit = el("button", "cv-btn cv-queue-ic");
+      edit.append(icon("pencil"));
       edit.type = "button";
       edit.title = T("chat.queue_edit");
       edit.setAttribute("aria-label", T("chat.queue_edit"));
       edit.onclick = () => chatQueueEdit(c, idx);
-      const rm = el("button", "cv-btn", "×");
+      const rm = el("button", "cv-btn cv-queue-ic");
+      rm.append(icon("close"));
       rm.type = "button";
       rm.title = T("chat.queue_remove");
       rm.setAttribute("aria-label", T("chat.queue_remove"));
@@ -5504,7 +5506,7 @@ function chatQueueDraw(c) {
       };
       if (!c.preparing) actions.append(now);
       actions.append(edit, rm);
-      row.append(label, actions);
+      row.append(icon("clock", "cv-queue-wait"), label, actions);
       return row;
     }),
   );
