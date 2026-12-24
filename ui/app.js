@@ -13091,6 +13091,8 @@ function initWizDraft(cwd) {
 }
 function focusWizard() {
   if (!wiz.draft) initWizDraft();
+  // Its files are those of the conversation left, not of the folder picked here.
+  if (filesDockOpen()) setFilesDock(false);
   wiz.open = true;
   wiz.active = true;
   applyBrand();
