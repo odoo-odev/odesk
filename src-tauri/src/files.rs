@@ -69,7 +69,7 @@ fn same_content(a: &Path, b: &Path) -> bool {
 pub fn file_in_place(src: String, dirs: Vec<String>) -> Result<Option<String>, String> {
     let real = Path::new(&src).canonicalize().map_err(|e| e.to_string())?;
     if !real.is_file() {
-        return Err(format!("{src} n'est pas un fichier"));
+        return Err(format!("{src} is not a file"));
     }
     // Named under the folder as it was opened: that is its path in the sandbox, link or not.
     let seen = dirs.iter().map(Path::new).find_map(|d| {
@@ -220,14 +220,14 @@ pub fn add_file(src: String, dir: String) -> Result<String, String> {
     let src = PathBuf::from(src);
     let dir = PathBuf::from(dir);
     if !src.is_file() {
-        return Err(format!("{} n'est pas un fichier", src.display()));
+        return Err(format!("{} is not a file", src.display()));
     }
     refuse_desk_config(&dir)?;
     ensure_dir(&dir)?;
     let name = mention_safe(&src.file_name().unwrap_or_default().to_string_lossy());
     let dest = free_path(&dir, &name, Some(&src));
     if dest.canonicalize().ok() != src.canonicalize().ok() && !dest.exists() {
-        fs::copy(&src, &dest).map_err(|e| format!("Copie impossible : {e}"))?;
+        fs::copy(&src, &dest).map_err(|e| format!("Could not copy the file: {e}"))?;
     }
     Ok(dest
         .file_name()
@@ -239,7 +239,7 @@ pub fn add_file(src: String, dir: String) -> Result<String, String> {
 /// Odesk's own settings are never a conversation's folder: a file written there could change them.
 fn refuse_desk_config(dir: &Path) -> Result<(), String> {
     if crate::workdir::is_desk_config_path(&dir.to_string_lossy()) {
-        return Err(format!("{} contient les réglages d'Odesk", dir.display()));
+        return Err(format!("{} holds Odesk's own settings", dir.display()));
     }
     Ok(())
 }
@@ -252,9 +252,9 @@ fn ensure_dir(dir: &Path) -> Result<(), String> {
     }
     let home = dirs::home_dir().unwrap_or_default();
     if home.as_os_str().is_empty() || !dir.starts_with(&home) {
-        return Err(format!("Le dossier {} n'existe pas", dir.display()));
+        return Err(format!("The folder {} does not exist", dir.display()));
     }
-    fs::create_dir_all(dir).map_err(|e| format!("Création de {} impossible : {e}", dir.display()))
+    fs::create_dir_all(dir).map_err(|e| format!("Could not create {}: {e}", dir.display()))
 }
 
 /// Write `data` (a pasted text or image) as `name` in the folder `dir`, never over an
@@ -265,7 +265,7 @@ pub fn write_file(dir: String, name: String, data: Vec<u8>) -> Result<String, St
     refuse_desk_config(&dir)?;
     ensure_dir(&dir)?;
     let dest = free_path(&dir, &mention_safe(&name), None);
-    fs::write(&dest, data).map_err(|e| format!("Écriture impossible : {e}"))?;
+    fs::write(&dest, data).map_err(|e| format!("Could not write the file: {e}"))?;
     Ok(dest
         .file_name()
         .unwrap_or_default()
@@ -316,20 +316,19 @@ fn write_git_log_in(repo: &Path, cmd: &str, output: &str) -> Result<PathBuf, Str
         "git_commit" => "commit-error.log",
         "git_push" => "push-error.log",
         "git_pull" => "pull-error.log",
-        _ => return Err(format!("Commande inconnue : {cmd}")),
+        _ => return Err(format!("Unknown command: {cmd}")),
     };
     let dir = git_dir(repo)
-        .ok_or_else(|| format!("{} n'est pas un dépôt git", repo.display()))?
+        .ok_or_else(|| format!("{} is not a git repository", repo.display()))?
         .join("odesk");
     let dest = dir.join(name);
     // Written where the user did not look: never through a link to somewhere else.
     if is_symlink(&dir) || is_symlink(&dest) {
-        return Err(format!("{} est un lien", dest.display()));
+        return Err(format!("{} is a link", dest.display()));
     }
-    fs::create_dir_all(&dir)
-        .map_err(|e| format!("Création de {} impossible : {e}", dir.display()))?;
+    fs::create_dir_all(&dir).map_err(|e| format!("Could not create {}: {e}", dir.display()))?;
     fs::write(&dest, tail(output, GIT_LOG_MAX))
-        .map_err(|e| format!("Écriture impossible : {e}"))?;
+        .map_err(|e| format!("Could not write the file: {e}"))?;
     Ok(dest)
 }
 

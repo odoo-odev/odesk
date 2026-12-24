@@ -27,10 +27,10 @@ fn validate(config: &Value) -> Result<(), String> {
     let servers = config
         .get("mcpServers")
         .and_then(Value::as_object)
-        .ok_or("« mcpServers » doit être un objet")?;
+        .ok_or("\"mcpServers\" must be an object")?;
     for (name, server) in servers {
         if name.trim().is_empty() {
-            return Err("Un serveur MCP n'a pas de nom".into());
+            return Err("A server has no name".into());
         }
         let has = |key: &str| {
             server
@@ -39,13 +39,15 @@ fn validate(config: &Value) -> Result<(), String> {
                 .is_some_and(|v| !v.trim().is_empty())
         };
         if !has("command") && !has("url") {
-            return Err(format!("Le serveur « {name} » n'a ni commande ni URL"));
+            return Err(format!(
+                "The server \"{name}\" has neither a command nor a URL"
+            ));
         }
         if !matches!(
             server.get("access").map(Value::as_str),
             None | Some(Some("read" | "write"))
         ) {
-            return Err(format!("Accès inconnu pour le serveur « {name} »"));
+            return Err(format!("Unknown access for the server \"{name}\""));
         }
     }
     Ok(())
@@ -55,12 +57,12 @@ fn read_all(file: &Path) -> Result<Map<String, Value>, String> {
     if !file.exists() {
         return Ok(Map::new());
     }
-    let text = fs::read_to_string(file)
-        .map_err(|e| format!("Lecture de {} impossible : {e}", file.display()))?;
+    let text =
+        fs::read_to_string(file).map_err(|e| format!("Could not read {}: {e}", file.display()))?;
     match serde_json::from_str(&text) {
         Ok(Value::Object(all)) => Ok(all),
-        Ok(_) => Err(format!("{} ne liste pas des dossiers", file.display())),
-        Err(e) => Err(format!("{} n'est pas du JSON valide : {e}", file.display())),
+        Ok(_) => Err(format!("{} does not list folders", file.display())),
+        Err(e) => Err(format!("{} is not valid JSON: {e}", file.display())),
     }
 }
 
