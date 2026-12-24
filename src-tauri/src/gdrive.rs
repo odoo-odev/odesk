@@ -168,6 +168,12 @@ pub(crate) fn extract_folder_id(input: &str) -> Option<String> {
     valid_raw.then(|| s.to_string())
 }
 
+/// The top of someone's Drive or of a shared drive ("root", or Google's `0A…` ids; folders have
+/// others): syncing it would bring every client and project here.
+fn is_drive_root(folder_id: &str) -> bool {
+    folder_id == "root" || folder_id.starts_with("0A")
+}
+
 /// A remote name as rclone allows it: letters, digits, `_ - . + @` and spaces, not starting with
 /// `-` or a space. Anything else (`:local:`, a path, a leading `-`) would make rclone read
 /// another backend or an option.
@@ -667,6 +673,9 @@ pub async fn gdrive_link_workspace(
 ) -> Result<DriveLinkResult, String> {
     let folder_id = extract_folder_id(&folder_input)
         .ok_or("Enter a valid Google Drive folder URL or folder ID.")?;
+    if is_drive_root(&folder_id) {
+        return Err("This link is a whole Drive, with everything in it. Open the project's folder in Google Drive and paste its link instead.".into());
+    }
     let ws_name = name
         .as_deref()
         .map(str::trim)
@@ -1037,6 +1046,18 @@ pub async fn gdrive_sync(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_whole_drive_is_not_a_folder() {
+        for link in [
+            "https://drive.google.com/drive/folders/0AGabcdefghijUk9PVA",
+            "https://drive.google.com/drive/u/0/folders/root",
+        ] {
+            assert!(is_drive_root(&extract_folder_id(link).unwrap()), "{link}");
+        }
+        assert!(!is_drive_root("1XyZ_987-abcdefgh"));
+        assert!(!is_drive_root("0B1234567890abc"));
+    }
 
     #[test]
     fn the_secret_goes_in_its_own_remote() {
