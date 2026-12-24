@@ -1,0 +1,40 @@
+# Dependabot proposes the updates of what Odesk is built from; nothing is merged by itself. A known
+# hole gets its pull request at once (repository settings), the rest once a week, in one per kind.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    # A release just published may be a hijacked one: time for it to be found out.
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "[IMP] deps"
+    groups:
+      npm:
+        update-types: [minor, patch]
+
+  - package-ecosystem: cargo
+    directory: /src-tauri
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "[IMP] deps"
+    groups:
+      cargo:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "[IMP] deps"
+    groups:
+      actions:
+        patterns: ["*"]
