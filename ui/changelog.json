@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.64.0",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "New conversation: search a folder by its name, among those already used and the others of your computer; the additional folders too",
+        "fr": "Nouvelle conversation : cherchez un dossier par son nom, parmi ceux déjà utilisés et les autres de votre ordinateur ; les dossiers supplémentaires aussi"
+      },
+      {
+        "en": "New conversation: folders that were deleted, or that the AI is not allowed to work in, are no longer offered",
+        "fr": "Nouvelle conversation : les dossiers supprimés, ou dans lesquels l'IA n'a pas le droit de travailler, ne sont plus proposés"
+      },
+      {
+        "en": "Files: clearer names, “Workspace” and “Additional folders”, the same everywhere",
+        "fr": "Fichiers : des noms plus clairs, « Dossier de travail » et « Dossiers supplémentaires », les mêmes partout"
+      }
+    ]
+  },
+  {
     "version": "0.63.6",
     "date": "2026-12-24",
     "items": [
