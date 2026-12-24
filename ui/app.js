@@ -4330,6 +4330,15 @@ async function loadNetBlocked() {
   net.blocked = await invoke("net_deny_list").catch(() => []);
 }
 const netBlocked = (host) => net.blocked.some((p) => netPatternMatch((host || "").toLowerCase(), p));
+/** What Chrome contacts on its own as the agent opens a page (its updates, components, clock):
+ * nothing the agent asked for, and pages work without. Refused without a question; one the user
+ * allowed in Settings is never asked about, so it still goes through. */
+const BROWSER_OWN_HOSTS = new Set([
+  "update.googleapis.com",
+  "clients2.google.com",
+  "redirector.gvt1.com",
+  "android.clients.google.com",
+]);
 /** An organisation's GitHub token is granted to one conversation at a time, never for good. */
 const netDecisions = (host) =>
   githubOrgOf(host) ? ["once", "session", "deny"] : ["once", "session", "everywhere", "deny", "block"];
@@ -4717,7 +4726,8 @@ function onNetEvent({ payload: { session, message } }) {
   // A project window only hears about its own folder; the main window about every run.
   if (!inProject(session.cwd)) return;
   // A site blocked for good while this sandbox ran: odev still asks, Odesk refuses for the user.
-  if (message.type === "ask" && !githubOrgOf(message.host) && netBlocked(message.host)) {
+  const unasked = !githubOrgOf(message.host) && (netBlocked(message.host) || BROWSER_OWN_HOSTS.has(message.host));
+  if (message.type === "ask" && unasked) {
     call("net_answer", { session: session.id, id: message.id, decision: "deny" }).catch(() => {});
     return;
   }
@@ -8298,8 +8308,10 @@ function netChats(session) {
 function chatOnNet(session, message) {
   for (const c of netChats(session)) {
     if (message.type === "hello") c.note.replaceWith((c.note = chatNote(c, "chat.sandbox", session.profile)));
-    else if (message.type === "event") chatNetEvent(c, message);
-    else if (message.type === "ask") chatNetAsk(c, session, message);
+    else if (message.type === "event") {
+      // Left to the network panel's history: in the thread it would look like the agent's doing.
+      if (message.kind !== "deny" || !BROWSER_OWN_HOSTS.has(message.host)) chatNetEvent(c, message);
+    } else if (message.type === "ask") chatNetAsk(c, session, message);
     else if (message.type === "settled") chatNetSettled(c, session, message);
     else if (message.type === "ports") chatPorts(c, session, message.ports);
   }

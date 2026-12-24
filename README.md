@@ -359,6 +359,8 @@ Flèche ▾ à côté de `+` → Vidéo de démo (désactivable dans Réglages �
     demander, y compris dans les conversations déjà ouvertes.
   - Domaines autorisés par espace (`ai.net_allow_<espace>`), à ajouter ou retirer dans les réglages ; historique (par
     domaine ou chronologique) et règles.
+  - Ce que Chrome contacte de lui-même quand l'IA ouvre une page (mises à jour, dictionnaire, horloge) est refusé sans
+    question ; l'historique le garde, et un de ces sites ajouté aux domaines autorisés passe.
   - La liste commune (`ai.net_allow`) marque les domaines par défaut d'odev-plugin-ai (`net_allow_defaults.txt`) :
     chacun se retire, et **Sync** remet ceux qui manquent, y compris les défauts ajoutés depuis l'installation. Les
     sites bloqués (`ai.net_deny`) sont listés à part, chacun se retire d'un clic.
