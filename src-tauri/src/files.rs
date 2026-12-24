@@ -519,52 +519,18 @@ pub fn read_file_preview(dir: String, rel_path: String) -> Result<String, String
     Ok(format!("data:{mime};base64,{}", encode_base64(&bytes)))
 }
 
-/// Extensions a double click would run rather than show (scripts, launchers, installers, local
-/// pages): the agent wrote the file, so it is shown in its folder instead.
-const LAUNCHABLE: &[&str] = &[
-    "app",
-    "appimage",
-    "applescript",
-    "bash",
-    "bat",
-    "cmd",
-    "com",
-    "command",
-    "deb",
-    "desktop",
-    "dmg",
-    "exe",
-    "flatpakref",
-    "htm",
-    "html",
-    "jar",
-    "js",
-    "msi",
-    "pkg",
-    "pl",
-    "ps1",
-    "py",
-    "rb",
-    "rpm",
-    "run",
-    "scpt",
-    "sh",
-    "shtml",
-    "terminal",
-    "tool",
-    "url",
-    "vbs",
-    "webloc",
-    "workflow",
-    "xhtml",
-    "zsh",
+/// Files opened in their usual app besides the documents of [`KINDS`]: plain text and media, which
+/// that app shows. Left out, though text: what a double click may run (a script) or show with its
+/// own code in the browser (html, svg, xml).
+const OPENED: &[&str] = &[
+    "avif", "cfg", "conf", "css", "diff", "epub", "flac", "heic", "ini", "json", "mkv", "odg",
+    "ogg", "opus", "patch", "po", "pot", "rst", "scss", "sql", "tif", "tiff", "toml", "tsv",
+    "yaml", "yml",
 ];
 
-/// Whether opening `path` in its usual app could run something: a launchable extension, a
-/// folder (a macOS `.app` bundle is one), or an executable file that is no known document (a
-/// document copied from a USB key or a Windows disk is often marked executable too).
-fn is_launchable(path: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
+/// Whether `path` is a document its usual app only shows. The agent wrote it: any other (a script,
+/// a launcher, an unknown type, a folder, which a macOS app is) is shown in its folder instead.
+fn opens_as_document(path: &Path) -> bool {
     let name = path
         .file_name()
         .and_then(|n| n.to_str())
@@ -574,21 +540,16 @@ fn is_launchable(path: &Path) -> bool {
         .and_then(|e| e.to_str())
         .unwrap_or_default()
         .to_ascii_lowercase();
-    let Ok(meta) = fs::metadata(path) else {
-        return true;
-    };
-    let document = !matches!(mime_and_kind(name, false).1, "other" | "code");
-    meta.is_dir()
-        || LAUNCHABLE.contains(&ext.as_str())
-        || (meta.permissions().mode() & 0o111 != 0 && !document)
+    let document = !matches!(mime_and_kind(name, false).1, "other" | "code") && ext != "svg";
+    fs::metadata(path).is_ok_and(|m| m.is_file()) && (document || OPENED.contains(&ext.as_str()))
 }
 
-/// Open a file of the conversation's folder in its usual app; one that could run a program is
+/// Open a file of the conversation's folder in its usual app; one that is no known document is
 /// shown in the file manager instead, and `true` says so.
 #[tauri::command]
 pub fn open_workspace_file(dir: String, rel_path: String) -> Result<bool, String> {
     let (_root, target) = confined_path(&dir, Some(&rel_path))?;
-    if is_launchable(&target) {
+    if !opens_as_document(&target) {
         return crate::system::reveal_path(target.to_string_lossy().into_owned()).map(|()| true);
     }
     let prog = if cfg!(target_os = "macos") {
@@ -791,11 +752,16 @@ mod tests {
             fs::write(root.join(name), "x").unwrap();
             fs::set_permissions(root.join(name), fs::Permissions::from_mode(mode)).unwrap();
         }
-        assert!(!is_launchable(&root.join("devis.pdf")));
-        assert!(is_launchable(&root.join("run.desktop")));
-        assert!(is_launchable(&root.join("tool")));
-        assert!(!is_launchable(&root.join("notes.txt")));
-        assert!(is_launchable(&root));
+        assert!(opens_as_document(&root.join("devis.pdf")));
+        assert!(!opens_as_document(&root.join("run.desktop")));
+        assert!(!opens_as_document(&root.join("tool")));
+        assert!(opens_as_document(&root.join("notes.txt")));
+        // Unknown, or shown by the browser with its own code: not opened either.
+        for name in ["page.html", "logo.svg", "view.xml", "setup.xyz", "a.py"] {
+            fs::write(root.join(name), "x").unwrap();
+            assert!(!opens_as_document(&root.join(name)), "{name}");
+        }
+        assert!(!opens_as_document(&root));
         let _ = fs::remove_dir_all(&root);
     }
 
