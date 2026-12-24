@@ -9721,7 +9721,9 @@ async function openGitPanel(path = curCwd(), sessionId = state.current?.session?
   gitp.showAllWt = false;
   closeDiff();
   renderWorktrees();
-  $("#gitOut").hidden = true;
+  // Opened during a push started from the header: it shows here too.
+  if (pushing.size) gitOutRunning("git_push", [...pushing][0]);
+  else $("#gitOut").hidden = true;
   $("#gitMsg").value = "";
   prs.path = null;
   setDock(true);
@@ -10265,37 +10267,59 @@ const lastLines = (s, n = 6) =>
  * run it: written by the backend, which refuses a repository whose settings run a command and
  * confines the commit and the hooks (git's jail). Rejects, with the reason toasted, when refused. */
 const gitScript = (cmd, path, { message = "" } = {}) => call("git_script", { path, cmd, message });
-/** Commit / push / fetch, in the Output panel: git and its hooks write there as they run, and
- * may ask (a passphrase); the end of it shows under the buttons. */
-async function gitRun(cmd, extra = {}) {
-  const path = gitp.path;
-  const isPush = cmd === "git_push";
-  if (isPush && pushing.has(path)) return;
-  gitp.busy = true;
-  if (isPush) pushing.add(path);
-  renderGitHead();
-  updateGitButton();
+/** The header's Push can send another repository than the one the panel shows: named then. */
+const gitOutWhich = (path) => ((gitp.path || gitp.root) === path ? "" : `${baseName(path)} · `);
+/** The box under the panel's buttons while `cmd` runs in `path`: a light runs round it. */
+function gitOutRunning(cmd, path) {
   const out = $("#gitOut");
   out.hidden = false;
   out.className = "git-out running";
-  out.textContent = T(isPush ? "git.push_checking" : "git.running");
+  out.textContent = gitOutWhich(path) + T(cmd === "git_push" ? "git.push_checking" : "git.running");
+}
+/** How it ended, in the same box. The Output panel already holds what git said: one line here, the
+ * tail only for a fetch that failed, as the panel stays closed for it. */
+function gitOutDone(cmd, path, res, ran) {
+  const out = $("#gitOut");
+  out.hidden = false;
+  out.className = `git-out ${res.ok ? "ok" : "ko"}`;
+  const verdict = res.ok ? T("git.done") : T("git.failed");
+  const tail = cmd === "git_fetch" && !res.ok ? `${lastLines(res.output)}\n` : "";
+  out.textContent = `${tail}${gitOutWhich(path)}${verdict} ${T("git.see_output")}`;
+  if (!res.ok && ran && cmd !== "git_fetch") offerFix(out, cmd, path, res.output);
+}
+/** The panel's own runs under way, and the last run started: the box tells about that one. */
+let gitRuns = 0;
+let gitLastRun = 0;
+/** Commit / push / fetch, in the Output panel: git and its hooks write there as they run, and
+ * may ask (a passphrase); the end of it shows under the buttons, or in a toast for the header's
+ * Push when they are not on screen. */
+async function gitRun(cmd, extra = {}, path = gitp.path) {
+  const isPush = cmd === "git_push";
+  if (!path || (isPush && pushing.has(path))) return;
+  const run = ++gitLastRun;
+  // A push of another repository leaves the panel's buttons alone.
+  const own = path === gitp.path;
+  if (own) gitp.busy = ++gitRuns > 0;
+  if (isPush) pushing.add(path);
+  if (dockOpen()) renderGitHead();
+  updateGitButton();
+  gitOutRunning(cmd, path);
   // The Output panel stays closed: it opens on a click, a failure, or a question (runOut).
   const script = await gitScript(cmd, path, extra).catch(() => null);
   const res = script
     ? await runOut({ title: T(`hist.${cmd}`), label: GIT_CMDS[cmd], script, cwd: path })
     : { ok: false, output: "" };
-  gitp.busy = false;
-  pushing.delete(path);
-  out.classList.replace("running", res.ok ? "ok" : "ko");
-  // The Output panel already holds what git said: one line here, the tail only for a fetch
-  // that failed, as the panel stays closed for it.
-  const verdict = res.ok ? T("git.done") : T("git.failed");
-  const tail = cmd === "git_fetch" && !res.ok ? `${lastLines(res.output)}\n` : "";
-  out.textContent = `${tail}${verdict} ${T("git.see_output")}`;
-  if (!res.ok && script && cmd !== "git_fetch") offerFix(out, cmd, gitp.path, res.output);
+  if (own) gitp.busy = --gitRuns > 0;
+  if (isPush) pushing.delete(path);
+  const last = run === gitLastRun;
+  if (last) gitOutDone(cmd, path, res, !!script);
+  if (isPush && !(last && $("#gitOut").checkVisibility())) {
+    if (res.ok) toast(T("git.pushed"));
+    else toast(T("git.push_failed"), true, "", script ? fixButton(cmd, path, res.output, "toast-copy") : null);
+  }
   if (res.ok && cmd === "git_commit") $("#gitMsg").value = "";
-  gitReadAt.delete(gitp.path);
-  await gitRefresh();
+  gitReadAt.delete(path);
+  if (dockOpen()) await gitRefresh();
   requestGitInfo(true);
   updateGitButton();
 }
@@ -10357,6 +10381,8 @@ async function askAiToFix(cmd, path, output) {
   target.t.term.focus();
   toast(T("git.fix_sent"));
 }
+/** The header's Push: the panel's own, so that both show the same. */
+const pushRepo = (path) => gitRun("git_push", {}, path);
 /** Push the open conversation's folder, or pick one repo when several have commits to push. */
 async function quickPush(e) {
   // The click would reach the document, whose handler closes the menu opened here.
@@ -10366,46 +10392,18 @@ async function quickPush(e) {
   if (await refreshLiveCwd())
     return toast(T("git.push_moved", { branch: gitCache.get(curCwd())?.branch || baseName(curCwd()) }));
   const ahead = foldersToPush();
-  if (convRepos().length <= 1) return pushFolders(ahead.length ? [ahead[0].path] : [curCwd()]);
-  if (ahead.length === 1) return pushFolders([ahead[0].path]);
+  if (convRepos().length <= 1) return pushRepo(ahead[0]?.path || curCwd());
+  if (ahead.length === 1) return pushRepo(ahead[0].path);
   if (!ahead.length) return;
   showMenu(
     ahead.map((f) => [
       `${baseName(f.path)}  ${f.publish ? `${T("git.publish_short")} ` : ""}${f.n ? `↑${f.n}` : ""}`,
       shortPath(f.path),
-      () => pushFolders([f.path]),
+      () => pushRepo(f.path),
       "arrow-up",
     ]),
     $("#quickPush"),
   );
-}
-async function pushFolders(paths) {
-  if (paths.some((p) => pushing.has(p))) return;
-  paths.forEach((p) => pushing.add(p));
-  updateGitButton();
-  if (dockOpen()) renderGitHead();
-  // Output opens by itself only on a failure or a question (a passphrase): see runOut.
-  const failed = [];
-  let fix = null;
-  for (const path of paths) {
-    const script = await gitScript("git_push", path).catch(() => null);
-    const res = script
-      ? await runOut({ title: T("hist.git_push"), label: "git push", script, cwd: path })
-      : { ok: false };
-    if (!res.ok) failed.push(baseName(path));
-    if (!res.ok && script) fix ??= fixButton("git_push", path, res.output, "toast-copy");
-    gitReadAt.delete(path);
-  }
-  paths.forEach((p) => pushing.delete(p));
-  if (dockOpen()) renderGitHead();
-  if (!failed.length) toast(T("git.pushed"));
-  else {
-    const msg = paths.length > 1 ? `${T("git.push_failed")} ${failed.join(", ")}` : T("git.push_failed");
-    toast(msg, true, "", fix);
-  }
-  paths.forEach((p) => gitReadAt.delete(p));
-  requestGitInfo(true);
-  updateGitButton();
 }
 $("#quickPush").onclick = quickPush;
 /** AI-written commit message, by an AI without any tool (odev.rs). */
