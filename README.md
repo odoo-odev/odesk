@@ -496,6 +496,9 @@ WSL (WSLg): Windows' display scale is picked up at launch (`GDK_SCALE`, a whole 
     npm run lint      # eslint, prettier, rustfmt, clippy
     npm run quality   # polyscan report (complexity, dead code, cycles)
 
+`.github/workflows/audit.yml` looks for known holes in the npm and Rust dependencies, and for secrets in the history, on
+each push and every week. It does not hold a release back.
+
 The badges above are regenerated on each commit by lefthook (`scripts/badges.mjs`, result in `docs/badges/`). The
 project's conventions are in `AGENTS.md` (imported by `CLAUDE.md`).
 
