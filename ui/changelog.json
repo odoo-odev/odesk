@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.58.1",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "A resumed conversation is complete again: Copy and Run in a terminal on its commands, the pictures you sent, and a click to answer a question left open",
+        "fr": "Une conversation reprise est de nouveau complète : Copier et Exécuter dans un terminal sur ses commandes, les images envoyées, et un clic pour répondre à une question restée ouverte"
+      }
+    ]
+  },
+  {
     "version": "0.58.0",
     "date": "2026-12-24",
     "items": [
