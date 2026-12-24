@@ -51,10 +51,14 @@ videos) and for code (git, pull requests), without opening anything more to the 
 
 #### New conversation
 
-- The message first (the cursor is waiting there), then a row of chips for the folder, the other folders and the
+- The message first (the cursor is waiting there), then a row of chips for the folder, the additional folders and the
   database; each opens its panel below.
 - The folder chip offers the last ones used and those of the spaces (without `*`), even before their first conversation;
-  “Browse or create…” opens another one, or creates one with the file picker's button.
+  “Browse or create…” opens another one, or creates one with the file picker's button. A deleted folder, or one the AI
+  is not allowed to work in, is left out.
+- **Search a folder**: the box above them (and above the additional folders) looks through all the folders already used,
+  then those of your personal folder. Type part of the name, Enter takes the first one. Hidden folders, and those inside
+  a project's code, are left out.
 - “No folder”: a one-off discussion that shares nothing with the others. A line under the chips says so and offers to
   pick a folder, for a client or a topic to follow up.
 - **Model, thinking and mode**: one more chip sets what the conversation starts with (Fable, Thorough and Auto, for

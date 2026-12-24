@@ -488,6 +488,12 @@ fn is_under(cwd: Option<&str>, dir: &str) -> bool {
     cwd.is_some_and(|c| c == dir || c.strip_prefix(dir).is_some_and(|r| r.starts_with('/')))
 }
 
+/// The folders of every conversation, last used first; one may come several times.
+pub(crate) fn folders() -> Vec<String> {
+    let all = list_sessions_sync(0, usize::MAX, None, None).items;
+    all.into_iter().filter_map(|s| s.cwd).collect()
+}
+
 fn list_sessions_sync(
     offset: usize,
     limit: usize,

@@ -14,6 +14,7 @@ mod elsewhere;
 mod favicon;
 mod feeder;
 mod files;
+mod folders;
 mod gates;
 mod gdrive;
 mod git;
@@ -399,6 +400,8 @@ pub fn run() {
             demo::demo_prepare,
             demo::demo_voice_command,
             targets::list_odoo_targets,
+            folders::usable_folders,
+            folders::find_folders,
             workdir::check_workdir,
             workdir::default_projects_dir,
             workdir::create_conv_folder,

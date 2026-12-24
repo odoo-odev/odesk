@@ -109,19 +109,73 @@ function isStandaloneCwd(cwd) {
   if (root && cwd.startsWith(`${root}/_conversations/`)) return true;
   return /\/_conversations\/[^/]+$/.test(cwd);
 }
-/** Working directories of the known sessions, most recent first (excluding standalone folders). */
-function recentFolders(limit = 12) {
-  const seen = new Map();
-  for (const s of [...state.sessions].sort((a, b) => b.mtime - a.mtime)) {
-    if (s.cwd && !isStandaloneCwd(s.cwd) && !seen.has(s.cwd)) seen.set(s.cwd, s.mtime);
-  }
-  return [...seen.keys()].slice(0, limit);
+/** The folders worked in, most recent first, then the spaces' own; no dated one of a one-off
+ * conversation. Read by loadFolders, which leaves out those that can't be used. */
+function knownFolders() {
+  const seen = [...state.sessions].sort((a, b) => b.mtime - a.mtime).map((s) => s.cwd);
+  return (state.folders || [...new Set(seen)]).filter((f) => f && !isStandaloneCwd(f));
 }
-/** When each folder was last worked in: its most recent conversation. */
-function folderLastUse() {
-  const used = new Map();
-  for (const s of state.sessions) if (s.cwd && s.mtime > (used.get(s.cwd) || 0)) used.set(s.cwd, s.mtime);
-  return used;
+const recentFolders = (limit = 12) => knownFolders().slice(0, limit);
+/** Read the usable folders again, then `redraw` what offers them when they changed. */
+async function loadFolders(redraw) {
+  const found = await invoke("usable_folders", { more: profileFolders() }).catch(() => null);
+  if (!found || found.join("\0") === state.folders?.join("\0")) return;
+  state.folders = found;
+  redraw();
+}
+/** The search box above a choice of folders: the known ones at once, then those on this computer.
+ * `redraw` draws the choice again from `folders()` while `q` is not empty. */
+function folderFinder(input, box, redraw) {
+  const find = { q: "", found: null, timer: 0 };
+  const look = async (q) => {
+    const near = [effectiveProjectsDir()].filter(Boolean);
+    const found = await invoke("find_folders", { query: q, near }).catch(() => null);
+    if (q !== find.q) return;
+    find.found = found || [];
+    redraw();
+  };
+  input.oninput = () => {
+    find.q = input.value.trim();
+    find.found = null;
+    clearTimeout(find.timer);
+    if (find.q) find.timer = setTimeout(look, 200, find.q);
+    redraw();
+  };
+  input.onkeydown = (e) => {
+    if (!find.q || e.ctrlKey || e.metaKey || !["Enter", "Escape"].includes(e.key)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === "Enter") return box.querySelector(".choice:not(.other)")?.click();
+    find.clear();
+    redraw();
+  };
+  find.clear = () => {
+    clearTimeout(find.timer);
+    input.value = find.q = "";
+  };
+  find.folders = () => {
+    const words = find.q
+      .toLowerCase()
+      .split(/[\s/~]+/)
+      .filter(Boolean);
+    const known = knownFolders().filter((f) => {
+      const name = baseName(f).toLowerCase();
+      const path = shortPath(f).toLowerCase();
+      return words.some((w) => name.includes(w)) && words.every((w) => path.includes(w));
+    });
+    return [...new Set([...known, ...(find.found || [])])].slice(0, 12);
+  };
+  /** Under the results: still looking, or nothing there. */
+  find.note = (count) => {
+    if (!find.q || (find.found && count)) return [];
+    return [el("p", "hint folder-find-note", T(find.found ? "wiz.find_none" : "wiz.finding"))];
+  };
+  return find;
+}
+/** The name of a folder offered; found by a search, also where it is: many share a name. */
+function folderLabel(f, find) {
+  const where = find?.q ? shortPath(f).slice(0, -baseName(f).length - 1) : "";
+  return [el("b", "", baseName(f)), ...(where ? [el("small", "", where)] : [])];
 }
 /** Line icons (24×24, stroked in the text colour), for buttons and lists. */
 const ICONS = {
@@ -12546,16 +12600,18 @@ $("#prCreate").onclick = async () => {
 // ------------------------------------------------------------------ folders popover (open conversation)
 const popDirs = { dirs: [], initial: "" };
 const dirsSig = (dirs) => [...dirs].sort().join("\0");
-function renderDirChoices(box, { cwd, dirs, onChange }) {
+function renderDirChoices(box, { cwd, dirs, onChange, find }) {
   box.innerHTML = "";
   const extras = recentFolders(10).filter((f) => f !== cwd && f !== state.playground && !dirs.includes(f));
-  const list = [...dirs, ...extras].slice(0, Math.max(6, dirs.length));
+  const list = find.q
+    ? find.folders().filter((f) => f !== cwd)
+    : [...dirs, ...extras].slice(0, Math.max(6, dirs.length));
   for (const f of list) {
     const selected = dirs.includes(f);
     const c = el("button", "choice dir-opt");
     c.role = "checkbox";
     c.setAttribute("aria-checked", String(selected));
-    c.append(el("b", "", baseName(f)));
+    c.append(...folderLabel(f, find));
     c.title = shortPath(f);
     c.onclick = async () => {
       if (selected) {
@@ -12563,17 +12619,20 @@ function renderDirChoices(box, { cwd, dirs, onChange }) {
         if (idx >= 0) dirs.splice(idx, 1);
         onChange();
       } else if (await addDir(dirs, f, cwd)) {
+        find.clear();
         onChange();
       }
     };
     box.append(c);
   }
+  box.append(...find.note(list.length));
   const other = el("button", "choice other", T("wiz.other_folder"));
   other.onclick = async () => {
     if (await addDirs(dirs, await pickDirs(), cwd)) onChange();
   };
   box.append(other);
 }
+const popFind = folderFinder($("#popFind"), $("#popDirs"), () => renderDirsPop());
 function openDirsPop() {
   const cur = state.current;
   if (!cur || cur.task) return;
@@ -12587,6 +12646,8 @@ function openDirsPop() {
   $("#popCwd").textContent = own ? shortPath(cwd) : "";
   popDirs.dirs = [...cur.draft.dirs];
   popDirs.initial = dirsSig(popDirs.dirs);
+  popFind.clear();
+  loadFolders(() => !pop.hidden && state.current === cur && renderDirsPop());
   const running = !!(cur.session || state.terms.get(cur.key)?.alive);
   $("#popApply").textContent = running ? T("pop.apply") : T("pop.launch");
   renderDirsPop();
@@ -12601,7 +12662,7 @@ function openDirsPop() {
 function renderDirsPop() {
   const cur = state.current;
   const cwd = cur.draft.cwd || cur.session?.cwd || "";
-  renderDirChoices($("#popDirs"), { cwd, dirs: popDirs.dirs, onChange: renderDirsPop });
+  renderDirChoices($("#popDirs"), { cwd, dirs: popDirs.dirs, onChange: renderDirsPop, find: popFind });
   renderDirRisks($("#popDirRisk"), popDirs.dirs);
   const running = !!(cur.session || state.terms.get(cur.key)?.alive);
   $("#popApply").hidden = running && dirsSig(popDirs.dirs) === popDirs.initial;
@@ -13449,7 +13510,10 @@ function focusWizard() {
   }
   $("#empty").hidden = false;
   $("#termSecGate").hidden = true;
+  wizFindCwd.clear();
+  wizFindDirs.clear();
   renderWizard();
+  loadFolders(() => wizVisible() && wiz.draft && renderWizard());
   renderWizFiles();
   renderTabs();
   syncConvBar();
@@ -14157,31 +14221,36 @@ function renderWizAgent(d) {
     }),
   );
 }
+const wizFindCwd = folderFinder($("#wizFindCwd"), $("#wizCwds"), () => renderWizCwd(wiz.draft));
+const wizFindDirs = folderFinder($("#wizFindDirs"), $("#wizOtherDirs"), () => renderWizAccess(wiz.draft));
+/** The folders to choose from: those searched, else the last used, the spaces' and the one picked. */
+function wizCwdOffer(d) {
+  if (wizFindCwd.q) return wizFindCwd.folders();
+  // A space's own folders too: the one made for a client is offered before its first conversation.
+  const usable = profileFolders().filter((f) => !state.folders || state.folders.includes(f));
+  const known = knownFolders();
+  const place = (f) => (known.includes(f) ? known.indexOf(f) : known.length);
+  const offer = new Set([...recentFolders(6), ...usable, d.cwd].filter(Boolean));
+  return [...offer].sort((a, b) => place(a) - place(b));
+}
 function renderWizCwd(d) {
   const box = $("#wizCwds");
   box.innerHTML = "";
   const task = isTaskMode();
   $("#wizCwdHint").textContent = T(task ? "wiz.cwd_hint_task" : "wiz.cwd_hint");
-  const options = [];
   if (d.cwd && isStandaloneCwd(d.cwd)) d.cwd = "";
-  for (const f of recentFolders(6)) options.push({ v: f, b: baseName(f), s: shortPath(f) });
-  // A profile's own folders too: the one made for a client is offered before its first conversation.
-  for (const f of profileFolders())
-    if (!options.some((o) => o.v === f)) options.push({ v: f, b: baseName(f), s: shortPath(f) });
-  if (d.cwd && !options.some((o) => o.v === d.cwd)) options.push({ v: d.cwd, b: baseName(d.cwd), s: shortPath(d.cwd) });
-  // Last used first; a folder never used keeps its place after them.
-  const used = folderLastUse();
-  options.sort((a, b) => (used.get(b.v) || 0) - (used.get(a.v) || 0));
+  const offer = wizCwdOffer(d);
   const actions = $("#wizCwdActions");
   actions.innerHTML = "";
-  for (const o of options) {
+  for (const f of offer) {
     const c = el("button", "choice");
     c.role = "radio";
-    c.setAttribute("aria-checked", o.v === d.cwd);
-    c.append(el("b", "", o.b));
-    c.title = o.s;
+    c.setAttribute("aria-checked", f === d.cwd);
+    c.append(...folderLabel(f, wizFindCwd));
+    c.title = shortPath(f);
     c.onclick = () => {
-      setWizCwd(d, !task && o.v === d.cwd ? "" : o.v);
+      wizFindCwd.clear();
+      setWizCwd(d, !task && f === d.cwd ? "" : f);
       d.taskUrlOpen = false;
       wiz.dirty = true;
       if (wiz.panel === "folder") wiz.panel = "";
@@ -14189,16 +14258,17 @@ function renderWizCwd(d) {
       renderTabs();
     };
     c.ondblclick = () => {
-      setWizCwd(d, o.v);
+      setWizCwd(d, f);
       $("#wizNext").click();
     };
-    workdirRisk(o.v).then((r) => {
+    workdirRisk(f).then((r) => {
       if (!r?.risky) return;
       c.classList.add("risky");
       c.title = riskMessage(r);
     });
     box.append(c);
   }
+  box.append(...wizFindCwd.note(offer.length));
   const other = el("button", "choice other", T("wiz.other_folder"));
   other.onclick = () => $("#wizPickCwd").click();
   actions.append(other);
@@ -14233,6 +14303,7 @@ function renderWizAccess(d) {
   renderDirChoices($("#wizOtherDirs"), {
     cwd: d.cwd,
     dirs: d.dirs,
+    find: wizFindDirs,
     onChange: () => {
       wiz.dirty = true;
       renderWizard();
@@ -16587,6 +16658,7 @@ async function openProjectSettings(folder, section = "mcp") {
   renderProjectYolo();
   showProjSection(section);
   $("#projModal").hidden = false;
+  loadFolders(() => pdirs.folder === folder && renderProjectDirs());
 }
 // Yolo by default: only offered once the command line authorized yolo. A folder can also say
 // no where its space says yes.

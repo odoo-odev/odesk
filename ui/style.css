@@ -1853,6 +1853,15 @@ body.starting #profileSwitch {
 .wiz-folder[hidden] {
   display: none;
 }
+.folder-find {
+  width: 100%;
+  margin-bottom: 8px;
+}
+.folder-find-note {
+  grid-column: 1 / -1;
+  flex-basis: 100%;
+  margin: 2px 0;
+}
 .choices {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));

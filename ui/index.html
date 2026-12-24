@@ -436,6 +436,16 @@
                         <div class="lbl" data-i18n="wiz.step_cwd">Folder</div>
                         <span class="hint" id="wizCwdHint"></span>
                       </div>
+                      <input
+                        class="input folder-find"
+                        id="wizFindCwd"
+                        type="search"
+                        autocomplete="off"
+                        spellcheck="false"
+                        placeholder="Search a folder…"
+                        data-i18n-placeholder="wiz.find"
+                        data-i18n-aria="wiz.find"
+                      />
                       <div class="choices" id="wizCwds"></div>
                       <div class="choices wiz-cwd-actions" id="wizCwdActions"></div>
                       <div class="task-url-panel wiz-drive-panel" id="wizDrivePanel" hidden>
@@ -511,6 +521,16 @@
                           The AI can read and change everything in these folders, just like in the conversation's folder. Only add folders
                           related to this topic.
                         </p>
+                        <input
+                          class="input folder-find"
+                          id="wizFindDirs"
+                          type="search"
+                          autocomplete="off"
+                          spellcheck="false"
+                          placeholder="Search a folder…"
+                          data-i18n-placeholder="wiz.find"
+                          data-i18n-aria="wiz.find"
+                        />
                         <div class="choices" id="wizOtherDirs"></div>
                         <div id="wizDirRisk" class="stack"></div>
                       </div>
@@ -1063,6 +1083,16 @@
       </div>
       <p class="pop-label" data-i18n="pop.dirs">Additional folders</p>
       <p class="hint dirs-warn" data-i18n="dirs.hint">The AI can read and change the files in them, as in its working folder.</p>
+      <input
+        class="input folder-find"
+        id="popFind"
+        type="search"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="Search a folder…"
+        data-i18n-placeholder="wiz.find"
+        data-i18n-aria="wiz.find"
+      />
       <div class="choices" id="popDirs"></div>
       <div id="popDirRisk" class="stack"></div>
       <button class="btn primary" id="popApply" data-i18n="pop.apply" hidden>Save and restart</button>
