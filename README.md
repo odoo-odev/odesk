@@ -566,3 +566,14 @@ launch, System Settings → Privacy & Security → “Open Anyway” (macOS 15 n
 ## License
 
 [AGPL-3.0](LICENSE), like odev. To report a security problem: [SECURITY.md](SECURITY.md).
+
+### Terminal colours
+
+The built-in terminal colours come from these themes, all under the MIT license:
+
+- [Catppuccin](https://github.com/catppuccin/catppuccin) (Mocha and Latte), Copyright (c) 2021 Catppuccin
+- [Dracula](https://github.com/dracula/dracula-theme), Copyright (c) 2023 Dracula Theme
+- [GitHub Light](https://github.com/primer/github-vscode-theme), Copyright (c) 2020 Primer
+- [Tokyo Night](https://github.com/enkia/tokyo-night-vscode-theme), Copyright (c) 2018-present Enkia
+
+Ghostty's themes are not part of Odesk: it only reads those installed on the computer.
