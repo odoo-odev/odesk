@@ -447,3 +447,223 @@ describe("folders of a new conversation", () => {
     assert.ok(seen.hidden);
   });
 });
+
+describe("chat, your way", () => {
+  /** Opens the chat `window.c`: `sent` keeps what goes to Claude, `reply` answers its requests. */
+  const open = async () => {
+    await withChat();
+    await odesk.run(() => {
+      window.sent = [];
+      window.reply = () => ({});
+      window.answers.chat_send = ({ message }) => {
+        window.sent.push(message);
+        if (message.type !== "control_request") return null;
+        const response = window.reply(message.request);
+        setTimeout(() => claudeAnswer(window.c, { request_id: message.request_id, subtype: "success", response }));
+        return null;
+      };
+      window.c = openChat("way");
+      state.terms.set("way", { ...window.c.t, alive: true });
+    });
+  };
+
+  test("going back takes off the message and what follows, and gives its text back", async () => {
+    await open();
+    const seen = await odesk.run(async () => {
+      const c = window.c;
+      const wait = (ms = 60) => new Promise((r) => setTimeout(r, ms));
+      let refused = 0;
+      window.reply = (r) => {
+        if (r.subtype === "rewind_files") return r.dry_run ? { canRewind: true, filesChanged: ["/h/x/a.txt"] } : {};
+        if (r.subtype !== "rewind_conversation") return {};
+        return refused++ ? { rewound: true, prefillText: "second" } : { rewound: false, reason: "turn_running" };
+      };
+      for (const text of ["first", "second", "third"]) {
+        chatUser(c, text);
+        chatText(c, `answer to ${text}`);
+        chatTextEnd(c);
+        chatBusy(c, false);
+      }
+      const buttons = [...c.col.querySelectorAll(".cv-me")].map((m) => !!m.querySelector(".cv-back"));
+      const uuids = window.sent.filter((m) => m.type === "user").map((m) => m.uuid);
+      c.col.querySelectorAll(".cv-back")[0].click();
+      await wait();
+      const asked = $("#askNote, .ask-tick")?.textContent;
+      askBox.ok.click();
+      await wait(700);
+      const asks = window.sent.filter((m) => m.request?.subtype?.startsWith("rewind")).map((m) => m.request);
+      return { buttons, uuids, asked, asks, left: c.col.innerText, box: c.input.value };
+    });
+    assert.deepEqual(seen.buttons, [false, true, true]);
+    assert.match(seen.asked, /a\.txt/);
+    assert.ok(seen.asks.every((a) => (a.user_message_id || a.target_message_uuid) === seen.uuids[1]));
+    assert.deepEqual(
+      seen.asks.map((a) => a.subtype),
+      ["rewind_files", "rewind_files", "rewind_conversation", "rewind_conversation"],
+    );
+    assert.match(seen.left, /answer to first/);
+    assert.doesNotMatch(seen.left, /second|third/);
+    assert.equal(seen.box, "second");
+  });
+
+  test("steps shown while the AI works fold when the answer comes", async () => {
+    await open();
+    const seen = await odesk.run(async () => {
+      const c = window.c;
+      state.prefs.chatThinking = "active";
+      const list = () => c.col.querySelector(".cv-steps");
+      const go = (keep) => {
+        c.col.replaceChildren();
+        chatUser(c, "go");
+        chatThought(c, "I look at it");
+        const during = list().open;
+        if (keep) list().querySelector(".cv-steps-list").click();
+        chatText(c, "done");
+        return [during, list().open];
+      };
+      const out = [go(false), go(true)];
+      state.prefs.chatThinking = "folded";
+      out.push(go(false));
+      return out;
+    });
+    assert.deepEqual(seen, [
+      [true, false],
+      [true, true],
+      [false, false],
+    ]);
+  });
+
+  test("copied files are given without a question, a path pasted as text still asks", async () => {
+    await open();
+    const seen = await odesk.run(async () => {
+      const c = window.c;
+      const wait = () => new Promise((r) => setTimeout(r, 80));
+      const undone = [];
+      Object.assign(window.answers, {
+        chat_cwd: () => "/h/x",
+        inline_image: () => null,
+        file_in_place: () => null,
+        add_file: ({ src }) => src.split("/").pop(),
+        undo_add_file: ({ path }) => void undone.push(path),
+      });
+      const paste = (data) => {
+        const types = Object.keys(data);
+        const clipboardData = { files: [], types, getData: (t) => data[t] || "" };
+        chatPaste(c, { clipboardData, preventDefault() {} });
+      };
+      paste({ "text/uri-list": "file:///h/Downloads/note.txt" });
+      await wait();
+      const given = [askBox.modal.hidden, [...c.files]];
+      $("#toast .toast-copy").click();
+      await wait();
+      const back = [[...c.files], undone];
+      paste({ "text/plain": "/h/.ssh/id_rsa" });
+      await wait();
+      const asks = !askBox.modal.hidden;
+      askBox.cancel.click();
+      await wait();
+      return { given, back, asks, files: [...c.files] };
+    });
+    assert.deepEqual(seen.given, [true, ["note.txt"]]);
+    assert.deepEqual(seen.back, [[], ["/h/x/note.txt"]]);
+    assert.equal(seen.asks, true);
+    assert.deepEqual(seen.files, []);
+  });
+});
+
+describe("choices", () => {
+  test("the chat view offers the test version of odev when it is missing, and does nothing on No", async () => {
+    const seen = await odesk.run(async () => {
+      const wait = () => new Promise((r) => setTimeout(r, 60));
+      const box = $("[data-pref-bool='chatView']");
+      state.aiOptions = { structured: false };
+      setPref("chatView", false);
+      window.calls.length = 0;
+      box.click();
+      await wait();
+      const asked = !askBox.modal.hidden;
+      askBox.cancel.click();
+      await wait();
+      const no = [box.checked, state.prefs.chatView, window.calls.some(([c]) => c === "set_odev_cfg")];
+      state.aiOptions = { structured: true };
+      box.click();
+      await wait();
+      return { asked, no, yes: state.prefs.chatView };
+    });
+    assert.deepEqual(seen, { asked: true, no: [false, false, false], yes: true });
+  });
+
+  test("browsers are picked by name, a command of one's own stays", async () => {
+    const seen = await odesk.run(async () => {
+      window.answers.installed_browsers = () => [{ name: "Firefox", cmd: "firefox" }];
+      state.prefs.browser = "chrome --profile-directory=Work";
+      await loadBrowsers();
+      const input = $("[data-pref='browser']");
+      const own = [$("#browserPick").value, input.hidden];
+      const pick = (v) => {
+        $("#browserPick").value = v;
+        $("#browserPick").onchange();
+        return [state.prefs.browser, input.hidden];
+      };
+      return { own, firefox: pick("firefox"), system: pick("") };
+    });
+    assert.deepEqual(seen, { own: ["other", false], firefox: ["firefox", true], system: ["", true] });
+  });
+
+  test("a pinned folder comes first, whenever it was used", async () => {
+    const seen = await odesk.run(() => {
+      state.folders = ["/h/a", "/h/b", "/h/c"];
+      state.prefs.pinnedFolders = ["/h/c"];
+      const out = [recentFolders(2), wizCwdOffer({ cwd: "/h/b" })];
+      state.prefs.pinnedFolders = [];
+      return [...out, recentFolders(2)];
+    });
+    assert.deepEqual(seen, [
+      ["/h/c", "/h/a"],
+      ["/h/c", "/h/a", "/h/b"],
+      ["/h/a", "/h/b"],
+    ]);
+  });
+
+  test("the new look is for new installs: who used Odesk keeps theirs", async () => {
+    const seen = await odesk.run(() => {
+      const look = (raw) => {
+        const was = localStorage.getItem(PREFS_KEY);
+        if (raw) localStorage.setItem(PREFS_KEY, JSON.stringify(raw));
+        else localStorage.removeItem(PREFS_KEY);
+        const { density, openAs, winButtons } = loadPrefs();
+        if (was) localStorage.setItem(PREFS_KEY, was);
+        return [density, openAs, winButtons];
+      };
+      return [look(null), look({ lang: "fr" }), look({ density: "condensed" })];
+    });
+    assert.deepEqual(seen, [
+      ["condensed", "tabs", true],
+      ["comfortable", "list", false],
+      ["condensed", "list", false],
+    ]);
+  });
+
+  test("“Read and change” steps aside once, says why, then works", async () => {
+    const seen = await odesk.run(async () => {
+      state.prefs.mcpDodged = false;
+      state.aiOptions = { mcp_access: true };
+      const row = () => {
+        const box = document.createElement("div");
+        box.append(...mcpAccess({ name: "t", access: "read", remote: true, rest: {} }));
+        document.body.append(box);
+        return box;
+      };
+      const over = (box) => {
+        const b = box.querySelector(".seg").lastChild;
+        b.dispatchEvent(new PointerEvent("pointerenter"));
+        return [b.classList.contains("dodge"), box.querySelectorAll(".risk-line").length];
+      };
+      return [over(row()), over(row())];
+    });
+    assert.deepEqual(seen, [
+      [true, 1],
+      [false, 0],
+    ]);
+  });
+});

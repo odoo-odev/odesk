@@ -8,7 +8,11 @@ use std::fs;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Mutex;
 use std::time::{Duration, Instant, UNIX_EPOCH};
+
+/// The copies [`add_file`] made, each with the file it came from.
+static ADDED: Mutex<Vec<(PathBuf, PathBuf)>> = Mutex::new(Vec::new());
 
 /// A file name Claude Code's `@` mentions read whole: spaces and shell-special
 /// characters become `_`.
@@ -228,12 +232,32 @@ pub fn add_file(src: String, dir: String) -> Result<String, String> {
     let dest = free_path(&dir, &name, Some(&src));
     if dest.canonicalize().ok() != src.canonicalize().ok() && !dest.exists() {
         fs::copy(&src, &dest).map_err(|e| format!("Could not copy the file: {e}"))?;
+        if let Ok(mut added) = ADDED.lock() {
+            added.push((dest.clone(), src));
+        }
     }
     Ok(dest
         .file_name()
         .unwrap_or_default()
         .to_string_lossy()
         .into_owned())
+}
+
+/// Remove a copy made by [`add_file`] since Odesk started. Any other file, and a copy changed since,
+/// is refused: it may be the only one.
+#[tauri::command]
+pub fn undo_add_file(path: String) -> Result<(), String> {
+    let path = PathBuf::from(path);
+    let mut added = ADDED.lock().map_err(|e| e.to_string())?;
+    let Some(at) = added.iter().position(|(dest, _)| *dest == path) else {
+        return Err(format!("{} was not copied by Odesk", path.display()));
+    };
+    if !same_content(&path, &added[at].1) {
+        return Err(format!("{} was changed since: it is kept", path.display()));
+    }
+    fs::remove_file(&path).map_err(|e| format!("Could not remove {}: {e}", path.display()))?;
+    added.remove(at);
+    Ok(())
 }
 
 /// Odesk's own settings are never a conversation's folder: a file written there could change them.
@@ -593,6 +617,29 @@ mod tests {
         assert_eq!(mime_and_kind("a.JPEG", false), ("image/jpeg", "image"));
         assert_eq!(mime_and_kind("Makefile", false).1, "other");
         assert_eq!(mime_and_kind("x", true).1, "folder");
+    }
+
+    #[test]
+    fn only_an_untouched_copy_of_odesk_is_taken_back() {
+        let root = std::env::temp_dir().join(format!("odesk-undo-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("dest")).unwrap();
+        let dir = root.join("dest");
+        let copy = |name: &str| {
+            fs::write(root.join(name), name).unwrap();
+            let src = root.join(name).to_string_lossy().into_owned();
+            dir.join(add_file(src, dir.to_string_lossy().into_owned()).unwrap())
+        };
+        let undo = |p: &Path| undo_add_file(p.to_string_lossy().into_owned());
+        let a = copy("a.txt");
+        assert!(undo(&a).is_ok() && !a.exists() && root.join("a.txt").exists());
+        // Already there with the same content: not a copy of ours.
+        fs::write(dir.join("b.txt"), "b.txt").unwrap();
+        assert!(undo(&copy("b.txt")).is_err() && dir.join("b.txt").exists());
+        let c = copy("c.txt");
+        fs::write(&c, "worked on").unwrap();
+        assert!(undo(&c).is_err() && c.exists());
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

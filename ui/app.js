@@ -34,7 +34,7 @@ const state = {
 // ------------------------------------------------------------------ helpers
 let toastTimer;
 /** A short message; `detail` (an error's full text) adds a button copying it. */
-function toast(msg, err = false, detail = "", action = null) {
+function toast(msg, err = false, detail = "", action = null, ms = err ? 8000 : 2600) {
   const t = $("#toast");
   t.replaceChildren(el("span", "", msg));
   if (detail && detail !== msg) {
@@ -45,7 +45,7 @@ function toast(msg, err = false, detail = "", action = null) {
   if (action) t.append(action);
   t.classList.toggle("err", err);
   t.hidden = false;
-  const hide = () => (toastTimer = setTimeout(() => (t.hidden = true), err ? 8000 : 2600));
+  const hide = () => (toastTimer = setTimeout(() => (t.hidden = true), ms));
   clearTimeout(toastTimer);
   hide();
   // Kept while the pointer is over it, to read it or reach its button.
@@ -115,10 +115,18 @@ function knownFolders() {
   const seen = [...state.sessions].sort((a, b) => b.mtime - a.mtime).map((s) => s.cwd);
   return (state.folders || [...new Set(seen)]).filter((f) => f && !isStandaloneCwd(f));
 }
-const recentFolders = (limit = 12) => knownFolders().slice(0, limit);
+const isPinnedFolder = (f) => (state.prefs.pinnedFolders || []).includes(f);
+/** The folders offered: all the pinned ones first, then the most recent, `limit` in all. */
+function recentFolders(limit = 12) {
+  const known = knownFolders();
+  const pins = known.filter(isPinnedFolder);
+  return [...pins, ...known.filter((f) => !isPinnedFolder(f)).slice(0, Math.max(0, limit - pins.length))];
+}
 /** Read the usable folders again, then `redraw` what offers them when they changed. */
 async function loadFolders(redraw) {
-  const found = await invoke("usable_folders", { more: profileFolders() }).catch(() => null);
+  const found = await invoke("usable_folders", {
+    more: [...(state.prefs.pinnedFolders || []), ...profileFolders()],
+  }).catch(() => null);
   if (!found || found.join("\0") === state.folders?.join("\0")) return;
   state.folders = found;
   redraw();
@@ -175,7 +183,9 @@ function folderFinder(input, box, redraw) {
 /** The name of a folder offered; found by a search, also where it is: many share a name. */
 function folderLabel(f, find) {
   const where = find?.q ? shortPath(f).slice(0, -baseName(f).length - 1) : "";
-  return [el("b", "", baseName(f)), ...(where ? [el("small", "", where)] : [])];
+  const name = el("b", "", baseName(f));
+  if (isPinnedFolder(f)) name.prepend(svgIcon("pin"));
+  return [name, ...(where ? [el("small", "", where)] : [])];
 }
 /** Line icons (24×24, stroked in the text colour), for buttons and lists. */
 const ICONS = {
@@ -339,7 +349,7 @@ const PREF_DEFAULTS = {
   demo: false, // "Demo video" in New conversation
   voice: false, // dictation: the microphone of the messages, and its settings
   docs: false, // the setup assistant also clones odoo/documentation
-  density: "comfortable",
+  density: "condensed",
   startOn: "last",
   lastOpen: null,
   openIds: [], // the conversations running at quit, reopened with lastOpen at the next start
@@ -370,7 +380,7 @@ const PREF_DEFAULTS = {
   activeOnly: false, // show only the conversations open in a tab in the sidebar list
   activeProfile: "", // selected space id in the sidebar switcher ("" = all)
   label: "title",
-  openAs: "list", // running conversations: "list" (Active group) or "tabs" (above the terminal)
+  openAs: "tabs", // running conversations: "list" (Active group) or "tabs" (above the terminal)
   githubOrgs: [], // organisations a token was saved for here (names only, the tokens are odev's)
   tabOverflow: "shrink", // many tabs: "shrink" them down to a minimum width, or "scroll" at a fixed width
   tabStyle: "line", // active tab: "line" (outlined, as before) or "chrome" (joined to the content, rounded)
@@ -388,7 +398,7 @@ const PREF_DEFAULTS = {
   notSecrets: [], // findings of the secret scan the user said are not secrets: "rule|file|line"
   startWith: {}, // agent -> the model, thinking level and mode last chosen in New conversation
   headIcons: true, // GNOME-style header: + and ▾ on the left, overview and ☰ menu on the right
-  winButtons: false, // minimize and maximize next to the ✕, when the header is the title bar (GNOME shows only ✕)
+  winButtons: true, // minimize and maximize next to the ✕, when the header is the title bar (GNOME shows only ✕)
   sbHidden: [], // status bar items turned off from its right-click menu
   projectDirs: {}, // project folder -> other folders every conversation in it can open
   projectAgent: {}, // project folder -> the AI its new conversations start with
@@ -400,7 +410,8 @@ const PREF_DEFAULTS = {
   chatSize: "14.5",
   chatLine: "1.6",
   chatWidth: "760", // the column's width in px, "full" for the whole window
-  chatThinking: "folded", // the model's thinking: "folded", "open" or "off"
+  chatThinking: "folded", // the model's thinking: "folded", "active" (open while it works), "open" or "off"
+  copyOnSelect: false, // selecting text in a conversation or a terminal copies it
   termLineHeight: "1.15",
   termCursor: "bar",
   termBlink: true,
@@ -412,7 +423,10 @@ const PREF_DEFAULTS = {
   termOpacity: "100",
   allowYolo: false,
   mdFull: false,
+  mcpDodged: false, // "Read and change" stepped aside once, to explain itself
 };
+/** The look before 0.66: kept by whoever already used Odesk and never chose. */
+const FORMER_LOOK = { density: "comfortable", openAs: "list", winButtons: false };
 const PROJECT_CFG_KEYS = ["projectDirs", "launchers", "projectAgent", "projectYolo", "allowYolo"];
 function projectConfigPayload() {
   return {
@@ -455,7 +469,7 @@ function loadPrefs() {
       }
     }
     if (stripped) localStorage.setItem(PREFS_KEY, JSON.stringify(raw));
-    const p = { ...PREF_DEFAULTS, ...raw };
+    const p = { ...PREF_DEFAULTS, ...(Object.keys(raw).length ? FORMER_LOOK : {}), ...raw };
     // A launcher equal to a built-in default is not a customisation: follow the current default.
     if (p.launcher === DEFAULT_LAUNCHER || OLD_DEFAULT_LAUNCHERS.includes(p.launcher)) p.launcher = null;
     // The former role became explicit choices: Sales → demo databases, Marketing → documentation.
@@ -2625,6 +2639,36 @@ function setPref(key, value) {
   else renderList();
 }
 $$("[data-pref]").forEach((i) => (i.onchange = () => setPref(i.dataset.pref, i.value)));
+/** Browser settings: those found on this computer in a list, a command of one's own beside it. */
+async function loadBrowsers() {
+  state.browsers ||= await invoke("installed_browsers").catch(() => []);
+  for (const input of $$("[data-pref='browser'], [data-pref='browserDev']")) browserPick(input);
+}
+function browserPick(input) {
+  const key = input.dataset.pref;
+  const pick = $(`#${key}Pick`);
+  const value = state.prefs[key] || "";
+  const own = !!value && !state.browsers.some((b) => b.cmd === value);
+  const entries = [
+    ["", T(key === "browser" ? "ui.browser_default" : "ui.browser_same")],
+    ...state.browsers.map((b) => [b.cmd, b.name]),
+    ["other", T("ui.browser_other")],
+  ];
+  pick.replaceChildren(
+    ...entries.map(([v, label]) => {
+      const o = el("option", "", label);
+      o.value = v;
+      return o;
+    }),
+  );
+  pick.value = own ? "other" : value;
+  input.hidden = !own;
+  pick.onchange = () => {
+    input.hidden = pick.value !== "other";
+    if (input.hidden) setPref(key, pick.value);
+    else input.focus();
+  };
+}
 $$("[data-pref-bool]").forEach((i) => (i.onchange = () => setPref(i.dataset.prefBool, i.checked)));
 /** Re-translate everything after a language change. */
 function applyLang() {
@@ -2749,6 +2793,22 @@ function togglePinFolder(folder) {
   state.prefs.pinnedFolders = pf.includes(folder) ? pf.filter((x) => x !== folder) : [...pf, folder];
   savePrefs();
   renderList();
+}
+/** A button that pins folder `f`, or takes its pin off: pinned, it comes first in New conversation. */
+function pinFolderButton(f, after, cls = "btn sm") {
+  const on = isPinnedFolder(f);
+  const b = el("button", `${cls} pin-folder${on ? " on" : ""}`);
+  b.type = "button";
+  b.setAttribute("aria-pressed", String(on));
+  b.title = T("folder.pin_tip");
+  const label = el("span", "", T(on ? "folder.pinned" : "folder.pin"));
+  label.prepend(svgIcon("pin"));
+  b.append(label);
+  b.onclick = () => {
+    togglePinFolder(f);
+    after();
+  };
+  return b;
 }
 
 /** `fn` at most once per frame, with the latest event: a drag's pointer moves come faster than
@@ -3643,9 +3703,28 @@ function trackScrollAnchor(box, term) {
   box.addEventListener("scroll", () => setTimeout(sample), true);
   return anchor;
 }
+/** Settings → Conversations → Copy what I select: `read` gives the selection made in `box`, once the
+ * button is released, wherever it is. */
+function copyOnSelect(box, read) {
+  box.addEventListener(
+    "mousedown",
+    (e) => {
+      if (e.button !== 0 || !state.prefs.copyOnSelect || e.target.closest("input, textarea, button")) return;
+      const before = read();
+      const done = () =>
+        setTimeout(() => {
+          const text = read();
+          if (text.trim() && text !== before) copyText(text, T("copy.done"));
+        });
+      window.addEventListener("mouseup", done, { once: true, capture: true });
+    },
+    true,
+  );
+}
 function createTerminal(parent) {
   const box = el("div", "term");
   parent.append(box);
+  copyOnSelect(box, () => term.getSelection() || "");
   // A right-click clears xterm's selection before the menu opens (and goes to the program when it
   // tracks the mouse): the selection is kept aside, and the click stays for the menu.
   box.addEventListener(
@@ -6025,6 +6104,69 @@ function chatMe(c, text) {
   me.append(...chatMentions(c, text));
   return me;
 }
+/** "Go back here", on a message Claude can return to: all but the conversation's first. */
+function chatBackButton(c, me, uuid) {
+  const first = c.col.querySelector(".cv-me");
+  if (!uuid || !c.proto.back || !first || first === me) return;
+  const b = el("button", "cv-back");
+  b.type = "button";
+  b.append(svgIcon("undo"), T("chat.back"));
+  b.title = T("chat.back_tip");
+  b.onclick = () => chatGoBack(c, me, uuid);
+  me.append(b);
+}
+/** Claude forgets the message `uuid` and all that follows, which goes back in the box to be changed.
+ * The files it changed since are put back too when it kept them and the user says so. */
+async function chatGoBack(c, me, uuid) {
+  if (c.ended) return toast(T("chat.back_ended"), true);
+  if (c.busy) return toast(T("chat.back_busy"), true);
+  const files = (request) => claudeControl(c, { subtype: "rewind_files", user_message_id: uuid, ...request });
+  const kept = await files({ dry_run: true }).catch(() => null);
+  const changed = kept?.response?.canRewind ? kept.response.filesChanged || [] : [];
+  const how = await askBack(changed);
+  if (!how || c.busy || c.ended) return;
+  try {
+    if (how === "files") await files({});
+    const text = await claudeForget(c, uuid);
+    while (me.nextSibling) me.nextSibling.remove();
+    me.remove();
+    c.turn = c.steps = c.text = c.plan = null;
+    c.lastAnswer = "";
+    if (!c.input.value.trim()) chatType(c, text);
+    c.input.focus();
+    toast(T(how === "files" ? "chat.back_done_files" : "chat.back_done"));
+  } catch (e) {
+    toast(T("chat.back_failed", { error: e.message || e }), true);
+  }
+}
+/** The text of the message forgotten. Claude may still be closing the last answer: asked again. */
+async function claudeForget(c, uuid) {
+  for (let tries = 0; ; tries++) {
+    const { response } = await claudeControl(c, { subtype: "rewind_conversation", target_message_uuid: uuid });
+    if (response?.rewound) return response.prefillText || "";
+    if (response?.reason !== "turn_running" || tries >= 8) throw new Error(response?.error || "");
+    await new Promise((r) => setTimeout(r, 400));
+  }
+}
+/** "" to give up, "talk" for the conversation only, "files" to put the changed files back too. */
+async function askBack(changed) {
+  const n = changed.length;
+  const files = changed.slice(0, 5).map(baseName).join(", ") + (n > 5 ? "…" : "");
+  const note = n ? tn("chat.back_files", n, { n, files }) : "";
+  const box = el("label", "ask-tick");
+  const tick = el("input");
+  tick.type = "checkbox";
+  tick.checked = true;
+  box.append(tick, el("span", "", note));
+  const yes = await askUser(T("chat.back_ask"), {
+    title: T("chat.back_title"),
+    ok: T("chat.back_ok"),
+    cancel: T("confirm.cancel"),
+    note: n ? box : T("chat.back_files_kept"),
+  });
+  if (!yes) return "";
+  return n && tick.checked ? "files" : "talk";
+}
 function chatSlashDraw(c, items) {
   c.cmdItems = items;
   c.cmdIdx = Math.min(c.cmdIdx || 0, Math.max(0, items.length - 1));
@@ -6544,7 +6686,7 @@ function chatPaste(c, e, elsewhere = false) {
     e.preventDefault();
     c.input.focus();
     return invoke("pasted_files").then((found) => {
-      if (found.length) return chatPasteFiles(c, found, text);
+      if (found.length) return chatPasteFiles(c, found, text, true);
       if (text) return chatType(c, text);
       return chatPasteUnseen(c, data.getData("text/html"), "chat.paste_none");
     });
@@ -6559,7 +6701,7 @@ function chatPaste(c, e, elsewhere = false) {
   e.preventDefault();
   c.input.focus();
   if (images.length) for (const f of images) chatAddImage(c, f, () => chatPasteUnseen(c, ""));
-  else if (paths.length) chatPasteFiles(c, paths, data.getData("text/plain"));
+  else if (paths.length) chatPasteFiles(c, paths, data.getData("text/plain"), copiedFiles(data));
   else chatType(c, data?.getData("text/plain") || "");
 }
 /** A paste the webview shows nothing of: WebKitGTK may hide a copied picture (seen on X11, Ubuntu
@@ -6587,10 +6729,14 @@ function chatType(c, text) {
   i.setRangeText(text, i.selectionStart, i.selectionEnd, "end");
   chatGrow(i);
 }
+/** Whether the paste is files copied in the file manager, not the path of one copied as text. */
+const copiedFiles = (data) =>
+  ["text/uri-list", "x-special/gnome-copied-files"].some((type) => /^file:/m.test(data?.getData(type) || ""));
 /** Files copied in the file manager come as their paths, handed to the agent (handPaths). A path
- * that is no file, or whose copy is declined, stays text. */
-async function chatPasteFiles(c, paths, text) {
-  const { given } = await handPaths(paths, c);
+ * that is no file, or whose copy is declined, stays text. `chosen`: the user copied the files
+ * themselves, so they are given without a question; a path pasted as text still asks. */
+async function chatPasteFiles(c, paths, text, chosen) {
+  const { given } = await handPaths(paths, c, chosen);
   if (!given) chatType(c, text);
 }
 /** Paths of copied files: file:// URIs, absolute paths (spaces allowed), one per line, or GNOME's
@@ -6702,12 +6848,13 @@ function chatPanel(key, t, cwd) {
   c.qBox = el("div", "cv-qbox");
   c.note = chatNote(c);
   modsFrame(c);
-  foot.append(c.infoPop, c.cmdMenu, c.qBox, chatAgentsBar(c), c.mods.band, c.mods.statusRow, chatComposer(c), c.note);
+  foot.append(c.infoPop, c.cmdMenu, c.qBox, c.mods.band, c.mods.statusRow, chatComposer(c), c.note);
   const main = el("div", "cv-main");
   main.append(log, foot);
   root.append(main, c.mods.side);
   root.addEventListener("click", () => chatSlashClose(c));
   log.addEventListener("click", (e) => chatClickFocus(c, e));
+  copyOnSelect(log, () => window.getSelection()?.toString() || "");
   t.el.append(root);
   return c;
 }
@@ -6846,7 +6993,9 @@ function chatUser(c, text, images = [], files = []) {
   chatAdd(c, c.col, me);
   c.log.scrollTop = c.log.scrollHeight;
   chatBusy(c, true);
-  Promise.resolve(c.proto.send(c, text, images)).catch((e) => chatAdd(c, c.col, el("div", "cv-err", String(e))));
+  const uuid = crypto.randomUUID();
+  chatBackButton(c, me, uuid);
+  Promise.resolve(c.proto.send(c, text, images, uuid)).catch((e) => chatAdd(c, c.col, el("div", "cv-err", String(e))));
 }
 /** The assistant's block of the current answer: avatar, steps and text. */
 function chatTurn(c) {
@@ -6874,14 +7023,34 @@ function chatSteps(c) {
   const d = chatStepsEl(c);
   c.steps = d;
   c.text = null;
+  if (d.since && state.prefs.chatThinking === "active") chatStepsFollow(d);
   chatAdd(c, chatTurn(c), d);
   chatTail(c);
   return d;
+}
+/** Shown while the agent works, in a few lines that follow it; a click in it keeps it open. */
+function chatStepsFollow(steps) {
+  steps.open = true;
+  steps.classList.add("follow");
+  const list = steps.querySelector(".cv-steps-list");
+  list.addEventListener("click", () => steps.classList.remove("follow"), { once: true });
+  steps.watch = new MutationObserver(() => {
+    if (steps.classList.contains("follow")) list.scrollTop = list.scrollHeight;
+  });
+  steps.watch.observe(list, { childList: true, subtree: true, characterData: true });
+}
+/** The answer comes: the steps followed fold back, unless the user reads them or must answer one. */
+function chatStepsUnfollow(steps) {
+  steps?.watch?.disconnect();
+  if (!steps?.classList.contains("follow")) return;
+  steps.classList.remove("follow");
+  if (!steps.querySelector(".cv-step.ask")) steps.open = false;
 }
 /** The current list of steps is over: its time stops. */
 function chatStepsEnd(c) {
   const steps = c.steps;
   c.steps = null;
+  chatStepsUnfollow(steps);
   if (!steps?.since || steps.until) return;
   steps.until = Date.now();
   chatStepsCount(steps);
@@ -7792,7 +7961,7 @@ function chatThought(c, delta) {
   if (how === "off" || !delta) return;
   if (!c.thought) {
     chatTextEnd(c);
-    c.thought = chatThoughtBox(c, how === "open");
+    c.thought = chatThoughtBox(c, how === "open" || how === "active");
     c.thought.firstChild.textContent = `💭 ${T("chat.thought_now")}`;
     chatStepsCount(c.steps);
   }
@@ -7824,6 +7993,7 @@ function chatThoughtBox(c, open) {
 function chatThoughtEnd(c) {
   if (!c.thought) return;
   c.thought.firstChild.textContent = `💭 ${T("chat.thought")}`;
+  if (c.steps?.classList.contains("follow")) c.thought.open = false;
   c.thought = null;
 }
 /** A piece of the answer's text: a new markdown block after steps, else the current one. */
@@ -8131,6 +8301,7 @@ function chatLoginLost(c, error) {
 /* ---- Each agent's JSON lines (odev ai --structured, chat.rs filters what the page sends). */
 const claudeProto = {
   images: () => true,
+  back: true,
   start: (c) => {
     chatSend(c, { type: "control_request", request_id: "init", request: { subtype: "initialize", hooks: null } });
     claudeStartWith(c);
@@ -8143,8 +8314,8 @@ const claudeProto = {
     });
   },
   replay: (c, session) => chatReplay(c, session),
-  send: (c, text, images) =>
-    chatSend(c, { type: "user", message: { role: "user", content: chatContent(text, images) } }),
+  send: (c, text, images, uuid) =>
+    chatSend(c, { type: "user", uuid, message: { role: "user", content: chatContent(text, images) } }),
   line: claudeLine,
   stop: (c) => {
     c.qCancel?.();
@@ -9414,6 +9585,7 @@ function chatDrawPast(c, messages) {
         c.lastAnswer = "";
         const me = chatMe(c, text);
         chatMePics(me, pics);
+        chatBackButton(c, me, msg.uuid);
         chatAdd(c, c.col, me);
       }
       continue;
@@ -11521,7 +11693,7 @@ function agentStepDone(step, b) {
  * background said "launched" long before), the way to open it; and the strip over the box. */
 function agentsSyncChat() {
   const c = chats.get(state.current?.key);
-  if (!c?.agentsBar) return;
+  if (!c) return;
   for (const a of agentsp.list) {
     const step = a.tool_use_id && c.tools.get(a.tool_use_id);
     if (!step?.isSubagent) continue;
@@ -11534,24 +11706,6 @@ function agentsSyncChat() {
     if (step.classList.contains("bgrun") && st !== "run")
       step.classList.replace("bgrun", st === "done" ? "ok" : "warn");
   }
-  const n = agentsRunning();
-  c.agentsBar.hidden = !n;
-  c.agentsBarText.textContent = tn("agents.running", n, { n });
-}
-/** The strip over the chat's box while agents work: how many, and a click away. */
-function chatAgentsBar(c) {
-  const bar = el("button", "cv-agents-bar");
-  bar.type = "button";
-  bar.hidden = true;
-  c.agentsBarText = el("span", "");
-  bar.append(el("span", "agent-dot"), c.agentsBarText, el("span", "cv-agents-see", T("agents.see")));
-  bar.onclick = () => {
-    agentsp.reading = "";
-    if (agentsOpen()) agentsDraw();
-    else setAgentsDock(true);
-  };
-  c.agentsBar = bar;
-  return bar;
 }
 $("#agentsBtn").onclick = () => setAgentsDock(!agentsOpen());
 $("#agentsClose").onclick = () => setAgentsDock(false);
@@ -12979,7 +13133,7 @@ const shortRef = (path, dir) => (dir && path.startsWith(`${dir}/`) ? path.slice(
 /** Hand files of the computer to the open conversation, as its agent does by itself: a picture
  * inside the message (chat), any other file mentioned where it is. The sandbox shows only the
  * conversation's folders: a file elsewhere is copied into the first one, if the user agrees. */
-async function handPaths(paths, chat) {
+async function handPaths(paths, chat, chosen = false) {
   const { dir, dirs } = await handDirs(chat);
   const refs = [];
   const away = [];
@@ -12995,7 +13149,7 @@ async function handPaths(paths, chat) {
     if (ref) refs.push(ref);
     else if (ref === null) away.push(src);
   }
-  if (away.length) refs.push(...(await copyAway(away, dir)));
+  if (away.length) refs.push(...(await copyAway(away, dir, chosen && chat)));
   const names = refs.map((r) => shortRef(r, dir));
   if (chat && names.length) chatAttach(chat, names);
   return { names, given: names.length + images };
@@ -13003,17 +13157,32 @@ async function handPaths(paths, chat) {
 function handFailed(src, error) {
   toast(T("chat.paste_failed", { file: baseName(src), error }), true);
 }
-/** Files the sandbox does not show, copied into `dir` if the user agrees: their new paths. */
-async function copyAway(paths, dir) {
+/** Files the sandbox does not show, copied into `dir`: their new paths. The user agrees first, or,
+ * for files pasted in the chat `undoIn`, can take them back. */
+async function copyAway(paths, dir, undoIn = null) {
   if (!dir) toast(T("file.no_dir"), true);
-  if (!dir || !(await askCopy(paths, dir))) return [];
+  if (!dir || !(undoIn || (await askCopy(paths, dir)))) return [];
   const refs = [];
   for (const src of paths) {
     const name = await invoke("add_file", { src, dir }).catch((e) => handFailed(src, e));
     if (name) refs.push(`${dir}/${name}`);
   }
   if (filesDockOpen()) refreshFilesPanel();
+  if (undoIn && refs.length) toastCopied(undoIn, refs, dir);
   return refs;
+}
+/** Says where the pasted files were copied, with a button to take them back. */
+function toastCopied(chat, refs, dir) {
+  const undo = el("button", "toast-copy", T("file.undo"));
+  undo.onclick = async () => {
+    const gone = refs.map((r) => shortRef(r, dir));
+    chat.files = chat.files.filter((f) => !gone.includes(f));
+    chatThumbs(chat);
+    for (const path of refs) await invoke("undo_add_file", { path }).catch(toastError);
+    if (filesDockOpen()) refreshFilesPanel();
+    toast(T("file.undone"));
+  };
+  toast(tn("file.copied", refs.length, { n: refs.length, dir: shortPath(dir) }), false, "", undo, 8000);
 }
 const askCopy = (paths, dir) =>
   askUser(T("file.copy_text", { files: paths.map(baseName).join(", "), dir: shortPath(dir) }), {
@@ -14084,11 +14253,24 @@ function renderWizard() {
  * AI server setting --settings. Read at start and each time Settings opens. */
 async function loadAiOptions() {
   state.aiOptions = await invoke("ai_options").catch(() => ({}));
-  const chat = $("[data-pref-bool='chatView']");
-  chat.disabled = !state.aiOptions.structured;
   $("#chatViewOld").hidden = !!state.aiOptions.structured;
   return state.aiOptions;
 }
+/** The chat view asks for something the installed odev may not have yet: offered with its test
+ * version, once the user agrees. Kept off until it is there. */
+$("[data-pref-bool='chatView']").onchange = async (e) => {
+  const on = e.target.checked;
+  if (!on || (state.aiOptions || (await loadAiOptions())).structured) return setPref("chatView", on);
+  e.target.checked = false;
+  if (!(await confirmAction(T("chat.beta_ask"), T("chat.beta_ok"), { note: T("chat.beta_note") }))) return;
+  await call("set_odev_cfg", { section: "update", key: "release", value: "beta" });
+  $("#overlay").hidden = true;
+  await runUpdateKeys(["odev"], async () => {
+    if (!(await loadAiOptions()).structured) return toast(T("chat.beta_missing"), true);
+    setPref("chatView", true);
+    toast(T("chat.beta_done"));
+  });
+};
 async function loadWizNetFilter() {
   const [option, mode] = await Promise.all([
     invoke("net_filter_option").catch(() => false),
@@ -14385,7 +14567,7 @@ function wizCwdOffer(d) {
   // A space's own folders too: the one made for a client is offered before its first conversation.
   const usable = profileFolders().filter((f) => !state.folders || state.folders.includes(f));
   const known = knownFolders();
-  const place = (f) => (known.includes(f) ? known.indexOf(f) : known.length);
+  const place = (f) => (isPinnedFolder(f) ? -1 : known.includes(f) ? known.indexOf(f) : known.length);
   const offer = new Set([...recentFolders(6), ...usable, d.cwd].filter(Boolean));
   return [...offer].sort((a, b) => place(a) - place(b));
 }
@@ -14428,6 +14610,7 @@ function renderWizCwd(d) {
   const other = el("button", "choice other", T("wiz.other_folder"));
   other.onclick = () => $("#wizPickCwd").click();
   actions.append(other);
+  if (d.cwd) actions.append(pinFolderButton(d.cwd, renderWizard, "choice other"));
   if (!task) {
     const drive = el("button", "choice other", T("drive.btn"));
     drive.setAttribute("aria-expanded", String(!!d.driveOpen));
@@ -14974,7 +15157,7 @@ async function installOdesk() {
   );
   if (ok) toast(T("upd.odesk_restart"));
 }
-async function runUpdateKeys(keys) {
+async function runUpdateKeys(keys, then) {
   let valid = keys.filter((k) => UPDATES[k]);
   if (IS_MAC && valid.includes("odesk")) {
     valid = valid.filter((k) => k !== "odesk");
@@ -14986,7 +15169,10 @@ async function runUpdateKeys(keys) {
   if (valid.includes("odesk")) toast(T("upd.odesk_downloading"));
   const cmd = await call("update_command", { keys: valid }).catch(() => null);
   // The new Odesk is installed, not running: it starts with the next launch.
-  const after = () => valid.includes("odesk") && toast(T("upd.odesk_restart"));
+  const after = () => {
+    if (valid.includes("odesk")) toast(T("upd.odesk_restart"));
+    void then?.();
+  };
   if (cmd) runTask(title, cmd, after);
 }
 function toggleMenu(open) {
@@ -15061,7 +15247,7 @@ const TABS = [
 /** What a settings tab loads as it opens: only the awaited ones hold the opening up. */
 const TAB_LOAD = {
   ui: () => syncPrefControls(),
-  convs: () => void (syncPrefControls(), refreshWizDriveStatus()),
+  convs: () => void (syncPrefControls(), loadBrowsers(), refreshWizDriveStatus()),
   exp: () => void (syncPrefControls(), loadAiOptions(), refreshDemoStatus()),
   term: () => syncPrefControls(),
   chat: () => syncPrefControls(),
@@ -16695,6 +16881,8 @@ async function openProjectSettings(folder, section = "mcp") {
   pdirs.folder = folder;
   pdirs.dirs = [...((state.prefs.projectDirs || {})[folder] || [])];
   $("#projSub").textContent = shortPath(folder);
+  const pin = () => $("#projPin").replaceChildren(pinFolderButton(folder, pin));
+  pin();
   $("#mcpError").hidden = true;
   pdirs.agent = (state.prefs.projectAgent || {})[folder] || "";
   renderProjectAgent();
@@ -16890,7 +17078,25 @@ function mcpAccess(r) {
     renderMcp();
   });
   row.append(el("span", "lbl", T("mcp.access")), seg);
-  return [row, mcpAccessNote(r)];
+  const note = mcpAccessNote(r);
+  if (r.access === "read" && !state.prefs.mcpDodged) mcpDodge(seg.lastChild, note);
+  return [row, note];
+}
+/** The first time, "Read and change" steps aside from the pointer and says what it gives: enough
+ * to be read once. It then comes back, and works as any button (at once from the keyboard). */
+function mcpDodge(button, note) {
+  button.addEventListener(
+    "pointerenter",
+    () => {
+      state.prefs.mcpDodged = true;
+      savePrefs();
+      button.classList.add("dodge");
+      note.className = "risk-line";
+      note.textContent = `😅 ${T("mcp.dodge")}`;
+      setTimeout(() => button.classList.remove("dodge"), 1600);
+    },
+    { once: true },
+  );
 }
 /** The tools of the folders above, but those this folder has its own of (same name). */
 function renderInheritedMcp() {
@@ -17390,6 +17596,14 @@ const SB_ITEMS = [
   ["sbHist", "nav.hist"],
   ["sbKeys", "sb.item_keys"],
 ];
+/** The two halves of the bar: "This conversation" only stands over something of it. */
+const sbConv = $("#sbConv");
+function sbSides() {
+  const mine = [...sbConv.querySelectorAll(".sb")].some((b) => !b.hidden && !b.classList.contains("sb-off"));
+  sbConv.classList.toggle("empty", !mine);
+}
+new MutationObserver(sbSides).observe(sbConv, { subtree: true, attributeFilter: ["hidden", "class"] });
+sbSides();
 const sbShown = (id) => !(state.prefs.sbHidden || []).includes(id);
 function applySbItems() {
   for (const [id] of SB_ITEMS) $(`#${id}`).classList.toggle("sb-off", !sbShown(id));
@@ -18558,7 +18772,7 @@ function askUser(text, { title, ok, cancel, enterOk = false, cmd = "", note = ""
   askBox.cmd.contentEditable = editCmd ? "plaintext-only" : "false";
   askBox.cmd.classList.toggle("editable", editCmd);
   askBox.note.hidden = !note;
-  askBox.note.textContent = note;
+  askBox.note.replaceChildren(note);
   askBox.ok.textContent = ok;
   askBox.cancel.textContent = cancel;
   askBox.modal.hidden = false;

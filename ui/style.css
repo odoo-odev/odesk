@@ -19,6 +19,7 @@
   --mix-to: black;
   --accent-hover: color-mix(in srgb, var(--accent) 82%, var(--mix-to));
   --accent-text: color-mix(in srgb, var(--accent) 85%, var(--fg));
+  --link: color-mix(in srgb, var(--action) 88%, var(--fg));
   --accent-soft: color-mix(in srgb, var(--accent) 10%, var(--bg));
   --action-soft: color-mix(in srgb, var(--action) 12%, var(--bg));
   --on-accent: #ffffff;
@@ -53,6 +54,7 @@
     --mix-to: white;
     --accent-hover: color-mix(in srgb, var(--accent) 85%, var(--mix-to));
     --accent-text: color-mix(in srgb, var(--accent) 45%, var(--fg));
+    --link: color-mix(in srgb, var(--action) 55%, var(--fg));
     --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--bg));
     --action-soft: color-mix(in srgb, var(--action) 18%, var(--bg));
     --on-accent: #ffffff;
@@ -84,6 +86,7 @@
   --mix-to: white;
   --accent-hover: color-mix(in srgb, var(--accent) 85%, var(--mix-to));
   --accent-text: color-mix(in srgb, var(--accent) 45%, var(--fg));
+  --link: color-mix(in srgb, var(--action) 55%, var(--fg));
   --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--bg));
   --action-soft: color-mix(in srgb, var(--action) 18%, var(--bg));
   --on-accent: #ffffff;
@@ -1166,6 +1169,27 @@ body.starting #profileSwitch {
 }
 .statusbar .sb-gap {
   flex: 1;
+}
+/* What is about the conversation shown on the left, what is about everything on the right. */
+.sb-side {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+#sbConv {
+  overflow: hidden;
+}
+#sbConv.empty {
+  display: none;
+}
+.sb-name {
+  padding: 0 6px 0 8px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sb-side:last-child {
+  flex: none;
 }
 
 /* ---------------------------------------------------------------- popover */
@@ -4862,6 +4886,31 @@ body.tab-chrome.head-icons.tabs-mode .tab[aria-selected="true"]::after {
 #gitBtn .bi {
   display: inline-grid;
 }
+/* One look for the whole row: neutral buttons and counts. Push alone is tinted, when it has something
+   to send. */
+.chat-head .btn .count,
+.conv-bar-actions .btn .count {
+  background: color-mix(in srgb, var(--fg) 12%, transparent);
+  color: var(--fg);
+}
+.chat-head .btn .count.soft,
+.conv-bar-actions .btn .count.soft {
+  color: var(--muted);
+}
+.chat-head .btn .count.live,
+.conv-bar-actions .btn .count.live {
+  background: var(--action);
+  color: #fff;
+}
+#quickPush.primary {
+  border-color: color-mix(in srgb, var(--accent-text) 45%, var(--line));
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+#quickPush.primary:hover:not(:disabled) {
+  border-color: var(--accent-text);
+  background: color-mix(in srgb, var(--accent) 32%, var(--bg));
+}
 /* Active tab contextual toolbar under the tab strip */
 .conv-bar {
   display: flex;
@@ -5102,6 +5151,83 @@ body.csd .win-resize {
   gap: 8px;
 }
 
+/* The first time, "Read and change" steps aside from the pointer. */
+.mcp-access .seg button {
+  transition: transform 0.25s cubic-bezier(0.3, 1.6, 0.6, 1);
+}
+.mcp-access .seg:has(.dodge) {
+  overflow: visible;
+}
+.mcp-access .seg button.dodge {
+  border: 1px solid var(--warn);
+  border-radius: 8px;
+  background: var(--surface);
+  transform: translateX(110%) rotate(4deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .mcp-access .seg button.dodge {
+    transform: none;
+  }
+}
+.proj-scope {
+  margin: 0;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--accent-soft);
+  font-size: 0.84rem;
+}
+.pin-folder .i,
+.choice b > .i {
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+  margin-right: 5px;
+}
+.pin-folder.on {
+  color: var(--accent-text);
+}
+.browser-pick {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.ask-tick {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  cursor: pointer;
+}
+/* Go back to a message: under it, while it is pointed at. */
+.cv-me {
+  position: relative;
+}
+.cv-back {
+  position: absolute;
+  top: 100%;
+  right: 4px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: 12px var(--f-ui);
+  white-space: nowrap;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.cv-back svg {
+  width: 13px;
+  height: 13px;
+}
+.cv-me:hover .cv-back,
+.cv-back:focus-visible {
+  opacity: 1;
+}
+.cv-back:hover {
+  color: var(--fg);
+}
 /* project settings: its folders, then its MCP servers */
 .modal.proj {
   width: min(980px, calc(100vw - 48px));
@@ -7920,8 +8046,29 @@ p.hint.dirs-warn {
 .cv-code-tools button:hover {
   background: var(--surface-2);
 }
-.cv-text .toastui-editor-contents a {
-  color: var(--action);
+/* Links in the text's own voice: a thin line under them, clear of the letters. The editor's dark theme
+   is as specific as one class more: without :any-link it painted them bright blue. */
+.cv-text .toastui-editor-contents a:any-link {
+  color: var(--link);
+  text-decoration: underline 1px color-mix(in srgb, var(--link) 38%, transparent);
+  text-underline-offset: 0.22em;
+  border-radius: 3px;
+}
+.cv-text .toastui-editor-contents a:any-link:hover {
+  color: var(--link);
+  text-decoration-color: currentColor;
+  background: color-mix(in srgb, var(--link) 10%, transparent);
+}
+.cv-text .toastui-editor-contents a code {
+  color: inherit;
+}
+/* Its bullets are placed for one text size, and pale: on the middle of the first line, at any size. */
+.cv-text .toastui-editor-contents ul > li::before {
+  margin-top: calc(var(--cv-line, 1.6) * 0.5em - 2px);
+  background-color: var(--muted);
+}
+.cv-text .toastui-editor-contents ol > li::before {
+  color: var(--muted);
 }
 .cv-steps-sum,
 .cv-step > summary,
@@ -7979,6 +8126,11 @@ p.hint.dirs-warn {
 .cv-steps.ask > .cv-steps-sum {
   color: var(--warn);
   opacity: 1;
+}
+/* Followed while the agent works: a few lines, the latest at the bottom. */
+.cv-steps.follow > .cv-steps-list {
+  max-height: 190px;
+  overflow-y: auto;
 }
 .cv-steps-list {
   margin: 8px 0 0 6px;
@@ -8128,32 +8280,9 @@ p.hint.dirs-warn {
 }
 .cv-step.bgrun > summary::before,
 .agent-row.run .agent-dot,
-.agent-read-info.run .agent-dot,
-.cv-agents-bar .agent-dot {
+.agent-read-info.run .agent-dot {
   background: var(--action);
   animation: cv-pulse 1s ease-in-out infinite alternate;
-}
-/* Over the chat's box while agents work. */
-.cv-agents-bar {
-  align-self: center;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 auto 6px;
-  padding: 4px 12px;
-  border: 1px solid color-mix(in srgb, var(--action) 40%, var(--line));
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--action) 8%, var(--bg));
-  color: var(--fg);
-  font-size: 12.5px;
-  cursor: pointer;
-}
-.cv-agents-bar:hover {
-  border-color: var(--action);
-}
-.cv-agents-see {
-  color: var(--action);
-  font-weight: 500;
 }
 /* Live ACP task plan checklist (sessionUpdate: "plan"). */
 .cv-plan {

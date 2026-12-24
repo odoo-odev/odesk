@@ -355,6 +355,8 @@ fn claude_allowed(msg: &Value) -> bool {
                     )
             }),
             Some("set_permission_mode") => permission_mode_allowed(request),
+            // Back to an earlier message of the user's, and the files Claude changed since.
+            Some("rewind_conversation" | "rewind_files") => rewind_allowed(request),
             // Flag settings can change anything (permissions, hooks…): only the thinking level.
             Some("apply_flag_settings") => request["settings"].as_object().is_some_and(|s| {
                 s.len() == 1
@@ -387,6 +389,25 @@ fn effort_level(level: &str) -> bool {
 /// asks when in doubt, and the page shows what it asks. Never unchecked `bypassPermissions`.
 fn claude_mode(mode: &str) -> bool {
     matches!(mode, "default" | "acceptEdits" | "plan" | "auto")
+}
+
+/// Only the message to go back to, by its id, and for the files whether to only look.
+fn rewind_allowed(request: &Value) -> bool {
+    let files = request["subtype"] == "rewind_files";
+    let id = if files {
+        "user_message_id"
+    } else {
+        "target_message_uuid"
+    };
+    let named = request[id]
+        .as_str()
+        .is_some_and(|s| s.len() == 36 && s.chars().all(|c| c.is_ascii_hexdigit() || c == '-'));
+    named
+        && request.as_object().is_some_and(|r| {
+            r.iter().all(|(k, v)| {
+                k == "subtype" || k == id || (files && k == "dry_run" && v.is_boolean())
+            })
+        })
 }
 
 fn permission_mode_allowed(request: &Value) -> bool {
@@ -571,7 +592,7 @@ fn history_json(msg: crate::transcript::Message, room: &mut usize) -> Value {
             }
         })
         .collect();
-    serde_json::json!({"user": msg.user, "blocks": blocks})
+    serde_json::json!({"user": msg.user, "blocks": blocks, "uuid": msg.uuid})
 }
 
 /// The messages of a record, what each tool gave back joined to the answer that called it:
@@ -690,6 +711,33 @@ mod tests {
         assert!(!acp_allowed_with(&set("mode", "autopilot"), false));
         assert!(acp_allowed_with(&set("mode", "autopilot"), true));
         assert!(!acp_allowed_with(&set("mode", "yolo"), true));
+    }
+
+    #[test]
+    fn going_back_names_a_message_and_nothing_else() {
+        let ok = |request: Value| {
+            claude_allowed(&json!({"type": "control_request", "request": request}))
+        };
+        let id = "63bf5795-1567-401d-90fc-f9d8340f4807";
+        assert!(ok(
+            json!({"subtype": "rewind_conversation", "target_message_uuid": id})
+        ));
+        assert!(ok(
+            json!({"subtype": "rewind_files", "user_message_id": id})
+        ));
+        assert!(ok(
+            json!({"subtype": "rewind_files", "user_message_id": id, "dry_run": true})
+        ));
+        assert!(!ok(json!({"subtype": "rewind_files"})));
+        assert!(!ok(
+            json!({"subtype": "rewind_files", "user_message_id": "../../etc/passwd"})
+        ));
+        assert!(!ok(
+            json!({"subtype": "rewind_files", "user_message_id": id, "cwd": "/"})
+        ));
+        assert!(!ok(
+            json!({"subtype": "rewind_conversation", "target_message_uuid": id, "dry_run": true})
+        ));
     }
 
     #[test]

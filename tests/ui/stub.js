@@ -16,6 +16,7 @@
     check_workdir: ({ path }) => ({ risky: false, resolved: path, playground: "/h/playground" }),
     default_projects_dir: () => "/h/projects",
     get_conv_settings: () => ({}),
+    installed_browsers: () => [],
   });
   const lists = /list|sessions|tasks|profiles|servers|links|recent|agents|databases|skills|repos/;
   const invoke = async (cmd, args = {}) => {
@@ -33,6 +34,7 @@
     core: { invoke, convertFileSrc: (path) => path, Channel: class {} },
     event: { listen: async () => () => {}, emit: async () => {} },
     path: { homeDir: async () => "/h" },
+    window: { getCurrentWindow: () => any() },
   };
   window.__TAURI__ = new Proxy(api, { get: (target, k) => target[k] ?? any() });
 })();

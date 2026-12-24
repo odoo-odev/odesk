@@ -5,6 +5,7 @@ mod allow;
 mod attachments;
 mod audit;
 mod bookmarklet;
+mod browsers;
 mod chat;
 mod chat_mods;
 mod clip;
@@ -347,6 +348,7 @@ pub fn run() {
             git::hooks::git_hooks_status,
             git::hooks::git_hooks_install,
             system::open_url,
+            browsers::installed_browsers,
             bookmarklet::open_bookmarklet_page,
             system::copy_text,
             system::paste_text,
@@ -404,6 +406,7 @@ pub fn run() {
             instructions::save_folder_instructions,
             instructions::save_instruction_file,
             files::add_file,
+            files::undo_add_file,
             files::file_in_place,
             files::find_files,
             files::inline_image,

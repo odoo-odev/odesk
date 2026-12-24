@@ -4,6 +4,7 @@
 //! input, to show what a step did as it showed it live.
 
 use serde_json::Value;
+use std::collections::HashMap;
 
 const TOOL_SUMMARY_MAX: usize = 80;
 /// What the chat's history keeps of a tool's output or of one argument of a call: what the
@@ -39,6 +40,8 @@ pub(crate) enum Block {
 pub(crate) struct Message {
     pub(crate) user: bool,
     pub(crate) blocks: Vec<Block>,
+    /// The record's id: what "Go back here" names.
+    pub(crate) uuid: Option<String>,
 }
 
 /// Cheap test on the raw line: can this record hold a message at all?
@@ -210,7 +213,8 @@ fn parse(line: &str, steps: bool) -> Option<Message> {
             .collect(),
         _ => return None,
     };
-    (!blocks.is_empty()).then_some(Message { user, blocks })
+    let uuid = v.get("uuid").and_then(Value::as_str).map(str::to_string);
+    (!blocks.is_empty()).then_some(Message { user, blocks, uuid })
 }
 
 /// What a command that worked on its own (`/code-review`) answered: Claude Code keeps it as the
@@ -224,14 +228,33 @@ fn command_answer(line: &str) -> Option<Message> {
     (!text.is_empty()).then(|| Message {
         user: false,
         blocks: vec![Block::Text(text.to_string())],
+        uuid: None,
     })
 }
 
-/// The messages of a record for the chat's history. The answer of a command is one only after
+/// Two messages of the user's under the same parent: the conversation went back to the first
+/// ("Go back here", or Esc Esc in the terminal), and the second replaced it. `None` for a tool's
+/// result, and for the start of a record or of a compacted part, which have no parent.
+fn typed_under(line: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(line).ok()?;
+    let content = v.get("message")?.get("content")?;
+    let result = content
+        .as_array()
+        .is_some_and(|parts| parts.iter().any(|p| p["type"] == "tool_result"));
+    if result || v["type"] != "user" || v["isMeta"] == true {
+        return None;
+    }
+    v["parentUuid"].as_str().map(str::to_string)
+}
+
+/// The messages of a record for the chat's history, without those the conversation went back
+/// over. The answer of a command is one only after
 /// a command written as typed: the others (`/usage`) were shown apart, not in the conversation.
 pub(crate) fn history<'a>(lines: impl Iterator<Item = &'a str>) -> Vec<Message> {
     let mut out: Vec<Message> = Vec::new();
     let mut typed = false;
+    // Where each message of the user's starts in `out`, by the parent it was written under.
+    let mut under: HashMap<String, usize> = HashMap::new();
     for line in lines {
         if line.contains("\"subtype\":\"local_command\"") {
             out.extend(typed.then(|| command_answer(line)).flatten());
@@ -243,6 +266,12 @@ pub(crate) fn history<'a>(lines: impl Iterator<Item = &'a str>) -> Vec<Message> 
             let Some(message) = parse_record_steps(line) else {
                 continue;
             };
+            if let Some(parent) = message.user.then(|| typed_under(line)).flatten() {
+                match under.get(&parent) {
+                    Some(&at) => out.truncate(at),
+                    None => drop(under.insert(parent, out.len())),
+                }
+            }
             let first = message.blocks.first();
             typed = message.user
                 && !line.contains("<command-name>")
@@ -299,6 +328,42 @@ mod tests {
 {"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Done."}]}}
 {"type":"ai-title","aiTitle":"x"}
 {"type":"user","message":{"role":"user","content":[{"type":"text","text":"Thanks"}]}}"#;
+
+    #[test]
+    fn what_the_conversation_went_back_over_is_left_out() {
+        let user = |id: &str, parent: &str, content: Value| {
+            serde_json::json!({"type":"user","uuid":id,"parentUuid":parent,"message":{"role":"user","content":content}}).to_string()
+        };
+        let said = |id: &str, parent: &str, text: &str| {
+            serde_json::json!({"type":"assistant","uuid":id,"parentUuid":parent,"message":{"role":"assistant","content":[{"type":"text","text":text}]}}).to_string()
+        };
+        let result = |id: &str| {
+            user(
+                id,
+                "a2",
+                serde_json::json!([{"type":"tool_result","tool_use_id":id,"content":"x"}]),
+            )
+        };
+        let lines = [
+            user("u1", "p0", "banana".into()),
+            said("a1", "u1", "ok"),
+            user("u2", "a1", "cherry".into()),
+            said("a2", "u2", "ok cherry"),
+            // The results of two calls made together share their parent: nothing was gone back over.
+            result("r1"),
+            result("r2"),
+            user("u3", "a1", "list".into()),
+            said("a3", "u3", "banana"),
+        ];
+        let ids = |n: usize| -> Vec<String> {
+            history(lines[..n].iter().map(String::as_str))
+                .into_iter()
+                .filter_map(|m| m.uuid)
+                .collect()
+        };
+        assert_eq!(ids(6), ["u1", "a1", "u2", "a2", "r1", "r2"]);
+        assert_eq!(ids(8), ["u1", "a1", "u3", "a3"]);
+    }
 
     #[test]
     fn exports_markdown() {

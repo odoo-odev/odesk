@@ -1023,31 +1023,36 @@
       </main>
 
       <footer class="statusbar" id="statusbar">
-        <button class="sb" id="sbLive" title="Open terminals" data-i18n-title="sb.live_tip">● 0 running</button>
-        <button class="sb mono" id="sbSession" hidden title="Copy the session id" data-i18n-title="sb.session_tip"></button>
-        <span class="sb" id="sbActivity" hidden></span>
-        <button
-          class="sb mono"
-          id="sbTokens"
-          hidden
-          aria-haspopup="dialog"
-          aria-expanded="false"
-          title="Tokens of this conversation: click to see what they are"
-          data-i18n-title="tok.tip"
-        ></button>
-        <button class="sb" id="sbOut" hidden title="Output (Ctrl+J)" data-i18n-title="sb.out_tip"></button>
-        <button class="sb" id="sbTerms" hidden title="Terminals of the bottom panel" data-i18n-title="sb.terms_tip"></button>
+        <div class="sb-side" id="sbConv" role="group" aria-label="This conversation" data-i18n-aria="sb.side_conv">
+          <span class="sb-name" data-i18n="sb.side_conv">This conversation</span>
+          <button class="sb" id="sbNet" hidden title="Sandbox network" data-i18n-title="net.pill_tip"></button>
+          <button class="sb" id="sbSecrets" hidden title="Secret scan of the conversation's folders" data-i18n-title="sec.tip"></button>
+          <button
+            class="sb mono"
+            id="sbTokens"
+            hidden
+            aria-haspopup="dialog"
+            aria-expanded="false"
+            title="Tokens of this conversation: click to see what they are"
+            data-i18n-title="tok.tip"
+          ></button>
+          <span class="sb" id="sbActivity" hidden></span>
+          <button class="sb mono" id="sbSession" hidden title="Copy the session id" data-i18n-title="sb.session_tip"></button>
+          <button class="sb mono" id="sbOdoo" hidden title="Odoo version of the modules here" data-i18n-title="odoo.pill_tip"></button>
+          <button class="sb" id="sbHooks" hidden title="Git hooks (pre-commit / lefthook)" data-i18n-title="hooks.pill_tip"></button>
+        </div>
         <span class="sb-gap"></span>
-        <button class="sb" id="sbServices" hidden title="Running services" data-i18n-title="svc.pill_tip"></button>
-        <button class="sb" id="sbNet" hidden title="Sandbox network" data-i18n-title="net.pill_tip"></button>
-        <button class="sb" id="sbSecrets" hidden title="Secret scan of the conversation's folders" data-i18n-title="sec.tip"></button>
-        <button class="sb mono" id="sbOdoo" hidden title="Odoo version of the modules here" data-i18n-title="odoo.pill_tip"></button>
-        <button class="sb" id="sbHooks" hidden title="Git hooks (pre-commit / lefthook)" data-i18n-title="hooks.pill_tip"></button>
-        <button class="sb" id="sbCheck" title="Configuration check" data-i18n-title="sb.check_tip" data-i18n="sb.checking">
-          … checking
-        </button>
-        <button class="sb sb-ic" id="sbHist" data-icon="clock" title="Activity" data-i18n-title="nav.hist"></button>
-        <button class="sb sb-ic" id="sbKeys" data-icon="keyboard" title="Keyboard shortcuts (F1)" data-i18n-title="sc.title_f1"></button>
+        <div class="sb-side" role="group" aria-label="All of Odesk" data-i18n-aria="sb.side_all">
+          <button class="sb" id="sbLive" title="Open terminals" data-i18n-title="sb.live_tip">● 0 running</button>
+          <button class="sb" id="sbServices" hidden title="Running services" data-i18n-title="svc.pill_tip"></button>
+          <button class="sb" id="sbOut" hidden title="Output (Ctrl+J)" data-i18n-title="sb.out_tip"></button>
+          <button class="sb" id="sbTerms" hidden title="Terminals of the bottom panel" data-i18n-title="sb.terms_tip"></button>
+          <button class="sb" id="sbCheck" title="Configuration check" data-i18n-title="sb.check_tip" data-i18n="sb.checking">
+            … checking
+          </button>
+          <button class="sb sb-ic" id="sbHist" data-icon="clock" title="Activity" data-i18n-title="nav.hist"></button>
+          <button class="sb sb-ic" id="sbKeys" data-icon="keyboard" title="Keyboard shortcuts (F1)" data-i18n-title="sc.title_f1"></button>
+        </div>
       </footer>
     </div>
 
@@ -1136,8 +1141,14 @@
             <h2 id="projTitle" data-i18n="proj.title">Folder settings</h2>
             <p class="sub mono" id="projSub"></p>
           </div>
+          <span class="grow"></span>
+          <span id="projPin"></span>
           <button class="icon-btn" data-close aria-label="Close" data-i18n-aria="set.close">✕</button>
         </header>
+        <p class="proj-scope" data-i18n="proj.scope">
+          For all the conversations of this folder and its sub-folders: the new ones, and those you already have, from their next start.
+          Only the choice of AI is for new ones alone.
+        </p>
         <div class="proj-body">
           <nav class="proj-nav" role="tablist" aria-label="Sections" data-i18n-aria="nav.proj">
             <button role="tab" data-proj="mcp" id="projTab-mcp" aria-controls="projPane-mcp">
@@ -1590,6 +1601,21 @@
               </div>
               <div class="field">
                 <div>
+                  <div class="f-lbl" data-i18n="ui.copy_select">Copy what I select</div>
+                  <div class="f-sub" data-i18n="ui.copy_select_sub">
+                    Selecting text in a conversation or a terminal copies it at once, without Ctrl+C.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  class="switch"
+                  data-pref-bool="copyOnSelect"
+                  aria-label="Copy what I select"
+                  data-i18n-aria="ui.copy_select"
+                />
+              </div>
+              <div class="field">
+                <div>
                   <div class="f-lbl" data-i18n="ui.list_prs">Pull requests in the list</div>
                   <div class="f-sub" data-i18n="ui.list_prs_sub">
                     Shows the pull request of each conversation's branch and its checks, asked of GitHub (gh) or Forgejo (tea) every 5
@@ -1628,35 +1654,47 @@
                 <div>
                   <div class="f-lbl" data-i18n="ui.browser">Browser</div>
                   <div class="f-sub" data-i18n="ui.browser_sub">
-                    Command used to open links from the terminal and the services. Leave empty for the system default (can be overridden per
-                    space).
+                    Opens the links of the conversations and terminals. A space can have its own.
                   </div>
                 </div>
-                <input
-                  class="input mono"
-                  data-pref="browser"
-                  placeholder="firefox, google-chrome --profile-directory=…"
-                  data-i18n-placeholder="ui.browser_ph"
-                  aria-label="Browser"
-                  data-i18n-aria="ui.browser"
-                />
+                <div class="row browser-pick">
+                  <select class="input auto" id="browserPick" aria-label="Browser" data-i18n-aria="ui.browser"></select>
+                  <input
+                    class="input mono"
+                    hidden
+                    data-pref="browser"
+                    placeholder="firefox, google-chrome --profile-directory=…"
+                    data-i18n-placeholder="ui.browser_ph"
+                    aria-label="Browser"
+                    data-i18n-aria="ui.browser"
+                  />
+                </div>
               </div>
               <div class="field">
                 <div>
                   <div class="f-lbl" data-i18n="ui.browser_dev">Browser for test links</div>
                   <div class="f-sub" data-i18n="ui.browser_dev_sub">
                     Opens the links to what runs on this computer (localhost), such as an Odoo the AI started, apart from your everyday
-                    browser. Leave empty to use the browser above.
+                    browser.
                   </div>
                 </div>
-                <input
-                  class="input mono"
-                  data-pref="browserDev"
-                  placeholder="chromium, google-chrome --profile-directory=Tests…"
-                  data-i18n-placeholder="ui.browser_dev_ph"
-                  aria-label="Browser for test links"
-                  data-i18n-aria="ui.browser_dev"
-                />
+                <div class="row browser-pick">
+                  <select
+                    class="input auto"
+                    id="browserDevPick"
+                    aria-label="Browser for test links"
+                    data-i18n-aria="ui.browser_dev"
+                  ></select>
+                  <input
+                    class="input mono"
+                    hidden
+                    data-pref="browserDev"
+                    placeholder="chromium, google-chrome --profile-directory=Tests…"
+                    data-i18n-placeholder="ui.browser_dev_ph"
+                    aria-label="Browser for test links"
+                    data-i18n-aria="ui.browser_dev"
+                  />
+                </div>
               </div>
             </div>
 
@@ -1959,7 +1997,8 @@
                 </div>
                 <select class="input auto" data-pref="chatThinking" aria-label="The model's thinking" data-i18n-aria="chatset.thinking">
                   <option value="folded" data-i18n="chatset.thinking_folded">Folded (a click to read)</option>
-                  <option value="open" data-i18n="chatset.thinking_open">Shown</option>
+                  <option value="active" data-i18n="chatset.thinking_active">Shown while it works</option>
+                  <option value="open" data-i18n="chatset.thinking_open">Always shown</option>
                   <option value="off" data-i18n="chatset.thinking_off">Not shown</option>
                 </select>
               </div>
