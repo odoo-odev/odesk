@@ -259,6 +259,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             sessions::list_sessions,
+            sessions::sessions_by_id,
             sessions::session_cwd,
             watch::git_watch_repos,
             sessions::rename_session,

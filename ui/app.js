@@ -2451,14 +2451,13 @@ function syncPrefControls() {
   // Not even shown until `odesk --bookmarklet on`.
   $("#bookmarkletField").hidden = !state.bookmarkletOk;
   renderProjectsDirSetting();
-  refreshWizDriveStatus();
+  renderWizDrivePanel();
   if (state.defaultProjectsDir === undefined) {
     state.defaultProjectsDir = "";
     invoke("default_projects_dir")
       .then((p) => {
         state.defaultProjectsDir = p || "";
         renderProjectsDirSetting();
-        refreshWizDriveStatus();
         renderList();
       })
       .catch(() => {});
@@ -3247,7 +3246,8 @@ function focusTerm(t) {
 /** xterm's focus() lets WebKitGTK scroll the viewport to its top, where the helper textarea sits:
  * a terminal read higher up (a selection, say) jumped away from what the user was looking at. */
 function focusKeepScroll(term) {
-  if (term.textarea) term.textarea.focus({ preventScroll: true });
+  // A chat over it has put its own focus() on the terminal: its box, not the terminal hidden below.
+  if (term.textarea && !Object.hasOwn(term, "focus")) term.textarea.focus({ preventScroll: true });
   else term.focus();
 }
 
@@ -3324,10 +3324,9 @@ async function reopenLast() {
   const last = state.prefs.lastOpen;
   const ids = [...new Set([...(state.prefs.openIds || []).filter((id) => id !== last), last].filter(Boolean))];
   let items = state.sessions;
-  if (ids.some((id) => !items.some((x) => x.id === id))) {
-    const all = await invoke("list_sessions", { offset: 0, limit: 100000, query: null }).catch(() => null);
-    if (all) items = all.items;
-  }
+  const missing = ids.filter((id) => !items.some((x) => x.id === id));
+  // Those older than the first page, alone: the whole list would read every conversation.
+  if (missing.length) items = items.concat(await invoke("sessions_by_id", { ids: missing }).catch(() => []));
   try {
     const curs = ids
       .map((id) => items.find((x) => x.id === id))
@@ -3809,21 +3808,27 @@ async function startAgent(key, cur, run, t, cwd, scannedDirs) {
     ...size,
   });
 }
-/** Run or reuse the pre-launch secret scan for `folders`; returns the scanned dirs or `null` if cancelled. */
+/** Two reports on different folders as one: findings win, then whatever kept a scan from being clean. */
+function mergeScans(a, b) {
+  if (!a || !b) return a || b;
+  const both = [a, b];
+  const status = both.find((r) => r.status === "findings") || both.find((r) => r.status !== "clean") || a;
+  const all = (k) => both.flatMap((r) => r[k] || []);
+  return { status: status.status, scanned: all("scanned"), findings: all("findings"), failed: all("failed") };
+}
+/** Run or reuse the pre-launch secret scan for `folders`; returns the scanned dirs or `null` if cancelled.
+ * What New conversation checked, and the user's answer to it, stand: only the folders added since (the
+ * attached documents') are checked, and asked about if something is found there. */
 async function prepareScan(key, cur, run, t, folders) {
   if (state.prefs.scanMode === "off") return [];
   const preScan = cur.draft?.preScan;
-  const preMatched = preScan && wizScanSig(preScan.paths) === wizScanSig(folders);
-  // The scan can take a while on big folders: say so rather than leave an empty terminal.
-  if (!preMatched) t.term.write(`\x1b[90m${T("term.checking")}\x1b[0m\r\n`);
-  if (preMatched) {
-    secrets.reports.set(key, preScan.report);
-    if (preScan.allowed) run.draft.allowSecrets = true;
-    renderTabs();
-    renderSecrets();
-  } else {
+  const left = folders.filter((d) => d && !preScan?.paths.includes(d));
+  if (preScan?.allowed) run.draft.allowSecrets = true;
+  if (left.length || !preScan) {
+    // The scan can take a while on big folders: say so rather than leave an empty terminal.
+    t.term.write(`\x1b[90m${T("term.checking")}\x1b[0m\r\n`);
     chatScanning(key);
-    const gate = await secretsGate(key, folders);
+    const gate = await secretsGate(key, left);
     if (!gate) {
       chatDropEarly(key);
       t.term.write(`\x1b[33m${T("sec.cancelled")}\x1b[0m\r\n`);
@@ -3832,6 +3837,11 @@ async function prepareScan(key, cur, run, t, folders) {
       return null;
     }
     if (gate === "override") run.draft.allowSecrets = true;
+  }
+  if (preScan) {
+    secrets.reports.set(key, mergeScans(preScan.report, left.length ? secrets.reports.get(key) : null));
+    renderTabs();
+    renderSecrets();
   }
   const report = secrets.reports.get(key);
   writeScanOutcome(t, report, !!run.draft.allowSecrets);
@@ -4126,6 +4136,7 @@ function adoptNewSessions() {
     state.terms.delete(p.key);
     state.terms.set(match.id, t);
     moveSecrets(p.key, match.id);
+    moveChat(p.key, match.id);
     // An analysis or scaffold is now a conversation: out of "Tasks", into its folder's group.
     if (p.task) state.tasks = state.tasks.filter((x) => x.key !== p.key);
     // Event names keep the original key: the PTY was spawned under it.
@@ -4156,6 +4167,14 @@ function moveSecrets(from, to) {
   if (secrets.running.delete(from)) secrets.running.add(to);
 }
 
+/** A conversation's chat follows its key: the usage, the model and the paste look it up by that key. */
+function moveChat(from, to) {
+  const chat = chats.get(from);
+  if (!chat) return;
+  chats.delete(from);
+  chats.set(to, chat);
+}
+
 /** Move terminal `t` (a conversation's, running under key `from`) to session `s`. */
 function moveTerm(from, t, s) {
   state.terms.delete(from);
@@ -4164,12 +4183,7 @@ function moveTerm(from, t, s) {
   // Event names keep the original key: the PTY was spawned under it.
   t.respawnKey ||= from;
   t.key = s.id;
-  // Its chat too: the paste, the model and the questions look it up by the conversation's key.
-  const chat = chats.get(from);
-  if (chat) {
-    chats.delete(from);
-    chats.set(s.id, chat);
-  }
+  moveChat(from, s.id);
   const kept = state.settings[from];
   if (kept) {
     invoke("set_conv_settings", { id: s.id, settings: kept }).catch(() => {});
@@ -4337,6 +4351,15 @@ async function loadNetBlocked() {
   net.blocked = await invoke("net_deny_list").catch(() => []);
 }
 const netBlocked = (host) => net.blocked.some((p) => netPatternMatch((host || "").toLowerCase(), p));
+/** What Chrome contacts on its own as the agent opens a page (its updates, components, clock):
+ * nothing the agent asked for, and pages work without. Refused without a question; one the user
+ * allowed in Settings is never asked about, so it still goes through. */
+const BROWSER_OWN_HOSTS = new Set([
+  "update.googleapis.com",
+  "clients2.google.com",
+  "redirector.gvt1.com",
+  "android.clients.google.com",
+]);
 /** An organisation's GitHub token is granted to one conversation at a time, never for good. */
 const netDecisions = (host) =>
   githubOrgOf(host) ? ["once", "session", "deny"] : ["once", "session", "everywhere", "deny", "block"];
@@ -4724,7 +4747,8 @@ function onNetEvent({ payload: { session, message } }) {
   // A project window only hears about its own folder; the main window about every run.
   if (!inProject(session.cwd)) return;
   // A site blocked for good while this sandbox ran: odev still asks, Odesk refuses for the user.
-  if (message.type === "ask" && !githubOrgOf(message.host) && netBlocked(message.host)) {
+  const unasked = !githubOrgOf(message.host) && (netBlocked(message.host) || BROWSER_OWN_HOSTS.has(message.host));
+  if (message.type === "ask" && unasked) {
     call("net_answer", { session: session.id, id: message.id, decision: "deny" }).catch(() => {});
     return;
   }
@@ -4743,6 +4767,7 @@ function onNetEvent({ payload: { session, message } }) {
     });
   } else if (message.type === "ports") {
     net.ports.set(session.id, { session, ports: message.ports || {} });
+    refreshServices();
   } else if (message.type === "event") {
     const s = net.sessions.get(session.id);
     if (s) {
@@ -4848,6 +4873,7 @@ function chatComposer(c) {
       c.manualStop = true;
       return c.proto.stop?.(c);
     }
+    if (c.preparing) return chatQueueAdd(c);
     chatSlashClose(c);
     const text = input.value.trim();
     if (!text && !c.images.length && !c.files.length) return;
@@ -5235,6 +5261,8 @@ function chatQueueAdd(c) {
   chatSlashClose(c);
   const text = c.input.value.trim();
   if (!text && !c.images.length && !c.files.length) return;
+  // A command needs the agent: it stays in the box until the agent is there.
+  if (c.preparing && text.startsWith("/")) return;
   // Local slash popovers (/usage, /model…) still run right away even while busy.
   if (!c.images.length && !c.files.length && text.startsWith("/")) {
     const cmd = text.slice(1).split(/\s+/)[0]?.toLowerCase() || "";
@@ -5282,7 +5310,8 @@ function chatQueueDraw(c) {
         c.queued.splice(idx, 1);
         chatQueueDraw(c);
       };
-      actions.append(now, edit, rm);
+      if (!c.preparing) actions.append(now);
+      actions.append(edit, rm);
       row.append(label, actions);
       return row;
     }),
@@ -5311,7 +5340,7 @@ function chatQueueSendNow(c, idx) {
   c.proto.stop?.(c);
 }
 function chatQueueFlush(c) {
-  if (c.busy || c.ended || !c.queued?.length) return false;
+  if (c.busy || c.ended || c.preparing || !c.queued?.length) return false;
   const next = c.queued.shift();
   chatQueueDraw(c);
   chatUser(c, next.text, next.images, next.files);
@@ -5490,7 +5519,7 @@ function chatSlashDraw(c, items) {
 }
 function chatSlashSync(c) {
   const m = /^\/([^\s]*)$/.exec(c.input.value);
-  if (!m) return void chatAtSync(c);
+  if (!m || c.preparing) return void chatAtSync(c);
   const q = m[1].toLowerCase();
   const items = chatAllCmds(c).filter(
     (x) => !q || x.name.toLowerCase().includes(q) || x.desc.toLowerCase().includes(q),
@@ -5788,6 +5817,8 @@ function chatChips(c) {
   $(".cv-chip-n", c.effort).textContent = effort.current ? effortName(effort.current) : T("chat.effort_default");
   c.effort.title = T("chat.effort_tip");
   chatAutoChip(c);
+  // The usage card shows the quota of the model in use.
+  if (state.current && chats.get(state.current.key) === c) refreshQuota();
 }
 const ACP_YOLO_MODES = new Set(["auto", "autopilot", "yolo", "allow_all"]);
 const ACP_SAFE_MODES = new Set([
@@ -6088,6 +6119,7 @@ function chatPanel(key, t, cwd) {
   main.append(log, foot);
   root.append(main, c.mods.side);
   root.addEventListener("click", () => chatSlashClose(c));
+  log.addEventListener("click", (e) => chatClickFocus(c, e));
   t.el.append(root);
   return c;
 }
@@ -6582,6 +6614,13 @@ function chatQuestionAnswer(q, st, raw) {
   if (st.other.trim()) vals.push(st.other.trim());
   return vals.join(", ");
 }
+/** The question the main button leads to: the next one with no answer, back to the first ones if
+ * they were passed over; -1 when only `active` is left, or none: the answers can then be sent. */
+function chatQuestionNext(states, active) {
+  const open = (st, i) => i !== active && !chatQuestionAnswered(st);
+  const after = states.findIndex((st, i) => i > active && open(st, i));
+  return after >= 0 ? after : states.findIndex(open);
+}
 function chatQuestionOptEl(q, opt, oi, st, onPick) {
   const sel = st.picked.has(oi);
   const btn = el("button", sel ? "cv-q-opt sel" : "cv-q-opt");
@@ -6612,13 +6651,19 @@ function chatQuestionShow(c, questions, { onSubmit, onCancel } = {}) {
     const map = {};
     const list = [];
     questions.forEach((q, i) => {
-      if (!chatQuestionAnswered(states[i])) return;
       map[q.question] = chatQuestionAnswer(q, states[i], true);
       list.push({ index: i, question: q.question, answer: chatQuestionAnswer(q, states[i], false) });
     });
-    if (!list.length) return;
     chatQuestionClear(c);
     onSubmit?.({ map, list });
+  };
+  // "Next" until every question has its answer: sending from the first one would skip the others.
+  const advance = () => {
+    if (!chatQuestionAnswered(states[active])) return;
+    const next = chatQuestionNext(states, active);
+    if (next < 0) return submit();
+    active = next;
+    draw();
   };
   const applyRec = () => {
     questions.forEach((q, i) => {
@@ -6640,11 +6685,12 @@ function chatQuestionShow(c, questions, { onSubmit, onCancel } = {}) {
     card
       .querySelectorAll(".cv-q-tab")
       .forEach((tab, i) => tab.classList.toggle("done", chatQuestionAnswered(states[i])));
-    const done = states.filter(chatQuestionAnswered).length;
     const send = card.querySelector(".cv-q-send");
-    send.disabled = done === 0;
+    send.disabled = !chatQuestionAnswered(st);
     send.textContent =
-      questions.length > 1 ? T("chat.q_send_many", { done, total: questions.length }) : T("chat.q_send_one");
+      chatQuestionNext(states, active) >= 0
+        ? `${T("chat.q_next")} →`
+        : T(questions.length > 1 ? "chat.q_send_many" : "chat.q_send_one");
   };
   const draw = () => {
     const q = questions[active];
@@ -6719,10 +6765,7 @@ function chatQuestionShow(c, questions, { onSubmit, onCancel } = {}) {
     other.onkeydown = (e) => {
       if (e.key !== "Enter") return;
       e.preventDefault();
-      if (active < questions.length - 1) {
-        active++;
-        draw();
-      } else submit();
+      advance();
     };
     body.append(prompt, opts, other);
     const foot = el("div", "cv-q-foot");
@@ -6735,14 +6778,7 @@ function chatQuestionShow(c, questions, { onSubmit, onCancel } = {}) {
         active--;
         draw();
       };
-      const next = el("button", "cv-btn", `${T("chat.q_next")} →`);
-      next.type = "button";
-      next.disabled = active === questions.length - 1;
-      next.onclick = () => {
-        active++;
-        draw();
-      };
-      nav.append(prev, next);
+      nav.append(prev);
       foot.append(nav);
     }
     const actions = el("div", "cv-q-actions");
@@ -6751,7 +6787,7 @@ function chatQuestionShow(c, questions, { onSubmit, onCancel } = {}) {
     dismiss.onclick = cancel;
     const send = el("button", "cv-btn primary cv-q-send", "");
     send.type = "button";
-    send.onclick = submit;
+    send.onclick = advance;
     actions.append(dismiss, send);
     foot.append(actions);
     card.append(body, foot);
@@ -8201,20 +8237,52 @@ function chatSetup(c, key, run) {
 /** The chat at once, its history drawn, while the folders are checked and the agent starts:
  * rather than a terminal, which looked like nothing was happening. */
 function chatEarly(key, t, cur, cwd) {
-  const old = chats.get(key);
+  const old = chats.get(key) || t.unsent;
+  t.unsent = null;
   old?.unlisten?.forEach((u) => u());
   clearInterval(old?.followTimer);
   const c = chatPanel(key, t, cwd);
   chatSetup(c, key, cur);
-  c.early = true;
+  c.early = c.preparing = true;
   chats.set(key, c);
-  c.input.disabled = c.go.disabled = true;
+  c.input.placeholder = T("chat.placeholder_early");
+  if (old) chatKeepUnsent(c, old);
+  t.term.focus = () => !c.ended && c.input.focus();
+  chatFocus(c);
   chatBoot(c, !cur.draft?.preScan && state.prefs.scanMode !== "off");
   chatBootStep(c, c.boot.steps[0]);
   c.replayed = Promise.resolve(cur.session ? c.proto.replay?.(c, cur.session.id) : null).then(
     () => c.startLine && chatAdd(c, c.col, c.startLine),
   );
   return c;
+}
+/** A click in the thread puts the cursor in the message box, unless it was on something to use there
+ * or ended a selection, which the focus would clear. */
+function chatClickFocus(c, e) {
+  if (e.defaultPrevented || !getSelection().isCollapsed) return;
+  if (e.target.closest("a, button, input, textarea, select, label, summary, [role='button'], [tabindex]")) return;
+  c.t.term.focus();
+}
+/** To the box of the chat on screen, unless the user is typing elsewhere (a search, Settings). */
+function chatFocus(c) {
+  const at = document.activeElement;
+  if (state.current?.key === c.key && (at === document.body || c.t.el.contains(at))) c.input.focus();
+}
+/** What was written and not sent in `old`, the panel `c` replaces: back in the box, to be sent or not. */
+function chatKeepUnsent(c, old) {
+  const waiting = old.queued.splice(0);
+  c.input.value = [...waiting.map((m) => m.text), old.input.value].filter((text) => text.trim()).join("\n\n");
+  c.images.push(...waiting.flatMap((m) => m.images), ...old.images);
+  c.files.push(...waiting.flatMap((m) => m.files), ...old.files);
+  chatThumbs(c);
+  chatGrow(c.input);
+}
+/** The agent takes messages: those written while it was getting ready go now. */
+function chatPrepared(c) {
+  c.preparing = false;
+  c.input.placeholder = T("chat.placeholder");
+  chatQueueDraw(c);
+  chatQueueFlush(c);
 }
 /** Getting a conversation ready takes from a few seconds to a minute: one card that names its
  * steps, ticks those done and fills a bar, rather than lines that come and go. Folders already
@@ -8300,6 +8368,8 @@ function chatDropEarly(key) {
   chatStartGone(c);
   c.root.remove();
   chats.delete(key);
+  c.t.unsent = c;
+  delete c.t.term.focus; // the terminal's own again
 }
 async function chatStart(key, t, run, cwd, scannedDirs) {
   const force = scannedDirs.length > 0;
@@ -8328,7 +8398,6 @@ async function chatStart(key, t, run, cwd, scannedDirs) {
   if (c.early) await c.replayed;
   else if (run.session) await c.proto.replay?.(c, run.session.id);
   c.early = false;
-  c.input.disabled = c.go.disabled = false;
   chatStarting(c);
   const line = await chatSpawn(c, quiet, agent, cwd, force, scannedDirs).catch((e) => {
     chatStartGone(c);
@@ -8339,7 +8408,8 @@ async function chatStart(key, t, run, cwd, scannedDirs) {
   if (c.odevPrompt) chatUser(c, c.odevPrompt);
   if (prompt) chatUser(c, prompt);
   await started;
-  setTimeout(() => c.input.focus(), 0);
+  chatPrepared(c);
+  setTimeout(() => chatFocus(c), 0);
   return line;
 }
 /** odev ai as a chat; or the folder's own Sarang command, filled as for the terminal (its
@@ -8382,6 +8452,7 @@ async function chatFollow(key, t, cur, cwd) {
   const c = chats.get(key)?.early ? chats.get(key) : chatEarly(key, t, cur, cwd);
   await c.replayed;
   chatStartGone(c);
+  c.input.disabled = c.go.disabled = true;
   c.input.placeholder = T("chat.elsewhere_ph");
   const here = el("button", "cv-btn", T("chat.continue_here"));
   here.type = "button";
@@ -8601,11 +8672,13 @@ function chatNetSettled(c, session, message) {
   step.classList.add(message.decision === "deny" ? "no" : "ok");
   chatAnswered(c, step);
 }
+/** Announce the services started since the last call: one that stopped then came back is new again. */
 function chatPorts(c, session, ports) {
-  const entries = Object.entries(ports || {});
-  const sig = JSON.stringify(ports);
-  if (!entries.length || c.portsSig === sig) return;
-  c.portsSig = sig;
+  const all = Object.entries(ports || {});
+  const before = c.portsUp || new Set();
+  c.portsUp = new Set(all.map(String));
+  const entries = all.filter((e) => !before.has(String(e)));
+  if (!entries.length) return;
   const row = el("div", "cv-services");
   row.append(el("span", "", `🔌 ${T("chat.services")}`));
   for (const [inner, outer] of entries) {
@@ -8628,8 +8701,10 @@ function netChats(session) {
 function chatOnNet(session, message) {
   for (const c of netChats(session)) {
     if (message.type === "hello") c.note.replaceWith((c.note = chatNote(c, "chat.sandbox", session.profile)));
-    else if (message.type === "event") chatNetEvent(c, message);
-    else if (message.type === "ask") chatNetAsk(c, session, message);
+    else if (message.type === "event") {
+      // Left to the network panel's history: in the thread it would look like the agent's doing.
+      if (message.kind !== "deny" || !BROWSER_OWN_HOSTS.has(message.host)) chatNetEvent(c, message);
+    } else if (message.type === "ask") chatNetAsk(c, session, message);
     else if (message.type === "settled") chatNetSettled(c, session, message);
     else if (message.type === "ports") chatPorts(c, session, message.ports);
   }
@@ -10941,6 +11016,7 @@ function setDriveBusy(busy) {
   $("#wizDriveBrowser")?.classList.toggle("is-busy", busy);
   $$("#wizDrivePanel button").forEach((b) => (b.disabled = busy));
 }
+/** Asked when Settings or the Drive panel opens, never at startup: it runs rclone. */
 async function refreshWizDriveStatus(autoBrowse = false) {
   gdrive.status = await invoke("gdrive_status").catch(() => ({ rcloneAvailable: false, remotes: [] }));
   renderWizDrivePanel();
@@ -12482,7 +12558,6 @@ function initWizDraft(cwd) {
       .then((p) => {
         state.defaultProjectsDir = p || "";
         renderProjectsDirSetting();
-        refreshWizDriveStatus();
         if (wizVisible()) renderWizard();
         renderList();
       })
@@ -12505,8 +12580,6 @@ function initWizDraft(cwd) {
     dbConfirm: "",
     version: "",
     prompt: "",
-    newOpen: false, // the "New folder…" panel, and the name typed in it
-    newName: "",
     taskUrlOpen: false,
     taskDbUrl: "",
     taskDb: { status: "idle", info: null, error: "", auth: false, seq: 0 },
@@ -13129,61 +13202,6 @@ function renderWizAgent(d) {
     }),
   );
 }
-/** "New folder…" and its panel: a name, and the folder is made in the Projects folder. */
-function newFolderButton(d) {
-  const b = el("button", "choice other", T("wiz.new_ws"));
-  b.setAttribute("aria-expanded", String(!!d.newOpen));
-  b.classList.toggle("active", !!d.newOpen);
-  b.onclick = () => {
-    d.newOpen = !d.newOpen;
-    d.driveOpen = d.taskUrlOpen = false;
-    renderWizard();
-    if (d.newOpen) $("#wizNewName").focus();
-  };
-  return b;
-}
-function renderWizNewFolder(d) {
-  $("#wizNewPanel").hidden = isTaskMode() || !d.newOpen;
-  $("#wizNewName").value = d.newName;
-  $("#wizNewCreate").disabled = !d.newName.trim();
-  $("#wizNewHint").textContent = T("wiz.new_ws_hint", { projects: projectsDirLabel() });
-}
-/** Make the folder named in the panel (one of that name is taken as it is): its path, "" when it
- * could not be, the reason then shown. */
-async function createNamedFolder(d) {
-  const cwd = await call("create_conv_folder", {
-    projectsDir: state.prefs.projectsDir || null,
-    name: d.newName.trim(),
-  }).catch(() => "");
-  // A name of dots or dashes only leaves nothing to name it by: made without a name.
-  if (cwd && isStandaloneCwd(cwd)) return (toast(T("wiz.new_ws_bad"), true), "");
-  return cwd;
-}
-async function createWizFolder() {
-  const d = wiz.draft;
-  if (!d.newName.trim()) return;
-  const cwd = await createNamedFolder(d);
-  if (!cwd || wiz.draft !== d) return;
-  Object.assign(d, { newOpen: false, newName: "" });
-  setWizCwd(d, cwd);
-  wiz.dirty = true;
-  if (wiz.panel === "folder") wiz.panel = "";
-  renderWizard();
-  renderTabs();
-  $("#wizPrompt").focus();
-}
-$("#wizNewCreate").onclick = createWizFolder;
-$("#wizNewName").oninput = (e) => {
-  wiz.draft.newName = e.target.value;
-  wiz.dirty = true;
-  $("#wizNewCreate").disabled = !e.target.value.trim();
-};
-$("#wizNewName").onkeydown = (e) => {
-  // Ctrl+Enter stays Start, which makes the folder too.
-  if (e.key !== "Enter" || e.ctrlKey || e.metaKey || e.isComposing) return;
-  e.preventDefault();
-  createWizFolder();
-};
 function renderWizCwd(d) {
   const box = $("#wizCwds");
   box.innerHTML = "";
@@ -13226,36 +13244,34 @@ function renderWizCwd(d) {
     });
     box.append(c);
   }
+  const other = el("button", "choice other", T("wiz.other_folder"));
+  other.onclick = () => $("#wizPickCwd").click();
+  actions.append(other);
   if (!task) {
-    actions.append(newFolderButton(d));
     const drive = el("button", "choice other", T("drive.btn"));
     drive.setAttribute("aria-expanded", String(!!d.driveOpen));
     drive.classList.toggle("active", !!d.driveOpen);
     drive.onclick = () => {
       d.driveOpen = !d.driveOpen;
-      d.taskUrlOpen = d.newOpen = false;
+      d.taskUrlOpen = false;
       renderWizard();
       if (d.driveOpen) refreshWizDriveStatus(true);
     };
     actions.append(drive);
   }
-  const other = el("button", "choice other", T("wiz.other_folder"));
-  other.onclick = () => $("#wizPickCwd").click();
-  actions.append(other);
   if (hasHostedInfo()) {
     const byUrl = el("button", "choice other", T("task.from_url"));
     byUrl.setAttribute("aria-expanded", String(!!d.taskUrlOpen));
     byUrl.classList.toggle("active", !!d.taskUrlOpen);
     byUrl.onclick = () => {
       d.taskUrlOpen = !d.taskUrlOpen;
-      d.driveOpen = d.newOpen = false;
+      d.driveOpen = false;
       renderWizard();
       if (d.taskUrlOpen) $("#taskDbUrl").focus();
     };
     actions.append(byUrl);
   }
   $("#wizDrivePanel").hidden = task || !d.driveOpen;
-  renderWizNewFolder(d);
 }
 function renderWizAccess(d) {
   // Same grid of pills as Working folder, with multi-select (dashed accent border when active).
@@ -13327,12 +13343,12 @@ for (const [id, key] of [
     $("#wizNext").disabled = feedMissing(wiz.draft.feed);
   };
 $$("#feedSize button").forEach((b) => (b.onclick = () => ((wiz.draft.feed.size = b.dataset.val), renderWizard())));
-/** The folder of a conversation started with none chosen: the one typed in an open panel (a Google
- * Drive link, a new folder's name) but not made yet, else its own. "" when it cannot be made. */
+/** The folder of a conversation started with none chosen: the Google Drive link typed in its open
+ * panel but not synced yet, else its own. "" when it cannot be made. */
 async function startFolder(draft) {
   const folderInput = $("#wizDriveFilter").value.trim();
   if (draft.driveOpen && isDriveUrlInput(folderInput)) return linkDriveFolder(draft, folderInput);
-  return draft.newOpen && draft.newName.trim() ? createNamedFolder(draft) : ensureConvCwd("");
+  return ensureConvCwd("");
 }
 /** Sync the Google Drive folder at `folderInput`: where it is on this computer, "" when it failed. */
 async function linkDriveFolder(draft, folderInput) {
@@ -13812,7 +13828,7 @@ const TABS = [
 ];
 /** What a settings tab loads as it opens: only the awaited ones hold the opening up. */
 const TAB_LOAD = {
-  ui: () => void (syncPrefControls(), loadAiOptions(), refreshDemoStatus()),
+  ui: () => void (syncPrefControls(), loadAiOptions(), refreshDemoStatus(), refreshWizDriveStatus()),
   term: () => (syncPrefControls(), void loadGhosttyThemes()),
   chat: () => syncPrefControls(),
   profiles: () => loadProfilesEditor(),
@@ -13836,6 +13852,8 @@ async function openTab(tab) {
   $("#overlay").hidden = false;
   const gatesChanged = [await refreshYoloOk(), await refreshBookmarkletOk()].some(Boolean);
   if (gatesChanged) syncPrefControls();
+  // Before Advanced itself is opened: the search must not find what this computer does not offer.
+  $("#advYoloCard").hidden = !state.yoloOk;
   // The editors' full screen is kept between openings (and launches); other tabs never use it.
   setMdFull((tab === "claude" || tab === "skills") && !!state.prefs.mdFull);
   $("#mdLayout").classList.toggle("no-hist", state.prefs.mdHist === false);
@@ -13850,11 +13868,110 @@ $("#openSettings").onclick = (e) => {
   e.stopPropagation();
   showMenu(appMenuEntries(), $("#openSettings"));
 };
+// The search above the sections: what the panes say is what is searched, in the language shown, so
+// a new setting is found without being listed anywhere.
+/** The text that goes with the label `lbl`: its whole row, or what follows it up to the next label. */
+function settingText(lbl) {
+  const row = lbl.closest(".field, .keys-row");
+  if (row) return row.textContent;
+  let text = lbl.textContent;
+  for (let e = lbl.nextElementSibling; e && !e.matches(".f-lbl"); e = e.nextElementSibling) text += ` ${e.textContent}`;
+  return text;
+}
+/** The heading a setting is under in its section ("Secret scanning"), or "". */
+function settingHeading(lbl) {
+  const inCard = $("h4", lbl.closest(".card, .keys-sec") || lbl);
+  if (inCard) return inCard.textContent.trim();
+  let e = lbl.closest(".card");
+  while (e && !e.matches(".set-sec-h")) e = e.previousElementSibling;
+  return e?.textContent.trim() || "";
+}
+/** The settings of a section, but those hidden inside it (not offered on this computer). */
+function settingsIn(pane) {
+  return $$(".f-lbl, .keys-row > span:first-child", pane).filter((lbl) => {
+    const hidden = lbl.closest("[hidden]");
+    return !hidden || hidden === pane || !pane.contains(hidden);
+  });
+}
+function settingsMatching(query) {
+  if (!$("#keysList").childElementCount) renderShortcuts();
+  const words = searchWords(query);
+  const found = new Map();
+  const add = (tab, section, label, text, heading = "") => {
+    const name = foldText(label);
+    const all = foldText(`${section} ${heading} ${label} ${text}`);
+    const key = `${tab}|${label}`;
+    if (!label || found.has(key) || !words.every((w) => all.includes(w))) return;
+    found.set(key, { tab, section, label, heading, named: words.every((w) => name.includes(w)) });
+  };
+  for (const b of $$("#overlay nav [data-tab]").filter((x) => !x.hidden)) {
+    const { tab } = b.dataset;
+    const pane = $(`#pane-${tab}`);
+    const section = $("[data-i18n]", b).textContent;
+    add(tab, section, section, $(".pane-head", pane)?.textContent || "");
+    for (const lbl of settingsIn(pane))
+      add(tab, section, lbl.textContent.trim(), settingText(lbl), settingHeading(lbl));
+  }
+  // Those named as searched before those only mentioning it; the order of the sections otherwise.
+  return [...found.values()].sort((a, b) => b.named - a.named);
+}
+async function showSetting({ tab, section, label }) {
+  await openTab(tab);
+  const pane = $(`#pane-${tab}`);
+  // Looked up again: opening the section may have drawn it anew.
+  const lbl = label !== section && settingsIn(pane).find((x) => x.textContent.trim() === label);
+  if (!lbl) return void (pane.scrollTop = 0);
+  const row = lbl.closest(".field, .keys-row") || lbl;
+  row.scrollIntoView({ block: "center" });
+  row.classList.remove("set-found");
+  void row.offsetWidth; // the highlight plays again on a second pick
+  row.classList.add("set-found");
+}
+function renderSettingsSearch() {
+  const query = $("#setSearch").value.trim();
+  const box = $("#setResults");
+  box.hidden = !query;
+  $("#overlay nav").hidden = !!query;
+  if (!query) return box.replaceChildren();
+  const rows = settingsMatching(query).map((hit) => {
+    const b = el("button", "set-result");
+    b.type = "button";
+    b.append(el("span", "", hit.label));
+    const where = [hit.section, hit.heading].filter(Boolean).join(" › ");
+    if (hit.label !== hit.section) b.append(el("span", "set-result-in", where));
+    b.onclick = () => showSetting(hit);
+    return b;
+  });
+  box.replaceChildren(...(rows.length ? rows : [el("p", "hint", T("set.search_none", { q: query }))]));
+}
+function clearSettingsSearch() {
+  $("#setSearch").value = "";
+  renderSettingsSearch();
+}
+$("#setSearch").oninput = renderSettingsSearch;
+$("#setSearch").onkeydown = (e) => {
+  const first = $("#setResults .set-result");
+  if (e.key === "Escape" && e.target.value) {
+    e.stopPropagation();
+    clearSettingsSearch();
+  } else if (e.key === "Enter") first?.click();
+  else if (e.key === "ArrowDown" && first) {
+    e.preventDefault();
+    first.focus();
+  }
+};
+$("#setResults").onkeydown = (e) => {
+  const to = { ArrowDown: "nextElementSibling", ArrowUp: "previousElementSibling" }[e.key];
+  if (!to) return;
+  e.preventDefault();
+  (document.activeElement[to] || (e.key === "ArrowUp" ? $("#setSearch") : null))?.focus();
+};
 /** Hide overlay `o`, unless it holds unsaved edits the user chooses to keep. */
 async function closeOverlay(o) {
   if (o.hidden) return true;
   if (!(await mayDiscard(o))) return false;
   o.hidden = true;
+  if (o.id === "overlay") clearSettingsSearch();
   return true;
 }
 $$("[data-close]").forEach((b) => (b.onclick = () => closeOverlay(b.closest(".overlay"))));
@@ -13909,14 +14026,12 @@ $("#prefProjectsPick").onclick = async () => {
   if (r?.risky) return toast(riskMessage(r), true);
   setPref("projectsDir", picked);
   renderProjectsDirSetting();
-  refreshWizDriveStatus();
   renderList();
   if (wizVisible()) renderWizard();
 };
 $("#prefProjectsReset").onclick = () => {
   setPref("projectsDir", "");
   renderProjectsDirSetting();
-  refreshWizDriveStatus();
   renderList();
   if (wizVisible()) renderWizard();
 };
@@ -15002,6 +15117,22 @@ function refocusTerm() {
     const t = state.terms.get(state.current?.key);
     if (t) focusKeepScroll(t.term);
   });
+}
+/** Back in the window: the cursor goes to the open conversation, wherever a click had left it (a row,
+ * a tab, a button), but never out of a field, a menu or a dialog, nor over a selected text. */
+function focusOnReturn() {
+  let pressed = false;
+  const press = () => (pressed = true);
+  // The click that brought the window back decides by itself.
+  window.addEventListener("pointerdown", press, { capture: true, once: true });
+  setTimeout(() => {
+    window.removeEventListener("pointerdown", press, true);
+    const a = document.activeElement;
+    if (pressed || wizVisible() || !getSelection().isCollapsed || overlayOpen()) return;
+    if (a?.closest("input, textarea, select, [contenteditable], .menu, .overlay, [tabindex='-1']")) return;
+    const t = state.terms.get(state.current.key);
+    if (t) focusKeepScroll(t.term);
+  }, 100);
 }
 /** For xterm's attachCustomKeyEventHandler: false keeps an app shortcut from reaching the shell. */
 const terminalKeyFilter = (e) => !(e.type === "keydown" && shortcutFor(e, true));
@@ -16394,6 +16525,9 @@ function servicesDrawerEl() {
   return d;
 }
 
+/** A service's name, with its database for an Odoo. */
+const serviceLabel = (svc) => (svc.database ? `${svc.name} · ${svc.database}` : svc.name);
+
 function renderServicesPill() {
   const pill = $("#sbServices");
   if (!pill) return;
@@ -16405,7 +16539,7 @@ function renderServicesPill() {
   }
   pill.textContent =
     list.length === 1
-      ? T("svc.pill_one", { name: list[0].name, port: list[0].port })
+      ? T("svc.pill_one", { name: serviceLabel(list[0]), port: list[0].port })
       : T("svc.pill_many", { n: list.length });
   pill.classList.add("ok");
   pill.setAttribute("aria-expanded", String(servicesState.open));
@@ -16443,7 +16577,7 @@ function serviceRow(svc) {
   const info = el("div", "svc-info");
   const icon = serviceIcon(svc);
   const mark = icon ? Object.assign(el("img", "svc-icon"), { src: icon, alt: "" }) : el("span", "svc-dot");
-  info.append(mark, el("span", "svc-name", svc.name), el("span", "svc-url mono", url));
+  info.append(mark, el("span", "svc-name", serviceLabel(svc)), el("span", "svc-url mono", url));
   const text = el("div", "svc-text");
   text.append(info, serviceOrigin(svc));
 
@@ -16505,41 +16639,62 @@ function liveKeyIn(cwd) {
   return "";
 }
 
-/** A port listening in one of Odesk's terminals: a conversation's, or a terminal of the bottom
- * panel (a shell, Output), which is no conversation and is named by its folder. */
+/** The conversation whose terminal or chat was started under `id`: its key may have changed since. */
+function liveKeyOf(id) {
+  for (const [key, c] of chats) if (c.id === id) return key;
+  for (const [key, t] of state.terms) if (safeKey(t.respawnKey || key) === id) return key;
+  return id;
+}
+
+/** A port listening in one of Odesk's terminals or chats: a conversation's, or a terminal of the
+ * bottom panel (a shell, Output), which is no conversation and is named by its folder. */
 function terminalService(s) {
-  const base = { port: s.port, name: s.name || "service", pid: s.pid, key: "", cwd: "" };
+  const base = { port: s.port, name: s.name || "service", database: s.database || "", pid: s.pid, key: "", cwd: "" };
   const shell = bp.terms.find((t) => t.key === s.id);
   if (shell) return { ...base, shell: shell.key, cwd: shell.cwd || "" };
-  const known =
-    sessionOf(s.id) || state.tasks.some((x) => x.key === s.id) || state.pendingNew.some((x) => x.key === s.id);
-  return known ? { ...base, key: s.id, cwd: tabCwd(s.id) } : base;
+  const key = liveKeyOf(s.id);
+  const known = sessionOf(key) || state.tasks.some((x) => x.key === key) || state.pendingNew.some((x) => x.key === key);
+  return known ? { ...base, key, cwd: tabCwd(key) } : base;
+}
+
+/** The ports odev published for one sandbox. On this computer it is odev that listens on them: what
+ * runs behind is the process listening inside the sandbox, in the same terminal or chat. */
+function publishedServices({ session, ports }, found) {
+  const cwd = session?.cwd || "";
+  const owner = session?.chat ? liveKeyOf(session.chat) : liveKeyIn(cwd);
+  return Object.entries(ports || {})
+    .map(([inner, outer]) => [Number(inner), Number(outer)])
+    .filter(([inner, port]) => port > 0 && port < 32768 && inner < 32768) // above: Linux's ephemeral IPC ports
+    .map(([inner, port]) => {
+      const relay = found.find((s) => !s.sandboxed && s.port === port);
+      const from = relay ? terminalService(relay) : { port, key: owner, cwd };
+      const id = relay?.id ?? session?.chat;
+      const program = found.find((s) => s.sandboxed && s.port === inner && s.id === id);
+      return { ...from, name: program?.name || "service", database: program?.database || "" };
+    });
+}
+
+/** A chat whose sandbox publishes no port (macOS, or the network filter off) hears of its services here. */
+function announceServices(found) {
+  const published = new Set([...net.sessions.values()].map(({ session }) => session.chat));
+  for (const c of chats.values()) {
+    if (!c.t.alive || (published.has(c.id) && !IS_MAC)) continue;
+    const mine = found.filter((s) => s.id === c.id && !s.sandboxed);
+    chatPorts(c, { cwd: c.cwd }, Object.fromEntries(mine.map((s) => [s.port, s.port])));
+  }
 }
 
 /** Services of every open conversation, not only the one shown: a server started in one stays reachable. */
 async function refreshServices() {
   const seq = ++servicesState.seq;
-  const byPort = new Map();
-  // 1. Ports published by odev's sandbox, for any conversation (skip Linux ephemeral IPC ports >= 32768).
-  for (const [, entry] of net.ports) {
-    const cwd = entry.session?.cwd || "";
-    for (const [inner, outer] of Object.entries(entry.ports || {})) {
-      const port = Number(outer);
-      if (port > 0 && port < 32768 && Number(inner) < 32768 && !byPort.has(port))
-        byPort.set(port, { port, name: "service", key: liveKeyIn(cwd), cwd });
-    }
-  }
-  // 2. Ports listening inside the terminals' processes: they also give the service's name.
+  let found = [];
   if ([...state.terms.values()].some((t) => t.alive)) {
-    try {
-      const found = await invoke("pty_listening_ports");
-      if (seq !== servicesState.seq) return;
-      for (const s of Array.isArray(found) ? found : []) byPort.set(s.port, terminalService(s));
-    } catch {
-      /* ignore */
-    }
+    const answer = await invoke("pty_listening_ports").catch(() => null);
+    if (seq !== servicesState.seq) return;
+    if (Array.isArray(answer)) announceServices((found = answer));
   }
-  if (seq !== servicesState.seq) return;
+  const byPort = new Map(found.filter((s) => !s.sandboxed).map((s) => [s.port, terminalService(s)]));
+  for (const entry of net.ports.values()) for (const svc of publishedServices(entry, found)) byPort.set(svc.port, svc);
   // The conversation shown first, then by port.
   const cur = state.current?.key || "";
   const rank = (svc) => (svc.key && svc.key === cur ? 0 : 1);
@@ -18272,10 +18427,23 @@ window.addEventListener("unhandledrejection", (e) =>
   window.addEventListener("storage", (e) => e.key === PREFS_KEY && followPrefs());
   window.addEventListener("focus", followPrefs);
   document.addEventListener("visibilitychange", () => !document.hidden && followPrefs());
-  state.settings = await call("get_conv_settings").catch(() => ({}));
-  await loadProjectConfig();
-  await spacesFromGroups();
-  await loadProfiles();
+  await Promise.all([
+    call("get_conv_settings")
+      .catch(() => ({}))
+      .then((s) => (state.settings = s)),
+    loadProjectConfig().then(spacesFromGroups).then(loadProfiles),
+  ]);
+  const showHome = () => {
+    initWizDraft();
+    renderWizard();
+    renderWizFiles();
+    renderTabs();
+  };
+  // New conversation can be filled in while the list is still being read.
+  if (!reopening) {
+    showHome();
+    document.body.classList.remove("starting");
+  }
   call("audit_folders")
     .then((r) => updateFoldersBadge(r?.warningCount || 0))
     .catch(() => {});
@@ -18298,14 +18466,10 @@ window.addEventListener("unhandledrejection", (e) =>
       checkTaskCopy();
     })
     .catch(() => {});
-  await loadPage(true);
-  if (!state.current) {
-    initWizDraft();
-    renderWizard();
-    renderWizFiles();
-    renderTabs();
-  }
-  if (!reopening) document.body.classList.remove("starting");
+  // A failed read is retried by the refresh below: it must not stop the start here.
+  await loadPage(true).catch(() => {});
+  if (reopening && !state.current) showHome();
+  else if (wizVisible()) renderWizard();
   setInterval(refresh, 15000);
   // A conversation appeared in an agent's store (a new one, Claude's /clear or /new): read the
   // list at once rather than at the next refresh. At most one read per half second, as
@@ -18327,6 +18491,7 @@ window.addEventListener("unhandledrejection", (e) =>
   // odesk://task, opened by the browser button: the task is on the clipboard (bookmarklet.rs).
   listen("task-link", () => checkTaskCopy());
   window.addEventListener("focus", () => {
+    focusOnReturn();
     checkTaskCopy();
     const t = state.terms.get(state.current?.key);
     if (t && (t.waiting || t.notified)) {

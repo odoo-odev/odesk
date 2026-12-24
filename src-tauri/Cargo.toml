@@ -1,6 +1,6 @@
 [package]
 name = "odesk"
-version = "0.51.0"
+version = "0.53.4"
 edition = "2021"
 
 [lib]

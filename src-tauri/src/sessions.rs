@@ -437,6 +437,38 @@ pub async fn list_sessions(
         })
 }
 
+/// The conversations `ids`, to reopen them at startup: only their own files are read, where a
+/// full list would read every conversation. Unknown and deleted ones are left out.
+#[tauri::command]
+pub async fn sessions_by_id(ids: Vec<String>) -> Vec<Session> {
+    tauri::async_runtime::spawn_blocking(move || sessions_by_id_sync(&ids))
+        .await
+        .unwrap_or_default()
+}
+
+fn sessions_by_id_sync(ids: &[String]) -> Vec<Session> {
+    let deleted = load_deleted(&deleted_file());
+    let wanted: Vec<&String> = ids.iter().filter(|id| !deleted.contains(*id)).collect();
+    let files: Vec<SessionFile> = wanted
+        .iter()
+        .filter_map(|id| session_path(id).ok().and_then(session_file))
+        .collect();
+    let mut found: Vec<Session> = {
+        let mut guard = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        let cache = guard.get_or_insert_with(HashMap::new);
+        files.iter().map(|f| summarize(f, cache)).collect()
+    };
+    if found.len() < wanted.len() {
+        let others = agents::sessions().into_iter();
+        found.extend(others.filter(|s| wanted.contains(&&s.id)));
+    }
+    let profiles = crate::profiles::load_profiles();
+    found
+        .into_iter()
+        .map(|s| attach_profile(s, &profiles))
+        .collect()
+}
+
 /// Where a conversation is now: the folder of its last record (after a `cd`, or in one of
 /// Claude Code's worktrees), read from its file rather than from a page of the list that may
 /// be older. Git acts there: the panel and the Push button must not follow a stale folder.

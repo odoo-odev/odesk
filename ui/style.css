@@ -1390,7 +1390,7 @@ body.starting #profileSwitch {
 .settings.full .settings-body {
   grid-template-columns: minmax(0, 1fr);
 }
-.settings.full nav {
+.settings.full .set-side {
   display: none;
 }
 .settings-body {
@@ -1399,14 +1399,62 @@ body.starting #profileSwitch {
   display: grid;
   grid-template-columns: 210px minmax(0, 1fr);
 }
-.settings nav {
+.set-side {
   border-right: 1px solid var(--line);
+  background: var(--side);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+#setSearch {
+  width: auto;
+  margin: 10px 10px 0;
+}
+.settings nav,
+.set-results {
+  flex: 1;
+  min-height: 0;
   padding: 10px;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  background: var(--side);
   overflow: auto;
+}
+.settings nav[hidden],
+.set-results[hidden] {
+  display: none;
+}
+.set-result {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  text-align: left;
+  border: 0;
+  background: none;
+  padding: 7px 10px;
+  border-radius: 6px;
+  font: inherit;
+  color: var(--fg);
+  cursor: pointer;
+}
+.set-result:hover,
+.set-result:focus-visible {
+  background: var(--surface-2);
+}
+.set-result-in {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+/* The setting picked in the search, once shown. */
+.set-found {
+  animation: set-found 2.4s ease-out;
+}
+@keyframes set-found {
+  0%,
+  50% {
+    background: var(--accent-soft);
+  }
 }
 .nav-grp {
   font-size: 0.66rem;

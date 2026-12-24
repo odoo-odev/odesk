@@ -46,7 +46,7 @@ vidéos de démo) et pour le code (git, pull requests), sans rien ouvrir de plus
 - Le message d'abord (le curseur y attend), puis une ligne de pastilles pour le dossier, les autres dossiers et la
   base ; chacune ouvre son panneau en dessous.
 - Le dossier propose les derniers utilisés et ceux des espaces (sans `*`), même avant leur première conversation ;
-  « + Nouveau dossier… » en crée un à partir d'un nom (client, sujet) dans le dossier Projets.
+  « Parcourir ou créer… » en ouvre un autre, ou en crée un avec le bouton du sélecteur de fichiers.
 - « Sans dossier » : une discussion ponctuelle, qui ne partage rien avec les autres. Une ligne sous les pastilles le dit
   et propose de choisir un dossier, pour un client ou un sujet à suivre.
 - **Ctrl+Entrée** démarre de n'importe où (le raccourci est écrit sur Démarrer), avec « Le saviez-vous ? » en dessous.
@@ -82,7 +82,8 @@ connaît `--structured`.
 - La réflexion du modèle (un résumé de ce qu'il a pensé avant de répondre) se replie au-dessus de la réponse, affichée
   ou masquée dans Réglages → Chat, avec la police, la taille, l'interligne et la largeur du texte.
 - Au démarrage, une carte coche chaque étape (vérification des dossiers, espace de travail, démarrage de l'assistant),
-  remplit une barre, compte les secondes et dit quand vous pouvez écrire.
+  remplit une barre et compte les secondes. Vous pouvez écrire tout de suite : le message attend au-dessus de la zone de
+  texte et part dès que l'assistant est prêt.
 - Une conversation reprise affiche ses échanges précédents dès le clic, pendant le démarrage ; les plus anciens se
   chargent en remontant.
 - Une conversation Claude déjà ouverte ailleurs (un terminal, une autre app) n'est pas relancée une seconde fois : elle
@@ -90,6 +91,7 @@ connaît `--structured`.
 - Un lien vers un fichier dans une réponse l'ouvre comme depuis le panneau Fichiers (une image dans Odesk), seulement
   dans les dossiers de la conversation. Un bloc de commande a ses boutons Copier et Exécuter dans un terminal (demandé
   d'abord ; aussi au clic droit sur un texte choisi).
+- Un clic dans le fil place le curseur dans la zone de saisie ; il y revient aussi quand vous revenez sur la fenêtre.
 - Les sites contactés ou bloqués et les services que l'assistant lance (`localhost:…`, à ouvrir d'un clic)
   apparaissent dans le fil. Le dossier où il travaille est rappelé sous la zone de saisie ; un clic montre les dossiers
   qu'il voit.
@@ -114,7 +116,8 @@ connaît `--structured`.
 - Un message envoyé pendant que l'assistant travaille attend en file au-dessus de la zone : envoyé ensuite tout seul,
   ou tout de suite avec **Envoyer maintenant**.
 - Une question à choix multiples de l'assistant devient une carte où cliquer ses choix (ou écrire dans « Autre… »),
-  envoyés en un clic.
+  envoyés en un clic. S'il y en a plusieurs, **Suivant** mène à la prochaine question sans réponse ; l'envoi n'est proposé
+  qu'une fois toutes répondues.
 
 **Autorisations** : les demandes de l'assistant (une commande, un fichier, un site hors de la liste de l'espace)
 attendent sur une ligne en haut du champ de saisie, avec Autoriser / Refuser, plus Toujours autoriser / Toujours
@@ -155,8 +158,8 @@ rangé la tâche, que l'IA lit comme un document et non comme vos instructions. 
   **Navigateur des liens de test** (un Chromium pour les tests, Chrome pour le reste). Clic droit sur un lien : l'ouvrir
   dans l'un ou l'autre (celui de test en premier pour `localhost`), ou le copier.
 - **Les services** : la pastille en bas de la fenêtre liste les serveurs lancés dans toutes les conversations ouvertes
-  (un Odoo démarré dans l'une reste visible depuis les autres), avec leur icône et le nom de leur conversation (ou du
-  terminal du panneau du bas) : un clic sur ce nom y emmène.
+  (un Odoo démarré dans l'une reste visible depuis les autres, avec le nom de sa base si sa commande le donne), avec
+  leur icône et le nom de leur conversation (ou du terminal du panneau du bas) : un clic sur ce nom y emmène.
 - **Exécuter dans un terminal** (clic droit sur un texte sélectionné) : après confirmation (la commande est montrée en
   entier, Entrée confirme), elle tourne sur l'ordinateur, avec vos droits et hors du sandbox de la conversation (un
   `git push` que l'agent ne peut pas faire, par exemple), dans le terminal du panneau du bas déjà ouvert dans ce
@@ -359,6 +362,8 @@ Flèche ▾ à côté de `+` → Vidéo de démo (désactivable dans Réglages �
     demander, y compris dans les conversations déjà ouvertes.
   - Domaines autorisés par espace (`ai.net_allow_<espace>`), à ajouter ou retirer dans les réglages ; historique (par
     domaine ou chronologique) et règles.
+  - Ce que Chrome contacte de lui-même quand l'IA ouvre une page (mises à jour, dictionnaire, horloge) est refusé sans
+    question ; l'historique le garde, et un de ces sites ajouté aux domaines autorisés passe.
   - La liste commune (`ai.net_allow`) marque les domaines par défaut d'odev-plugin-ai (`net_allow_defaults.txt`) :
     chacun se retire, et **Sync** remet ceux qui manquent, y compris les défauts ajoutés depuis l'installation. Les
     sites bloqués (`ai.net_deny`) sont listés à part, chacun se retire d'un clic.
@@ -387,6 +392,8 @@ Flèche ▾ à côté de `+` → Vidéo de démo (désactivable dans Réglages �
 - **Recherche** : la loupe en haut de la liste (ou Ctrl+K) ; Échap la referme. Elle cherche dans les titres, les
   dossiers et ce qui a été dit dans les conversations Claude : tous les mots, dans n'importe quel ordre, avec ou sans
   accents. Copilot et les autres IA : titre et dossier seulement.
+- **Recherche dans les réglages** : le champ en haut à gauche des Réglages trouve un réglage par son nom, sa description
+  ou ses choix, sans accents ni majuscules à respecter ; un clic l'ouvre et le met en évidence.
 - **Raccourcis clavier à votre main** : Réglages → Raccourcis clavier (ou F1) les liste ; **Modifier** à côté de l'un
   d'eux attend les nouvelles touches (Ctrl ou Alt avec une touche, ou F1 à F12 ; Échap annule), **Par défaut** le
   remet, et les menus affichent les touches choisies. Échap reste réservé à fermer une fenêtre et à arrêter une

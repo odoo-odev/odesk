@@ -1,5 +1,109 @@
 [
   {
+    "version": "0.53.4",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "When the assistant asks several questions, the button says “Next” until all are answered, then “Send”: none is skipped by mistake",
+        "fr": "Quand l'assistant pose plusieurs questions, le bouton indique « Suivant » jusqu'à la dernière réponse, puis « Envoyer » : aucune n'est sautée par erreur"
+      }
+    ]
+  },
+  {
+    "version": "0.53.3",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "A click in a chat puts the cursor in the message box, ready to type",
+        "fr": "Un clic dans un chat place le curseur dans la zone de message, prêt à écrire"
+      },
+      {
+        "en": "Coming back to the Odesk window puts the cursor back in the open conversation",
+        "fr": "Revenir sur la fenêtre d'Odesk remet le curseur dans la conversation ouverte"
+      }
+    ]
+  },
+  {
+    "version": "0.53.2",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "The running services at the bottom of the window now name the Odoo started in a chat, with its database when it is known",
+        "fr": "Les services actifs, en bas de la fenêtre, nomment maintenant l'Odoo lancé dans un chat, avec sa base quand elle est connue"
+      },
+      {
+        "en": "Services started in a chat are also listed on macOS and when the network filter is off",
+        "fr": "Les services lancés dans un chat sont aussi listés sur macOS et quand le filtre réseau est désactivé"
+      },
+      {
+        "en": "A chat says again that a service started when it is restarted",
+        "fr": "Un chat annonce de nouveau un service quand il est relancé"
+      }
+    ]
+  },
+  {
+    "version": "0.53.1",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "Antigravity: the usage under the list is the one of the model you use (Gemini or Claude), and follows it when you change model",
+        "fr": "Antigravity : l'utilisation affichée sous la liste est celle du modèle utilisé (Gemini ou Claude), et le suit quand vous en changez"
+      },
+      {
+        "en": "In a new chat, a click on the usage opens its details above the message box, as /usage does",
+        "fr": "Dans un nouveau chat, un clic sur l'utilisation ouvre le détail au-dessus de la zone de message, comme /usage"
+      }
+    ]
+  },
+  {
+    "version": "0.53.0",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "Settings: a search field finds a setting by its name, its description or its choices, and takes you to it",
+        "fr": "Réglages : un champ de recherche trouve un réglage par son nom, sa description ou ses choix, et vous y emmène"
+      },
+      {
+        "en": "New conversation: one button, “Browse or create…”, picks a folder on the computer or makes a new one",
+        "fr": "Nouvelle conversation : un seul bouton, « Parcourir ou créer… », choisit un dossier de l'ordinateur ou en crée un"
+      },
+      {
+        "en": "Odesk starts faster: New conversation can be filled in right away, and an old conversation reopens without reading all the others",
+        "fr": "Odesk démarre plus vite : Nouvelle conversation se remplit tout de suite, et une ancienne conversation se rouvre sans relire toutes les autres"
+      },
+      {
+        "en": "Chat: write your message while the conversation gets ready, it goes as soon as the assistant is there",
+        "fr": "Chat : écrivez votre message pendant que la conversation se prépare, il part dès que l'assistant est là"
+      },
+      {
+        "en": "Fewer questions about sites: what the browser contacts for itself (updates, dictionary, clock) is refused without asking you",
+        "fr": "Moins de questions sur les sites : ce que le navigateur contacte pour lui-même (mises à jour, dictionnaire, horloge) est refusé sans vous déranger"
+      },
+      {
+        "en": "A conversation started with attached files no longer checks every folder twice, nor asks twice about the same passwords and keys",
+        "fr": "Une conversation démarrée avec des fichiers joints ne vérifie plus tous les dossiers deux fois, et ne redemande plus pour les mêmes mots de passe et clés"
+      },
+      {
+        "en": "Back on a chat tab, what you type goes to its message box again",
+        "fr": "De retour sur l'onglet d'un chat, ce que vous tapez va bien dans sa zone de message"
+      }
+    ]
+  },
+  {
+    "version": "0.52.0",
+    "date": "2026-12-23",
+    "items": [
+      {
+        "en": "New conversation: without a folder, it now says “No folder” and explains that the conversation shares nothing with the others",
+        "fr": "Nouvelle conversation : sans dossier choisi, « Sans dossier » s'affiche et explique que la conversation ne partage rien avec les autres"
+      },
+      {
+        "en": "The setup assistant no longer risks erasing odev's settings while it checks the computer",
+        "fr": "L'assistant d'installation ne risque plus d'effacer les réglages d'odev pendant qu'il vérifie l'ordinateur"
+      }
+    ]
+  },
+  {
     "version": "0.51.0",
     "date": "2026-12-23",
     "items": [
