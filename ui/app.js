@@ -14612,7 +14612,9 @@ new MutationObserver((changes) => {
       overlayFocus.set(o, document.activeElement);
       requestAnimationFrame(() => {
         const shown = [...o.querySelectorAll(FOCUSABLE)].filter((e) => e.offsetParent);
-        (shown.find((e) => e.autofocus) || shown[0])?.focus();
+        // Settings open on their section, not in the search: typing there is a choice.
+        const section = o.id === "overlay" && $("nav [aria-selected='true']", o);
+        (shown.find((e) => e.autofocus) || section || shown[0])?.focus();
       });
     } else if (o.hidden && overlayFocus.has(o)) {
       const back = overlayFocus.get(o);
