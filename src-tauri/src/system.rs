@@ -337,7 +337,10 @@ pub fn reveal_path(path: String) -> Result<(), String> {
             .map_err(|e| format!("{prog}: {e}"))
     };
     if cfg!(target_os = "macos") {
-        let flag = std::ffi::OsStr::new(if target.is_dir() { "" } else { "-R" });
+        // A folder is opened, unless Finder would start it: an .app (or any other bundle,
+        // all named with an extension) is a folder, and one the AI wrote would run.
+        let opened = target.is_dir() && target.extension().is_none();
+        let flag = std::ffi::OsStr::new(if opened { "" } else { "-R" });
         let args: Vec<&std::ffi::OsStr> = [flag, target.as_os_str()]
             .into_iter()
             .filter(|a| !a.is_empty())
