@@ -10122,7 +10122,7 @@ async function pushFolders(paths) {
   updateGitButton();
 }
 $("#quickPush").onclick = quickPush;
-/** AI-written commit message (odoo_commit_message_guidelines skill, odev ai --headless). */
+/** AI-written commit message, by an AI without any tool (odev.rs). */
 $("#gitGen").onclick = async () => {
   const btn = $("#gitGen");
   btn.disabled = true;

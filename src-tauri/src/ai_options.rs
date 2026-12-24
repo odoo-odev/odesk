@@ -56,6 +56,11 @@ pub fn ai_options() -> AiOptions {
     }
 }
 
+/// Whether the installed plugin takes a Claude settings file.
+pub(crate) fn takes_settings() -> bool {
+    ai_options().settings
+}
+
 /// A server Claude can use instead of Anthropic's: a settings file, without its secrets.
 #[derive(Serialize, Default, Debug, PartialEq)]
 pub struct AiServer {
@@ -222,6 +227,35 @@ fn default_file() -> Option<PathBuf> {
     (!path.is_empty()).then(|| expand(path))
 }
 
+/// Where Odesk writes [`without_tools`].
+const NO_TOOLS_FILE: &str = "claude-no-tools.json";
+
+/// `settings` with no tool left to Claude, whatever else says it may use one, and no command run
+/// by a hook of the folder it starts in: it can only answer.
+fn without_tools(mut settings: Value) -> Value {
+    settings["permissions"] = json!({"deny": ["*"]});
+    settings["disableAllHooks"] = Value::Bool(true);
+    settings
+}
+
+/// The Claude settings file of a question that needs no tool: the user's default server's (its
+/// address and token are in it), without any tool.
+pub(crate) fn no_tools_file() -> Result<PathBuf, String> {
+    let settings = match default_file() {
+        Some(path) => checked(&path).map_err(|_| {
+            format!(
+                "The file of Claude's server cannot be read: {}. Choose another server in Settings.",
+                path.display()
+            )
+        })?,
+        None => json!({}),
+    };
+    let text = serde_json::to_string_pretty(&without_tools(settings)).map_err(|e| e.to_string())?;
+    let file = crate::config::desk_dir().join(NO_TOOLS_FILE);
+    write_private(&file, &text)?;
+    Ok(file)
+}
+
 /// The servers Claude can use besides Anthropic's.
 #[tauri::command]
 pub fn ai_servers() -> Vec<AiServer> {
@@ -338,6 +372,19 @@ mod tests {
             options_in("--structured-ish", "structured_protocol"),
             AiOptions::default()
         );
+    }
+
+    #[test]
+    fn no_tool_is_left_whatever_the_server_file_allows() {
+        let server = json!({
+            "env": {"ANTHROPIC_BASE_URL": "https://llm.odoo.com"},
+            "permissions": {"allow": ["Bash"], "defaultMode": "bypassPermissions"},
+            "hooks": {"SessionStart": []},
+        });
+        let settings = without_tools(server);
+        assert_eq!(settings["permissions"], json!({"deny": ["*"]}));
+        assert_eq!(settings["disableAllHooks"], true);
+        assert_eq!(server_of(&settings).as_deref(), Some("llm.odoo.com"));
     }
 
     #[test]

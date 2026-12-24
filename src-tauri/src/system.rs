@@ -144,6 +144,16 @@ fn odev_turn(cmd: &str) -> Option<MutexGuard<'static, ()>> {
 
 /// [`run_with`] in the folder `cwd`.
 pub(crate) fn run_in(cmd: &str, timeout: Duration, cwd: Option<&Path>) -> Out {
+    run_fed(cmd, timeout, cwd, None)
+}
+
+/// [`run_in`], with `input` on the command's stdin.
+pub(crate) fn run_fed(
+    cmd: &str,
+    timeout: Duration,
+    cwd: Option<&Path>,
+    input: Option<String>,
+) -> Out {
     // Before the deadline is set: waiting for one's turn does not count as running.
     let _turn = odev_turn(cmd);
     let shell = login_shell();
@@ -151,7 +161,10 @@ pub(crate) fn run_in(cmd: &str, timeout: Duration, cwd: Option<&Path>) -> Out {
     let mut command = Command::new(shell);
     command
         .args(["-lc", &script])
-        .stdin(Stdio::null())
+        .stdin(match input {
+            Some(_) => Stdio::piped(),
+            None => Stdio::null(),
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .env("NO_COLOR", "1")
@@ -169,6 +182,12 @@ pub(crate) fn run_in(cmd: &str, timeout: Duration, cwd: Option<&Path>) -> Out {
             }
         }
     };
+    if let (Some(text), Some(mut stdin)) = (input, child.stdin.take()) {
+        thread::spawn(move || {
+            use std::io::Write;
+            let _ = stdin.write_all(text.as_bytes());
+        });
+    }
     let out = child.stdout.take().map(drain);
     let err = child.stderr.take().map(drain);
 
