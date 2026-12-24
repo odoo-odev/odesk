@@ -7,6 +7,7 @@
 //! its upstream template tag (cached for one hour).
 
 use super::exec::{confined, git, Opts, WRITE_TIMEOUT};
+use super::remote::host_of;
 use super::{checked_dir, nested, repo_root, root_of, GitRun};
 use crate::system::strip_ansi;
 use serde::Serialize;
@@ -160,11 +161,19 @@ fn parse_copier_answers(text: &str) -> (Option<String>, Option<String>) {
 }
 
 /// A template URL git may contact: the answers file is in the work tree, which the agent
-/// can write, so nothing else (a local path, an `ext::` command) is ever passed to git.
-fn is_remote_url(src: &str) -> bool {
-    ["https://", "ssh://", "git@"]
+/// can write, so nothing else (a local path, an `ext::` command) is ever passed to git, nor a
+/// server the repository itself (`origin`) is not on: it would learn who asks, from where.
+fn may_contact(src: &str, origin: Option<&str>) -> bool {
+    let remote = ["https://", "ssh://", "git@"]
         .iter()
-        .any(|p| src.starts_with(p))
+        .any(|p| src.starts_with(p));
+    let host = host_of(src);
+    remote && host.is_some() && host == origin.and_then(host_of)
+}
+
+fn origin_url(root: &Path) -> Option<String> {
+    let out = git(root, &["remote", "get-url", "origin"], &Opts::read());
+    out.ok().then(|| out.stdout_text().trim().to_string())
 }
 
 fn parse_version_key(tag: &str) -> Option<Vec<u64>> {
@@ -249,7 +258,9 @@ fn inspect_repo(
         .unwrap_or((None, None));
 
     let copier_latest = match (check_remote, copier_src.as_deref()) {
-        (true, Some(src)) if is_remote_url(src) => latest_copier_tag(root, src),
+        (true, Some(src)) if may_contact(src, origin_url(root).as_deref()) => {
+            latest_copier_tag(root, src)
+        }
         _ => None,
     };
     let copier_outdated = match (copier_commit.as_deref(), copier_latest.as_deref()) {
@@ -353,6 +364,21 @@ odoo_version: '19.0'
                 Some("git@github.com:odoo-ps/psbe-ps-tech-tools.git".to_string()),
             )
         );
+    }
+
+    #[test]
+    fn a_template_is_asked_about_only_on_the_repositorys_server() {
+        let origin = Some("git@github.com:odoo-ps/psbe-x.git");
+        assert!(may_contact("https://github.com/odoo-ps/tools.git", origin));
+        assert!(may_contact("git@github.com:odoo-ps/tools.git", origin));
+        assert!(!may_contact("https://evil.example/tools.git", origin));
+        assert!(!may_contact(
+            "https://github.com@evil.example/t.git",
+            origin
+        ));
+        assert!(!may_contact("https://github.com/odoo-ps/tools.git", None));
+        assert!(!may_contact("/home/me/tools", Some("/home/me/repo")));
+        assert!(!may_contact("ext::sh -c id", origin));
     }
 
     #[test]
