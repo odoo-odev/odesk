@@ -56,8 +56,8 @@ videos) and for code (git, pull requests), without opening anything more to the 
   “Browse or create…” opens another one, or creates one with the file picker's button.
 - “No folder”: a one-off discussion that shares nothing with the others. A line under the chips says so and offers to
   pick a folder, for a client or a topic to follow up.
-- **Model, thinking and mode**: three more chips set what the conversation starts with (Fable, Thorough and Auto, for
-  example), from its first message on. Your last choice is kept for the next ones, per AI, those started without this
+- **Model, thinking and mode**: one more chip sets what the conversation starts with (Fable, Thorough and Auto, for
+  example), from its first message on: it names your choices and opens the three lists. Your last choice is kept for the next ones, per AI, those started without this
   screen included. Thinking and mode need the chat view; in a terminal, only Claude's model is offered. Another AI
   offers its own models once it has been opened as a chat.
 - **Ctrl+Enter** starts from anywhere (the shortcut is written on Start), with “Did you know?” below.

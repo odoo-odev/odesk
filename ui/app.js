@@ -13662,26 +13662,34 @@ function startPicks(d, offer = startOffer(d)) {
     mode: keep(offer.modes, d.mode),
   };
 }
-/** A chip that opens a menu of choices: [value, label, hint] each. */
-function wizMenuChip(d, kind, ic, tip, unset, choices, current) {
-  const b = el("button", `chip-btn chip-${kind}${current ? "" : " quiet"}`);
+/** One chip for the model, the thinking and the mode: it names what was chosen and opens a menu
+ * with one entry each, so that the settings of a conversation stay on one line. `kinds` are
+ * { kind, ic, name, tip, unset, choices: [value, label, hint], current }, those offered only. */
+function wizStartChip(d, kinds) {
+  const named = (k) => (k.current && k.choices.find(([value]) => value === k.current)?.[1]) || "";
+  const b = el("button", `chip-btn chip-start${kinds.some(named) ? "" : " quiet"}`);
   b.type = "button";
-  b.title = tip;
+  b.title = kinds.length > 1 ? T("wiz.chip_start_tip") : kinds[0].tip;
   b.setAttribute("aria-haspopup", "menu");
-  const label = (current && choices.find(([value]) => value === current)?.[1]) || unset;
-  b.append(icon(ic), el("span", "chip-l", label), icon("chevron", "chip-caret"));
-  const pick = (value) => {
+  const label = kinds.map((k, i) => named(k) || (i ? "" : k.unset)).filter(Boolean);
+  b.append(icon(kinds[0].ic), el("span", "chip-l", label.join(" · ")), icon("chevron", "chip-caret"));
+  const pick = (kind, value) => {
     d[kind] = value;
     wiz.dirty = true;
     renderWizard();
-    $(`#wizChips .chip-${kind}`)?.focus();
+    $("#wizChips .chip-start")?.focus();
   };
+  const entries = (k) =>
+    k.choices.map(([value, name, hint]) => [
+      name,
+      hint || "",
+      () => pick(k.kind, value),
+      value === k.current ? "tick" : "",
+    ]);
   b.onclick = (e) => {
     e.stopPropagation();
-    showMenu(
-      choices.map(([value, name, hint]) => [name, hint || "", () => pick(value), value === current ? "tick" : ""]),
-      b,
-    );
+    const menu = kinds.map((k) => [k.name, named(k) || T("wiz.start_default"), entries(k), k.ic]);
+    showMenu(kinds.length > 1 ? menu : entries(kinds[0]), b);
   };
   return b;
 }
@@ -13690,22 +13698,22 @@ function wizStartChips(d) {
   if (d.startFor !== agent) Object.assign(d, { startFor: agent }, lastStartWith(agent));
   const offer = startOffer(d);
   const now = startPicks(d, offer);
-  const chips = [];
-  const add = (kind, ic, tip, unset, choices) =>
-    chips.push(wizMenuChip(d, kind, ic, T(tip), T(unset), choices, now[kind]));
+  const kinds = [];
+  const add = (kind, ic, name, tip, unset, choices) =>
+    kinds.push({ kind, ic, name: T(name), tip: T(tip), unset: T(unset), choices, current: now[kind] });
   if (offer.models.length) {
     const models = offer.models.map((m) => [m.value, m.label, m.hint]);
-    add("model", "sparkles", "wiz.chip_model_tip", "chat.model_default", models);
+    add("model", "sparkles", "wiz.start_model", "wiz.chip_model_tip", "chat.model_default", models);
   }
   if (offer.efforts.length) {
-    const levels = offer.efforts.map((v) => [v, effortName(v)]);
-    add("effort", "clock", "chat.effort_tip", "chat.effort_default", [["", T("chat.effort_default")], ...levels]);
+    const levels = [["", T("wiz.start_default")], ...offer.efforts.map((v) => [v, effortName(v)])];
+    add("effort", "clock", "wiz.start_effort", "chat.effort_tip", "chat.effort_default", levels);
   }
   if (offer.modes.length > 1) {
     const modes = offer.modes.map((m) => [m.value, m.label, m.hint]);
-    add("mode", "zap", "chat.mode_tip", "wiz.chip_mode_default", modes);
+    add("mode", "zap", "wiz.start_mode", "chat.mode_tip", "wiz.chip_mode_default", modes);
   }
-  return chips;
+  return kinds.length ? [wizStartChip(d, kinds)] : [];
 }
 const syncWizTop = () => ($(".wiz-top").hidden = $(".wiz-mode").hidden && $("#wizAgentRow").hidden);
 /** The AI to start, offered when Settings → Interface → "Conversations from" lists several. */

@@ -219,6 +219,30 @@ describe("chat", () => {
   });
 });
 
+describe("new conversation", () => {
+  test("model, thinking and mode share one chip: the settings stay on one line", async () => {
+    const seen = await odesk.run(async () => {
+      state.prefs.chatView = true;
+      openWizard("/h/x");
+      renderWizard();
+      const chip = () => $("#wizChips .chip-start");
+      const tops = new Set($$("#wizChips .chip-btn").map((b) => b.offsetTop));
+      chip().click();
+      const menu = $$("#convMenu button").map((b) => $(".ml", b).textContent);
+      $$("#convMenu button")[1].click();
+      $$("#subMenu button")
+        .find((b) => $(".ml", b).textContent === T("chat.effort_high"))
+        .click();
+      const high = T("chat.effort_high");
+      return { chips: $$("#wizChips .chip-btn").length, lines: tops.size, menu, label: chip().textContent, high };
+    });
+    assert.equal(seen.lines, 1);
+    assert.deepEqual(seen.menu, ["Model", "Thinking", "Mode"]);
+    assert.ok(seen.label.startsWith(`Default model · ${seen.high}`), seen.label);
+    assert.equal(seen.chips, 3);
+  });
+});
+
 describe("network", () => {
   test("a browser's own sites are refused without a question, any other is asked", async () => {
     const seen = await odesk.run(async () => {

@@ -4,6 +4,10 @@
     "date": "2026-12-24",
     "items": [
       {
+        "en": "New conversation: the model, its thinking and the mode are one button, so that the settings stay on one line",
+        "fr": "Nouvelle conversation : le modèle, sa réflexion et le mode tiennent en un seul bouton, pour que les réglages restent sur une ligne"
+      },
+      {
         "en": "Safer: the checks run at a commit can no longer leave anything behind that would run later on your computer",
         "fr": "Plus sûr : les vérifications lancées à un commit ne peuvent plus rien laisser qui s'exécuterait plus tard sur votre ordinateur"
       },
