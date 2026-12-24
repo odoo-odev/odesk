@@ -5077,7 +5077,7 @@ function chatComposer(c) {
   input.addEventListener("paste", (e) => chatPaste(c, e));
   input.addEventListener("keydown", (e) => chatPasteKey(c, e));
   input.onkeydown = (e) => {
-    if (chatSlashKey(c, e)) return;
+    if (chatSlashKey(c, e) || chatQueueKey(c, e)) return;
     if (e.key === "Escape" && voiceKeep(c)) return e.preventDefault();
     if (e.key === "Escape" && c.infoPop && !c.infoPop.hidden) {
       e.preventDefault();
@@ -5566,7 +5566,7 @@ function chatQueueDraw(c) {
       const edit = el("button", "cv-btn cv-queue-ic");
       edit.append(icon("pencil"));
       edit.type = "button";
-      edit.title = T("chat.queue_edit");
+      edit.title = T(idx === c.queued.length - 1 ? "chat.queue_edit_last" : "chat.queue_edit");
       edit.setAttribute("aria-label", T("chat.queue_edit"));
       edit.onclick = () => chatQueueEdit(c, idx);
       const rm = el("button", "cv-btn cv-queue-ic");
@@ -5585,6 +5585,15 @@ function chatQueueDraw(c) {
     }),
   );
 }
+/** ↑ at the start of the box takes back the last waiting message, as in Claude Code: anywhere else
+ * the arrow moves in the text. */
+function chatQueueKey(c, e) {
+  if (e.key !== "ArrowUp" || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return false;
+  if (!c.queued.length || c.input.selectionStart || c.input.selectionEnd) return false;
+  e.preventDefault();
+  chatQueueEdit(c, c.queued.length - 1);
+  return true;
+}
 function chatQueueEdit(c, idx) {
   const [item] = c.queued.splice(idx, 1);
   if (!item) return;
@@ -5596,6 +5605,7 @@ function chatQueueEdit(c, idx) {
   chatQueueSyncBtn(c);
   chatQueueDraw(c);
   c.input.focus();
+  c.input.setSelectionRange(item.text.length, item.text.length);
 }
 function chatQueueSendNow(c, idx) {
   const [item] = c.queued.splice(idx, 1);
