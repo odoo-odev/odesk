@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.66.1",
+    "date": "2026-12-25",
+    "items": [
+      {
+        "en": "Side panels: Git, Files and Agents open for one conversation only; each finds its own again as you left it, after a restart too",
+        "fr": "Panneaux de côté : Git, Fichiers et Agents s'ouvrent pour une seule conversation ; chacune retrouve le sien tel que vous l'avez laissé, même après un redémarrage"
+      },
+      {
+        "en": "Agents: the answer of an agent is shown again, in its panel and on its card; once it is done, its steps are folded above",
+        "fr": "Agents : la réponse d'un agent s'affiche de nouveau, dans son panneau et sur sa carte ; une fois qu'il a fini, ses étapes sont repliées au-dessus"
+      }
+    ]
+  },
+  {
     "version": "0.66.0",
     "date": "2026-12-25",
     "items": [
