@@ -310,8 +310,10 @@ version, macOS may ask whether Odesk may read what was copied in the browser: ac
 
 - **Changes**: a button per file deletes a new file or discards its changes, after confirmation; diff, commit, push.
 - **Pull**: **⤓ Pull** appears when there are commits to fetch, fast-forward only (nothing is merged by itself).
-- **Pull request**: title and description written by the AI from the branch's commits (`odev ai --headless`). The **Pull
-  request** tab lists its **checks** (GitHub with `gh pr checks`, Forgejo with `tea`): failed first, then running and
+- **Write with AI**: the commit message, or a pull request's title and description, from the changes themselves. Claude
+  only answers: it can run no command and change no file while writing them. The other assistants cannot be held to that,
+  so the button is for Claude only.
+- **Pull request**: the **Pull request** tab lists its **checks** (GitHub with `gh pr checks`, Forgejo with `tea`): failed first, then running and
   passed, with their duration; a click opens the job's log. Followed every 15 seconds while one is running. On Forgejo,
   the tab shows the PR too.
 - **Branches**: a click on the branch's name switches to another (local branches or ones only on GitHub); uncommitted
@@ -337,8 +339,13 @@ version, macOS may ask whether Odesk may read what was copied in the browser: ac
 - Reads (status, diff, history) and the commit, hooks included, run in bwrap (Linux) or sandbox-exec (macOS): they see
   the repository, the system and the tools on the PATH, but not the rest of the home folder (keys, tokens, Odesk's
   settings), and only write to the repository and pre-commit's cache.
+- On Linux, the hooks reach only the sites tools are downloaded from (GitHub, PyPI, npm, crates.io…) and your **Allowed
+  sites**, over https, and nothing of your computer (databases, Docker). A refused site is named in the commit's output.
+  On macOS they keep the network.
 - Fetch, pull and push need your credentials, so they run outside, without hooks. The `pre-push` hook is run before, in
-  the sandbox, and a failure cancels the push.
+  the sandbox, and a failure cancels the push. They leave the submodules alone (update those in a terminal), and Odesk
+  refuses to contact the server of a repository whose own configuration sets a proxy (`http.proxy`…) or turns certificate
+  checks off: put your proxy in your own git settings.
 - A GPG-signed commit does not work from Odesk, because `~/.gnupg` stays hidden: make that commit in a terminal.
 
 ### Security
@@ -525,6 +532,7 @@ launch, System Settings → Privacy & Security → “Open Anyway” (macOS 15 n
 | Security journal          | `~/.config/odev-desk/audit.jsonl` (network answers, pushes, secret scans; Settings → Journal; rotates at 2 MB)                                                                                                                                                                                                    |
 | odev config               | `~/.config/odev/odev.cfg` (copy in `odev.cfg.odev-desk.bak` on the first save)                                                                                                                                                                                                                                    |
 | Claude's AI servers       | `~/.claude/settings-<name>.json` (address, model and token; readable by you alone when Odesk creates it)                                                                                                                                                                                                          |
+| AI without tools          | `~/.config/odev-desk/claude-no-tools.json` (settings Claude gets to write a commit message or a pull request: no tool; your default AI server's address and token, readable by you alone)                                                                                                                         |
 | Browser button            | `~/.config/odev-desk/bookmarklet.html` (setup page of the “To Odesk” button, rewritten each time it is opened from the settings)                                                                                                                                                                                  |
 | Browser button turned on  | `~/.config/odev-desk/bookmarklet-authorized` (created and removed only by `odesk --bookmarklet on\|off`, never by the app)                                                                                                                                                                                        |
 | odev setup done           | `~/.config/odev-desk/odev-setup.done` (created when `odev setup` succeeds from the wizard; before that, Odoo is not downloaded)                                                                                                                                                                                   |
