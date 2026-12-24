@@ -30,6 +30,11 @@ const platforms = {};
 for (const name of files) {
   const target = targetOf(name);
   if (!target) continue;
+  // One file per kind of install: a second one is a leftover of another build, and could be the one offered.
+  if (platforms[target]) {
+    console.error(`${name}: a second file for ${target}`);
+    process.exit(1);
+  }
   if (!files.includes(`${name}.sig`)) {
     console.error(`${name}: no signature (${name}.sig)`);
     process.exit(1);

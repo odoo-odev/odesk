@@ -103,13 +103,15 @@ jobs:
           set -euo pipefail
           REL=$((1000 + ${{ github.run_number }}))
           VER=$(node -p 'require("./src-tauri/tauri.conf.json").version')
+          B=src-tauri/target/release/bundle
+          # The cache brings back the packages of earlier builds: only this build's are released.
+          rm -rf "$B"
           npx tauri build --bundles deb,rpm --ci \
             --config "{\"bundle\":{\"linux\":{\"rpm\":{\"release\":\"$REL\"}}}}"
 
           # In the workspace: the container's paths and the runner's differ elsewhere.
           OUT=publish
           mkdir -p "$OUT"
-          B=src-tauri/target/release/bundle
           for rpm in "$B"/rpm/*.rpm; do
             cp -v "$rpm" "$OUT/odesk-$VER-$REL.$(rpm -qp --qf '%{ARCH}' "$rpm").rpm"
           done
@@ -225,12 +227,14 @@ jobs:
             unset APPLE_SIGNING_IDENTITY APPLE_CERTIFICATE APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
             SIGNING=',"macOS":{"signingIdentity":"-"}'
           fi
+          B=src-tauri/target/universal-apple-darwin/release/bundle
+          # The cache brings back the .dmg of earlier builds: only this build's is released.
+          rm -rf "$B"
           npx tauri build --target universal-apple-darwin --bundles app,dmg --ci \
             --config "{\"bundle\":{\"createUpdaterArtifacts\":$UPDATER$SIGNING}}"
 
           VER=$(node -p 'require("./src-tauri/tauri.conf.json").version')
           OUT="$RUNNER_TEMP/publish"
-          B=src-tauri/target/universal-apple-darwin/release/bundle
           mkdir -p "$OUT"
           cp -v "$B"/dmg/*.dmg "$OUT/"
           if [ "$UPDATER" = true ]; then
