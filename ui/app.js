@@ -7922,21 +7922,24 @@ function claudeForked(c, ev) {
     if (b.is_error && FORK_REFUSED.test(JSON.stringify(b.content))) c.forkRefused = true;
   }
 }
+/** Claude is ready: its conversation, mode, commands and model. */
+function claudeInit(c, ev) {
+  chatReady(c);
+  if (ev.session_id) c.sessionId = ev.session_id;
+  chatSyncMode(c, ev.permissionMode);
+  claudeCommands(c, [...(ev.slash_commands || []), ...(ev.skills || [])]);
+  // The model in use: its name in the list when Claude gave one, else as it says it.
+  const inUse = claudeModelOf(c.claudeModels, ev.model);
+  const known = (c.claudeModels || []).find((m) => m.value === c.opts.model.current);
+  const same = known && (!known.resolvedModel || claudeModelOf([known], ev.model));
+  if (!same) c.opts.model.current = inUse?.value || ev.model;
+  claudeEfforts(c);
+}
 function claudeLine(c, ev) {
   if (String(ev.parent_tool_use_id || "").startsWith(FORKED)) return claudeForked(c, ev);
   if (ev.parent_tool_use_id) return claudeSubEvent(c, ev.parent_tool_use_id, ev);
-  if (ev.type === "system" && ev.subtype === "init") {
-    chatReady(c);
-    if (ev.session_id) c.sessionId = ev.session_id;
-    chatSyncMode(c, ev.permissionMode);
-    claudeCommands(c, [...(ev.slash_commands || []), ...(ev.skills || [])]);
-    // The model in use: its name in the list when Claude gave one, else as it says it.
-    const inUse = claudeModelOf(c.claudeModels, ev.model);
-    const known = (c.claudeModels || []).find((m) => m.value === c.opts.model.current);
-    const same = known && (!known.resolvedModel || claudeModelOf([known], ev.model));
-    if (!same) c.opts.model.current = inUse?.value || ev.model;
-    claudeEfforts(c);
-  } else if (ev.type === "system" && String(ev.subtype).startsWith("ui_")) modsEvent(c, ev);
+  if (ev.type === "system" && ev.subtype === "init") claudeInit(c, ev);
+  else if (ev.type === "system" && String(ev.subtype).startsWith("ui_")) modsEvent(c, ev);
   else if (ev.type === "system" && ev.subtype === "task_started" && !ev.tool_use_id && /^\/\S/.test(ev.description))
     c.command = ev.description.slice(1);
   else if (ev.type === "control_response") claudeAnswer(c, ev.response || {});
