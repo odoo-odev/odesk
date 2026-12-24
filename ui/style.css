@@ -799,22 +799,6 @@ body.resizing .terms {
   font-size: 1rem;
   flex: none;
 }
-.icon-btn.gear {
-  width: 34px;
-  height: 34px;
-  border-color: var(--line);
-  background: var(--surface);
-}
-.icon-btn.gear:hover {
-  color: var(--accent-text);
-  border-color: var(--accent);
-}
-.icon-btn.gear svg {
-  transition: transform 0.3s;
-}
-.icon-btn.gear:hover svg {
-  transform: rotate(45deg);
-}
 .icon-btn.sm {
   width: 26px;
   height: 26px;
@@ -1095,7 +1079,6 @@ h3 {
   background: var(--bg);
 }
 /* Starting: the conversations of the last run are being reopened, none to pick yet */
-body.starting .empty-card,
 body.starting .new-tab,
 body.starting .chat-head .ttl-wrap,
 body.starting #profileSwitch {
@@ -2851,10 +2834,6 @@ body.condensed .group {
   font-size: 12px;
   color: var(--muted);
   margin-top: 2px;
-}
-.git-branch {
-  font-size: 13px;
-  margin-top: 4px;
 }
 .git-sync {
   color: var(--action);
@@ -5642,14 +5621,6 @@ body.no-side .git-panel.diff-max .git-diff-wrap {
 .git-wt-toggle:hover {
   color: var(--fg);
 }
-.git-target .git-branch {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 10px;
-  font-size: 12px;
-  margin-top: 0;
-}
 .git-br {
   font: inherit;
   font-weight: 600;
@@ -5667,9 +5638,6 @@ body.no-side .git-panel.diff-max .git-diff-wrap {
 }
 .git-br:hover {
   background: var(--accent-soft);
-}
-.git-up {
-  color: var(--muted);
 }
 .git-target .git-sync {
   margin-left: 0;
@@ -6510,13 +6478,6 @@ body.resizing-v .bp-body {
 
 .tab-secrets {
   color: var(--danger);
-  font-size: 0.8rem;
-}
-.sec-list {
-  margin: 8px 0 0;
-  padding-left: 18px;
-  max-height: 40vh;
-  overflow: auto;
   font-size: 0.8rem;
 }
 .btn.danger {
