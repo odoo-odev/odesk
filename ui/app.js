@@ -4426,11 +4426,37 @@ const netAskText = (host) =>
     : githubOrgOf(host)
       ? T("net.ask_github", { org: githubOrgOf(host) })
       : T("net.ask", { host });
+/** The open conversation a run belongs to, "" when several share its folder: never a guess. */
+function netTabOf(session) {
+  const norm = (p) => (p || "").replace(/\/+$/, "");
+  const here = [...state.terms].filter(([k, t]) => t.alive && norm(tabCwd(k)) === norm(session.cwd));
+  return here.length === 1 ? here[0][0] : "";
+}
+/** Who asks: the card floats over any conversation, its answer is for that one only. */
+function netAskFrom(session) {
+  const from = el("div", "net-from");
+  const tab = netTabOf(session);
+  const folder = baseName(session.cwd);
+  const name = tab ? titleOf(tab) : folder;
+  from.append(el("span", "net-from-name", name));
+  if (tab && state.current?.key !== tab) {
+    const open = el("button", "net-from-open", T("net.open_conv"));
+    open.type = "button";
+    open.onclick = () => openTabKey(tab);
+    from.append(open);
+  }
+  from.title = [name, name !== folder && folder, session.profile && T("net.space", { profile: session.profile })]
+    .filter(Boolean)
+    .join(" · ");
+  return from;
+}
 function netAskCard(key, ask) {
   const card = el("div", "net-card ask");
-  const where = T("net.where", { folder: baseName(ask.session.cwd), profile: ask.session.profile || "—" });
-  card.append(el("div", "net-title", netAskText(ask.host)), el("div", "net-sub", where));
+  card.append(netAskFrom(ask.session), el("div", "net-title", netAskText(ask.host)));
+  card.append(el("div", "net-sub", T("net.where")));
   const row = el("div", "net-actions");
+  // For every conversation, now and later: apart from the answers for this one.
+  const always = el("div", "net-actions net-always");
   const primary = state.prefs.netDefault === "once" ? "once" : "session";
   for (const decision of netDecisions(ask.host)) {
     const btn = el("button", decision === primary ? "btn sm primary" : "btn sm", T(`net.${decision}`));
@@ -4443,9 +4469,10 @@ function netAskCard(key, ask) {
           net.asks.delete(key);
           renderNet();
         });
-    row.append(btn);
+    (decision === "everywhere" || decision === "block" ? always : row).append(btn);
   }
   card.append(row);
+  if (always.childElementCount) card.append(always);
   // odev refuses an unanswered question after a minute: the bar runs down, resumed where it was on a redraw
   const bar = el("div", "net-timer");
   bar.style.animationDelay = `-${(Date.now() - ask.at) / 1000}s`;
@@ -4962,8 +4989,7 @@ function onNetEvent({ payload: { session, message } }) {
     net.asks.set(key, { ...message, session, at: net.asks.get(key)?.at ?? Date.now() });
     // A chat rings itself (stepButtons → attention).
     if (!netInChat(session) && (document.hidden || !document.hasFocus())) {
-      const tabKey = tabKeyForCwd(session.cwd);
-      sendDesktopNotif(tabKey, "Odesk", netAskText(message.host));
+      sendDesktopNotif(netTabOf(session) || tabKeyForCwd(session.cwd), "Odesk", netAskText(message.host));
     }
   } else if (message.type === "settled") {
     net.asks.delete(key);
@@ -9241,7 +9267,9 @@ function chatPorts(c, session, ports) {
  * another chat open in the same folder. A run that says no pid comes from an older odev: by folder. */
 function netChats(session) {
   if (session.pid === undefined) return chatsIn(session.cwd);
-  return chatsIn(session.cwd).filter((c) => c.id === session.chat);
+  // Not by folder too: odev may name it otherwise (a link followed, its own folder used instead),
+  // and the question would leave its conversation for the corner of the window.
+  return [...chats.values()].filter((c) => c.id === session.chat && c.t.alive);
 }
 function chatOnNet(session, message) {
   for (const c of netChats(session)) {
@@ -9268,8 +9296,7 @@ function tabKeyForCwd(cwd) {
   if (!want) return "";
   for (const [k, t] of state.terms) {
     if (!t.alive) continue;
-    const d = sessionOf(k)?.cwd || state.drafts.get(k)?.cwd || "";
-    if (norm(d) === want) return k;
+    if (norm(tabCwd(k)) === want) return k;
   }
   return "";
 }

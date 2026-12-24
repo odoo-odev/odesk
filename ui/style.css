@@ -6107,7 +6107,7 @@ body.resizing-v .bp-body {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: min(360px, 90vw);
+  width: min(480px, 90vw);
 }
 .net-panel[hidden] {
   display: none;
@@ -6157,6 +6157,41 @@ body.resizing-v .bp-body {
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 8px;
+}
+/* Whose question it is, as the card floats over any conversation. */
+.net-from {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+.net-from-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.net-from-open {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--action);
+  font: inherit;
+  cursor: pointer;
+}
+.net-from-open:hover {
+  text-decoration: underline;
+}
+.net-always {
+  margin-top: 6px;
+}
+.net-always .btn:not(:hover) {
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
 }
 .net-port {
   display: inline-block;
