@@ -1,23 +1,73 @@
 [
   {
+    "version": "0.55.3",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "Folder settings show what the folder gets from its space or from a folder above (other folders, connected tools), and where it comes from",
+        "fr": "Les réglages du dossier montrent ce qu'il reçoit de son espace ou d'un dossier parent (autres dossiers, outils connectés), et d'où cela vient"
+      },
+      {
+        "en": "The launch command of a folder is now only in Settings → Advanced, and yolo mode in the space; what you had set keeps working",
+        "fr": "La commande de lancement d'un dossier ne se règle plus que dans Réglages → Avancé, et le mode yolo dans l'espace ; ce que vous aviez réglé continue de fonctionner"
+      }
+    ]
+  },
+  {
+    "version": "0.55.2",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "Folder settings are wider and easier to read: a menu on the left, one section at a time, the technical settings under “Advanced”",
+        "fr": "Les réglages du dossier sont plus larges et plus lisibles : un menu à gauche, une rubrique à la fois, les réglages techniques dans « Avancé »"
+      }
+    ]
+  },
+  {
+    "version": "0.55.1",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "Internet access (the network figures at the bottom of the window): the sites the AI was refused come first, to allow in one click, for the conversation or for good; the allowed ones it reached are folded below. It shows the conversation on screen, or all the open ones",
+        "fr": "Accès à internet (les chiffres du réseau en bas de la fenêtre) : les sites refusés à l'IA viennent en premier, à autoriser en un clic, pour la conversation ou pour de bon ; les sites autorisés qu'elle a atteints sont repliés dessous. Le panneau montre la conversation affichée, ou toutes celles ouvertes"
+      },
+      {
+        "en": "Allowed sites: each site is listed once, those you added apart from those included by default",
+        "fr": "Sites autorisés : chaque site n'apparaît qu'une fois, ceux que vous avez ajoutés à part de ceux inclus par défaut"
+      }
+    ]
+  },
+  {
+    "version": "0.55.0",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "Connected tools (MCP), such as an Odoo database, are read only by default: the AI looks things up but changes nothing. Allowing changes asks first and keeps a warning (right-click a folder → Folder settings; needs an up-to-date odev, Odesk says so if yours is too old)",
+        "fr": "Les outils connectés (MCP), comme une base Odoo, sont en lecture seule par défaut : l'IA consulte mais ne modifie rien. Autoriser les modifications demande confirmation et garde un avertissement (clic droit sur un dossier → Réglages du dossier ; demande un odev à jour, Odesk le dit si le vôtre est trop ancien)"
+      },
+      {
+        "en": "“Project settings” are now called “Folder settings”",
+        "fr": "« Réglages du projet » s'appelle maintenant « Réglages du dossier »"
+      }
+    ]
+  },
+  {
+    "version": "0.54.1",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "Chat: a copied picture or screenshot that did nothing when pasted on some computers (Ubuntu 24.04) is now added to the message; when nothing can be pasted, Odesk says why",
+        "fr": "Chat : une image ou une capture d'écran copiée, que le collage ignorait sur certains ordinateurs (Ubuntu 24.04), est maintenant ajoutée au message ; quand rien ne peut être collé, Odesk dit pourquoi"
+      }
+    ]
+  },
+  {
     "version": "0.54.0",
     "date": "2026-12-24",
     "items": [
       {
-        "en": "Dictate your messages: click the microphone beside Send and speak. Your voice is turned into text on your computer and never sent anywhere",
-        "fr": "Dictez vos messages : cliquez sur le micro à côté d'Envoyer et parlez. Votre voix est transformée en texte sur votre ordinateur, jamais envoyée ailleurs"
-      },
-      {
-        "en": "The first time, Odesk offers to install what dictation needs. Language, accuracy and automatic sending are in Settings → Chat",
-        "fr": "La première fois, Odesk propose d'installer ce qu'il faut pour la dictée. Langue, précision et envoi automatique sont dans Réglages → Chat"
-      },
-      {
-        "en": "Right-click on a text selected in a chat: “Copy as Markdown” keeps its titles, lists, bold and code",
-        "fr": "Clic droit sur un texte choisi dans un chat : « Copier en Markdown » garde ses titres, listes, gras et code"
-      },
-      {
-        "en": "Copy and “Run in a terminal” now confirm that it worked; running is offered for commands only, no longer for paragraphs",
-        "fr": "Copier et « Exécuter dans un terminal » confirment maintenant que c'est fait ; l'exécution n'est proposée que pour une commande, plus pour des paragraphes"
+        "en": "On Linux, minimize and maximize buttons can be added next to the ✕ at the top right: Settings → Interface → “Minimize and maximize buttons”",
+        "fr": "Sous Linux, des boutons réduire et agrandir peuvent être ajoutés à côté du ✕ en haut à droite : Réglages → Interface → « Boutons réduire et agrandir »"
       }
     ]
   },

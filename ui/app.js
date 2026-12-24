@@ -149,6 +149,9 @@ const ICONS = {
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
   chevron: '<path d="M7 10l5 5 5-5"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  "win-min": '<path d="M5 12h14"/>',
+  "win-max": '<rect x="5" y="5" width="14" height="14" rx="1.5"/>',
+  "win-restore": '<rect x="4" y="9" width="11" height="11" rx="1.5"/><path d="M9 5h9a1.5 1.5 0 0 1 1.5 1.5V15"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
   refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
   branch:
@@ -323,6 +326,7 @@ const PREF_DEFAULTS = {
   voiceLang: "auto", // dictation: "auto", "fr" or "en"
   chatMode: "", // permission mode last chosen in a Claude chat, set again when the next one starts
   headIcons: true, // GNOME-style header: + and ▾ on the left, overview and ☰ menu on the right
+  winButtons: false, // minimize and maximize next to the ✕, when the header is the title bar (GNOME shows only ✕)
   sbHidden: [], // status bar items turned off from its right-click menu
   projectDirs: {}, // project folder -> other folders every conversation in it can open
   projectAgent: {}, // project folder -> the AI its new conversations start with
@@ -2409,7 +2413,7 @@ function setPref(key, value) {
   state.prefs[key] = value;
   savePrefs();
   if (key === "lang") return applyLang();
-  if (key === "headIcons" || key === "tabStyle" || key === "tabOverflow") applyHeadLayout();
+  if (["headIcons", "winButtons", "tabStyle", "tabOverflow"].includes(key)) applyHeadLayout();
   if (key === "sbHidden") applySbItems();
   if (key === "uiZoom") applyUiZoom();
   if (key === "listPrs") prCache.clear();
@@ -4307,10 +4311,12 @@ const net = {
   portsHover: "",
   portsDue: new Set(), // cards whose time ran out while the mouse was on them
   drawerOpen: false,
-  drawerTab: "history",
-  historyView: "domain",
-  historySort: "count",
-  collapsedRoots: new Set(),
+  drawerTab: "activity",
+  scopeAll: false, // every conversation rather than the one shown
+  sort: "latest",
+  unfolded: new Set(), // lists of the panel the user opened: what is allowed stays folded
+  seq: 0,
+  defaults: [], // the sites odev allows out of the box
   blocked: [], // odev's ai.net_deny: a question about one of these is refused without showing it
 };
 function netPanel() {
@@ -4443,24 +4449,81 @@ function netSessionsShown() {
   const here = [...net.sessions].filter(([, s]) => s.session.cwd === cwd);
   return here.length ? here : null;
 }
-function netCounts(sessions) {
-  let ok = 0;
-  let blocked = 0;
-  let audit = 0;
-  let anyAudit = false;
-  for (const [sid, s] of sessions) {
-    if (s.audit) anyAudit = true;
-    for (const ev of s.history) {
-      if (ev.kind === "deny") {
-        if (!netHostAllowed(sid, ev.host)) blocked += 1;
-      } else if (ev.kind === "audit") {
-        audit += 1;
-      } else if (ev.kind !== "error") {
-        ok += 1;
-      }
+/** What the panel and the chip show: the runs of the conversation shown, or every one. */
+function netScope() {
+  const here = netSessionsShown();
+  const all = [...net.sessions];
+  // An unfiltered conversation has nothing of its own to show: the others, and the panel says so.
+  const wide = net.scopeAll || !here;
+  return { sessions: wide ? all : here, wide, unfiltered: !here, more: !!here && here.length < all.length };
+}
+/** What odev lets the agent be allowed: the host alone on the web's ports, `host:port` otherwise. */
+const netSite = (ev) =>
+  [80, 443].includes(Number(ev.port)) || ev.host.includes("/") ? ev.host : `${ev.host}:${ev.port}`;
+/** Why allowing the site would change nothing, or "": the refusal is not about the lists. */
+function netFixedWhy(ev) {
+  if (ev.kind === "readonly") return "readonly";
+  if (ev.kind !== "deny") return "";
+  if (ev.source === "server name") return "identity";
+  return (ev.source || "").startsWith("github ") ? "github" : "";
+}
+const NET_SITES_MAX = 500;
+/** Keep one line per site rather than the last connections, where a busy site would push out a
+ * refused one. Its last connection says whether it is refused. */
+function netTrack(sites, ev) {
+  if (!ev.host) return;
+  const why = netFixedWhy(ev);
+  // Refused for its organisation: odev said so just before, under github.com/<organisation>.
+  if (why === "github" && sites.get(`github.com/${ev.source.slice(7)}`)?.refused) return;
+  const key = why ? `${netSite(ev)}#${why}` : netSite(ev);
+  const s = sites.get(key) || { key, site: netSite(ev), why, ok: 0, denied: 0 };
+  s.ts = ev.ts || "";
+  s.seq = ++net.seq;
+  s.refused = !!why || ev.kind === "deny";
+  s.failed = ev.kind === "error";
+  if (ev.kind === "audit") s.audit = true;
+  // odev says "github" on top of the "allow" of the same connection: not counted twice.
+  if (ev.kind === "github") s.github = true;
+  else if (s.refused) s.denied += 1;
+  else if (!s.failed) s.ok += 1;
+  sites.delete(key);
+  sites.set(key, s);
+  if (sites.size > NET_SITES_MAX) {
+    const oldest = [...sites.values()].find((x) => !x.refused) || sites.values().next().value;
+    sites.delete(oldest.key);
+  }
+}
+function netSitesOf(history) {
+  const sites = new Map();
+  for (const ev of history || []) netTrack(sites, ev);
+  return sites;
+}
+const netNewer = (a, b) => b.ts.localeCompare(a.ts) || b.seq - a.seq;
+/** The sites of several runs, one line each; `refusedIn`: the runs where it is refused. */
+function netMerged(sessions) {
+  const byKey = new Map();
+  for (const [sid, { sites }] of sessions) {
+    for (const s of sites.values()) {
+      const m = byKey.get(s.key) || { ...s, ok: 0, denied: 0, sids: [], refusedIn: [] };
+      m.ok += s.ok;
+      m.denied += s.denied;
+      m.sids.push(sid);
+      if (s.refused) m.refusedIn.push(sid);
+      for (const flag of ["audit", "github", "failed"]) m[flag] ||= s[flag];
+      if (netNewer(s, m) < 0) Object.assign(m, { ts: s.ts, seq: s.seq });
+      byKey.set(s.key, m);
     }
   }
-  return { ok, blocked, audit, anyAudit };
+  return [...byKey.values()].sort(netNewer);
+}
+const netAllowedNow = (m) => !m.why && m.refusedIn.every((sid) => netHostAllowed(sid, m.site));
+function netSorted(sessions) {
+  const out = { refused: [], browser: [], watched: [], reached: [] };
+  for (const m of netMerged(sessions)) {
+    if (m.refusedIn.length) out[BROWSER_OWN_HOSTS.has(m.site) ? "browser" : "refused"].push(m);
+    else out[m.audit ? "watched" : "reached"].push(m);
+  }
+  return out;
 }
 function renderNetPill() {
   const pill = $("#sbNet");
@@ -4473,12 +4536,14 @@ function renderNetPill() {
   }
   // Other conversations are filtered, not this one: said, greyed, rather than their figures.
   const shown = netSessionsShown();
-  const { ok, blocked, audit, anyAudit } = netCounts(shown || []);
+  const { refused, watched, reached } = netSorted(shown || []);
+  const blocked = refused.filter((m) => !netAllowedNow(m)).length;
+  const ok = watched.length + reached.length;
   pill.textContent = !shown
     ? T("net.pill_off")
-    : anyAudit && !ok && !blocked
-      ? T("net.pill_audit", { count: audit })
-      : T("net.pill", { ok, blocked });
+    : blocked
+      ? tn("net.pill_refused", blocked, { ok })
+      : tn("net.pill", ok);
   pill.title = T(shown ? "net.pill_tip" : "net.pill_off_tip");
   pill.classList.toggle("off", !shown);
   pill.classList.toggle("warn", !!shown && blocked > 0);
@@ -4499,11 +4564,25 @@ function netPatternMatch(host, pattern) {
   const re = new RegExp(`^${p.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`);
   return re.test(host);
 }
+const NET_ONCE_MS = 120000;
+/** odev does not say when a "Once" runs out: its age is kept here, from the first time it was listed. */
+function netGrants(grants, before = []) {
+  const now = Date.now();
+  return (grants || []).map((g) => {
+    const known = before.find((b) => b.host === g.host && b.scope === "once" && netGrantLive(b));
+    return { ...g, at: (g.scope === "once" && known?.at) || now };
+  });
+}
+const netGrantLive = (g) => g.scope !== "once" || Date.now() - g.at < NET_ONCE_MS;
 function netHostAllowed(sid, host) {
   const s = net.sessions.get(sid);
   if (!s || !host) return false;
   const h = host.toLowerCase();
-  return s.grants.some((g) => (g.host || "").toLowerCase() === h) || s.allow.some((p) => netPatternMatch(h, p));
+  if (s.deny.some((p) => netPatternMatch(h, p))) return false;
+  return (
+    s.grants.some((g) => (g.host || "").toLowerCase() === h && netGrantLive(g)) ||
+    s.allow.some((p) => netPatternMatch(h, p))
+  );
 }
 function grantHostSessions(sids, host) {
   const targets = [...sids].filter((sid) => !netHostAllowed(sid, host));
@@ -4515,33 +4594,6 @@ function grantHostSessions(sids, host) {
       }),
     ),
   );
-}
-function netHistoryRow(sids, ev, count = 1, extra = "") {
-  const row = el("div", extra ? `net-ev ${extra}` : "net-ev");
-  row.append(
-    el("span", "net-ev-ts", ev.ts || ""),
-    el("span", `net-badge ${ev.kind || "allow"}`, ev.kind || ""),
-    el("span", "net-ev-host", `${ev.host}:${ev.port}`),
-  );
-  if (count > 1) row.append(el("span", "net-ev-count", `×${count}`));
-  if (ev.kind === "deny") {
-    if ([...sids].every((sid) => netHostAllowed(sid, ev.host))) {
-      row.append(el("span", "net-badge allow", T("net.allowed_btn")));
-    } else {
-      const btn = el("button", "btn sm", T("net.allow_btn"));
-      btn.onclick = () => {
-        btn.disabled = true;
-        grantHostSessions(sids, ev.host)
-          .then(() => renderNet())
-          .catch((e) => {
-            btn.disabled = false;
-            toastError(e);
-          });
-      };
-      row.append(btn);
-    }
-  }
-  return row;
 }
 /** Segmented radio control; the picked value is read back from `current`. */
 function netSeg(values, current, labelPrefix, onPick) {
@@ -4556,49 +4608,65 @@ function netSeg(values, current, labelPrefix, onPick) {
   }
   return seg;
 }
-function netHistoryTools() {
-  const pick = (field) => (v) => {
-    net[field] = v;
-    renderNetDrawer();
+/** The folders of the runs a line is about, said only when the panel shows several conversations. */
+function netFolders(sids) {
+  if (!netScope().wide) return "";
+  const names = [...new Set(sids.map((sid) => baseName(net.sessions.get(sid)?.session.cwd)))].filter(Boolean);
+  return names.length > 2 ? T("net.folders_more", { a: names[0], n: names.length - 1 }) : names.join(", ");
+}
+function netRow(name, details, ...actions) {
+  const row = el("div", "net-row");
+  const what = el("div", "net-what");
+  what.append(el("div", "net-site", name));
+  const sub = details.filter(Boolean).join(" · ");
+  if (sub) what.append(el("div", "net-sub", sub));
+  row.append(what, ...actions);
+  return row;
+}
+/** Allow a refused site: in the runs that refused it, or for good, everywhere. */
+async function netAllowSite(m, always) {
+  if (always) {
+    await call("net_allow_shared_add", { host: m.site });
+    await loadNetBlocked();
+  }
+  await grantHostSessions(always ? net.sessions.keys() : m.refusedIn, m.site);
+}
+/** odev matches its lists on names only: an address, or a GitHub organisation, is never allowed for good. */
+const netCanAlways = (site) => !githubOrgOf(site) && site.includes(".") && !/^[\d.]+(:\d+)?$|:.*:/.test(site);
+function netAllowButton(m, always) {
+  const btn = el("button", always ? "btn sm" : "btn sm primary", T(always ? "net.everywhere" : "net.allow_btn"));
+  btn.title = T(always ? "net.everywhere_tip" : "net.session_tip");
+  btn.onclick = () => {
+    btn.disabled = true;
+    netAllowSite(m, always)
+      .then(() => renderNet())
+      .catch(() => (btn.disabled = false));
   };
-  const bar = el("div", "net-drawer-tools");
-  bar.append(netSeg(["domain", "time"], net.historyView, "net.view_", pick("historyView")));
-  if (net.historyView === "domain")
-    bar.append(netSeg(["count", "name"], net.historySort, "net.sort_", pick("historySort")));
-  return bar;
+  return btn;
 }
-/** Newest first across all active sandboxes, collapsing consecutive identical hits into ×N. */
-function netTimeline(rows) {
-  const grouped = [];
-  for (const { sid, ev } of rows) {
-    const prev = grouped.at(-1);
-    if (prev && prev.ev.kind === ev.kind && prev.ev.host === ev.host && prev.ev.port === ev.port) {
-      prev.count += 1;
-      prev.sids.add(sid);
-    } else {
-      grouped.push({ sids: new Set([sid]), ev, count: 1 });
-    }
-  }
-  return grouped;
+/** Why a refused site has no Allow button, or "". */
+function netStuck(m) {
+  if (m.why) return T(`net.why_${m.why}`);
+  const listed = m.refusedIn.some((sid) => net.sessions.get(sid)?.deny.some((p) => netPatternMatch(m.site, p)));
+  return listed ? T("net.why_blocked") : "";
 }
-/** One line per host, port and outcome, showing when it was last seen. */
-function netByDomain(rows) {
-  const byKey = new Map();
-  for (const { sid, ev } of rows) {
-    const key = `${ev.kind}|${ev.host}:${ev.port}`;
-    const g = byKey.get(key);
-    if (g) {
-      g.count += 1;
-      g.sids.add(sid);
-    } else {
-      byKey.set(key, { sids: new Set([sid]), ev, count: 1 });
-    }
-  }
-  return [...byKey.values()].sort(netHistoryCmp);
+function netRefusedRow(m) {
+  const said = tn("net.refused", m.denied, { ts: m.ts.slice(0, 5) });
+  const folders = netFolders(m.refusedIn);
+  if (netAllowedNow(m)) return netRow(m.site, [T("net.allowed_now"), folders]);
+  const stuck = netStuck(m);
+  if (stuck) return netRow(m.site, [said, stuck, folders]);
+  const buttons = [netAllowButton(m, false)];
+  if (netCanAlways(m.site)) buttons.push(netAllowButton(m, true));
+  return netRow(m.site, [said, folders], ...buttons);
 }
-function netHistoryCmp(a, b) {
-  const byName = a.ev.host.localeCompare(b.ev.host) || String(a.ev.kind).localeCompare(String(b.ev.kind));
-  return net.historySort === "name" ? byName : b.count - a.count || byName;
+function netReachedRow(m) {
+  const notes = [m.github ? T("net.with_github") : "", m.failed && !m.ok ? T("net.failed") : "", netFolders(m.sids)];
+  const row = netRow(m.site, notes);
+  row.classList.add("quiet");
+  if (m.ok) row.append(el("span", "net-when", tn("net.times", m.ok)));
+  row.append(el("span", "net-when", m.ts.slice(0, 5)));
+  return row;
 }
 /** Registrable domain, roughly: the last two labels, three under a short second level (co.uk, com.au). */
 function netRootDomain(host) {
@@ -4607,123 +4675,152 @@ function netRootDomain(host) {
   const n = labels.length > 2 && labels.at(-1).length === 2 && labels.at(-2).length <= 3 ? 3 : 2;
   return labels.slice(-n).join(".");
 }
-function netRootGroups(lines) {
-  const roots = new Map();
-  for (const line of lines) {
-    const root = netRootDomain(line.ev.host);
-    const g = roots.get(root) || { root, lines: [], count: 0 };
-    g.lines.push(line);
-    g.count += line.count;
-    roots.set(root, g);
-  }
-  const groups = [...roots.values()];
-  return net.historySort === "name"
-    ? groups.sort((a, b) => a.root.localeCompare(b.root))
-    : groups.sort((a, b) => b.count - a.count || a.root.localeCompare(b.root));
-}
-function netRootHeader(g) {
-  const open = !net.collapsedRoots.has(g.root);
-  const head = el("button", "net-root", `${open ? "▾" : "▸"} ${g.root}`);
-  head.setAttribute("aria-expanded", String(open));
-  head.append(el("span", "net-ev-count", `(${g.count})`));
-  head.onclick = () => {
-    if (open) net.collapsedRoots.add(g.root);
-    else net.collapsedRoots.delete(g.root);
+/** By name, the hosts of one domain stay together (api.github.com next to github.com). */
+const netByName = (a, b) => netRootDomain(a.site).localeCompare(netRootDomain(b.site)) || a.site.localeCompare(b.site);
+const NET_SORTS = { latest: netNewer, count: (a, b) => b.ok - a.ok || netByName(a, b), name: netByName };
+function netSortBar() {
+  const bar = el("div", "net-sort");
+  const pick = (sort) => {
+    net.sort = sort;
     renderNetDrawer();
   };
-  return head;
+  bar.append(el("span", "", T("list.sort_by")), netSeg(Object.keys(NET_SORTS), net.sort, "net.sort_", pick));
+  return bar;
 }
-/** By domain: one block per root domain with its total, its hosts under it; a lone host stays a plain line. */
-function netAppendRootGroups(box, rows) {
-  for (const g of netRootGroups(netByDomain(rows))) {
-    if (g.lines.length === 1) {
-      const { sids, ev, count } = g.lines[0];
-      box.append(netHistoryRow(sids, ev, count));
-      continue;
-    }
-    box.append(netRootHeader(g));
-    if (net.collapsedRoots.has(g.root)) continue;
-    for (const { sids, ev, count } of g.lines) box.append(netHistoryRow(sids, ev, count, "nested"));
+/** A titled list; with an `id` it is folded until asked for. */
+function netSection(title, count, rows, id = "") {
+  const sec = el("section", "net-sec");
+  const label = `${title} (${count})`;
+  if (!id) {
+    sec.append(el("div", "net-sec-title", label), ...rows());
+    return sec;
   }
-}
-function netHistoryBody() {
-  const box = el("div", "net-drawer-list");
-  const rows = [];
-  let seq = 0;
-  for (const [sid, s] of net.sessions) {
-    for (const ev of s.history) rows.push({ sid, ev, seq: seq++ });
-  }
-  if (!rows.length) {
-    box.append(el("div", "net-empty", T("net.empty_history")));
-    return box;
-  }
-  rows.sort((a, b) => (b.ev.ts || "").localeCompare(a.ev.ts || "") || b.seq - a.seq);
-  if (net.historyView === "domain") {
-    netAppendRootGroups(box, rows);
-    return box;
-  }
-  for (const { sids, ev, count } of netTimeline(rows).slice(0, 120)) box.append(netHistoryRow(sids, ev, count));
-  return box;
-}
-function netRuleChip(sid, label, kind, revocable) {
-  const chip = el("span", `net-rule ${kind}`);
-  chip.append(document.createTextNode(label));
-  if (revocable) {
-    const x = el("button", "net-rule-x", "×");
-    x.title = T("net.revoke");
-    x.onclick = () => call("net_revoke", { session: sid, host: label }).catch(() => {});
-    chip.append(x);
-  }
-  return chip;
-}
-function netSessionRules(sid, s) {
-  const sec = el("div", "net-rule-sec");
-  const mode = T(s.audit ? "net.mode_audit" : "net.mode_filter");
-  const meta = [baseName(s.session.cwd), s.session.profile || "—", mode, s.github ? T("net.github_proxy") : ""]
-    .filter(Boolean)
-    .join(" · ");
-  sec.append(el("div", "net-sub", meta));
-  if (s.grants.length) {
-    const gWrap = el("div", "net-rules-wrap");
-    for (const g of s.grants) gWrap.append(netRuleChip(sid, g.host, "grant", true));
-    sec.append(el("div", "net-rule-lbl", T("net.grants_title")), gWrap);
-  }
-  if (s.allow.length) {
-    const aWrap = el("div", "net-rules-wrap");
-    for (const p of s.allow) aWrap.append(netRuleChip(sid, p, "allow", true));
-    sec.append(el("div", "net-rule-lbl", T("net.allow_title")), aWrap);
-  }
-  if (s.deny.length) {
-    const dWrap = el("div", "net-rules-wrap");
-    for (const p of s.deny) dWrap.append(netRuleChip(sid, p, "deny", false));
-    sec.append(el("div", "net-rule-lbl", T("net.deny_title")), dWrap);
-  }
+  const open = net.unfolded.has(id);
+  const head = el("button", "net-sec-title fold", `${open ? "▾" : "▸"} ${label}`);
+  head.setAttribute("aria-expanded", String(open));
+  head.onclick = () => {
+    if (open) net.unfolded.delete(id);
+    else net.unfolded.add(id);
+    renderNetDrawer();
+  };
+  sec.append(head, ...(open ? rows() : []));
   return sec;
 }
-function netRulesBody() {
-  const box = el("div", "net-drawer-list");
-  for (const [sid, s] of net.sessions) box.append(netSessionRules(sid, s));
-  return box;
+function netActivity(sessions) {
+  const { refused, browser, watched, reached } = netSorted(sessions);
+  const out = [];
+  if (refused.length) out.push(netSection(T("net.sec_refused"), refused.length, () => refused.map(netRefusedRow)));
+  else out.push(el("div", "net-empty", T("net.none_refused")));
+  if (watched.length) out.push(netSection(T("net.sec_watched"), watched.length, () => watched.map(netReachedRow)));
+  const sorted = () => [netSortBar(), ...[...reached].sort(NET_SORTS[net.sort]).map(netReachedRow)];
+  if (reached.length) out.push(netSection(T("net.sec_reached"), reached.length, sorted, "reached"));
+  if (browser.length)
+    out.push(netSection(T("net.sec_browser"), browser.length, () => browser.map(netRefusedRow), "browser"));
+  return out;
+}
+/** The patterns of several runs, each once; `x.com` and `*.x.com` are one line. */
+function netRuleLines(sessions, patternsOf) {
+  const lines = new Map();
+  for (const [sid, s] of sessions) {
+    for (const raw of patternsOf(s)) {
+      const pattern = raw.trim().toLowerCase();
+      const site = pattern.replace(/^\*\./, "");
+      const line = lines.get(site) || { site, patterns: new Set(), sids: new Set() };
+      line.patterns.add(pattern);
+      line.sids.add(sid);
+      lines.set(site, line);
+    }
+  }
+  return [...lines.values()].sort(netByName);
+}
+function netRuleNote({ site, patterns }) {
+  if (!patterns.has(`*.${site}`)) return "";
+  return T(patterns.has(site) ? "net.with_subs" : "net.only_subs");
+}
+function netRevokeButton(line, asks) {
+  const x = el("button", "btn sm", T("net.revoke"));
+  x.title = T("net.revoke_tip");
+  x.onclick = async () => {
+    if (asks && !(await confirmAction(T("net.revoke_confirm", { host: line.site }), T("net.revoke")))) return;
+    const runs = [...line.sids].filter((session) => net.sessions.has(session));
+    const revokes = runs.flatMap((session) => [...line.patterns].map((host) => call("net_revoke", { session, host })));
+    await Promise.allSettled(revokes);
+  };
+  return x;
+}
+function netRules(sessions) {
+  const listed = (s) => new Set(s.allow.map((p) => p.trim().toLowerCase()));
+  // "Always" is both a grant and a line of the list: said once, with the list.
+  const grants = netRuleLines(sessions, (s) =>
+    s.grants.filter((g) => netGrantLive(g) && !listed(s).has(g.host)).map((g) => g.host),
+  );
+  const isDefault = (line) => [...line.patterns].every((p) => net.defaults.includes(p));
+  const allow = netRuleLines(sessions, (s) => s.allow);
+  const added = allow.filter((line) => !isDefault(line));
+  const included = allow.filter(isDefault);
+  const deny = netRuleLines(sessions, (s) => s.deny);
+  const row = (asks) => (line) =>
+    netRow(line.site, [netRuleNote(line), netFolders([...line.sids])], netRevokeButton(line, asks));
+  const out = [];
+  if (sessions.some(([, s]) => s.audit)) out.push(el("div", "net-note", T("net.audit_note")));
+  if (grants.length) out.push(netSection(T("net.sec_grants"), grants.length, () => grants.map(row(false))));
+  if (added.length) out.push(netSection(T("net.sec_added"), added.length, () => added.map(row(true))));
+  if (included.length)
+    out.push(netSection(T("net.sec_included"), included.length, () => included.map(row(true)), "included"));
+  const denied = () => deny.map((line) => netRow(line.site, [netRuleNote(line), netFolders([...line.sids])]));
+  if (deny.length) out.push(netSection(T("net.sec_blocked"), deny.length, denied));
+  const settings = el("button", "link-btn", T("net.open_settings"));
+  settings.onclick = () => {
+    net.drawerOpen = false;
+    renderNet();
+    openTab("domains");
+  };
+  out.push(settings);
+  return out;
+}
+function netDrawerHead() {
+  const head = el("div", "net-drawer-head");
+  const tabs = netSeg(["activity", "rules"], net.drawerTab, "net.tab_", (tab) => {
+    net.drawerTab = tab;
+    renderNetDrawer();
+  });
+  const close = el("button", "net-close", "×");
+  close.title = T("net.hide");
+  close.setAttribute("aria-label", T("net.hide"));
+  close.onclick = () => {
+    net.drawerOpen = false;
+    renderNet();
+  };
+  head.append(el("strong", "", T("net.drawer_title")), tabs, close);
+  return head;
+}
+function netScopeBar({ unfiltered, more }) {
+  if (unfiltered) return [el("div", "net-note", T("net.unfiltered_note"))];
+  if (!more) return [];
+  const box = el("input");
+  box.type = "checkbox";
+  box.className = "switch";
+  box.checked = net.scopeAll;
+  box.onchange = () => {
+    net.scopeAll = box.checked;
+    renderNetDrawer();
+  };
+  const label = el("label", "net-scope");
+  label.append(box, el("span", "", T("net.scope_all", { n: net.sessions.size })));
+  return [label];
 }
 function renderNetDrawer() {
   const drawer = netDrawerEl();
   drawer.hidden = !net.drawerOpen || !net.sessions.size;
   if (drawer.hidden) return;
-  const head = el("div", "net-drawer-head");
-  const title = net.sessions.size > 1 ? `${T("net.drawer_title")} (${net.sessions.size})` : T("net.drawer_title");
-  head.append(el("strong", "", title));
-  const tabs = netSeg(["history", "rules"], net.drawerTab, "net.tab_", (tab) => {
-    net.drawerTab = tab;
-    renderNetDrawer();
-  });
-  const close = el("button", "net-close", "×");
-  close.onclick = () => {
-    net.drawerOpen = false;
-    renderNet();
-  };
-  head.append(tabs, close);
-  const body = net.drawerTab === "history" ? [netHistoryTools(), netHistoryBody()] : [netRulesBody()];
-  drawer.replaceChildren(head, ...body);
+  // Redrawn at every connection: the reading position is kept.
+  const top = drawer.dataset.tab === net.drawerTab ? $(".net-drawer-list", drawer)?.scrollTop || 0 : 0;
+  drawer.dataset.tab = net.drawerTab;
+  const scope = netScope();
+  const list = el("div", "net-drawer-list");
+  list.append(...(net.drawerTab === "rules" ? netRules(scope.sessions) : netActivity(scope.sessions)));
+  drawer.replaceChildren(netDrawerHead(), ...netScopeBar(scope), list);
+  list.scrollTop = top;
   positionDrawerAbove(drawer, $("#sbNet"));
 }
 /** A run shown as a chat: its questions and services are in the thread (chatOnNet), the floating
@@ -4762,24 +4859,21 @@ function onNetEvent({ payload: { session, message } }) {
       github: !!message.github,
       allow: message.allow || [],
       deny: message.deny || [],
-      grants: message.grants || [],
-      history: message.history || [],
+      grants: netGrants(message.grants),
+      sites: netSitesOf(message.history),
     });
   } else if (message.type === "ports") {
     net.ports.set(session.id, { session, ports: message.ports || {} });
     refreshServices();
   } else if (message.type === "event") {
     const s = net.sessions.get(session.id);
-    if (s) {
-      s.history.push(message);
-      if (s.history.length > 200) s.history.splice(0, s.history.length - 200);
-    }
+    if (s) netTrack(s.sites, message);
   } else if (message.type === "rules") {
     const s = net.sessions.get(session.id);
     if (s) {
       s.allow = message.allow || [];
       s.deny = message.deny || [];
-      s.grants = message.grants || [];
+      s.grants = netGrants(message.grants, s.grants);
     }
   } else if (message.type === "ask") {
     net.asks.set(key, { ...message, session, at: net.asks.get(key)?.at ?? Date.now() });
@@ -4897,6 +4991,7 @@ function chatComposer(c) {
     chatQueueSyncBtn(c);
   };
   input.addEventListener("paste", (e) => chatPaste(c, e));
+  input.addEventListener("keydown", (e) => chatPasteKey(c, e));
   input.onkeydown = (e) => {
     if (chatSlashKey(c, e)) return;
     if (e.key === "Escape" && voiceKeep(c)) return e.preventDefault();
@@ -5982,6 +6077,7 @@ const CHAT_IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 const CHAT_IMAGE_MAX = 5 * 1024 * 1024;
 /** Pasted images join the message, shown as thumbnails above the text; text pastes as usual. */
 function chatPaste(c, e, elsewhere = false) {
+  clearTimeout(c.pasteWait);
   const data = e.clipboardData;
   const images = [...(data?.files || [])].filter((f) => f.type.startsWith("image/"));
   const paths = images.length ? [] : pastedPaths(data);
@@ -5996,15 +6092,40 @@ function chatPaste(c, e, elsewhere = false) {
     return invoke("pasted_files").then((found) => {
       if (found.length) return chatPasteFiles(c, found, text);
       if (text) return chatType(c, text);
-      toast(T("chat.paste_none"), true);
+      return chatPasteUnseen(c, data.getData("text/html"), "chat.paste_none");
     });
+  }
+  const html = data?.getData("text/html") || "";
+  if (!images.length && !paths.length && (!text || (!text.trim() && /<img\b/i.test(html)))) {
+    e.preventDefault();
+    c.input.focus();
+    return chatPasteUnseen(c, html);
   }
   if (!images.length && !paths.length && !elsewhere) return; // plain text: the box takes it
   e.preventDefault();
   c.input.focus();
-  if (images.length) for (const f of images) chatAddImage(c, f);
+  if (images.length) for (const f of images) chatAddImage(c, f, () => chatPasteUnseen(c, ""));
   else if (paths.length) chatPasteFiles(c, paths, data.getData("text/plain"));
   else chatType(c, data?.getData("text/plain") || "");
+}
+/** A paste the webview shows nothing of: WebKitGTK may hide a copied picture (seen on X11, Ubuntu
+ * 24.04), which Odesk then reads itself. A selection copied from a web page holds its pictures
+ * embedded, or only their links: never fetched, the user is told how to copy the picture. */
+async function chatPasteUnseen(c, html, none = "chat.paste_empty") {
+  const srcs = [...new DOMParser().parseFromString(html || "", "text/html").images].map((i) => i.src);
+  const embedded = srcs.filter((s) => CHAT_IMAGE_TYPES.some((t) => s.startsWith(`data:${t};base64,`)));
+  const found = embedded.length ? embedded : [await invoke("clip_image").catch(() => null)].filter(Boolean);
+  for (const url of found) {
+    if ((url.length - url.indexOf(",")) * 0.75 > CHAT_IMAGE_MAX) toast(T("chat.image_big"), true);
+    else chatImageUrl(c, url);
+  }
+  if (!found.length) toast(T(srcs.length ? "chat.paste_link" : none), true);
+}
+/** Ctrl+V the webview answers with no paste event at all: read as a paste it shows nothing of. */
+function chatPasteKey(c, e) {
+  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.repeat || e.key.toLowerCase() !== "v") return;
+  clearTimeout(c.pasteWait);
+  c.pasteWait = setTimeout(() => chatPasteUnseen(c, ""), 500); // stopped by chatPaste
 }
 function chatType(c, text) {
   if (!text) return;
@@ -6051,13 +6172,15 @@ function chatAttach(c, names) {
   chatThumbs(c);
   c.input.focus();
 }
-function chatAddImage(c, file) {
+function chatAddImage(c, file, unread = () => toast(T("chat.paste_empty"), true)) {
+  if (!file.size) return unread(); // announced by the webview, but handed over empty
   if (!CHAT_IMAGE_TYPES.includes(file.type)) return toast(T("chat.image_type"), true);
   if (file.size > CHAT_IMAGE_MAX) return toast(T("chat.image_big"), true);
   const reader = new FileReader();
   reader.onload = () => {
     chatImageUrl(c, String(reader.result));
   };
+  reader.onerror = () => unread();
   reader.readAsDataURL(file);
 }
 /** A picture (`data:` URL) joins the next message. */
@@ -10961,7 +11084,7 @@ function fileRootMenu(root) {
     gitCache.get(root) !== null && [T("files.repo_page"), "", () => openRepoPage(root), "external"],
     (own || project) && "-",
     own && [T("files.remove_dir"), "", () => removeConvDir(root), "close", true],
-    project && [T("files.remove_dir_project"), "", () => openProjectSettings(project), "sliders"],
+    project && [T("files.remove_dir_project"), "", () => openProjectSettings(project, "dirs"), "sliders"],
   ];
 }
 /** Open the online page (GitHub, Forgejo…) of the repository holding `dir`, if it has one. */
@@ -13930,7 +14053,7 @@ document.addEventListener("click", (e) => {
     secrets.open = false;
     renderSecretsDrawer();
   }
-  if (net.drawerOpen && !clickedInside(e, $("#netDrawer"), $("#sbNet"))) {
+  if (net.drawerOpen && !clickedInside(e, $("#netDrawer"), $("#sbNet"), $("#askModal"))) {
     net.drawerOpen = false;
     renderNet();
   }
@@ -14805,6 +14928,10 @@ function applyHeadLayout() {
   document.body.classList.toggle("tab-chrome", state.prefs.tabStyle === "chrome");
   document.body.classList.toggle("tab-scroll", state.prefs.tabOverflow === "scroll");
   document.body.classList.toggle("csd", csd);
+  document.body.classList.toggle("win-buttons", !!state.prefs.winButtons);
+  // Only where Odesk draws the title bar: elsewhere the system's own already has its buttons.
+  $("#winButtonsField").hidden = !(on && csdOk());
+  syncMaxButton();
   syncConvBar();
   if (/Linux/.test(navigator.userAgent))
     try {
@@ -14816,6 +14943,29 @@ function applyHeadLayout() {
       document.body.classList.remove("csd");
     }
 }
+/** The maximize button turns into "restore" on a maximized window, however it got there. */
+async function syncMaxButton() {
+  if (!document.body.matches(".csd.win-buttons")) return;
+  const max = await window.__TAURI__.window
+    .getCurrentWindow()
+    .isMaximized()
+    .catch(() => false);
+  const btn = $("#winMax");
+  const key = max ? "head.win_restore" : "head.win_max";
+  if (btn.dataset.i18nTitle === key) return;
+  btn.dataset.i18nTitle = btn.dataset.i18nAria = key; // read again when the language changes
+  btn.title = T(key);
+  btn.setAttribute("aria-label", T(key));
+  btn.dataset.icon = max ? "win-restore" : "win-max"; // same for applyIcons
+  btn.replaceChildren(svgIcon(btn.dataset.icon));
+}
+let maxTimer;
+window.addEventListener("resize", () => {
+  clearTimeout(maxTimer);
+  maxTimer = setTimeout(syncMaxButton, 100);
+});
+$("#winMin").onclick = () => window.__TAURI__.window.getCurrentWindow().minimize();
+$("#winMax").onclick = () => window.__TAURI__.window.getCurrentWindow().toggleMaximize();
 $("#winClose").onclick = () => window.__TAURI__.window.getCurrentWindow().close();
 // Without the system title bar, GTK no longer resizes the window from its edges: do it here.
 $$(".win-resize [data-dir]").forEach(
@@ -15627,33 +15777,70 @@ function setWizCwd(d, cwd) {
     renderTabs();
   }
 }
-// Right-click on a folder → Project settings: its other folders and its MCP servers, saved
-// together by the dialog's Save.
+// Right-click on a folder → Folder settings: a section at a time, all saved together by the
+// dialog's Save.
 const pdirs = { folder: "", dirs: [] };
-async function openProjectSettings(folder) {
+/** Show one section of the dialog; the first one offered when `name` is not. */
+function showProjSection(name) {
+  const tabs = $$("#projModal [data-proj]").filter((b) => !b.hidden);
+  const on = tabs.find((b) => b.dataset.proj === name) || tabs[0];
+  for (const b of $$("#projModal [data-proj]")) b.setAttribute("aria-selected", b === on);
+  for (const p of $$("#projModal .proj-pane")) p.hidden = p.dataset.pane !== on.dataset.proj;
+  $("#projModal .proj-panes").scrollTop = 0;
+}
+for (const b of $$("#projModal [data-proj]")) b.onclick = () => showProjSection(b.dataset.proj);
+/** How many folders or tools a section holds, next to its name. */
+function projCount(name, n) {
+  const tab = $(`#projTab-${name}`);
+  tab.querySelector(".proj-n")?.remove();
+  if (n) tab.append(el("span", "proj-n", String(n)));
+}
+/** What the folder gets from elsewhere, greyed, with where it comes from: [name, origin, full path]. */
+function renderInherited(ul, items) {
+  ul.hidden = !items.length;
+  ul.replaceChildren(
+    ...items.map(([name, origin, title]) => {
+      const li = el("li");
+      li.title = title;
+      li.append(el("span", "", name), el("em", "", origin));
+      return li;
+    }),
+  );
+}
+const fromFolder = (dir) => T("proj.from_folder", { path: shortPath(dir) });
+/** The other folders `folder` gets from its space and from the folders above it: [path, origin]. */
+function inheritedDirs(folder) {
+  const space = profileForCwd(folder);
+  const out = new Map((space?.dirs || []).map((d) => [d, T("proj.from_space", { name: space.name })]));
+  for (const [parent, dirs] of Object.entries(state.prefs.projectDirs || {}))
+    if (folder.startsWith(`${parent}/`)) for (const d of dirs) if (!out.has(d)) out.set(d, fromFolder(parent));
+  return [...out].filter(([d]) => d !== folder);
+}
+async function openProjectSettings(folder, section = "mcp") {
   if (!(await loadMcp(folder))) return;
+  await loadAiOptions();
   pdirs.folder = folder;
   pdirs.dirs = [...((state.prefs.projectDirs || {})[folder] || [])];
   $("#projSub").textContent = shortPath(folder);
   $("#mcpError").hidden = true;
-  // Its own launch command, if any; else the one it inherits (a parent folder's, or the default).
-  const own = (state.prefs.launchers || []).find((l) => l.folder === folder);
-  $("#plaunchCmd").value = own?.template || "";
-  $("#plaunchCmd").placeholder = inheritedLauncher(folder);
   pdirs.agent = (state.prefs.projectAgent || {})[folder] || "";
   renderProjectAgent();
-  renderLaunchPreviewFor();
   renderProjectDirs();
   renderMcp();
   pdirs.yolo = (state.prefs.projectYolo || {})[folder];
+  // Set in the space; shown here only to change a choice this folder already has.
+  pdirs.yoloOwn = pdirs.yolo != null;
   renderProjectYolo();
+  showProjSection(section);
   $("#projModal").hidden = false;
 }
 // Yolo by default: only offered once the command line authorized yolo. A folder can also say
 // no where its space says yes.
 function renderProjectYolo() {
-  $("#pyoloSec").hidden = !state.yoloOk;
-  if (!state.yoloOk) return;
+  const shown = state.yoloOk && pdirs.yoloOwn;
+  $("#pyoloSec").hidden = !shown;
+  if (!shown) return;
+  $("#projTab-ai").hidden = false;
   const inherited = yoloFor(pdirs.folder, pdirs.folder);
   const choices = [
     [undefined, T(inherited ? "pyolo.inherit_on" : "pyolo.inherit_off")],
@@ -15680,9 +15867,6 @@ function saveProjectYolo() {
   else all[pdirs.folder] = pdirs.yolo;
   state.prefs.projectYolo = all;
 }
-/** What the dialog's folder gets when left empty: a parent folder's, its space's, the global one. */
-const editorInheritedLauncher = () => inheritedLauncher(pdirs.folder);
-const editorInheritedAgent = () => agentFor(pdirs.folder, pdirs.folder);
 function saveProjectDirs() {
   const all = { ...(state.prefs.projectDirs || {}) };
   if (pdirs.dirs.length) all[pdirs.folder] = [...pdirs.dirs];
@@ -15693,10 +15877,15 @@ function saveProjectDirs() {
 function renderProjectDirs() {
   const rerender = () => renderProjectDirs();
   renderDirList($("#pdirsList"), pdirs.dirs, rerender);
+  const inherited = inheritedDirs(pdirs.folder).filter(([d]) => !pdirs.dirs.includes(d));
+  renderInherited(
+    $("#pdirsInherited"),
+    inherited.map(([d, origin]) => [shortPath(d), origin, d]),
+  );
   const chips = $("#pdirsRecent");
   chips.replaceChildren(
-    ...recentFolders(10)
-      .filter((f) => f !== pdirs.folder && !pdirs.dirs.includes(f))
+    ...recentFolders(6)
+      .filter((f) => f !== pdirs.folder && !pdirs.dirs.includes(f) && !inherited.some(([d]) => d === f))
       .map((f) => {
         const c = el("button", "chip", `+ ${baseName(f)}`);
         c.title = f;
@@ -15705,14 +15894,13 @@ function renderProjectDirs() {
       }),
   );
   renderDirRisks($("#pdirsRisk"), pdirs.dirs);
+  projCount("dirs", pdirs.dirs.length + inherited.length);
 }
-/** The command `folder` gets without its own: a parent folder's, else the default one. */
-const inheritedLauncher = (folder) => launcherFor(folder, folder);
 function renderProjectAgent() {
   const on = usableAgents();
   // A project AI no longer installed or ticked still shows, to be changed.
   const shown = pdirs.agent && !on.includes(pdirs.agent) ? [...on, pdirs.agent] : on;
-  const inherited = editorInheritedAgent();
+  const inherited = agentFor(pdirs.folder, pdirs.folder);
   const choices = [
     ["", inherited ? T("pagent.inherit_from", { name: AGENT_LABEL[inherited] }) : T("pagent.inherit")],
   ].concat(shown.map((a) => [a, AGENT_LABEL[a] || a]));
@@ -15730,11 +15918,12 @@ function renderProjectAgent() {
       b.onclick = () => {
         pdirs.agent = a;
         renderProjectAgent();
+        renderProjectYolo();
       };
       return b;
     }),
   );
-  $("#pagentSec").hidden = shown.length < 2 && !pdirs.agent;
+  $("#projTab-ai").hidden = shown.length < 2 && !pdirs.agent;
 }
 function saveProjectAgent() {
   const all = { ...(state.prefs.projectAgent || {}) };
@@ -15742,28 +15931,15 @@ function saveProjectAgent() {
   else delete all[pdirs.folder];
   state.prefs.projectAgent = all;
 }
-function renderLaunchPreviewFor() {
-  const template = $("#plaunchCmd").value.trim() || editorInheritedLauncher();
-  const sample = { session: null, draft: { cwd: pdirs.folder, dirs: pdirs.dirs, model: "", prompt: "" } };
-  $("#plaunchPreview").textContent = `${shortPath(pdirs.folder)} $ ${renderLauncher(template, launchVals(sample))}`;
-}
-$("#plaunchCmd").oninput = renderLaunchPreviewFor;
-function saveProjectLauncher() {
-  const folder = pdirs.folder;
-  const template = $("#plaunchCmd").value.trim();
-  const list = (state.prefs.launchers || []).filter((l) => l.folder !== folder);
-  // The same as what it would inherit is no override.
-  if (template && template !== inheritedLauncher(folder)) list.push({ folder, template });
-  state.prefs.launchers = list;
-}
 $("#pdirsAdd").onclick = async () => {
   if (await addDirs(pdirs.dirs, await pickDirs())) renderProjectDirs();
 };
 
 // ------------------------------------------------------------------ MCP servers of a folder
-// The folder's .mcp.json, as a list of servers: a local command (with its variables) or a
-// remote URL (with its headers). Fields the editor does not know are kept as they were.
-const mcp = { dir: "", config: null, rows: [] };
+// The folder's servers in odev's ai-mcp.json: a remote URL (with its headers) or a local command
+// (with its variables), and what each may do: `access`, applied by odev (its common/mcp_proxy.py).
+// Fields the editor does not know are kept as they were.
+const mcp = { dir: "", config: null, rows: [], inherited: [] };
 /** "a b 'c d'" → ["a", "b", "c d"]: quotes group, nothing else is interpreted. */
 function splitArgs(line) {
   const out = [];
@@ -15784,10 +15960,11 @@ function kvParse(text, sep) {
   }
   return out;
 }
-/** Read the folder's .mcp.json into the dialog's rows; false (and said) when it cannot be. */
+/** Read the folder's servers into the dialog's rows; false (and said) when it cannot be. */
 async function loadMcp(dir) {
   try {
     mcp.config = await invoke("read_project_mcp", { dir });
+    mcp.inherited = await invoke("inherited_mcp", { dir });
   } catch (e) {
     toastError(e);
     return false;
@@ -15799,11 +15976,61 @@ async function loadMcp(dir) {
     line: s.command ? joinArgs([s.command, ...(s.args || [])]) : "",
     url: s.url || "",
     kv: s.url ? kvText(s.headers, ": ") : kvText(s.env, "="),
+    access: s.access, // none in a server older than this choice: it may do everything
     rest: s,
   }));
   return true;
 }
+/** Two or more choices side by side, `current` ticked. */
+function mcpSeg(choices, current, label, pick) {
+  const seg = el("div", "seg");
+  seg.role = "radiogroup";
+  if (label) seg.setAttribute("aria-label", label);
+  for (const [value, key] of choices) {
+    const b = el("button", "", T(key));
+    b.role = "radio";
+    b.setAttribute("aria-checked", current === value);
+    b.onclick = () => value !== current && pick(value);
+    seg.append(b);
+  }
+  return seg;
+}
+/** What the chosen access means for this server: a warning as soon as it is not read only. */
+function mcpAccessNote(r) {
+  if (r.access !== "read") return el("p", "risk-line", `⚠ ${T(r.access ? "mcp.write_warn" : "mcp.old_warn")}`);
+  if (!state.aiOptions?.mcp_access) return el("p", "risk-line", `⚠ ${T("mcp.not_applied")}`);
+  if (r.remote && r.rest.type === "sse") return el("p", "risk-line", `⚠ ${T("mcp.sse_warn")}`);
+  return el("p", "hint", T(r.remote ? "mcp.read_hint" : "mcp.read_hint_local"));
+}
+/** Read only, or read and change: the second is asked about first. */
+function mcpAccess(r) {
+  const row = el("div", "mcp-access");
+  const choices = [
+    ["read", "mcp.read"],
+    ["write", "mcp.write"],
+  ];
+  const seg = mcpSeg(choices, r.access || "write", T("mcp.access"), async (access) => {
+    const text = T("mcp.write_confirm", { name: r.name.trim() || T("mcp.this_one") });
+    if (access === "write" && !(await confirmAction(text, T("mcp.write_ok")))) return;
+    r.access = access;
+    renderMcp();
+  });
+  row.append(el("span", "lbl", T("mcp.access")), seg);
+  return [row, mcpAccessNote(r)];
+}
+/** The tools of the folders above, but those this folder has its own of (same name). */
+function renderInheritedMcp() {
+  const own = new Set(mcp.rows.map((r) => r.name.trim()));
+  const shown = mcp.inherited.filter((s) => !own.has(s.name));
+  const origin = (s) => `${s.access === "read" ? T("mcp.read") : `⚠ ${T("mcp.write")}`} · ${fromFolder(s.from)}`;
+  renderInherited(
+    $("#mcpInherited"),
+    shown.map((s) => [s.name, origin(s), s.from]),
+  );
+  projCount("mcp", mcp.rows.length + shown.length);
+}
 function renderMcp() {
+  renderInheritedMcp();
   const list = $("#mcpList");
   if (!mcp.rows.length) return list.replaceChildren(el("p", "hint", T("mcp.empty")));
   list.replaceChildren(
@@ -15813,22 +16040,18 @@ function renderMcp() {
       name.value = r.name;
       name.placeholder = T("mcp.name");
       name.setAttribute("aria-label", T("mcp.name"));
-      name.oninput = () => (r.name = name.value);
-      const seg = el("div", "seg");
-      seg.role = "radiogroup";
-      for (const [remote, key] of [
-        [false, "mcp.local"],
+      name.oninput = () => {
+        r.name = name.value;
+        renderInheritedMcp();
+      };
+      const kinds = [
         [true, "mcp.remote"],
-      ]) {
-        const b = el("button", "", T(key));
-        b.role = "radio";
-        b.setAttribute("aria-checked", r.remote === remote);
-        b.onclick = () => {
-          r.remote = remote;
-          renderMcp();
-        };
-        seg.append(b);
-      }
+        [false, "mcp.local"],
+      ];
+      const seg = mcpSeg(kinds, r.remote, "", (remote) => {
+        r.remote = remote;
+        renderMcp();
+      });
       const del = el("button", "icon-btn sm", "✕");
       del.title = T("mcp.remove");
       del.setAttribute("aria-label", T("mcp.remove"));
@@ -15849,13 +16072,13 @@ function renderMcp() {
       kv.placeholder = T(r.remote ? "mcp.headers_ph" : "mcp.env_ph");
       kv.setAttribute("aria-label", T(r.remote ? "mcp.headers" : "mcp.env"));
       kv.oninput = () => (r.kv = kv.value);
-      card.append(head, main, kv);
+      card.append(head, main, kv, ...mcpAccess(r));
       return card;
     }),
   );
 }
 $("#mcpAdd").onclick = () => {
-  mcp.rows.push({ name: "", remote: false, line: "", url: "", kv: "", rest: {} });
+  mcp.rows.push({ name: "", remote: true, line: "", url: "", kv: "", access: "read", rest: {} });
   renderMcp();
   $$(".mcp-name").at(-1)?.focus();
 };
@@ -15866,8 +16089,9 @@ $("#mcpSave").onclick = async () => {
     if (!name && !r.line.trim() && !r.url.trim()) continue; // a row left empty
     // Fields of the other kind go: a server is either started or reached.
     const { type } = r.rest;
-    const own = ["command", "args", "env", "url", "headers", "type"];
+    const own = ["command", "args", "env", "url", "headers", "type", "access"];
     const rest = Object.fromEntries(Object.entries(r.rest).filter(([k]) => !own.includes(k)));
+    if (r.access) rest.access = r.access;
     if (r.remote)
       servers[name] = {
         ...rest,
@@ -15891,12 +16115,12 @@ $("#mcpSave").onclick = async () => {
   } catch (e) {
     $("#mcpError").textContent = String(e);
     $("#mcpError").hidden = false;
+    showProjSection("mcp");
     return;
   }
-  saveProjectLauncher();
   saveProjectAgent();
   saveProjectYolo();
-  saveProjectDirs(); // saves the preferences, the launch command's and AI's included
+  saveProjectDirs(); // saves the preferences, the AI's included
   $("#projModal").hidden = true;
   // Running here already: folders and servers only reach a conversation when it starts.
   const cwd = currentCwd();
@@ -17129,6 +17353,7 @@ function updateStatusbar() {
     statusKey = key;
     refreshLiveCwd();
     renderNetPill();
+    renderNetDrawer();
     refreshServices();
     refreshTokens();
   }
@@ -18616,6 +18841,9 @@ window.addEventListener("unhandledrejection", (e) =>
   };
   listen("sessions-changed", refreshSoon);
   loadNetBlocked();
+  invoke("net_allow_defaults")
+    .then((hosts) => (net.defaults = hosts))
+    .catch(() => {});
   listen("net-event", onNetEvent);
   listen("notif-clicked", ({ payload: key }) => key && openTabKey(key));
   // odesk://task, opened by the browser button: the task is on the clipboard (bookmarklet.rs).

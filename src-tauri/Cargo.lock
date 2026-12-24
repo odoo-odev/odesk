@@ -1031,7 +1031,7 @@ dependencies = [
  "rustc_version",
  "toml 1.2.3+spec-1.1.0",
  "vswhom",
- "winreg 0.56.0",
+ "winreg 0.55.3",
 ]
 
 [[package]]
@@ -2866,7 +2866,7 @@ dependencies = [
 
 [[package]]
 name = "odesk"
-version = "0.54.0"
+version = "0.56.0"
 dependencies = [
  "chrono",
  "dirs 5.0.1",

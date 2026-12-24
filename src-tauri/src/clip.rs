@@ -8,6 +8,7 @@
 //! which no agent may see.
 
 use crate::config::home;
+use crate::files::encode_base64;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -102,6 +103,15 @@ pub async fn clip_stage(app: tauri::AppHandle, folder: String) -> Result<bool, S
         }
     });
     Ok(true)
+}
+
+/// The clipboard's image as a PNG `data:` URL, for a paste in the chat the webview shows nothing
+/// of. None when it holds no image, and where GTK does not read it (not Linux).
+#[tauri::command]
+pub async fn clip_image(app: tauri::AppHandle) -> Option<String> {
+    let png = tauri::async_runtime::spawn_blocking(move || clipboard_png(&app));
+    let png = png.await.ok().flatten()?;
+    Some(format!("data:image/png;base64,{}", encode_base64(&png)))
 }
 
 fn write_image(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
