@@ -5,13 +5,14 @@ edition = "2021"
 
 [lib]
 name = "odesk_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# Only the desktop program uses it: a phone app would need the others.
+crate-type = ["rlib"]
 
 [build-dependencies]
-tauri-build = { version = "=2.7.6", features = [] }
+tauri-build = "=2.7.6"
 
 [dependencies]
-tauri = { version = "=2.12.7", features = [] }
+tauri = "=2.12.7"
 tauri-plugin-dialog = "=2.8.4"
 tauri-plugin-notification = "=2.8.1"
 tauri-plugin-window-state = "=2.5.0"
