@@ -4362,14 +4362,39 @@ async function loadNetBlocked() {
   net.blocked = await invoke("net_deny_list").catch(() => []);
 }
 const netBlocked = (host) => net.blocked.some((p) => netPatternMatch((host || "").toLowerCase(), p));
-/** What Chrome contacts on its own as the agent opens a page (its updates, components, clock):
+/** What Chrome and Firefox contact on their own as the agent opens a page (updates, start page, usage
+ * figures, lists of dangerous sites, clock):
  * nothing the agent asked for, and pages work without. Refused without a question; one the user
  * allowed in Settings is never asked about, so it still goes through. */
 const BROWSER_OWN_HOSTS = new Set([
+  // Chrome, Chromium
   "update.googleapis.com",
   "clients2.google.com",
   "redirector.gvt1.com",
   "android.clients.google.com",
+  "optimizationguide-pa.googleapis.com",
+  "content-autofill.googleapis.com",
+  // Firefox (its own default settings name them), and the start page Fedora gives it
+  "firefox.settings.services.mozilla.com",
+  "firefox-settings-attachments.cdn.mozilla.net",
+  "content-signature-2.cdn.mozilla.net",
+  "detectportal.firefox.com",
+  "incoming.telemetry.mozilla.org",
+  "push.services.mozilla.com",
+  "location.services.mozilla.com",
+  "contile.services.mozilla.com",
+  "ads.mozilla.org",
+  "merino.services.mozilla.com",
+  "ohttp-gateway-merino.services.mozilla.com",
+  "normandy.cdn.mozilla.net",
+  "aus5.mozilla.org",
+  "services.addons.mozilla.org",
+  "versioncheck.addons.mozilla.org",
+  "versioncheck-bg.addons.mozilla.org",
+  "shavar.services.mozilla.com",
+  "tracking-protection.cdn.mozilla.net",
+  "safebrowsing.googleapis.com",
+  "start.fedoraproject.org",
 ]);
 /** An organisation's GitHub token is granted to one conversation at a time, never for good. */
 const netDecisions = (host) =>

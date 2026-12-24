@@ -6,6 +6,10 @@
       {
         "en": "A resumed conversation is complete again: Copy and Run in a terminal on its commands, the pictures you sent, and a click to answer a question left open",
         "fr": "Une conversation reprise est de nouveau complète : Copier et Exécuter dans un terminal sur ses commandes, les images envoyées, et un clic pour répondre à une question restée ouverte"
+      },
+      {
+        "en": "No more questions about the sites Firefox contacts by itself (updates, start page, usage figures) when the AI opens a page: they are refused, as Chrome's already were",
+        "fr": "Plus de questions sur les sites que Firefox contacte de lui-même (mises à jour, page d'accueil, statistiques) quand l'IA ouvre une page : ils sont refusés, comme l'étaient déjà ceux de Chrome"
       }
     ]
   },

@@ -369,7 +369,8 @@ version, macOS may ask whether Odesk may read what was copied in the browser: ac
     answer in time, each with “Allow” and “Always allow”. The allowed sites it reached are folded under them, sorted by
     latest, most used or name. It shows the conversation on screen, or all the open ones. “Allowed sites” lists each
     site once: allowed until the conversation stops, added by you, included by default, blocked.
-  - What Chrome contacts by itself when the AI opens a page (updates, dictionary, clock) is refused without a question;
+  - What Chrome and Firefox contact by themselves when the AI opens a page (updates, start page, usage figures, clock)
+    is refused without a question;
     Internet access keeps it in a folded list of its own, and one of these sites added to the allowed domains goes through.
   - The shared list (`ai.net_allow`) marks odev-plugin-ai's default domains (`net_allow_defaults.txt`): each can be
     removed, and **Sync** puts back the missing ones, including defaults added since the installation. Blocked sites
