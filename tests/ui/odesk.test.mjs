@@ -300,3 +300,48 @@ describe("network", () => {
     });
   });
 });
+
+describe("side panels", () => {
+  test("New conversation has none; Git comes back with the conversation", async () => {
+    const seen = await odesk.run(async () => {
+      state.current = {
+        key: "k",
+        session: { id: "k", agent: "claude", cwd: "/h/x" },
+        draft: { cwd: "/h/x", dirs: [] },
+      };
+      gitCache.set("/h/x", {
+        branch: "main",
+        head: "a",
+        upstream: "o/main",
+        ahead: 1,
+        behind: 0,
+        changes: 0,
+        root: "/h/x",
+      });
+      wiz.active = false;
+      const shown = () => [
+        dockOpen(),
+        filesDockOpen(),
+        $("#gitBtn").disabled,
+        $("#filesBtn").disabled,
+        $("#quickPush").hidden,
+      ];
+      setDock(true);
+      updateFilesButton();
+      const before = shown();
+      openWizard();
+      const wizard = shown();
+      const kept = state.prefs.gitDock;
+      showCurrent();
+      const back = shown();
+      setFilesDock(true);
+      openWizard();
+      return { before, wizard, kept, back, files: shown() };
+    });
+    assert.deepEqual(seen.before, [true, false, false, false, false]);
+    assert.deepEqual(seen.wizard, [false, false, true, true, true]);
+    assert.equal(seen.kept, true);
+    assert.deepEqual(seen.back, seen.before);
+    assert.deepEqual(seen.files, [false, false, true, true, true]);
+  });
+});

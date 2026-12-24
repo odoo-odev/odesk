@@ -3244,6 +3244,9 @@ function syncCurrentProfile(cur) {
 
 function showCurrent() {
   const cur = state.current;
+  wiz.active = false;
+  if (wiz.gitBack) setDock(true);
+  wiz.gitBack = false;
   syncCurrentProfile(cur);
   endHeaderRename(false);
   syncHeader(cur);
@@ -4114,9 +4117,8 @@ function clearCurrent() {
   $("#stopBtn").hidden = true;
   $("#instrBtn").disabled = $("#relaunch").disabled = $("#addFileBtn").disabled = true;
   $("#filesBtn").disabled = true;
-  if (filesDockOpen()) setFilesDock(false);
   agentsSwitched();
-  updateGitButton();
+  closeWizDocks();
   updateStatusbar();
   if (!wiz.draft) initWizDraft();
   renderWizard();
@@ -9636,7 +9638,7 @@ function updateGitButton() {
   // A push under way keeps saying so: the header redraws often, and would show "Push" again.
   const busy = ahead.some((f) => pushing.has(f.path));
   // Always there in a repository, greyed with nothing to send: the buttons beside it do not move.
-  push.hidden = !repos.length;
+  push.hidden = !repos.length || wizVisible();
   push.disabled = busy || !ahead.length;
   push.classList.toggle("busy", busy);
   push.classList.toggle("primary", !!ahead.length);
@@ -9657,7 +9659,7 @@ function updateGitButton() {
       .join("\n");
   }
   const changes = repos.reduce((n, p) => n + (gitCache.get(p)?.changes || 0), 0);
-  $("#gitBtn").disabled = !repos.length && !dockOpen();
+  $("#gitBtn").disabled = wizVisible() || (!repos.length && !dockOpen());
   $("#gitCount").hidden = !changes;
   $("#gitCount").textContent = changes || "";
 }
@@ -9703,7 +9705,8 @@ function syncGitWatch(paths) {
   gitp.watchSig = sig;
   invoke("git_watch_repos", { paths: next }).catch(() => {});
 }
-function setDock(open) {
+/** Open or close the Git panel; `keep`: remembered for the next conversations and launches. */
+function setDock(open, keep = true) {
   if (open && filesDockOpen()) setFilesDock(false);
   if (open && agentsOpen()) setAgentsDock(false);
   const saved = snapshotTermScroll();
@@ -9715,7 +9718,7 @@ function setDock(open) {
   }
   clearInterval(gitp.poll);
   gitp.poll = open ? setInterval(() => !document.hidden && !gitp.busy && !prTab() && gitRefresh(), 3000) : 0;
-  if (!!state.prefs.gitDock !== open) {
+  if (keep && !!state.prefs.gitDock !== open) {
     state.prefs.gitDock = open;
     savePrefs();
   }
@@ -11003,6 +11006,7 @@ function formatFileSize(bytes) {
 function updateFilesButton() {
   const btn = $("#filesBtn");
   if (!btn) return;
+  btn.disabled = wizVisible() || !!state.current.task;
   btn.classList.toggle("active", filesDockOpen());
   btn.setAttribute("aria-expanded", String(filesDockOpen()));
   const n = convFolders().length;
@@ -13499,10 +13503,9 @@ function initWizDraft(cwd) {
 }
 function focusWizard() {
   if (!wiz.draft) initWizDraft();
-  // Its files are those of the conversation left, not of the folder picked here.
-  if (filesDockOpen()) setFilesDock(false);
   wiz.open = true;
   wiz.active = true;
+  closeWizDocks();
   applyBrand();
   renderProfileBadge();
   for (const t of state.terms.values()) {
@@ -13524,6 +13527,18 @@ function focusWizard() {
   renderTip();
   // A conversation starts with what to ask: the cursor waits there.
   $(wiz.mode === "conv" ? "#wizPrompt" : "#wizNext").focus();
+}
+/** New conversation has no side panel: what they show is the conversation left's. The Git one comes
+ * back with the next conversation, as it stays open from one to the other. */
+function closeWizDocks() {
+  if (filesDockOpen()) setFilesDock(false);
+  if (agentsOpen()) setAgentsDock(false);
+  if (dockOpen()) {
+    wiz.gitBack = true;
+    setDock(false, false);
+  }
+  updateGitButton();
+  updateFilesButton();
 }
 /** `mode`: conv, or one of the other ways to start picked in the ▾ menu of "+". */
 function openWizard(cwd, mode = "conv") {
