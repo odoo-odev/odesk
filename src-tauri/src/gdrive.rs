@@ -664,12 +664,72 @@ fn check_drive_folder_size(remote: &str, folder_id: &str) -> Result<(), String> 
     Ok(())
 }
 
+fn is_empty_dir(path: &str) -> bool {
+    fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_none())
+}
+
+/// The local folder of the Drive folder `folder_id`: the one already linked to it, else a new one
+/// named after it. Never one that holds something else: two clients both have a "Documents", and
+/// the next sync would send the files of one to the Drive of the other.
+fn workspace_for(
+    projects_dir: Option<String>,
+    name: &str,
+    folder_id: &str,
+    links: &BTreeMap<String, DriveLink>,
+) -> Result<String, String> {
+    for n in 1..100 {
+        let folder = match n {
+            1 => name.to_string(),
+            _ => format!("{name} {n}"),
+        };
+        let path = workdir::create_conv_folder(projects_dir.clone(), Some(folder))?;
+        let free = match links.get(&path) {
+            Some(link) => link.folder_id == folder_id,
+            None => is_empty_dir(&path),
+        };
+        if free {
+            return Ok(path);
+        }
+    }
+    Err(format!("Too many folders are already named “{name}”."))
+}
+
+/// Bring the Drive folder of `link` in a folder of its own, and keep the link. One already here is
+/// only brought up to date: what was changed in it stays.
+fn link_now(
+    projects_dir: Option<String>,
+    mut link: DriveLink,
+    label: &str,
+) -> Result<DriveLinkResult, String> {
+    let mut links = load_links();
+    let path = workspace_for(projects_dir, &link.name, &link.folder_id, &links)?;
+    if let Some(known) = links.remove(&path) {
+        let link = sync_now(&path, known, Way::Pull, label)?.link;
+        return Ok(DriveLinkResult { path, link });
+    }
+    // Kept before the files arrive: if that stops halfway, the same folder is completed next time.
+    links.insert(path.clone(), link.clone());
+    save_links(&links)?;
+    let mut args = vec!["copy".into(), format!("{}:", link.remote), path.clone()];
+    args.extend(drive_args(&link));
+    args.extend(exclude_args());
+    run_rclone(&args)?;
+    if let Ok((local, remote)) = listings(&link, &path) {
+        record_state(&mut link, &local, &remote, &BTreeSet::new());
+    }
+    let mut links = load_links();
+    links.insert(path.clone(), link.clone());
+    save_links(&links)?;
+    Ok(DriveLinkResult { path, link })
+}
+
 #[tauri::command]
 pub async fn gdrive_link_workspace(
     projects_dir: Option<String>,
     remote: String,
     folder_input: String,
     name: Option<String>,
+    label: Option<String>,
 ) -> Result<DriveLinkResult, String> {
     let folder_id = extract_folder_id(&folder_input)
         .ok_or("Enter a valid Google Drive folder URL or folder ID.")?;
@@ -685,34 +745,17 @@ pub async fn gdrive_link_workspace(
     let remote = checked_remote(&remote)?;
     tauri::async_runtime::spawn_blocking(move || {
         check_drive_folder_size(&remote, &folder_id)?;
-        let path = workdir::create_conv_folder(projects_dir, Some(ws_name.clone()))?;
-        let mut args = vec![
-            "copy".into(),
-            format!("{remote}:"),
-            path.clone(),
-            "--drive-root-folder-id".into(),
-            folder_id.clone(),
-        ];
-        args.extend(exclude_args());
-        run_rclone(&args)?;
-        let url = format!("https://drive.google.com/drive/folders/{folder_id}");
-        let mut link = DriveLink {
+        let link = DriveLink {
+            url: format!("https://drive.google.com/drive/folders/{folder_id}"),
             remote,
             folder_id,
             name: ws_name,
-            url,
             last_sync: now_secs(),
             remote_state: BTreeMap::new(),
             local_state: None,
             conflicts: BTreeMap::new(),
         };
-        if let Ok((local, remote)) = listings(&link, &path) {
-            record_state(&mut link, &local, &remote, &BTreeSet::new());
-        }
-        let mut links = load_links();
-        links.insert(path.clone(), link.clone());
-        save_links(&links)?;
-        Ok(DriveLinkResult { path, link })
+        link_now(projects_dir, link, &copy_label(label))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1134,6 +1177,29 @@ mod tests {
             local_state: Some(state),
             conflicts: BTreeMap::new(),
         }
+    }
+
+    #[test]
+    fn two_drive_folders_of_the_same_name_never_share_a_folder() {
+        let base = std::env::temp_dir().join(format!("odesk-same-name-{}", std::process::id()));
+        fs::create_dir_all(&base).unwrap();
+        let mut links = BTreeMap::new();
+        let place = |id: &str, links: &mut BTreeMap<String, DriveLink>| {
+            let dir = Some(base.display().to_string());
+            let path = workspace_for(dir, "Documents", id, links).unwrap();
+            fs::write(Path::new(&path).join("a"), id).unwrap();
+            let mut l = link(&[], 0);
+            l.folder_id = id.into();
+            links.insert(path.clone(), l);
+            path
+        };
+        let first = place("client-a", &mut links);
+        let second = place("client-b", &mut links);
+        assert!(first.ends_with("Documents") && second.ends_with("Documents 2"));
+        assert_eq!(place("client-b", &mut links), second);
+        links.clear(); // no longer linked, but still holding files
+        assert!(place("client-c", &mut links).ends_with("Documents 3"));
+        let _ = fs::remove_dir_all(&base);
     }
 
     fn md5s(list: &[(&str, &str)]) -> Files {

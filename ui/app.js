@@ -11657,6 +11657,7 @@ async function syncDriveFolder(folderInput, name = null) {
       remote,
       folderInput,
       name: name || null,
+      label: T("drive.copy_label"),
     });
     d.driveOpen = false;
     setWizDriveStatus("");
@@ -14063,6 +14064,7 @@ async function linkDriveFolder(draft, folderInput) {
       remote,
       folderInput,
       name: null,
+      label: T("drive.copy_label"),
     });
     draft.driveOpen = false;
     setWizDriveStatus("");
