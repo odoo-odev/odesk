@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.62.0",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "Messages waiting while the AI works are now sent together, as one: it answers them all at once, which uses fewer tokens",
+        "fr": "Les messages en attente pendant que l'IA travaille partent maintenant ensemble, en un seul : elle y répond en une fois, ce qui consomme moins de tokens"
+      },
+      {
+        "en": "In the empty message box, the ↑ key takes back the last waiting message to change it",
+        "fr": "Dans la zone de message vide, la touche ↑ reprend le dernier message en attente pour le modifier"
+      }
+    ]
+  },
+  {
     "version": "0.61.0",
     "date": "2026-12-24",
     "items": [
