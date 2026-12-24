@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.58.2",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "Settings → Allowed domains lists the sites browsers contact by themselves, which Odesk refuses without asking, says why, and lets you allow any of them",
+        "fr": "Réglages → Domaines autorisés montre les sites que les navigateurs contactent d'eux-mêmes, refusés sans demander, dit pourquoi, et permet d'autoriser chacun d'eux"
+      }
+    ]
+  },
+  {
     "version": "0.58.1",
     "date": "2026-12-24",
     "items": [
