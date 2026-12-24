@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.64.1",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "Status bar: the versions of the programs are no longer shown there; they are in Settings → Diagnostics",
+        "fr": "Barre d'état : les versions des programmes n'y sont plus affichées ; elles sont dans Réglages → Diagnostic"
+      },
+      {
+        "en": "Settings: the missing line under “Google Drive accounts” is back",
+        "fr": "Réglages : la ligne manquante sous « Comptes Google Drive » est de retour"
+      }
+    ]
+  },
+  {
     "version": "0.64.0",
     "date": "2026-12-24",
     "items": [
