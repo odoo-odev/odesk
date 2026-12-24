@@ -8660,22 +8660,10 @@ p.hint.dirs-warn {
 .cv-voice[hidden] {
   display: none;
 }
-.cv-voice-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: currentColor;
-}
-.cv-voice-dot {
-  flex: none;
-}
 .cv-voice-draft {
   flex: 1;
   min-width: 0;
   font-style: italic;
-}
-.cv-voice.speaking .cv-voice-dot {
-  background: var(--accent);
 }
 .cv-chip-n {
   overflow: hidden;
@@ -8750,6 +8738,25 @@ p.hint.dirs-warn {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 40%, transparent);
   color: var(--fg);
+  animation: cv-listen 1.8s ease-out infinite;
+}
+.cv-go.cv-mic.speaking {
+  background: var(--accent);
+  color: var(--on-accent);
+  animation-duration: 0.9s;
+}
+@keyframes cv-listen {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 9px transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cv-go.cv-mic[aria-pressed="true"] {
+    animation: none;
+  }
 }
 .cv-mic .ic {
   display: inline-grid;

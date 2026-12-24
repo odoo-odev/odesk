@@ -5192,34 +5192,38 @@ function voiceSend(c) {
 function voiceState(run) {
   if (run.timer) return "sending";
   if (run.pending && !run.speaking) return "writing";
-  return !run.speaking && Date.now() - run.heard > VOICE_DEAF_S * 1000 ? "deaf" : "listening";
+  // Only before the first phrase: the user may well have finished.
+  const deaf = !run.speaking && !run.phrase && Date.now() - run.heard > VOICE_DEAF_S * 1000;
+  return deaf ? "deaf" : "listening";
 }
 /** How loud the voice and the room are, from 0 to 10000: 0 and 0 when no sound comes at all. */
 function voiceLevels(run) {
   const { loudest = 0, room = 0 } = run.cut?.levels() || {};
   return { voice: Math.round(loudest * 10000), room: Math.round(room * 10000) };
 }
+/** The button says that it listens, by pulsing, and stronger on a voice. The line under the message is
+ * only there for more: the draft, the countdown, or what is wrong. */
 function voiceBar(c, run) {
   const on = voice.run === run;
   const bar = c.voiceBar;
-  bar.hidden = !on && !run.pending;
-  if (bar.hidden) return bar.replaceChildren();
+  c.mic.classList.toggle("speaking", on && !!run.speaking);
   const key = voiceState(run);
-  bar.classList.toggle("speaking", !!run.speaking);
-  bar.replaceChildren(
-    el("span", "cv-voice-dot"),
-    el("span", "", T(`voice.${key}`, { n: run.left, ...voiceLevels(run) })),
-  );
-  if (run.draft && !run.timer) {
-    const draft = el("span", "cv-voice-draft", run.draft);
-    draft.setAttribute("aria-live", "off"); // changes all the time: only the state is read aloud
-    bar.append(draft);
+  const label = key === "sending" || key === "deaf" || (key === "writing" && !run.draft);
+  const draft = key !== "sending" && run.draft;
+  bar.hidden = (!on && !run.pending) || !(label || draft);
+  if (bar.hidden) return bar.replaceChildren();
+  const parts = [];
+  if (label) parts.push(el("span", "", T(`voice.${key}`, { n: run.left, ...voiceLevels(run) })));
+  if (draft) parts.push(el("span", "cv-voice-draft", draft));
+  if (key === "sending") {
+    const cancel = el("button", "cv-btn", T("voice.cancel"));
+    cancel.type = "button";
+    cancel.onclick = () => voiceKeep(c);
+    parts.push(cancel);
   }
-  if (!run.timer) return;
-  const cancel = el("button", "cv-btn", T("voice.cancel"));
-  cancel.type = "button";
-  cancel.onclick = () => voiceKeep(c);
-  bar.append(cancel);
+  // The draft changes all the time: not read aloud.
+  bar.setAttribute("aria-live", draft ? "off" : "polite");
+  bar.replaceChildren(...parts);
 }
 /* ---- Stacked follow-up messages queued while the agent is busy, with Send now / Edit / Remove. */
 function chatQueueSyncBtn(c) {
