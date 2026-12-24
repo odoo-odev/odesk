@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.53.3",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "A click in a chat puts the cursor in the message box, ready to type",
+        "fr": "Un clic dans un chat place le curseur dans la zone de message, prêt à écrire"
+      },
+      {
+        "en": "Coming back to the Odesk window puts the cursor back in the open conversation",
+        "fr": "Revenir sur la fenêtre d'Odesk remet le curseur dans la conversation ouverte"
+      }
+    ]
+  },
+  {
     "version": "0.53.2",
     "date": "2026-12-24",
     "items": [
