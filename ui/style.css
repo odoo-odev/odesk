@@ -8649,10 +8649,6 @@ p.hint.dirs-warn {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.cv-mic[aria-pressed="true"] {
-  color: var(--accent);
-  border-color: currentColor;
-}
 .cv-voice {
   display: flex;
   align-items: center;
@@ -8734,6 +8730,38 @@ p.hint.dirs-warn {
   color: var(--on-accent);
   font-size: 16px;
   cursor: pointer;
+}
+/* Beside Send and as large, but quiet until it listens. */
+.cv-go.cv-mic {
+  appearance: none;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--muted);
+}
+.cv-go.cv-mic:hover {
+  background: var(--surface-2);
+  color: var(--fg);
+}
+.cv-go.cv-mic[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 40%, transparent);
+  color: var(--fg);
+}
+.cv-mic .ic {
+  display: inline-grid;
+}
+.cv-mic svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .cv-go.stop {
   background: var(--fg);

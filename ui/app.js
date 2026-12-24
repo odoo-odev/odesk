@@ -4832,7 +4832,7 @@ function chatComposer(c) {
   c.queueBtn.onclick = () => chatQueueAdd(c);
   c.go = el("button", "cv-go", "↑");
   c.go.type = "submit";
-  row.append(attach, voiceButton(c), c.model, c.effort, c.autoChip, el("span", "cv-spacer"), c.queueBtn, c.go);
+  row.append(attach, c.model, c.effort, c.autoChip, el("span", "cv-spacer"), voiceButton(c), c.queueBtn, c.go);
   chatChips(c);
   // Pending approvals and queued follow-up messages dock on top of the text area, in the same frame.
   c.approvals = el("div", "cv-approvals");
@@ -4993,7 +4993,7 @@ function voicePcm(pieces, rate) {
   return new Uint8Array(out.buffer);
 }
 function voiceButton(c) {
-  const b = el("button", "cv-pill cv-attach cv-mic");
+  const b = el("button", "cv-go cv-mic");
   b.type = "button";
   b.append(icon("mic"));
   b.title = T("voice.start");
