@@ -1,5 +1,43 @@
 [
   {
+    "version": "0.59.0",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "Files: a folder synced with Google Drive can stop being synced, from the menu next to Sync; no file is deleted",
+        "fr": "Fichiers : un dossier synchronisé avec Google Drive peut ne plus l'être, depuis le menu à côté de Synchro ; aucun fichier n'est supprimé"
+      },
+      {
+        "en": "Safer: the checks run at a commit no longer read your personal files and, on Linux, only reach the sites tools are downloaded from and your allowed sites",
+        "fr": "Plus sûr : les vérifications lancées à un commit ne lisent plus vos fichiers personnels et, sous Linux, ne joignent que les sites où les outils se téléchargent et vos sites autorisés"
+      },
+      {
+        "en": "Safer: the AI that writes a commit message or a pull request can only write text, it can no longer run or change anything",
+        "fr": "Plus sûr : l'IA qui rédige un message de commit ou une pull request ne peut qu'écrire du texte, plus rien lancer ni modifier"
+      },
+      {
+        "en": "Safer: an answer of the AI cannot hide a part of its text or draw over it",
+        "fr": "Plus sûr : une réponse de l'IA ne peut plus cacher une partie de son texte ni dessiner par-dessus"
+      },
+      {
+        "en": "Safer: opening a file starts its usual app only for documents, images, media and plain text; anything else is shown in its folder",
+        "fr": "Plus sûr : ouvrir un fichier ne lance son application habituelle que pour les documents, images, médias et textes simples ; le reste est montré dans son dossier"
+      },
+      {
+        "en": "Safer: what the commands of the history printed is kept until Odesk is closed, no longer written on the disk; what was already there is removed",
+        "fr": "Plus sûr : ce qu'ont affiché les commandes de l'historique est gardé jusqu'à la fermeture d'Odesk, plus jamais écrit sur le disque ; ce qui y était est supprimé"
+      },
+      {
+        "en": "Safer: the programs Odesk installs for you are checked before they run, and your Google Drive and AI servers' keys are hidden from the other users of the computer",
+        "fr": "Plus sûr : les programmes qu'Odesk installe pour vous sont vérifiés avant d'être lancés, et vos clés Google Drive et des serveurs d'IA sont cachées aux autres utilisateurs de l'ordinateur"
+      },
+      {
+        "en": "Setup: every check has its name in French",
+        "fr": "Installation : chaque vérification a son nom en français"
+      }
+    ]
+  },
+  {
     "version": "0.58.4",
     "date": "2026-12-24",
     "items": [

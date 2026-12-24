@@ -1,6 +1,6 @@
 [package]
 name = "odesk"
-version = "0.58.4"
+version = "0.59.0"
 edition = "2021"
 license = "AGPL-3.0-only"
 
@@ -10,10 +10,10 @@ name = "odesk_lib"
 crate-type = ["rlib"]
 
 [build-dependencies]
-tauri-build = "=2.7.6"
+tauri-build = { version = "=2.7.6", features = [] }
 
 [dependencies]
-tauri = "=2.12.7"
+tauri = { version = "=2.12.7", features = [] }
 tauri-plugin-dialog = "=2.8.4"
 tauri-plugin-notification = "=2.8.1"
 tauri-plugin-window-state = "=2.5.0"
