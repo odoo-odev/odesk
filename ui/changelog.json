@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.53.2",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "The running services at the bottom of the window now name the Odoo started in a chat, with its database when it is known",
+        "fr": "Les services actifs, en bas de la fenêtre, nomment maintenant l'Odoo lancé dans un chat, avec sa base quand elle est connue"
+      },
+      {
+        "en": "Services started in a chat are also listed on macOS and when the network filter is off",
+        "fr": "Les services lancés dans un chat sont aussi listés sur macOS et quand le filtre réseau est désactivé"
+      },
+      {
+        "en": "A chat says again that a service started when it is restarted",
+        "fr": "Un chat annonce de nouveau un service quand il est relancé"
+      }
+    ]
+  },
+  {
     "version": "0.53.1",
     "date": "2026-12-24",
     "items": [
