@@ -38,8 +38,12 @@ videos) and for code (git, pull requests), without opening anything more to the 
 - **The launch command**: next to the folder, a button named after the program that started the conversation (`odev ai`,
   `sarang`…) shows the full command as in a terminal (`cd` into the folder, then one option per line), with “Copy” to
   paste it as is.
-- **The AI it starts with**: the one chosen for the folder (Project settings), otherwise the space's, otherwise the last
+- **The AI it starts with**: the one chosen for the folder (Folder settings), otherwise the space's, otherwise the last
   one started in the space (Antigravity for a personal space, Claude for work, for example).
+- **Connected tools** (right-click a folder → Folder settings): the MCP servers the AI can use there, such as an Odoo
+  database (`https://mydatabase.odoo.com/mcp` with an API key). Each is **read only** by default: the AI looks things up
+  but changes nothing. “Read and change” asks first and stays marked with a warning. Needs a recent odev AI plugin;
+  Odesk says so when the installed one cannot apply the limit. The AI's own connectors (claude.ai…) are not limited by it.
 
 #### New conversation
 

@@ -5072,6 +5072,11 @@ body.csd .win-resize {
   flex: 1;
   min-width: 0;
 }
+.mcp-access {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .mcp-body > .btn {
   align-self: flex-start;
 }

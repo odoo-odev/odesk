@@ -15229,11 +15229,12 @@ function setWizCwd(d, cwd) {
     renderTabs();
   }
 }
-// Right-click on a folder → Project settings: its other folders and its MCP servers, saved
+// Right-click on a folder → Folder settings: its other folders and its MCP servers, saved
 // together by the dialog's Save.
 const pdirs = { folder: "", dirs: [] };
 async function openProjectSettings(folder) {
   if (!(await loadMcp(folder))) return;
+  await loadAiOptions();
   pdirs.folder = folder;
   pdirs.dirs = [...((state.prefs.projectDirs || {})[folder] || [])];
   $("#projSub").textContent = shortPath(folder);
@@ -15363,8 +15364,8 @@ $("#pdirsAdd").onclick = async () => {
 };
 
 // ------------------------------------------------------------------ MCP servers of a folder
-// The folder's .mcp.json, as a list of servers: a local command (with its variables) or a
-// remote URL (with its headers). Fields the editor does not know are kept as they were.
+// The folder's servers in odev's ai-mcp.json: a remote URL (with its headers) or a local command
+// (with its variables), and what each may do: `access`, applied by odev (its common/mcp_proxy.py). Fields the editor does not know are kept as they were.
 const mcp = { dir: "", config: null, rows: [] };
 /** "a b 'c d'" → ["a", "b", "c d"]: quotes group, nothing else is interpreted. */
 function splitArgs(line) {
@@ -15386,7 +15387,7 @@ function kvParse(text, sep) {
   }
   return out;
 }
-/** Read the folder's .mcp.json into the dialog's rows; false (and said) when it cannot be. */
+/** Read the folder's servers into the dialog's rows; false (and said) when it cannot be. */
 async function loadMcp(dir) {
   try {
     mcp.config = await invoke("read_project_mcp", { dir });
@@ -15401,9 +15402,47 @@ async function loadMcp(dir) {
     line: s.command ? joinArgs([s.command, ...(s.args || [])]) : "",
     url: s.url || "",
     kv: s.url ? kvText(s.headers, ": ") : kvText(s.env, "="),
+    access: s.access, // none in a server older than this choice: it may do everything
     rest: s,
   }));
   return true;
+}
+/** Two or more choices side by side, `current` ticked. */
+function mcpSeg(choices, current, label, pick) {
+  const seg = el("div", "seg");
+  seg.role = "radiogroup";
+  if (label) seg.setAttribute("aria-label", label);
+  for (const [value, key] of choices) {
+    const b = el("button", "", T(key));
+    b.role = "radio";
+    b.setAttribute("aria-checked", current === value);
+    b.onclick = () => value !== current && pick(value);
+    seg.append(b);
+  }
+  return seg;
+}
+/** What the chosen access means for this server: a warning as soon as it is not read only. */
+function mcpAccessNote(r) {
+  if (r.access !== "read") return el("p", "risk-line", `⚠ ${T(r.access ? "mcp.write_warn" : "mcp.old_warn")}`);
+  if (!state.aiOptions?.mcp_access) return el("p", "risk-line", `⚠ ${T("mcp.not_applied")}`);
+  if (r.remote && r.rest.type === "sse") return el("p", "risk-line", `⚠ ${T("mcp.sse_warn")}`);
+  return el("p", "hint", T(r.remote ? "mcp.read_hint" : "mcp.read_hint_local"));
+}
+/** Read only, or read and change: the second is asked about first. */
+function mcpAccess(r) {
+  const row = el("div", "mcp-access");
+  const choices = [
+    ["read", "mcp.read"],
+    ["write", "mcp.write"],
+  ];
+  const seg = mcpSeg(choices, r.access || "write", T("mcp.access"), async (access) => {
+    const text = T("mcp.write_confirm", { name: r.name.trim() || T("mcp.this_one") });
+    if (access === "write" && !(await confirmAction(text, T("mcp.write_ok")))) return;
+    r.access = access;
+    renderMcp();
+  });
+  row.append(el("span", "lbl", T("mcp.access")), seg);
+  return [row, mcpAccessNote(r)];
 }
 function renderMcp() {
   const list = $("#mcpList");
@@ -15416,21 +15455,14 @@ function renderMcp() {
       name.placeholder = T("mcp.name");
       name.setAttribute("aria-label", T("mcp.name"));
       name.oninput = () => (r.name = name.value);
-      const seg = el("div", "seg");
-      seg.role = "radiogroup";
-      for (const [remote, key] of [
-        [false, "mcp.local"],
+      const kinds = [
         [true, "mcp.remote"],
-      ]) {
-        const b = el("button", "", T(key));
-        b.role = "radio";
-        b.setAttribute("aria-checked", r.remote === remote);
-        b.onclick = () => {
-          r.remote = remote;
-          renderMcp();
-        };
-        seg.append(b);
-      }
+        [false, "mcp.local"],
+      ];
+      const seg = mcpSeg(kinds, r.remote, "", (remote) => {
+        r.remote = remote;
+        renderMcp();
+      });
       const del = el("button", "icon-btn sm", "✕");
       del.title = T("mcp.remove");
       del.setAttribute("aria-label", T("mcp.remove"));
@@ -15451,13 +15483,13 @@ function renderMcp() {
       kv.placeholder = T(r.remote ? "mcp.headers_ph" : "mcp.env_ph");
       kv.setAttribute("aria-label", T(r.remote ? "mcp.headers" : "mcp.env"));
       kv.oninput = () => (r.kv = kv.value);
-      card.append(head, main, kv);
+      card.append(head, main, kv, ...mcpAccess(r));
       return card;
     }),
   );
 }
 $("#mcpAdd").onclick = () => {
-  mcp.rows.push({ name: "", remote: false, line: "", url: "", kv: "", rest: {} });
+  mcp.rows.push({ name: "", remote: true, line: "", url: "", kv: "", access: "read", rest: {} });
   renderMcp();
   $$(".mcp-name").at(-1)?.focus();
 };
@@ -15468,8 +15500,9 @@ $("#mcpSave").onclick = async () => {
     if (!name && !r.line.trim() && !r.url.trim()) continue; // a row left empty
     // Fields of the other kind go: a server is either started or reached.
     const { type } = r.rest;
-    const own = ["command", "args", "env", "url", "headers", "type"];
+    const own = ["command", "args", "env", "url", "headers", "type", "access"];
     const rest = Object.fromEntries(Object.entries(r.rest).filter(([k]) => !own.includes(k)));
+    if (r.access) rest.access = r.access;
     if (r.remote)
       servers[name] = {
         ...rest,

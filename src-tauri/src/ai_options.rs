@@ -15,6 +15,8 @@ use std::path::{Path, PathBuf};
 const OPTIONS_FILE: &str = ".config/odev/plugins/odev_plugin_ai/common/mixins.py";
 /// The plugin file where each agent names the JSON lines it speaks with `--structured`.
 const HANDLERS_FILE: &str = ".config/odev/plugins/odev_plugin_ai/common/handlers/base.py";
+/// The plugin file that applies what each MCP server may do (its `access`).
+const MCP_ACCESS_FILE: &str = ".config/odev/plugins/odev_plugin_ai/common/mcp_proxy.py";
 const SECTION: &str = "ai";
 const SETTINGS_KEY: &str = "claude_settings";
 
@@ -29,6 +31,8 @@ pub struct AiOptions {
     /// With `--structured`, the prompt odev composed comes first as an `odev_prompt` line: an
     /// analysis or a scaffold can then be shown as a chat.
     structured_prompt: bool,
+    /// A connected tool can be read only: an older plugin would ignore the choice.
+    mcp_access: bool,
 }
 
 fn options_in(src: &str, handlers: &str) -> AiOptions {
@@ -38,6 +42,7 @@ fn options_in(src: &str, handlers: &str) -> AiOptions {
         settings: src.contains("\"--settings\""),
         structured_agents: structured && handlers.contains("structured_protocol"),
         structured_prompt: structured && src.contains("\"odev_prompt\""),
+        mcp_access: false,
     }
 }
 
@@ -45,7 +50,10 @@ fn options_in(src: &str, handlers: &str) -> AiOptions {
 #[tauri::command]
 pub fn ai_options() -> AiOptions {
     let read = |file: &str| std::fs::read_to_string(home().join(file)).unwrap_or_default();
-    options_in(&read(OPTIONS_FILE), &read(HANDLERS_FILE))
+    AiOptions {
+        mcp_access: home().join(MCP_ACCESS_FILE).is_file(),
+        ..options_in(&read(OPTIONS_FILE), &read(HANDLERS_FILE))
+    }
 }
 
 /// A server Claude can use instead of Anthropic's: a settings file, without its secrets.
@@ -318,6 +326,7 @@ mod tests {
             settings: true,
             structured_agents: true,
             structured_prompt: true,
+            mcp_access: false,
         };
         assert_eq!(
             options_in(src, "structured_protocol: str | None = None"),

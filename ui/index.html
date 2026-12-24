@@ -1107,12 +1107,12 @@
       </div>
     </div>
 
-    <!-- Project settings: the folders and MCP servers of every conversation working in a folder -->
+    <!-- Folder settings: the folders and connected tools of every conversation working in a folder -->
     <div class="overlay" id="projModal" hidden>
       <div class="modal mcp" role="dialog" aria-modal="true" aria-labelledby="projTitle">
         <header class="modal-head">
           <div>
-            <h2 id="projTitle" data-i18n="proj.title">Project settings</h2>
+            <h2 id="projTitle" data-i18n="proj.title">Folder settings</h2>
             <p class="sub mono" id="projSub"></p>
           </div>
           <button class="icon-btn" data-close aria-label="Close" data-i18n-aria="set.close">✕</button>
@@ -1145,13 +1145,11 @@
             <div class="seg" id="pyoloPick" role="radiogroup" aria-label="Yolo"></div>
           </section>
           <section class="proj-sec" id="mcpSec">
-            <h3 data-i18n="mcp.title">MCP servers</h3>
-            <p class="hint" data-i18n="mcp.hint">
-              Kept on this computer (~/.config/odev/ai-mcp.json), never in the repository; a repository's own .mcp.json is not used. 
-            </p>
+            <h3 data-i18n="mcp.title">Connected tools (MCP)</h3>
+            <p class="hint" data-i18n="mcp.hint">What the AI can reach outside this folder, through the address of an MCP server.</p>
 
             <div class="mcp-list" id="mcpList"></div>
-            <button class="btn sm" id="mcpAdd" data-i18n="mcp.add">+ Add a server</button>
+            <button class="btn sm" id="mcpAdd" data-i18n="mcp.add">+ Add a tool</button>
           </section>
           <section class="proj-sec">
             <h3 data-i18n="plaunch.title">Launch command</h3>

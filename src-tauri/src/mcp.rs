@@ -1,10 +1,12 @@
 //! A folder's MCP servers, kept with odev's settings in `~/.config/odev/ai-mcp.json`:
 //! `{"<folder>": {"mcpServers": {name: {...}}}}`, each server in the format Claude Code and
-//! VS Code share. odev hands them to whichever agent CLI runs in that folder or under it.
+//! VS Code share, plus odev's own `access` (`read` or `write`): what the server may do.
+//! odev hands them to whichever agent CLI runs in that folder or under it.
 //!
 //! Never a repository's own `.mcp.json`: what the agent may start or reach is the
 //! developer's choice, not that of a repository someone else wrote.
 
+use crate::audit;
 use serde_json::{json, Map, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -36,6 +38,12 @@ fn validate(config: &Value) -> Result<(), String> {
         };
         if !has("command") && !has("url") {
             return Err(format!("Le serveur « {name} » n'a ni commande ni URL"));
+        }
+        if !matches!(
+            server.get("access").map(Value::as_str),
+            None | Some(Some("read" | "write"))
+        ) {
+            return Err(format!("Accès inconnu pour le serveur « {name} »"));
         }
     }
     Ok(())
@@ -86,7 +94,20 @@ pub fn read_project_mcp(dir: String) -> Result<Value, String> {
 /// Set the servers of `dir`; an empty list removes the folder from the file.
 #[tauri::command]
 pub fn save_project_mcp(dir: String, config: Value) -> Result<(), String> {
-    save_in(&servers_file(), dir.trim_end_matches('/'), config)
+    let access: Map<String, Value> = config["mcpServers"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(name, server)| (name.clone(), server["access"].clone()))
+        .collect();
+    let dir = dir.trim_end_matches('/');
+    let before = read_in(&servers_file(), dir)?;
+    if before == config {
+        return Ok(());
+    }
+    save_in(&servers_file(), dir, config)?;
+    audit::record("mcp.servers", json!({"dir": dir, "access": access}));
+    Ok(())
 }
 
 #[cfg(test)]
@@ -97,7 +118,7 @@ mod tests {
     fn accepts_local_and_remote_servers() {
         let config = json!({ "mcpServers": {
             "odoo": { "command": "uvx", "args": ["odoo-mcp"] },
-            "docs": { "type": "http", "url": "https://example.com/mcp" },
+            "docs": { "type": "http", "url": "https://example.com/mcp", "access": "read" },
         }});
         assert!(validate(&config).is_ok());
     }
@@ -105,6 +126,10 @@ mod tests {
     #[test]
     fn refuses_a_server_without_command_or_url() {
         assert!(validate(&json!({ "mcpServers": { "x": { "args": [] } } })).is_err());
+        for access in [json!("all"), json!(true)] {
+            let server = json!({ "url": "https://x", "access": access });
+            assert!(validate(&json!({ "mcpServers": { "x": server } })).is_err());
+        }
         assert!(validate(&json!({ "servers": {} })).is_err());
     }
 
