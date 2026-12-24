@@ -325,6 +325,8 @@ const PREF_DEFAULTS = {
   voiceModel: "fast", // dictation: "fast", or "precise" for a computer with a graphics chip
   voiceLang: "auto", // dictation: "auto", "fr" or "en"
   chatMode: "", // permission mode last chosen in a Claude chat, set again when the next one starts
+  agentChoices: {}, // agent -> the models, thinking levels and modes it last announced in a chat
+  startWith: {}, // agent -> the model, thinking level and mode last chosen in New conversation
   headIcons: true, // GNOME-style header: + and ▾ on the left, overview and ☰ menu on the right
   winButtons: false, // minimize and maximize next to the ✕, when the header is the title bar (GNOME shows only ✕)
   sbHidden: [], // status bar items turned off from its right-click menu
@@ -2604,12 +2606,13 @@ $("#resizer").onkeydown = (e) => {
 
 // ------------------------------------------------------------------ conversations & terminals
 function settingsFor(id) {
-  return { dirs: [], model: "", yolo: false, net: "", server: "", ...(state.settings[id] || {}) };
+  return { dirs: [], model: "", effort: "", yolo: false, net: "", server: "", ...(state.settings[id] || {}) };
 }
 /** What a conversation keeps of its draft, to be resumed as it was started. */
 const keptSettings = (d) => ({
   dirs: d.dirs,
   model: d.model,
+  effort: d.effort || "",
   yolo: !!d.yolo,
   net: d.net || "",
   server: d.server || "",
@@ -6076,6 +6079,7 @@ async function chatSetMode(c, mode, remember = true) {
     c.mode = mode;
     c.autoMode = isAuto;
     chatAutoChip(c);
+    if (remember) chatKeepChoice(c, "mode", mode);
     if (remember && c.proto === claudeProto) {
       state.prefs.chatMode = mode;
       savePrefs();
@@ -6114,10 +6118,18 @@ function chatCycleMode(c) {
 function chatSetAuto(c, on) {
   return chatSetMode(c, on ? "auto" : "default");
 }
+/** A choice made in the chat takes over the one New conversation asked for: a restart follows it. */
+function chatKeepChoice(c, kind, value) {
+  const key = c.t.key || c.key;
+  const cur = state.current?.key === key ? state.current : state.pendingNew.find((p) => p.key === key);
+  if (cur?.draft?.[kind]) cur.draft[kind] = value;
+}
 async function chatChoose(c, kind, value) {
   try {
     await c.proto.choose(c, kind, value);
     c.opts[kind].current = value;
+    if (kind === "effort") c.runEffort = value;
+    chatKeepChoice(c, kind, value);
   } catch (e) {
     toast(T("chat.choose_failed", { error: e.message || e }));
   }
@@ -7458,6 +7470,7 @@ function claudeModels(c, models) {
     return claudeEfforts(c);
   }
   c.claudeModels = models;
+  if (!otherAiServer(c.t.key || c.key)) rememberChoices("claude", { models: models.map(claudeChoice) });
   c.opts.model.list = models.map((m) => ({ value: m.value, label: m.displayName || m.value, hint: m.description }));
   c.opts.model.current ||= c.runModel || "default";
   claudeEfforts(c);
@@ -7466,8 +7479,20 @@ function claudeEfforts(c) {
   const { current } = c.opts.model;
   const m = (c.claudeModels || []).find((x) => x.value === current || x.resolvedModel === current);
   c.opts.effort.list = (m?.supportedEffortLevels || []).map((v) => ({ value: v, label: effortName(v) }));
-  if (!c.opts.effort.list.some((x) => x.value === c.opts.effort.current)) c.opts.effort.current = "";
+  const offered = (v) => c.opts.effort.list.some((x) => x.value === v);
+  if (!offered(c.opts.effort.current)) c.opts.effort.current = offered(c.runEffort) ? c.runEffort : "";
   chatChips(c);
+}
+/** What New conversation asked for, sent ahead of the first message so that it already applies to
+ * it: a plan must not start by changing files. The model is on odev's command line. */
+function claudeStartWith(c) {
+  if (c.runEffort) {
+    const settings = { effortLevel: c.runEffort };
+    claudeControl(c, { subtype: "apply_flag_settings", settings }).catch((e) =>
+      toast(T("chat.choose_failed", { error: e.message || e })),
+    );
+  }
+  if (c.runMode && c.mode !== "yolo") void chatSetMode(c, c.runMode, false);
 }
 /** A request of the page's own to Claude, answered by a control_response of the same id. */
 function claudeControl(c, request) {
@@ -7583,6 +7608,7 @@ const claudeProto = {
   images: () => true,
   start: (c) => {
     chatSend(c, { type: "control_request", request_id: "init", request: { subtype: "initialize", hooks: null } });
+    claudeStartWith(c);
     // Claude leaves its thinking out unless asked: a summary of it, for the chat to show.
     const display = state.prefs.chatThinking === "off" ? "omitted" : "summarized";
     return chatSend(c, {
@@ -8241,6 +8267,7 @@ async function acpStart(c, run) {
     // The model asked in New conversation: ACP agents take it from the app, not at their start.
     const asked = c.runModel && c.opts.model.list.find((x) => x.value === c.runModel || x.label === c.runModel);
     if (asked && asked.value !== c.opts.model.current) await chatChoose(c, "model", asked.value);
+    await acpStartWith(c);
     chatReady(c);
   } catch (e) {
     c.acp.replaying = false;
@@ -8251,6 +8278,14 @@ async function acpStart(c, run) {
     return;
   }
   for (const send of c.acp.queue.splice(0)) send();
+}
+/** The thinking level and the mode asked in New conversation, among those the agent has. */
+async function acpStartWith(c) {
+  const { runEffort: effort, runMode: mode } = c;
+  if (effort && effort !== c.opts.effort.current && c.opts.effort.list.some((x) => x.value === effort))
+    await chatChoose(c, "effort", effort);
+  if (mode && mode !== c.mode && !c.autoMode && chatModeList(c).some((m) => m.value === mode))
+    await chatSetMode(c, mode, false);
 }
 /** The session's model, thinking level and modes, from config options or session.modes. */
 function acpOptions(c, options, models, modes) {
@@ -8278,6 +8313,8 @@ function acpOptions(c, options, models, modes) {
     c.acp.modes = modes.availableModes.map((m) => ({ value: m.id, label: m.name || m.id, hint: m.description || "" }));
     if (!c.autoMode && modes.currentModeId) c.mode = modes.currentModeId;
   }
+  const efforts = c.opts.effort.list.map((x) => x.value);
+  rememberChoices(c.agent, { models: c.opts.model.list, efforts, modes: c.acp.modes || [] });
   chatChips(c);
 }
 async function acpChoose(c, kind, value) {
@@ -8529,6 +8566,8 @@ function chatSetup(c, key, run) {
   c.note.replaceWith((c.note = chatNote(c)));
   c.proto = CHAT_PROTOCOLS[chatProtocolOf(agent)];
   c.runModel = run.draft?.model || "";
+  c.runEffort = run.draft?.effort || "";
+  c.runMode = run.draft?.mode || "";
   c.taskMode = !!run.draft?.odevArgs;
   c.opts.model.current = c.runModel;
   c.autoMode = !!(state.yoloOk && run.draft?.yolo);
@@ -12881,6 +12920,8 @@ function initWizDraft(cwd) {
     cwd: "",
     dirs: [],
     model: "",
+    effort: "",
+    mode: "",
     yolo: false,
     net: "",
     server: "", // Claude's: "" the default one, "anthropic", or a settings file
@@ -13049,10 +13090,13 @@ async function quickCreateIn(cwd) {
     key: `new-${Date.now()}`,
     session: null,
     task: null,
-    draft: { cwd, dirs, model: "", yolo, cli, db: "", version: "", prompt: "", files: [] },
+    draft: { cwd, dirs, yolo, cli, db: "", version: "", prompt: "", files: [] },
   };
+  Object.assign(state.current.draft, startPicks({ ...state.current.draft, ...lastStartWith(cli) }));
   await launch();
 }
+/** What a conversation answers with, taken over from another one. */
+const sameStart = ({ model = "", effort = "", mode = "", server = "" }) => ({ model, effort, mode, server });
 /** Start a new conversation right away with the same folder, AI, extra folders and yolo as the current one. */
 async function quickCreate(fromSession = null) {
   const s = fromSession || currentSession();
@@ -13076,8 +13120,7 @@ async function quickCreate(fromSession = null) {
     draft: {
       cwd,
       dirs,
-      model: src.model || "",
-      server: src.server || "",
+      ...sameStart(src),
       yolo,
       cli,
       db: "",
@@ -13479,10 +13522,127 @@ function renderWizChips(d) {
     wizChip("dirs", "folder-plus", dirs, d.dirs.length ? "" : "quiet"),
   ];
   if (wizDbOffered(d)) chips.push(wizChip("db", "database", wizDbLabel(d), wizDbBlocked(d) ? "warn" : ""));
-  $("#wizChips").replaceChildren(...chips);
+  $("#wizChips").replaceChildren(...chips, ...wizStartChips(d));
   $("#wizChips .chip-folder").title = d.cwd
     ? shortPath(d.cwd)
     : T("wiz.no_workspace_sub", { projects: projectsDirLabel() });
+}
+
+// ------------------------------------------------------------------ model, thinking and mode of a new conversation
+// What an agent offers is only known once it runs: the wizard offers what it announced in the last
+// chat (prefs.agentChoices). In a terminal, odev passes the model alone, and Claude's names only.
+/** Claude's own names for the latest of each family, until a chat has given its list. */
+const CLAUDE_MODELS = ["Opus", "Fable", "Sonnet", "Haiku"];
+const claudeChoice = (m) => ({
+  value: m.value,
+  label: m.displayName || m.value,
+  hint: m.description || "",
+  efforts: m.supportedEffortLevels || [],
+});
+function rememberChoices(agent, choices) {
+  const known = state.prefs.agentChoices || {};
+  if (JSON.stringify(known[agent]) === JSON.stringify(choices)) return;
+  state.prefs.agentChoices = { ...known, [agent]: choices };
+  savePrefs();
+}
+const startAgentOf = (cli) => cli || usableAgents()[0] || "claude";
+/** What New conversation last started this AI with. Claude's mode is the one last used in a chat. */
+function lastStartWith(cli) {
+  const agent = startAgentOf(cli);
+  const last = { model: "", effort: "", mode: "", ...state.prefs.startWith?.[agent] };
+  return agent === "claude" ? { ...last, mode: state.prefs.chatMode || "" } : last;
+}
+function rememberStartWith(d) {
+  const { model, effort, mode } = d;
+  const agent = startAgentOf(d.cli);
+  state.prefs.startWith = { ...state.prefs.startWith, [agent]: { model, effort, mode } };
+  if (agent === "claude" && mode) state.prefs.chatMode = mode;
+}
+/** The models to offer, the agent's own default first (""); none when there is nothing to choose. */
+function startModels(d, agent, chat) {
+  const claude = agent === "claude";
+  if (claude ? !launcherFor(d.cwd).includes("{model}") : !chat) return [];
+  const server = claude && aiServerAt(d.server || defaultAiServer());
+  if (server?.model) return [];
+  const known = (!server && state.prefs.agentChoices?.[agent]?.models) || [];
+  const plain = CLAUDE_MODELS.map((label) => ({
+    value: label.toLowerCase(),
+    label,
+    efforts: Object.keys(EFFORT_LABEL),
+  }));
+  const list = known.length || !claude ? known : plain;
+  const own = list.find((m) => m.value === "default") || { hint: "", efforts: Object.keys(EFFORT_LABEL) };
+  const others = list.filter((m) => m !== own);
+  return others.length ? [{ ...own, value: "", label: T("chat.model_default") }, ...others] : [];
+}
+function startModes(d, agent) {
+  if (d.yolo && state.yoloOk) return []; // asks nothing at all
+  if (agent === "claude") return chatModeList({ proto: claudeProto });
+  return chatModeList({ proto: acpProto, acp: { modes: state.prefs.agentChoices?.[agent]?.modes } });
+}
+/** What can be chosen for the conversation `d`; the thinking levels are those of its model. */
+function startOffer(d) {
+  const agent = startAgentOf(d.cli);
+  const chat = wantsChat({ draft: d });
+  const models = startModels(d, agent, chat);
+  if (!chat) return { models, efforts: [], modes: [] };
+  const model = models.find((m) => m.value === d.model) || models[0];
+  const efforts = (agent === "claude" ? model?.efforts : state.prefs.agentChoices?.[agent]?.efforts) || [];
+  return { models, efforts, modes: startModes(d, agent) };
+}
+/** The choices of `d` that can be applied: another folder, server or model may not have them. */
+function startPicks(d, offer = startOffer(d)) {
+  const keep = (list, value) => (list.some((x) => (x.value ?? x) === value) ? value : "");
+  return {
+    model: keep(offer.models, d.model),
+    effort: keep(offer.efforts, d.effort),
+    mode: keep(offer.modes, d.mode),
+  };
+}
+/** A chip that opens a menu of choices: [value, label, hint] each. */
+function wizMenuChip(d, kind, ic, tip, unset, choices, current) {
+  const b = el("button", `chip-btn chip-${kind}${current ? "" : " quiet"}`);
+  b.type = "button";
+  b.title = tip;
+  b.setAttribute("aria-haspopup", "menu");
+  const label = (current && choices.find(([value]) => value === current)?.[1]) || unset;
+  b.append(icon(ic), el("span", "chip-l", label), icon("chevron", "chip-caret"));
+  const pick = (value) => {
+    d[kind] = value;
+    wiz.dirty = true;
+    renderWizard();
+    $(`#wizChips .chip-${kind}`)?.focus();
+  };
+  b.onclick = (e) => {
+    e.stopPropagation();
+    showMenu(
+      choices.map(([value, name, hint]) => [name, hint || "", () => pick(value), value === current ? "tick" : ""]),
+      b,
+    );
+  };
+  return b;
+}
+function wizStartChips(d) {
+  const agent = startAgentOf(d.cli);
+  if (d.startFor !== agent) Object.assign(d, { startFor: agent }, lastStartWith(agent));
+  const offer = startOffer(d);
+  const now = startPicks(d, offer);
+  const chips = [];
+  const add = (kind, ic, tip, unset, choices) =>
+    chips.push(wizMenuChip(d, kind, ic, T(tip), T(unset), choices, now[kind]));
+  if (offer.models.length) {
+    const models = offer.models.map((m) => [m.value, m.label, m.hint]);
+    add("model", "sparkles", "wiz.chip_model_tip", "chat.model_default", models);
+  }
+  if (offer.efforts.length) {
+    const levels = offer.efforts.map((v) => [v, effortName(v)]);
+    add("effort", "clock", "chat.effort_tip", "chat.effort_default", [["", T("chat.effort_default")], ...levels]);
+  }
+  if (offer.modes.length > 1) {
+    const modes = offer.modes.map((m) => [m.value, m.label, m.hint]);
+    add("mode", "zap", "chat.mode_tip", "wiz.chip_mode_default", modes);
+  }
+  return chips;
 }
 const syncWizTop = () => ($(".wiz-top").hidden = $(".wiz-mode").hidden && $("#wizAgentRow").hidden);
 /** The AI to start, offered when Settings → Interface → "Conversations from" lists several. */
@@ -13637,6 +13797,7 @@ function renderWizVoice() {
 $("#wizYolo").onchange = (e) => {
   wiz.draft.yolo = e.target.checked;
   wiz.dirty = true;
+  renderWizChips(wiz.draft);
 };
 $("#wizNet").onchange = async (e) => {
   // Off lets the AI reach any site: asked first, as in Settings.
@@ -13709,6 +13870,8 @@ $("#wizNext").onclick = async () => {
   if (mode === "conv" && draft.db) auditDbChoice(draft);
   if (mode === "feed") return launchWizFeed(draft);
   if (mode === "demo") return launchWizDemo(draft);
+  rememberStartWith(draft);
+  Object.assign(draft, startPicks(draft));
   savePrefs();
   if (draft.files.length) await stageWizFiles(draft);
   draft.preScan = preScan;
@@ -13764,6 +13927,7 @@ function taskInChat(draft) {
 /** The task as a conversation shown as a chat: odev composes the prompt, the chat sends it. */
 function startTaskChat(draft, args, dirs) {
   const conv = { ...draft, odevArgs: args, dirs, files: [], prompt: "", db: "", version: "", yolo: false };
+  Object.assign(conv, { model: "", effort: "", mode: "" }); // odev's command for a task takes none
   state.current = { key: `new-${Date.now()}`, session: null, task: null, draft: conv };
   return launch();
 }
