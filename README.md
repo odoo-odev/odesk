@@ -44,6 +44,9 @@ videos) and for code (git, pull requests), without opening anything more to the 
   database (`https://mydatabase.odoo.com/mcp` with an API key). Each is **read only** by default: the AI looks things up
   but changes nothing. “Read and change” asks first and stays marked with a warning. Needs a recent odev AI plugin;
   Odesk says so when the installed one cannot apply the limit. The AI's own connectors (claude.ai…) are not limited by it.
+- **Folder settings** hold the connected tools, the other folders and the AI of one folder. What it gets from its space or
+  from a folder above is shown greyed, with where it comes from. A launch command of its own is set in Settings →
+  Advanced, yolo mode in the space.
 
 #### New conversation
 

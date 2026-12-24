@@ -15337,23 +15337,41 @@ function projCount(name, n) {
   tab.querySelector(".proj-n")?.remove();
   if (n) tab.append(el("span", "proj-n", String(n)));
 }
-async function openProjectSettings(folder, section = "ai") {
+/** What the folder gets from elsewhere, greyed, with where it comes from: [name, origin, full path]. */
+function renderInherited(ul, items) {
+  ul.hidden = !items.length;
+  ul.replaceChildren(
+    ...items.map(([name, origin, title]) => {
+      const li = el("li");
+      li.title = title;
+      li.append(el("span", "", name), el("em", "", origin));
+      return li;
+    }),
+  );
+}
+const fromFolder = (dir) => T("proj.from_folder", { path: shortPath(dir) });
+/** The other folders `folder` gets from its space and from the folders above it: [path, origin]. */
+function inheritedDirs(folder) {
+  const space = profileForCwd(folder);
+  const out = new Map((space?.dirs || []).map((d) => [d, T("proj.from_space", { name: space.name })]));
+  for (const [parent, dirs] of Object.entries(state.prefs.projectDirs || {}))
+    if (folder.startsWith(`${parent}/`)) for (const d of dirs) if (!out.has(d)) out.set(d, fromFolder(parent));
+  return [...out].filter(([d]) => d !== folder);
+}
+async function openProjectSettings(folder, section = "mcp") {
   if (!(await loadMcp(folder))) return;
   await loadAiOptions();
   pdirs.folder = folder;
   pdirs.dirs = [...((state.prefs.projectDirs || {})[folder] || [])];
   $("#projSub").textContent = shortPath(folder);
   $("#mcpError").hidden = true;
-  // Its own launch command, if any; else the one it inherits (a parent folder's, or the default).
-  const own = (state.prefs.launchers || []).find((l) => l.folder === folder);
-  $("#plaunchCmd").value = own?.template || "";
-  $("#plaunchCmd").placeholder = inheritedLauncher(folder);
   pdirs.agent = (state.prefs.projectAgent || {})[folder] || "";
   renderProjectAgent();
-  renderLaunchPreviewFor();
   renderProjectDirs();
   renderMcp();
   pdirs.yolo = (state.prefs.projectYolo || {})[folder];
+  // Set in the space; shown here only to change a choice this folder already has.
+  pdirs.yoloOwn = pdirs.yolo != null;
   renderProjectYolo();
   showProjSection(section);
   $("#projModal").hidden = false;
@@ -15361,8 +15379,10 @@ async function openProjectSettings(folder, section = "ai") {
 // Yolo by default: only offered once the command line authorized yolo. A folder can also say
 // no where its space says yes.
 function renderProjectYolo() {
-  $("#pyoloSec").hidden = !state.yoloOk;
-  if (!state.yoloOk) return;
+  const shown = state.yoloOk && pdirs.yoloOwn;
+  $("#pyoloSec").hidden = !shown;
+  if (!shown) return;
+  $("#projTab-ai").hidden = false;
   const inherited = yoloFor(pdirs.folder, pdirs.folder);
   const choices = [
     [undefined, T(inherited ? "pyolo.inherit_on" : "pyolo.inherit_off")],
@@ -15389,9 +15409,6 @@ function saveProjectYolo() {
   else all[pdirs.folder] = pdirs.yolo;
   state.prefs.projectYolo = all;
 }
-/** What the dialog's folder gets when left empty: a parent folder's, its space's, the global one. */
-const editorInheritedLauncher = () => inheritedLauncher(pdirs.folder);
-const editorInheritedAgent = () => agentFor(pdirs.folder, pdirs.folder);
 function saveProjectDirs() {
   const all = { ...(state.prefs.projectDirs || {}) };
   if (pdirs.dirs.length) all[pdirs.folder] = [...pdirs.dirs];
@@ -15402,10 +15419,15 @@ function saveProjectDirs() {
 function renderProjectDirs() {
   const rerender = () => renderProjectDirs();
   renderDirList($("#pdirsList"), pdirs.dirs, rerender);
+  const inherited = inheritedDirs(pdirs.folder).filter(([d]) => !pdirs.dirs.includes(d));
+  renderInherited(
+    $("#pdirsInherited"),
+    inherited.map(([d, origin]) => [shortPath(d), origin, d]),
+  );
   const chips = $("#pdirsRecent");
   chips.replaceChildren(
     ...recentFolders(6)
-      .filter((f) => f !== pdirs.folder && !pdirs.dirs.includes(f))
+      .filter((f) => f !== pdirs.folder && !pdirs.dirs.includes(f) && !inherited.some(([d]) => d === f))
       .map((f) => {
         const c = el("button", "chip", `+ ${baseName(f)}`);
         c.title = f;
@@ -15414,15 +15436,13 @@ function renderProjectDirs() {
       }),
   );
   renderDirRisks($("#pdirsRisk"), pdirs.dirs);
-  projCount("dirs", pdirs.dirs.length);
+  projCount("dirs", pdirs.dirs.length + inherited.length);
 }
-/** The command `folder` gets without its own: a parent folder's, else the default one. */
-const inheritedLauncher = (folder) => launcherFor(folder, folder);
 function renderProjectAgent() {
   const on = usableAgents();
   // A project AI no longer installed or ticked still shows, to be changed.
   const shown = pdirs.agent && !on.includes(pdirs.agent) ? [...on, pdirs.agent] : on;
-  const inherited = editorInheritedAgent();
+  const inherited = agentFor(pdirs.folder, pdirs.folder);
   const choices = [
     ["", inherited ? T("pagent.inherit_from", { name: AGENT_LABEL[inherited] }) : T("pagent.inherit")],
   ].concat(shown.map((a) => [a, AGENT_LABEL[a] || a]));
@@ -15440,6 +15460,7 @@ function renderProjectAgent() {
       b.onclick = () => {
         pdirs.agent = a;
         renderProjectAgent();
+        renderProjectYolo();
       };
       return b;
     }),
@@ -15452,20 +15473,6 @@ function saveProjectAgent() {
   else delete all[pdirs.folder];
   state.prefs.projectAgent = all;
 }
-function renderLaunchPreviewFor() {
-  const template = $("#plaunchCmd").value.trim() || editorInheritedLauncher();
-  const sample = { session: null, draft: { cwd: pdirs.folder, dirs: pdirs.dirs, model: "", prompt: "" } };
-  $("#plaunchPreview").textContent = `${shortPath(pdirs.folder)} $ ${renderLauncher(template, launchVals(sample))}`;
-}
-$("#plaunchCmd").oninput = renderLaunchPreviewFor;
-function saveProjectLauncher() {
-  const folder = pdirs.folder;
-  const template = $("#plaunchCmd").value.trim();
-  const list = (state.prefs.launchers || []).filter((l) => l.folder !== folder);
-  // The same as what it would inherit is no override.
-  if (template && template !== inheritedLauncher(folder)) list.push({ folder, template });
-  state.prefs.launchers = list;
-}
 $("#pdirsAdd").onclick = async () => {
   if (await addDirs(pdirs.dirs, await pickDirs())) renderProjectDirs();
 };
@@ -15474,7 +15481,7 @@ $("#pdirsAdd").onclick = async () => {
 // The folder's servers in odev's ai-mcp.json: a remote URL (with its headers) or a local command
 // (with its variables), and what each may do: `access`, applied by odev (its common/mcp_proxy.py).
 // Fields the editor does not know are kept as they were.
-const mcp = { dir: "", config: null, rows: [] };
+const mcp = { dir: "", config: null, rows: [], inherited: [] };
 /** "a b 'c d'" → ["a", "b", "c d"]: quotes group, nothing else is interpreted. */
 function splitArgs(line) {
   const out = [];
@@ -15499,6 +15506,7 @@ function kvParse(text, sep) {
 async function loadMcp(dir) {
   try {
     mcp.config = await invoke("read_project_mcp", { dir });
+    mcp.inherited = await invoke("inherited_mcp", { dir });
   } catch (e) {
     toastError(e);
     return false;
@@ -15552,8 +15560,19 @@ function mcpAccess(r) {
   row.append(el("span", "lbl", T("mcp.access")), seg);
   return [row, mcpAccessNote(r)];
 }
+/** The tools of the folders above, but those this folder has its own of (same name). */
+function renderInheritedMcp() {
+  const own = new Set(mcp.rows.map((r) => r.name.trim()));
+  const shown = mcp.inherited.filter((s) => !own.has(s.name));
+  const origin = (s) => `${s.access === "read" ? T("mcp.read") : `⚠ ${T("mcp.write")}`} · ${fromFolder(s.from)}`;
+  renderInherited(
+    $("#mcpInherited"),
+    shown.map((s) => [s.name, origin(s), s.from]),
+  );
+  projCount("mcp", mcp.rows.length + shown.length);
+}
 function renderMcp() {
-  projCount("mcp", mcp.rows.length);
+  renderInheritedMcp();
   const list = $("#mcpList");
   if (!mcp.rows.length) return list.replaceChildren(el("p", "hint", T("mcp.empty")));
   list.replaceChildren(
@@ -15563,7 +15582,10 @@ function renderMcp() {
       name.value = r.name;
       name.placeholder = T("mcp.name");
       name.setAttribute("aria-label", T("mcp.name"));
-      name.oninput = () => (r.name = name.value);
+      name.oninput = () => {
+        r.name = name.value;
+        renderInheritedMcp();
+      };
       const kinds = [
         [true, "mcp.remote"],
         [false, "mcp.local"],
@@ -15638,10 +15660,9 @@ $("#mcpSave").onclick = async () => {
     showProjSection("mcp");
     return;
   }
-  saveProjectLauncher();
   saveProjectAgent();
   saveProjectYolo();
-  saveProjectDirs(); // saves the preferences, the launch command's and AI's included
+  saveProjectDirs(); // saves the preferences, the AI's included
   $("#projModal").hidden = true;
   // Running here already: folders and servers only reach a conversation when it starts.
   const cwd = currentCwd();

@@ -5115,6 +5115,18 @@ body.csd .win-resize {
   flex-direction: column;
   gap: 20px;
 }
+.dirs[hidden] {
+  display: none;
+}
+.dirs.inherited li {
+  background: none;
+  border-style: dashed;
+  color: var(--muted);
+}
+.dirs.inherited em {
+  flex: none;
+  font: 0.74rem var(--f-ui);
+}
 .proj-pane[hidden] {
   display: none;
 }

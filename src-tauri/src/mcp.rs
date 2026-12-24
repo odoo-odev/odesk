@@ -7,7 +7,9 @@
 //! developer's choice, not that of a repository someone else wrote.
 
 use crate::audit;
+use serde::Serialize;
 use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -91,6 +93,46 @@ pub fn read_project_mcp(dir: String) -> Result<Value, String> {
     read_in(&servers_file(), dir.trim_end_matches('/'))
 }
 
+/// A server `dir` gets from a folder above it: nothing of its address nor its key.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Inherited {
+    name: String,
+    /// The folder it is set in.
+    from: String,
+    /// `read` or `write`; none in a server older than this choice.
+    access: Option<String>,
+}
+
+/// As odev merges them: on a name two folders have, the deeper one's.
+fn inherited_in(file: &Path, dir: &str) -> Result<Vec<Inherited>, String> {
+    let mut parents: Vec<(String, Value)> = read_all(file)?
+        .into_iter()
+        .filter(|(parent, _)| {
+            let parent = parent.trim_end_matches('/');
+            dir.strip_prefix(parent)
+                .is_some_and(|rest| rest.starts_with('/'))
+        })
+        .collect();
+    parents.sort_by_key(|(parent, _)| parent.len());
+    let mut found = BTreeMap::new();
+    for (from, config) in parents {
+        for (name, server) in config["mcpServers"].as_object().into_iter().flatten() {
+            let access = server["access"].as_str().map(str::to_string);
+            found.insert(name.clone(), (from.clone(), access));
+        }
+    }
+    let list = found.into_iter();
+    Ok(list
+        .map(|(name, (from, access))| Inherited { name, from, access })
+        .collect())
+}
+
+/// The servers `dir` gets from the folders above it.
+#[tauri::command]
+pub fn inherited_mcp(dir: String) -> Result<Vec<Inherited>, String> {
+    inherited_in(&servers_file(), dir.trim_end_matches('/'))
+}
+
 /// Set the servers of `dir`; an empty list removes the folder from the file.
 #[tauri::command]
 pub fn save_project_mcp(dir: String, config: Value) -> Result<(), String> {
@@ -149,6 +191,32 @@ mod tests {
         save_in(&file, "/a", json!({ "mcpServers": {} })).unwrap();
         assert_eq!(read_in(&file, "/a").unwrap(), json!({ "mcpServers": {} }));
         assert_eq!(read_in(&file, "/b").unwrap(), b);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn inherits_from_the_folders_above_only() {
+        let dir = std::env::temp_dir().join(format!("odev-desk-mcp-up-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("ai-mcp.json");
+        let server = |access: &str| json!({ "url": "https://x", "access": access });
+        let all = json!({
+            "/a/b": { "mcpServers": { "odoo": server("write") } },
+            "/a": { "mcpServers": { "odoo": server("read"), "old": { "url": "https://o" } } },
+            "/a/b/c": { "mcpServers": { "own": server("read") } },
+            "/a/b/c-other": { "mcpServers": { "other": server("read") } },
+        });
+        fs::write(&file, all.to_string()).unwrap();
+        let of = |name: &str, from: &str, access: Option<&str>| Inherited {
+            name: name.into(),
+            from: from.into(),
+            access: access.map(str::to_string),
+        };
+        assert_eq!(
+            inherited_in(&file, "/a/b/c").unwrap(),
+            [of("odoo", "/a/b", Some("write")), of("old", "/a", None)]
+        );
+        assert!(inherited_in(&file, "/a").unwrap().is_empty());
         let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -296,6 +296,7 @@ pub fn run() {
             gates::yolo_authorized,
             gates::bookmarklet_authorized,
             mcp::read_project_mcp,
+            mcp::inherited_mcp,
             mcp::save_project_mcp,
             github::github_cli_available,
             github::github_token_command_available,

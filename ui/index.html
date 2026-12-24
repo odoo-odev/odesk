@@ -1119,14 +1119,12 @@
         </header>
         <div class="proj-body">
           <nav class="proj-nav" role="tablist" aria-label="Sections" data-i18n-aria="nav.proj">
-            <button role="tab" data-proj="ai" id="projTab-ai" aria-controls="projPane-ai">
-              <span class="ico" data-icon="sparkles"></span><span data-i18n="pagent.title">AI</span></button
+            <button role="tab" data-proj="mcp" id="projTab-mcp" aria-controls="projPane-mcp">
+              <span class="ico" data-icon="external"></span><span data-i18n="mcp.nav">Connected tools</span></button
             ><button role="tab" data-proj="dirs" id="projTab-dirs" aria-controls="projPane-dirs">
               <span class="ico" data-icon="folder"></span><span data-i18n="pdirs.title">Other folders</span></button
-            ><button role="tab" data-proj="mcp" id="projTab-mcp" aria-controls="projPane-mcp">
-              <span class="ico" data-icon="external"></span><span data-i18n="mcp.nav">Connected tools</span></button
-            ><button role="tab" data-proj="adv" id="projTab-adv" aria-controls="projPane-adv">
-              <span class="ico" data-icon="sliders"></span><span data-i18n="nav.adv">Advanced</span>
+            ><button role="tab" data-proj="ai" id="projTab-ai" aria-controls="projPane-ai">
+              <span class="ico" data-icon="sparkles"></span><span data-i18n="pagent.title">AI</span>
             </button>
           </nav>
           <div class="proj-panes">
@@ -1139,6 +1137,13 @@
                 </p>
                 <div class="seg" id="pagentPick" role="radiogroup" aria-label="AI" data-i18n-aria="pagent.title"></div>
               </section>
+              <section class="proj-sec" id="pyoloSec" hidden>
+                <h3>Yolo</h3>
+                <p class="hint" data-i18n="pyolo.hint">
+                  Its conversations start with odev ai -y: every command runs without asking, still in the sandbox.
+                </p>
+                <div class="seg" id="pyoloPick" role="radiogroup" aria-label="Yolo"></div>
+              </section>
             </div>
             <div class="proj-pane" role="tabpanel" data-pane="dirs" id="projPane-dirs" aria-labelledby="projTab-dirs">
               <section class="proj-sec">
@@ -1148,6 +1153,7 @@
                   for it alone), a saved one gets them at its next start. Kept on this computer.
                 </p>
                 <ul class="dirs" id="pdirsList"></ul>
+                <ul class="dirs inherited" id="pdirsInherited"></ul>
                 <div id="pdirsRisk" class="stack"></div>
                 <div class="chips" id="pdirsRecent"></div>
                 <button class="btn sm" id="pdirsAdd" data-i18n="wiz.add_dir">+ Add a folder…</button>
@@ -1159,28 +1165,8 @@
                 <p class="hint" data-i18n="mcp.hint">What the AI can reach outside this folder, through the address of an MCP server.</p>
 
                 <div class="mcp-list" id="mcpList"></div>
+                <ul class="dirs inherited" id="mcpInherited"></ul>
                 <button class="btn sm" id="mcpAdd" data-i18n="mcp.add">+ Add a tool</button>
-              </section>
-            </div>
-            <div class="proj-pane" role="tabpanel" data-pane="adv" id="projPane-adv" aria-labelledby="projTab-adv">
-              <section class="proj-sec" id="pyoloSec" hidden>
-                <h3>Yolo</h3>
-                <p class="hint" data-i18n="pyolo.hint">
-                  Its conversations start with odev ai -y: every command runs without asking, still in the sandbox.
-                </p>
-                <div class="seg" id="pyoloPick" role="radiogroup" aria-label="Yolo"></div>
-              </section>
-              <section class="proj-sec">
-                <h3 data-i18n="plaunch.title">Launch command</h3>
-                <p class="hint" data-i18n="plaunch.hint">
-                  How its conversations (and those of its sub-folders) start. Empty: the command it inherits, shown greyed. Brackets drop a
-                  part when its value is empty.
-                </p>
-                <input class="input mono" id="plaunchCmd" aria-label="Launch command" data-i18n-aria="plaunch.title" />
-                <p class="hint" data-i18n="adv.vars">
-                  Values: {id} session to resume, {dirs} added folders, {model}, {db}, {version}, {prompt} (new conversations).
-                </p>
-                <div class="cmd" id="plaunchPreview"></div>
               </section>
             </div>
           </div>

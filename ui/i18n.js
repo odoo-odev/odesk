@@ -44,6 +44,8 @@ const I18N = {
     "pyolo.inherit_on": "Inherited (on)",
     "pyolo.on": "On",
     "pyolo.off": "Off",
+    "proj.from_space": "from the space {name}",
+    "proj.from_folder": "from {path}",
     "proj.title": "Folder settings",
     "proj.saved": "Folder settings saved.",
     "proj.saved_restart": "Folder settings saved: restart the conversation (↻) to use them.",
@@ -53,9 +55,6 @@ const I18N = {
     "pagent.inherit": "Last used",
     "pagent.inherit_from": "Inherited ({name})",
     "ui.agent_missing": "Not installed on this computer",
-    "plaunch.title": "Launch command",
-    "plaunch.hint":
-      "How its conversations (and those of its sub-folders) start. Empty: the command it inherits, shown greyed. Brackets drop a part when its value is empty.",
     "pdirs.title": "Other folders",
     "pdirs.hint":
       "Folders the AI can also open when it works here. Conversations already started get them at their next start.",
@@ -1938,6 +1937,8 @@ const I18N = {
     "pyolo.inherit_on": "Hérité (activé)",
     "pyolo.on": "Activé",
     "pyolo.off": "Désactivé",
+    "proj.from_space": "vient de l'espace {name}",
+    "proj.from_folder": "vient de {path}",
     "proj.title": "Réglages du dossier",
     "proj.saved": "Réglages du dossier enregistrés.",
     "proj.saved_restart": "Réglages du dossier enregistrés : relancez la conversation (↻) pour les utiliser.",
@@ -1947,9 +1948,6 @@ const I18N = {
     "pagent.inherit": "La dernière utilisée",
     "pagent.inherit_from": "Héritée ({name})",
     "ui.agent_missing": "Pas installé sur cet ordinateur",
-    "plaunch.title": "Commande de lancement",
-    "plaunch.hint":
-      "Comment démarrent ses conversations (et celles de ses sous-dossiers). Vide : la commande dont il hérite, affichée en gris. Les crochets retirent une partie quand sa valeur est vide.",
     "pdirs.title": "Autres dossiers",
     "pdirs.hint":
       "Dossiers que l'IA peut aussi ouvrir quand elle travaille ici. Les conversations déjà commencées les reçoivent à leur prochain démarrage.",
