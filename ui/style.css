@@ -7320,6 +7320,8 @@ p.hint.dirs-warn {
   border-radius: 16px;
   background: color-mix(in srgb, var(--fg) 7%, var(--bg));
   white-space: pre-wrap;
+  /* A line without spaces (a progress bar, a link) stays in the bubble. */
+  overflow-wrap: anywhere;
   line-height: 1.5;
 }
 .cv-me-pics {
@@ -7498,6 +7500,7 @@ p.hint.dirs-warn {
   font-size: calc(var(--cv-size, 14.5px) - 1px);
   line-height: var(--cv-line, 1.6);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .cv-steps-sum::-webkit-details-marker,
 .cv-step > summary::-webkit-details-marker,
