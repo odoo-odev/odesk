@@ -6088,9 +6088,11 @@ async function chatSetMode(c, mode, remember = true) {
   }
 }
 /** The mode a Claude chat starts in: the one last chosen in a chat, else Claude's own default
- * (`current`, as it says itself). Odesk sets none of its own. */
+ * (`current`, as it says itself). Odesk sets none of its own. A task written by others keeps the
+ * mode odev chose for it: the plan first, or asking before every command. */
 async function chatRestoreMode(c, current) {
   chatSyncMode(c, current);
+  if (c.taskMode) return;
   const want = state.prefs.chatMode;
   if (c.mode === "yolo" || want === c.mode || !chatModeList(c).some((m) => m.value === want)) return;
   await chatSetMode(c, want, false);
@@ -8527,6 +8529,7 @@ function chatSetup(c, key, run) {
   c.note.replaceWith((c.note = chatNote(c)));
   c.proto = CHAT_PROTOCOLS[chatProtocolOf(agent)];
   c.runModel = run.draft?.model || "";
+  c.taskMode = !!run.draft?.odevArgs;
   c.opts.model.current = c.runModel;
   c.autoMode = !!(state.yoloOk && run.draft?.yolo);
   c.mode = c.autoMode ? (c.proto === claudeProto ? "yolo" : "auto") : "default";
