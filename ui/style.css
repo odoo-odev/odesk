@@ -8723,11 +8723,6 @@ p.hint.dirs-warn {
 .cv-voice[hidden] {
   display: none;
 }
-.cv-voice-draft {
-  flex: 1;
-  min-width: 0;
-  font-style: italic;
-}
 .cv-chip-n {
   overflow: hidden;
   text-overflow: ellipsis;

@@ -4976,6 +4976,7 @@ function chatComposer(c) {
       input.style.height = "";
       return;
     }
+    if (voice.c === c) voiceStop();
     const images = c.images.splice(0);
     const files = c.files.splice(0);
     chatThumbs(c);
@@ -5035,8 +5036,9 @@ const VOICE_MIN_MS = 300; // shorter is a click or a cough
 const VOICE_MAX_MS = 25000; // whisper reads 30 s at a time
 const VOICE_LOW_HZ = 150; // lower is not a voice
 const VOICE_DRAFT_MS = 1500; // said since the last draft before a new one
+const VOICE_SLOW_MS = 6000; // a phrase longer to write than this, and than itself: too slow
 const VOICE_DEAF_S = 6; // listening this long without a voice: says so
-const VOICE_ROOM_PIECES = 40; // 4 s, whose quietest moment is the noise of the room
+const VOICE_ROOM_PIECES = 40; // 4 s, whose quiet moments are the noise of the room
 /** Cuts the sound into phrases: call it with each piece, it answers `{ speaking, phrase }`, the
  * phrase (a list of pieces) once it is over. Speech is what stands out of the room's own noise,
  * followed all along: a noisy room would else be one endless phrase. */
@@ -5068,14 +5070,22 @@ function voiceCutter(rate) {
     peak = quiet = voiced = 0;
     return said;
   };
-  const room = () => Math.min(...levels);
+  // Not the quietest moment of all: a noise that wavers stays well above it, and no phrase would end.
+  const room = () => [...levels].sort((a, b) => a - b)[Math.floor(levels.length / 5)];
+  /** Whether someone speaks. Going on takes less than starting, the end of a sentence being said
+   * lower, but more than a trace of the voice: a microphone that adjusts itself raises the noise
+   * as soon as nobody speaks. */
+  const isLoud = (level) => {
+    if (!phrase) return level > Math.max(0.0012, room() * 2.1);
+    const recent = levels.slice(-3).reduce((sum, x) => sum + x, 0) / 3;
+    return recent > Math.max(0.0007, room() * 1.5, peak * 0.08);
+  };
   return {
     push(piece) {
       const level = levelOf(piece);
       levels.push(level);
       if (levels.length > VOICE_ROOM_PIECES) levels.shift();
-      // Easier to go on than to start: the end of a sentence is said lower than its beginning.
-      const loud = level > (phrase ? Math.max(0.0007, room() * 1.45, peak * 0.06) : Math.max(0.0012, room() * 2.1));
+      const loud = isLoud(level);
       if (!phrase) {
         before = [...before, piece].slice(-3);
         if (!loud) return { speaking: false, phrase: null };
@@ -5181,7 +5191,7 @@ async function voiceOpen(c) {
     heard: Date.now(),
     phrase: 0,
     drafted: 0,
-    draft: "",
+    slot: { at: 0, text: "" },
     pending: 0,
     queue: Promise.resolve(),
     timer: 0,
@@ -5248,13 +5258,46 @@ function voicePiece(c, run, piece) {
   }
   if (speaking) voiceDraft(c, run);
   if (phrase) voiceWrite(c, run, phrase);
+  else if (!speaking && run.drafted) voiceForget(c, run);
   if (speaking !== run.speaking) {
     run.speaking = speaking;
     voiceBar(c, run);
   }
 }
-/** While the user speaks, what they said so far, read again from the start of the phrase each time:
- * shown under the message, never in it. One at a time, and none while a phrase is being written. */
+/** Write `text` in the message as what a phrase says, instead of what its `slot` said before. What
+ * the user changed meanwhile, or sent, is theirs: false, and nothing is written. */
+function voicePut(c, slot, text) {
+  const { input } = c;
+  const { value, selectionStart, selectionEnd } = input;
+  if (!slot.text) {
+    const had = value.trimEnd();
+    slot.at = had ? had.length + 1 : 0;
+    input.value = had && text ? `${had} ${text}` : had + text;
+  } else {
+    // Moved when the phrase before it got its final text.
+    const at = value.startsWith(slot.text, slot.at) ? slot.at : value.indexOf(slot.text);
+    if (at < 0) return false;
+    const end = at + slot.text.length;
+    input.value = value.slice(0, at) + text + value.slice(end);
+    const moved = (pos) => (pos >= end ? pos + text.length - slot.text.length : Math.min(pos, at + text.length));
+    input.setSelectionRange(moved(selectionStart), moved(selectionEnd));
+    slot.at = at;
+  }
+  slot.text = text;
+  chatGrow(input);
+  chatQueueSyncBtn(c);
+  input.dispatchEvent(new Event("voicetext"));
+  return true;
+}
+/** What was being heard was no phrase after all (a cough). */
+function voiceForget(c, run) {
+  if (run.slot.text) voicePut(c, run.slot, "");
+  run.slot = { at: 0, text: "" };
+  run.phrase++;
+  run.drafted = 0;
+}
+/** While the user speaks, what they said so far, read again from the start of the phrase each time,
+ * in the message. One at a time, and none while a phrase is being written. */
 async function voiceDraft(c, run) {
   const said = run.cut.current();
   if (!state.prefs.voiceDraft || run.drafting || run.pending) return;
@@ -5266,13 +5309,24 @@ async function voiceDraft(c, run) {
   // A draft that fails is only missing: the phrase itself says what goes wrong.
   const text = await invoke("voice_transcribe", voicePcm(said, run.ctx.sampleRate), { headers }).catch(() => "");
   run.drafting = false;
-  if (!text || phrase !== run.phrase) return;
-  run.draft = text;
-  voiceBar(c, run);
+  if (!text || phrase !== run.phrase || voice.run !== run) return;
+  voicePut(c, run.slot, text);
+}
+/** "More accurate" without a graphics chip takes longer than speaking: back to "Fast", and said.
+ * Twice in a row, as a chip's very first phrase is slow too. */
+function voicePace(precise, took, pieces) {
+  const slow = precise && took > Math.max(VOICE_SLOW_MS, pieces * VOICE_PIECE_MS);
+  voice.slow = slow ? (voice.slow || 0) + 1 : 0;
+  if (voice.slow < 2 || state.prefs.voiceModel !== "precise") return;
+  voice.slow = 0;
+  setPref("voiceModel", "fast");
+  toast(T("voice.too_slow"));
 }
 /** One phrase after the other, or a short one would be written before the long one it follows. */
 function voiceWrite(c, run, phrase) {
   const pcm = voicePcm(phrase, run.ctx.sampleRate);
+  const slot = run.slot;
+  run.slot = { at: 0, text: "" };
   const draft = c.draft?.(); // New conversation: another one may be open once the text is there
   run.pending++;
   run.phrase++; // a draft still on its way is too late
@@ -5280,21 +5334,17 @@ function voiceWrite(c, run, phrase) {
   voiceBar(c, run);
   run.queue = run.queue.then(async () => {
     const headers = { lang: state.prefs.voiceLang };
-    if (state.prefs.voiceModel === "precise") headers.precise = "1";
+    const precise = state.prefs.voiceModel === "precise";
+    if (precise) headers.precise = "1";
+    const start = Date.now();
     const text = await invoke("voice_transcribe", pcm, { headers }).catch((e) => {
       toast(T("voice.failed"), true, String(e));
-      return "";
+      return slot.text; // better than nothing
     });
+    voicePace(precise, Date.now() - start, phrase.length);
     run.pending--;
-    if (!run.pending) run.draft = "";
-    if (text && !c.ended && draft === c.draft?.()) {
-      const had = c.input.value.trimEnd();
-      c.input.value = had ? `${had} ${text}` : text;
-      chatGrow(c.input);
-      chatQueueSyncBtn(c);
-      c.input.dispatchEvent(new Event("voicetext"));
-      run.said = !c.neverSends;
-    }
+    const wanted = !c.ended && draft === c.draft?.() && (text || slot.text);
+    if (wanted && voicePut(c, slot, text) && text) run.said = !c.neverSends;
     voiceCountdown(c, run);
   });
 }
@@ -5342,27 +5392,21 @@ function voiceLevels(run) {
   return { voice: Math.round(loudest * 10000), room: Math.round(room * 10000) };
 }
 /** The button says that it listens, by pulsing, and stronger on a voice. The line under the message is
- * only there for more: the draft, the countdown, or what is wrong. */
+ * only there for more: a phrase being written, the countdown, or what is wrong. */
 function voiceBar(c, run) {
   const on = voice.run === run;
   const bar = c.voiceBar;
   c.mic.classList.toggle("speaking", on && !!run.speaking);
   const key = voiceState(run);
-  const label = key === "sending" || key === "deaf" || (key === "writing" && !run.draft);
-  const draft = key !== "sending" && run.draft;
-  bar.hidden = (!on && !run.pending) || !(label || draft);
+  bar.hidden = (!on && !run.pending) || key === "listening";
   if (bar.hidden) return bar.replaceChildren();
-  const parts = [];
-  if (label) parts.push(el("span", "", T(`voice.${key}`, { n: run.left, ...voiceLevels(run) })));
-  if (draft) parts.push(el("span", "cv-voice-draft", draft));
+  const parts = [el("span", "", T(`voice.${key}`, { n: run.left, ...voiceLevels(run) }))];
   if (key === "sending") {
     const cancel = el("button", "cv-btn", T("voice.cancel"));
     cancel.type = "button";
     cancel.onclick = () => voiceKeep(c);
     parts.push(cancel);
   }
-  // The draft changes all the time: not read aloud.
-  bar.setAttribute("aria-live", draft ? "off" : "polite");
   bar.replaceChildren(...parts);
 }
 /* ---- Stacked follow-up messages queued while the agent is busy, with Send now / Edit / Remove. */
@@ -5390,6 +5434,7 @@ function chatQueueAdd(c) {
       return;
     }
   }
+  if (voice.c === c) voiceStop();
   c.queued.push({ text, images: c.images.splice(0), files: c.files.splice(0) });
   chatThumbs(c);
   c.input.value = "";

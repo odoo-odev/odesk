@@ -1079,7 +1079,8 @@ const I18N = {
     "voice.start": "Dictate your message",
     "voice.stop": "Stop dictating",
     "voice.deaf": "I can't hear you: speak closer, or check the microphone (sound {voice}, room {room})",
-    "voice.writing": "Writing what you said…",
+    "voice.writing": "Checking what you said…",
+    "voice.too_slow": "“More accurate” is too slow on this computer: dictation is back to “Fast” (Settings → Chat).",
     "voice.sending": "Sending in {n} s",
     "voice.cancel": "Don't send yet",
     "voice.no_engine":
@@ -3033,7 +3034,9 @@ const I18N = {
     "voice.start": "Dicter votre message",
     "voice.stop": "Arrêter la dictée",
     "voice.deaf": "Je ne vous entends pas : parlez plus près, ou vérifiez le micro (son {voice}, pièce {room})",
-    "voice.writing": "J'écris ce que vous avez dit…",
+    "voice.writing": "Je relis ce que vous avez dit…",
+    "voice.too_slow":
+      "« Plus précis » est trop lent sur cet ordinateur : la dictée repasse en « Rapide » (Réglages → Chat).",
     "voice.sending": "Envoi dans {n} s",
     "voice.cancel": "Ne pas envoyer",
     "voice.no_engine":
