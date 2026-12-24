@@ -763,7 +763,7 @@
               id="filesResizer"
               role="separator"
               aria-orientation="vertical"
-              title="Resize"
+              title="Drag to resize"
               data-i18n-title="git.resize"
             ></div>
             <header class="git-head">
@@ -987,7 +987,7 @@
               id="agentsResizer"
               role="separator"
               aria-orientation="vertical"
-              title="Resize"
+              title="Drag to resize"
               data-i18n-title="git.resize"
             ></div>
             <header class="git-head">
@@ -2215,8 +2215,19 @@
               <div class="md-shell">
                 <div class="md-ed" id="skillEd"></div>
               </div>
-              <input class="input" id="prTitle" placeholder="Summary of the change (PR title)" data-i18n-placeholder="skills.pr_title" />
-              <textarea class="input" id="prBody" rows="3" placeholder="Why this change?" data-i18n-placeholder="skills.pr_body"></textarea>
+              <input
+                class="input"
+                id="skillPrTitle"
+                placeholder="Summary of the change (PR title)"
+                data-i18n-placeholder="skills.pr_title"
+              />
+              <textarea
+                class="input"
+                id="skillPrBody"
+                rows="3"
+                placeholder="Why this change?"
+                data-i18n-placeholder="skills.pr_body"
+              ></textarea>
               <div class="row">
                 <button class="btn primary" id="sendPr" data-i18n="skills.pr_send">Create a draft PR</button
                 ><button class="btn" id="cancelPr" data-i18n="skills.pr_cancel">Cancel</button>

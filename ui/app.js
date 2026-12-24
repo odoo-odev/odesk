@@ -18138,16 +18138,16 @@ async function editSkill(s) {
   $("#skillEditTitle").textContent = `${s.repo} · skills/${s.dir}/SKILL.md`;
   mdSet("skillEd", await call("read_skill", { path: s.path }));
   mdTheme();
-  $("#prTitle").value = "";
-  $("#prBody").value = "";
-  $("#prTitle").focus();
+  $("#skillPrTitle").value = "";
+  $("#skillPrBody").value = "";
+  $("#skillPrTitle").focus();
 }
 $("#cancelPr").onclick = () => {
   $("#skillEdit").hidden = true;
   $("#skills").hidden = false;
 };
 $("#sendPr").onclick = async () => {
-  const title = $("#prTitle").value.trim();
+  const title = $("#skillPrTitle").value.trim();
   if (!title) return toast(T("skills.pr_need_title"), true);
   const btn = $("#sendPr");
   btn.disabled = true;
@@ -18158,7 +18158,7 @@ $("#sendPr").onclick = async () => {
       dir: editing.dir,
       content: mdGet("skillEd"),
       title,
-      body: $("#prBody").value.trim() || title,
+      body: $("#skillPrBody").value.trim() || title,
     });
     toast(T("skills.pr_done", { url }));
     mdSaved("skillEd", mdGet("skillEd"));

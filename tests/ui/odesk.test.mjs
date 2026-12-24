@@ -41,6 +41,40 @@ describe("start", () => {
   });
 });
 
+describe("page", () => {
+  test("no two parts of the page have the same id", async () => {
+    const twice = await odesk.run(async () => {
+      const html = await (await fetch("/index.html")).text();
+      const ids = [...new DOMParser().parseFromString(html, "text/html").querySelectorAll("[id]")].map((e) => e.id);
+      return [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))];
+    });
+    assert.deepEqual(twice, []);
+  });
+
+  test("a link never replaces Odesk's page: it opens in the browser", async () => {
+    const seen = await odesk.run(() => {
+      const box = document.body.appendChild(document.createElement("div"));
+      const plain = box.appendChild(document.createElement("a"));
+      plain.href = "https://example.com/plain";
+      const svg = box.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "svg"));
+      const drawn = svg.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "a"));
+      drawn.setAttributeNS("http://www.w3.org/1999/xlink", "xlink:href", "https://example.com/drawn");
+      const text = drawn.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "text"));
+      const other = box.appendChild(document.createElement("a"));
+      other.href = "file:///etc/passwd";
+      window.calls.length = 0;
+      const fire = (target, type, button = 0) =>
+        target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button }));
+      const followed = [fire(plain, "click"), fire(text, "click"), fire(plain, "auxclick", 1), fire(other, "click")];
+      return { followed, opened: window.calls.filter(([cmd]) => cmd === "open_url").map(([, a]) => a.url) };
+    });
+    assert.deepEqual(seen, {
+      followed: [false, false, false, false],
+      opened: ["https://example.com/plain", "https://example.com/drawn", "https://example.com/plain"],
+    });
+  });
+});
+
 describe("translations", () => {
   test("English and French have the same texts, with the same variables", async () => {
     const odd = await odesk.run(() => {
@@ -62,7 +96,9 @@ describe("translations", () => {
       const code = await (await fetch("/app.js")).text();
       const asked = [...code.matchAll(/\bT\(\s*"([^"]+)"\s*[,)]/g)].map((m) => m[1]);
       for (const [, key] of code.matchAll(/\btn\(\s*"([^"]+)"/g)) asked.push(`${key}_one`, `${key}_other`);
-      for (const e of document.querySelectorAll("[data-i18n]")) asked.push(e.dataset.i18n);
+      const attrs = ["data-i18n", "data-i18n-title", "data-i18n-placeholder", "data-i18n-aria"];
+      for (const attr of attrs)
+        for (const e of document.querySelectorAll(`[${attr}]`)) asked.push(e.getAttribute(attr));
       return [...new Set(asked)].filter((k) => I18N.en[k] === undefined);
     });
     assert.deepEqual(missing, []);
