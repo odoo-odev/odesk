@@ -31,6 +31,9 @@ const I18N = {
     "menu.folder": "Open folder “{name}”",
     "menu.terminal": "Terminal in “{name}”",
     "menu.folders": "Open folder",
+    "menu.open_terminal": "Open a terminal",
+    "menu.place_own": "{name} (the conversation's folder)",
+    "menu.place_ai": "{name} (where the AI is working)",
     "menu.terminals": "Terminal in",
     "menu.windows": "New window",
     "win.other": "Another folder…",
@@ -1804,7 +1807,6 @@ const I18N = {
       "Where the folder picker opens when you add a folder. Empty: your projects folder (Settings → Interface).",
     "adv.folder_hint":
       "“Open folder location” runs it ({dir}). Empty: the file manager. E.g. nautilus {dir}, dolphin {dir}, ghostty --working-directory={dir}.",
-    "reveal.folder_last": "Open the current folder ({name})",
     "hist.folder": "Open the folder",
     "adv.editor_hint":
       "Ctrl+Alt+E opens the conversation's folder with it ({dir}). E.g. code {dir}, pycharm {dir}, zed {dir}.",
@@ -2029,6 +2031,9 @@ const I18N = {
     "menu.folder": "Ouvrir le dossier « {name} »",
     "menu.terminal": "Terminal dans « {name} »",
     "menu.folders": "Ouvrir le dossier",
+    "menu.open_terminal": "Ouvrir un terminal",
+    "menu.place_own": "{name} (dossier de la conversation)",
+    "menu.place_ai": "{name} (là où l'IA travaille)",
     "menu.terminals": "Terminal dans",
     "menu.windows": "Nouvelle fenêtre",
     "win.other": "Un autre dossier…",
@@ -3830,7 +3835,6 @@ const I18N = {
       "Où s'ouvre le sélecteur quand vous ajoutez un dossier. Vide : votre dossier des projets (Paramètres → Interface).",
     "adv.folder_hint":
       "« Ouvrir l'emplacement du dossier » la lance ({dir}). Vide : le gestionnaire de fichiers. Ex. nautilus {dir}, dolphin {dir}, ghostty --working-directory={dir}.",
-    "reveal.folder_last": "Ouvrir le dossier courant ({name})",
     "hist.folder": "Ouvrir le dossier",
     "adv.editor_hint":
       "Ctrl+Alt+E ouvre le dossier de la conversation avec elle ({dir}). Ex. code {dir}, pycharm {dir}, zed {dir}.",

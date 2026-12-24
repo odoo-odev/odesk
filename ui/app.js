@@ -2152,6 +2152,16 @@ function newWindowEntry(cwd) {
   const here = [baseName(cwd), "", () => openProjectWindow(cwd), "folder"];
   return [T("menu.windows"), "", [here, [T("win.other"), "", pickProjectWindow, "folder-plus"]], "window"];
 }
+/** An entry on the conversation's folder; a submenu of two when the AI works in another one (a worktree). */
+function placesEntry(label, s, dir, run, ic) {
+  if (!s.cwd) return null;
+  if (!dir || dir === s.cwd) return [label, "", () => run(s.cwd), ic];
+  const places = [
+    [T("menu.place_own", { name: baseName(s.cwd) }), "", () => run(s.cwd), ic],
+    [T("menu.place_ai", { name: baseName(dir) }), "", () => run(dir), ic],
+  ];
+  return [label, "", places, ic];
+}
 function openConvMenu(s, anchorEl, x, y) {
   const pinned = state.prefs.pinned.includes(s.id);
   const dir = gitCwd(s);
@@ -2168,11 +2178,8 @@ function openConvMenu(s, anchorEl, x, y) {
         "branch",
       ],
       dir && [T("editor.open"), "Ctrl+Alt+E", () => openInEditor(dir), "code"],
-      // The conversation's workspace, and the worktree of it where Claude went last.
-      s.cwd && [T("reveal.folder"), "", () => openFolder(s.cwd), "folder"],
-      dir && dir !== s.cwd && [T("reveal.folder_last", { name: baseName(dir) }), "", () => openFolder(dir), "folder"],
-      s.cwd && [T("folder.terminal"), "", () => openTerminalIn(s.cwd), "terminal"],
-      dir && dir !== s.cwd && [T("menu.terminal", { name: baseName(dir) }), "", () => openTerminalIn(dir), "terminal"],
+      placesEntry(T("menu.folders"), s, dir, openFolder, "folder"),
+      placesEntry(T("menu.open_terminal"), s, dir, openTerminalIn, "terminal"),
       "-",
       s.cwd && !isStandaloneCwd(s.cwd) && spaceEntry(s.cwd),
       s.cwd &&
