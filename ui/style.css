@@ -6380,6 +6380,46 @@ body.resizing-v .bp-body {
 .net-drawer[hidden] {
   display: none;
 }
+.tok-drawer {
+  width: min(460px, 92vw);
+  max-height: 75vh;
+}
+.tok-drawer .hint {
+  margin: 0;
+}
+.tok-row {
+  display: grid;
+  grid-template-columns: 1fr 64px 72px;
+  gap: 10px;
+  align-items: baseline;
+}
+.tok-name {
+  display: flex;
+  flex-direction: column;
+}
+.tok-n {
+  text-align: right;
+}
+.tok-cols,
+.tok-sec {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.tok-sec {
+  margin-top: 6px;
+}
+.tok-total {
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+  font-weight: 600;
+}
+.tok-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+}
 .net-drawer-head {
   position: relative;
   display: flex;

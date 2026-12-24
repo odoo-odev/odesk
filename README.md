@@ -33,8 +33,9 @@ videos) and for code (git, pull requests), without opening anything more to the 
 - **Delete** (right-click or ⋮ on a conversation): takes it off the list after confirmation, whatever its AI; “Undo”
   brings it back. Its files stay where the AI wrote them.
 - **The status bar** shows the last activity of the open conversation (“5 min ago”, exact date on hover) and its
-  **tokens** (Claude, added up from its transcript, read-only) with an estimated cost “≈”; the price table is set in
-  Settings → Advanced.
+  **tokens** (Claude, added up from its transcript and those of the agents it launched, read-only) with an estimated
+  cost “≈”. A click opens a small window: what the AI wrote, what was new, what it only read again at each step (left
+  out of the status bar), by model, with the estimate of each part. The price table is set in Settings → Advanced.
 - **The launch command**: next to the folder, a button named after the program that started the conversation (`odev ai`,
   `sarang`…) shows the full command as in a terminal (`cd` into the folder, then one option per line), with “Copy” to
   paste it as is.

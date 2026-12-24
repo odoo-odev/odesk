@@ -17871,30 +17871,129 @@ $("#sbSession").onclick = async () => {
 
 // ------------------------------------------------------------------ token totals (estimate)
 const compactNum = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
-let tokensText = "";
+const tokensAll = (t) => t.input + t.output + t.cache_read + t.cache_write;
+/** The conversation is read again at every step of the AI: counted with the rest, these tokens hide
+ * the work done, so the status bar leaves them to the window. */
+const tokensNew = (t) => tokensAll(t) - t.cache_read;
+const tokensMoney = (usage, cost) => {
+  if (cost === null) return "–";
+  return cost > 0 && cost < 0.01 ? `< ${usage.currency}0.01` : `${usage.currency}${cost.toFixed(2)}`;
+};
+let tokensUsage = null;
 async function refreshTokens() {
   const s = state.current?.session;
   const btn = $("#sbTokens");
   const usage = s && isClaude(s) ? await invoke("session_usage", { id: s.id }).catch(() => null) : null;
   if (state.current?.session !== s) return;
-  btn.hidden = !usage || !usage.messages;
-  if (btn.hidden) return;
-  const t = usage.tokens;
-  const total = t.input + t.output + t.cache_read + t.cache_write;
-  const tokens = compactNum(total);
-  const cost = usage.cost === null ? null : `${usage.currency}${usage.cost.toFixed(2)}`;
-  btn.textContent = cost ? T("tok.label_cost", { tokens, cost }) : T("tok.label", { tokens });
-  const detail = T("tok.detail", {
-    input: t.input.toLocaleString(getLang()),
-    output: t.output.toLocaleString(getLang()),
-    cache_read: t.cache_read.toLocaleString(getLang()),
-    cache_write: t.cache_write.toLocaleString(getLang()),
-  });
-  const missing = usage.unpriced.length ? ` ${T("tok.unpriced", { models: usage.unpriced.join(", ") })}` : "";
-  tokensText = detail + missing;
-  btn.title = tokensText;
+  tokensUsage = usage?.messages ? usage : null;
+  btn.hidden = !tokensUsage;
+  if (!tokensUsage) return tokensClose();
+  const tokens = compactNum(tokensNew(usage.tokens));
+  btn.textContent =
+    usage.cost === null
+      ? T("tok.label", { tokens })
+      : T("tok.label_cost", { tokens, cost: tokensMoney(usage, usage.cost) });
+  if (!tokensDrawer().hidden) tokensDraw();
 }
-$("#sbTokens").onclick = () => copyText(tokensText, T("tok.copied"));
+
+// The window of the token count: what was read and written, and what each part costs.
+const tokensDrawer = () => drawerEl("tokDrawer", "section", "net-drawer tok-drawer");
+function tokensClose(refocus) {
+  const drawer = tokensDrawer();
+  if (drawer.hidden) return;
+  drawer.hidden = true;
+  $("#sbTokens").setAttribute("aria-expanded", "false");
+  if (refocus) $("#sbTokens").focus();
+}
+function tokensRow(usage, { name, hint, tokens, cost }) {
+  const row = el("div", "tok-row");
+  const label = el("div", "tok-name");
+  label.append(el("strong", "", name));
+  if (hint) label.append(el("span", "hint", hint));
+  const count = el("span", "tok-n mono", compactNum(tokens));
+  count.title = tokens.toLocaleString(getLang());
+  row.append(label, count, el("span", "tok-n mono", tokensMoney(usage, cost)));
+  return row;
+}
+const TOKEN_KINDS = ["output", "cache_write", "cache_read", "input"];
+function tokensKinds(usage) {
+  return TOKEN_KINDS.map((kind) =>
+    tokensRow(usage, {
+      name: T(`tok.kind_${kind}`),
+      hint: T(`tok.kind_${kind}_hint`),
+      tokens: usage.tokens[kind],
+      cost: usage.cost === null ? null : usage.costs[kind],
+    }),
+  );
+}
+/** By model when there are several, and what the helper agents took of the total. */
+function tokensShares(usage) {
+  const rows = usage.models.length > 1 ? usage.models.map((m) => tokensRow(usage, m)) : [];
+  if (rows.length) rows.unshift(el("div", "tok-sec", T("tok.by_model")));
+  if (usage.agents) {
+    const agents = { ...usage.agents, name: T("tok.agents"), hint: T("tok.agents_hint") };
+    rows.push(el("div", "tok-sec", T("tok.of_which")), tokensRow(usage, agents));
+  }
+  return rows;
+}
+function tokensAsText(usage) {
+  const line = (name, tokens, cost) => `${name}: ${tokens.toLocaleString(getLang())} (${tokensMoney(usage, cost)})`;
+  const total = line(T("tok.total"), tokensAll(usage.tokens), usage.cost);
+  const kinds = TOKEN_KINDS.map((kind) =>
+    line(T(`tok.kind_${kind}`), usage.tokens[kind], usage.cost === null ? null : usage.costs[kind]),
+  );
+  return [...kinds, total].join("\n");
+}
+function tokensHead() {
+  const head = el("div", "net-drawer-head");
+  const close = el("button", "net-close", "×");
+  close.title = T("tok.close");
+  close.setAttribute("aria-label", T("tok.close"));
+  close.onclick = () => tokensClose(true);
+  head.append(el("strong", "", T("tok.title")), close);
+  return head;
+}
+function tokensFoot(usage) {
+  const foot = el("div", "tok-foot");
+  const copy = el("button", "btn sm", T("tok.copy"));
+  copy.onclick = () => copyText(tokensAsText(usage), T("tok.copied"));
+  const prices = el("button", "btn sm", T("tok.see_prices"));
+  prices.onclick = async () => {
+    tokensClose();
+    await openTab("adv");
+    $("#priceRows").scrollIntoView({ block: "center" });
+  };
+  foot.append(copy, prices);
+  return foot;
+}
+function tokensDraw() {
+  const usage = tokensUsage;
+  const drawer = tokensDrawer();
+  const top = $(".net-drawer-list", drawer)?.scrollTop || 0;
+  const list = el("div", "net-drawer-list");
+  const cols = el("div", "tok-row tok-cols");
+  cols.append(el("span", "", ""), el("span", "tok-n", T("tok.col_tokens")), el("span", "tok-n", T("tok.col_cost")));
+  const total = tokensRow(usage, { name: T("tok.total"), tokens: tokensAll(usage.tokens), cost: usage.cost });
+  total.classList.add("tok-total");
+  list.append(el("p", "hint", T("tok.intro")), cols, ...tokensKinds(usage), total, ...tokensShares(usage));
+  if (usage.unpriced.length) list.append(el("p", "hint", T("tok.unpriced", { models: usage.unpriced.join(", ") })));
+  list.append(el("p", "hint", T("tok.estimate")));
+  drawer.setAttribute("role", "dialog");
+  drawer.setAttribute("aria-label", T("tok.title"));
+  drawer.replaceChildren(tokensHead(), list, tokensFoot(usage));
+  list.scrollTop = top;
+  positionDrawerAbove(drawer, $("#sbTokens"));
+}
+$("#sbTokens").onclick = () => {
+  const drawer = tokensDrawer();
+  if (!drawer.hidden) return tokensClose();
+  drawer.hidden = false;
+  $("#sbTokens").setAttribute("aria-expanded", "true");
+  tokensDraw();
+  $(".net-close", drawer).focus();
+};
+document.addEventListener("pointerdown", (e) => e.target.closest?.("#tokDrawer, #sbTokens") || tokensClose());
+document.addEventListener("keydown", (e) => e.key === "Escape" && tokensClose(true));
 setInterval(() => document.hidden || refreshTokens(), 20000);
 
 const PRICE_COLS = ["match", "input", "output", "cache_read", "cache_write"];
