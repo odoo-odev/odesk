@@ -499,10 +499,12 @@ WSL (WSLg): Windows' display scale is picked up at launch (`GDK_SCALE`, a whole 
     npm run dev       # dev window
     npm run build     # .deb / .rpm (Linux), .dmg (macOS)
     npm run lint      # eslint, prettier, rustfmt, clippy
+    npm run test:ui   # the interface, in a headless Firefox (tests/ui)
     npm run quality   # polyscan report (complexity, dead code, cycles)
 
-`.github/workflows/audit.yml` looks for known holes in the npm and Rust dependencies, and for secrets in the history, on
-each push and every week. It does not hold a release back.
+`.github/workflows/checks.yml` tests the interface and looks for secrets in the history: a release waits for both, and
+pull requests get them too. `.github/workflows/audit.yml` looks for known holes in the npm and Rust dependencies, on each
+push and every week. It does not hold a release back, which may be the one that fixes them.
 
 The badges above are regenerated on each commit by lefthook (`scripts/badges.mjs`, result in `docs/badges/`). The
 project's conventions are in `AGENTS.md` (imported by `CLAUDE.md`).

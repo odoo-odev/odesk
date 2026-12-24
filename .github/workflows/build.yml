@@ -21,6 +21,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+
   build-linux:
     strategy:
       fail-fast: false
@@ -242,9 +245,10 @@ jobs:
           name: odesk-macos
           path: ${{ runner.temp }}/publish/
 
-  # Only when every build passed: a release without the .dmg would leave Macs behind.
+  # Only when every build passed (a release without the .dmg would leave Macs behind), and the checks:
+  # the interface's tests, no secret in the history.
   release:
-    needs: [build-linux, build-macos]
+    needs: [checks, build-linux, build-macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
