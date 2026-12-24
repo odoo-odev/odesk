@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.63.1",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "Google Drive: a cleaner window to choose a folder, with a lighter path and the progress shown next to the button",
+        "fr": "Google Drive : une fenêtre plus claire pour choisir un dossier, avec un chemin plus léger et l'avancement affiché à côté du bouton"
+      }
+    ]
+  },
+  {
     "version": "0.63.0",
     "date": "2026-12-24",
     "items": [
