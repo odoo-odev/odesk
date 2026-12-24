@@ -16,6 +16,7 @@ export default [
         FitAddon: "readonly",
         WebglAddon: "readonly",
         Unicode11Addon: "readonly",
+        DOMPurify: "readonly",
         toastui: "readonly",
       },
     },

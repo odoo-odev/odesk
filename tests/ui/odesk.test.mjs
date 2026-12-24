@@ -191,6 +191,10 @@ describe("chat", () => {
         '<img src="x" onerror="window.ran = true">',
         "<script>window.ran = true</script>",
         "[link](javascript:window.ran=true)",
+        '<svg width="900" height="900"><text>drawn</text></svg>',
+        "<math><mi>drawn</mi></math>",
+        '<p hidden data-ask="Allow">not shown</p>',
+        "<details open><summary>More</summary>kept</details>",
       ].join("\n\n");
       chatDrawPast(c, [{ user: false, blocks: [{ text }] }]);
       askUser("Run it?", { title: "Run", ok: "Run", cancel: "Cancel", cmd: "rm -rf build" });
@@ -199,11 +203,13 @@ describe("chat", () => {
       return {
         shown: cmd.checkVisibility() && cmd.textContent,
         disguised: $$(`${contents} :is([id], [name], [style], .overlay)`, c.col).length,
+        drawn: $$(`${contents} :is(svg, math, [hidden], [data-ask])`, c.col).length,
+        kept: $$(`${contents} details[open] summary`, c.col).length,
         scripts: $$(`${contents} :is(script, [onerror], a[href^="javascript"])`, c.col).length,
         ran: window.ran === true,
       };
     });
-    assert.deepEqual(seen, { shown: "rm -rf build", disguised: 0, scripts: 0, ran: false });
+    assert.deepEqual(seen, { shown: "rm -rf build", disguised: 0, drawn: 0, kept: 1, scripts: 0, ran: false });
   });
 
   test("the box asking about a command shows it, whatever else has its name in the page", async () => {

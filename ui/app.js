@@ -7101,8 +7101,23 @@ function chatPermission(c, id, name, input) {
     if (pick === "auto") void chatSetAuto(c, true);
   });
 }
-/** A piece of the answer, as markdown: Toast UI's viewer (DOMPurify cleans its HTML, vendor.mjs), redrawn at
- * most every 150 ms while the text streams in. */
+/** What the HTML of an answer may hold: what markdown itself draws, and a few text tags. Nothing that draws
+ * (svg, math), plays, asks, or hides a part of the text from who reads it. */
+const ANSWER_HTML = {
+  ALLOWED_TAGS: (
+    "a abbr b blockquote br code dd del details div dl dt em h1 h2 h3 h4 h5 h6 hr i img ins kbd li mark ol p pre " +
+    "q s samp small span strong sub summary sup table tbody td tfoot th thead tr u ul var"
+  ).split(" "),
+  // The data-* ones are Toast UI's own; any other could pass for Odesk's.
+  ALLOWED_ATTR: (
+    "alt class colspan href open rowspan src start title align " +
+    "data-nodeid data-task data-task-checked data-backticks data-language"
+  ).split(" "),
+  ALLOW_DATA_ATTR: false,
+  ALLOW_ARIA_ATTR: false,
+};
+/** A piece of the answer, as markdown: Toast UI's viewer (its HTML cleaned: ANSWER_HTML), redrawn at most
+ * every 250 ms while the text streams in. */
 function chatMarkdown(c) {
   const box = el("div", "cv-text");
   const viewer = toastui.Editor.factory({
@@ -7111,6 +7126,7 @@ function chatMarkdown(c) {
     usageStatistics: false,
     theme: isDark() ? "dark" : "light",
     initialValue: "",
+    customHTMLSanitizer: (html) => DOMPurify.sanitize(html, ANSWER_HTML),
     customHTMLRenderer: {
       link(node, { entering }) {
         if (!entering) return { type: "closeTag", tagName: "a" };

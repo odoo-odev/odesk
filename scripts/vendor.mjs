@@ -51,7 +51,9 @@ writeFileSync(
 
 await build({
   stdin: {
-    contents: 'import Editor from "@toast-ui/editor"; window.toastui = { Editor };',
+    // DOMPurify for app.js too, which says what the HTML of an answer may hold.
+    contents: `import Editor from "@toast-ui/editor"; import DOMPurify from "dompurify";
+      window.toastui = { Editor }; window.DOMPurify = DOMPurify;`,
     resolveDir: new URL("..", import.meta.url).pathname,
   },
   bundle: true,
