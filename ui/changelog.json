@@ -1,5 +1,56 @@
 [
   {
+    "version": "0.66.0",
+    "date": "2026-12-25",
+    "items": [
+      {
+        "en": "Chat: “Go back here”, under one of your messages, makes Claude forget it and what follows; your text returns to the box to be changed",
+        "fr": "Chat : « Revenir ici », sous un de vos messages, fait oublier à Claude ce message et la suite ; votre texte revient dans la zone de saisie pour le modifier"
+      },
+      {
+        "en": "Chat: what the AI thinks and does can be shown only while it works, in a few lines that follow it",
+        "fr": "Chat : ce que l'IA pense et fait peut s'afficher seulement pendant qu'elle travaille, en quelques lignes qui la suivent",
+        "go": "chat"
+      },
+      {
+        "en": "Chat: a file you copied and pasted is given to the AI without a question, with “Undo”",
+        "fr": "Chat : un fichier copié puis collé est donné à l'IA sans question, avec « Annuler »"
+      },
+      {
+        "en": "Chat: clearer links and lists; the helpers at work are counted in one place, the Agents button",
+        "fr": "Chat : des liens et des listes plus lisibles ; les agents au travail sont comptés à un seul endroit, le bouton Agents"
+      },
+      {
+        "en": "Chat: when it needs the test version of odev, Odesk offers to install it",
+        "fr": "Chat : quand il demande la version de test d'odev, Odesk propose de l'installer",
+        "go": "exp"
+      },
+      {
+        "en": "Conversations: selecting text can copy it at once",
+        "fr": "Conversations : sélectionner du texte peut le copier aussitôt",
+        "go": "convs"
+      },
+      {
+        "en": "Conversations: your browser is picked by name in a list",
+        "fr": "Conversations : votre navigateur se choisit par son nom dans une liste",
+        "go": "convs"
+      },
+      {
+        "en": "New conversation: pinned folders come first, and a folder can be pinned there",
+        "fr": "Nouvelle conversation : les dossiers épinglés viennent en premier, et un dossier peut s'y épingler",
+        "go": "wizard"
+      },
+      {
+        "en": "Folder settings: they say which conversations they are for, and explain the connected tools better",
+        "fr": "Réglages du dossier : ils disent à quelles conversations ils s'appliquent, et expliquent mieux les outils connectés"
+      },
+      {
+        "en": "Status bar: this conversation on the left, all of Odesk on the right",
+        "fr": "Barre d'état : cette conversation à gauche, tout Odesk à droite"
+      }
+    ]
+  },
+  {
     "version": "0.65.0",
     "date": "2026-12-24",
     "items": [
