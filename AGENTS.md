@@ -1,6 +1,6 @@
 # Odesk — agent guide
 
-Desktop app (Tauri 2, Linux + macOS) driving `odev ai`. `README.md` says what it does and how to install it; this
+Desktop app (Tauri 2, Linux + macOS) driving `odev ai`. `README.md` says how to install it, `docs/guide/` what it does; this
 file is what an agent needs to work on the code.
 
 ## Who it is for
@@ -13,7 +13,7 @@ Every feature must be usable by them without help:
 - **Plain words**: no jargon (git, PTY, sandbox, env var…) in labels, errors or "What's new"; say what it does for
   the user. An error says what happened and what to do next.
 - **Safe defaults**: works with nothing configured; anything risky or irreversible asks first and explains why.
-- **Discoverable**: a new feature gets its line in `README.md` and in `ui/changelog.json` ("What's new").
+- **Discoverable**: a new feature gets its line in `docs/guide/` and in `ui/changelog.json` ("What's new").
 
 When a change only makes sense to a developer, hide it behind a setting or leave it out.
 
@@ -55,7 +55,7 @@ say so, never claim the Rust code was compiled.
   machine.
 - **Style**: Prettier 120 columns, ESLint `--max-warnings=0`, clippy `-D warnings`. Comments only where needed, saying
   why. Code and comments in English.
-- **Docs**: a user-facing change updates `README.md`; a new file or setting under `~/.config/odev-desk/` goes in its
+- **Docs**: a user-facing change updates its page of `docs/guide/`; a new file or setting under `~/.config/odev-desk/` goes in its
   "Files used" table.
 
 ## Complexity
