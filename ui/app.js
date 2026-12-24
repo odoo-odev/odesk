@@ -326,6 +326,7 @@ const PREF_DEFAULTS = {
   voiceLang: "auto", // dictation: "auto", "fr" or "en"
   chatMode: "", // permission mode last chosen in a Claude chat, set again when the next one starts
   agentChoices: {}, // agent -> the models, thinking levels and modes it last announced in a chat
+  notSecrets: [], // findings of the secret scan the user said are not secrets: "rule|file|line"
   startWith: {}, // agent -> the model, thinking level and mode last chosen in New conversation
   headIcons: true, // GNOME-style header: + and ▾ on the left, overview and ☰ menu on the right
   winButtons: false, // minimize and maximize next to the ✕, when the header is the title bar (GNOME shows only ✕)
@@ -3821,7 +3822,8 @@ function mergeScans(a, b) {
   const both = [a, b];
   const status = both.find((r) => r.status === "findings") || both.find((r) => r.status !== "clean") || a;
   const all = (k) => both.flatMap((r) => r[k] || []);
-  return { status: status.status, scanned: all("scanned"), findings: all("findings"), failed: all("failed") };
+  const found = { findings: all("findings"), aside: all("aside") };
+  return { status: status.status, scanned: all("scanned"), failed: all("failed"), ...found };
 }
 /** Run or reuse the pre-launch secret scan for `folders`; returns the scanned dirs or `null` if cancelled.
  * What New conversation checked, and the user's answer to it, stand: only the folders added since (the
@@ -7061,7 +7063,7 @@ function chatPermission(c, id, name, input) {
     if (pick === "auto") void chatSetAuto(c, true);
   });
 }
-/** A piece of the answer, as markdown: Toast UI's viewer (it cleans the HTML out), redrawn at
+/** A piece of the answer, as markdown: Toast UI's viewer (DOMPurify cleans its HTML, vendor.mjs), redrawn at
  * most every 150 ms while the text streams in. */
 function chatMarkdown(c) {
   const box = el("div", "cv-text");
@@ -13246,8 +13248,8 @@ function renderWizSecrets() {
   const findings = wizScan.report?.findings || [];
   const card = el("div", "risk");
   card.setAttribute("role", "alert");
-  const list = el("ul", "wiz-sec-list");
-  list.replaceChildren(...findings.map((f) => el("li", "", `${f.rule} — ${shortPath(f.file)}:${f.line}`)));
+  const list = el("div", "sec-rows");
+  list.replaceChildren(...secretRows(findings));
   const lbl = el("label", "yolo-inline");
   const cb = el("input");
   cb.type = "checkbox";
@@ -13276,8 +13278,9 @@ function scheduleWizScan(d, risky) {
   renderWizSecrets();
   invoke("secrets_scan", { paths, command: (state.prefs.scanCmd || "").trim() || null, lang: getLang() })
     .catch(() => ({ status: "error", scanned: [], findings: [], failed: [] }))
-    .then((report) => {
+    .then((found) => {
       if (seq !== wizScan.seq || !wiz.draft) return;
+      const report = sortFindings(found);
       wizScan.report = report;
       wizScan.status = report?.status || "error";
       renderWizSecrets();
@@ -17319,7 +17322,80 @@ const secrets = {
   pending: new Map(),
   cache: new Map(),
   open: false,
+  asideOpen: false,
 };
+const findingId = (f) => `${f.rule}|${f.file}|${f.line}`;
+/** `report` with what the user said is not a secret set `aside`: neither counted nor asked about
+ * again. A finding that moved to another line is a new one, and asked about. */
+function sortFindings(report) {
+  const all = [...(report?.findings || []), ...(report?.aside || [])];
+  if (!all.length) return report;
+  const known = new Set(state.prefs.notSecrets);
+  const findings = all.filter((f) => !known.has(findingId(f)));
+  const aside = all.filter((f) => known.has(findingId(f)));
+  return { ...report, status: findings.length ? "findings" : "clean", findings, aside };
+}
+/** Set `found` aside as not secrets, or put them back, in every report on screen; journaled. */
+function markNotSecret(found, aside) {
+  const ids = found.map(findingId);
+  const others = (state.prefs.notSecrets || []).filter((id) => !ids.includes(id));
+  state.prefs.notSecrets = aside ? [...others, ...ids] : others;
+  savePrefs();
+  const detail = { aside, rule: found[0].rule, findings: found.length };
+  invoke("audit_add", { kind: "secrets.not_secret", detail }).catch(() => {});
+  for (const [key, report] of secrets.reports) secrets.reports.set(key, sortFindings(report));
+  for (const p of [...secrets.pending.values()]) {
+    p.report = sortFindings(p.report);
+    if (!p.report.findings.length) p.done(true); // nothing left to ask about: it starts
+  }
+  if (wizScan.report) {
+    wizScan.report = sortFindings(wizScan.report);
+    wizScan.status = wizScan.report.status;
+    renderWizSecrets();
+    if (wiz.draft) updateWizRisk();
+  }
+  renderTabs();
+  renderSecrets();
+}
+/** gitleaks' rule, in words. */
+function secretKind(rule) {
+  if (rule === "generic-api-key") return T("sec.kind_generic");
+  if (rule === "private-key") return T("sec.kind_private");
+  return T("sec.kind_other", { rule: rule.replace(/-/g, " ") });
+}
+/** One card per file and kind of secret: where it is, and what can be done about it. */
+function secretRows(findings, aside = false) {
+  const files = new Map();
+  for (const f of findings) {
+    const id = `${f.rule}|${f.file}`;
+    files.set(id, [...(files.get(id) || []), f]);
+  }
+  return [...files.values()].map((found) => secretRow(found, aside));
+}
+function secretRow(found, aside) {
+  const { rule, file } = found[0];
+  const row = el("div", "hooks-row sec-row");
+  const kind = el("strong", "", secretKind(rule));
+  kind.title = rule;
+  const lines = [...new Set(found.map((f) => f.line))].sort((a, b) => a - b);
+  const place = el("span", "sec-file");
+  place.append(el("b", "", baseName(file)), ` · ${tn("sec.line", lines.length, { lines: lines.join(", ") })}`);
+  const folder = el("span", "sec-folder mono", shortPath(file.slice(0, file.lastIndexOf("/")) || "/"));
+  const actions = el("div", "sec-actions");
+  const button = (label, tip, run) => {
+    const b = el("button", "btn sm", T(label));
+    b.type = "button";
+    b.title = T(tip);
+    b.onclick = run;
+    actions.append(b);
+  };
+  button("sec.show", "sec.show_tip", () => invoke("reveal_path", { path: file }).catch((e) => toast(String(e), true)));
+  button("sec.copy", "sec.copy_tip", () => copyText(file, T("sec.copied")));
+  if (aside) button("sec.back", "sec.back_tip", () => markNotSecret(found, false));
+  else button("sec.not", "sec.not_tip", () => markNotSecret(found, true));
+  row.append(kind, place, folder, actions);
+  return row;
+}
 function cachedSecretReport(folders) {
   const entry = secrets.cache.get(wizScanSig(folders));
   if (!entry || Date.now() - entry.at > SECRETS_CACHE_MS) return null;
@@ -17352,10 +17428,11 @@ async function runSecretScan(key, paths, { useCache = false } = {}) {
   if (useCache) {
     const cached = cachedSecretReport(paths);
     if (cached) {
-      secrets.reports.set(key, cached);
+      const report = sortFindings(cached);
+      secrets.reports.set(key, report);
       renderTabs();
       renderSecrets();
-      return cached;
+      return report;
     }
   }
   secrets.running.add(key);
@@ -17370,6 +17447,7 @@ async function runSecretScan(key, paths, { useCache = false } = {}) {
   } catch {
     report = { status: "error", scanned: [], findings: [], failed: [] };
   }
+  report = sortFindings(report);
   secrets.reports.set(key, report);
   if (report?.status === "clean" || report?.status === "findings") {
     secrets.cache.set(wizScanSig(paths), { report, at: Date.now() });
@@ -17396,8 +17474,8 @@ function renderTermSecGate() {
   const p = state.current && !wizVisible() ? secrets.pending.get(state.current.key) : null;
   box.hidden = !p;
   if (!p) return box.replaceChildren();
-  const list = el("ul", "wiz-sec-list");
-  list.replaceChildren(...p.report.findings.map((f) => el("li", "", `${f.rule} — ${shortPath(f.file)}:${f.line}`)));
+  const list = el("div", "sec-rows");
+  list.replaceChildren(...secretRows(p.report.findings));
   const cancel = el("button", "btn sm", T("wiz.cancel"));
   cancel.onclick = () => p.done(false);
   const go = el("button", "btn sm danger", T("sec.modal_go"));
@@ -17440,6 +17518,8 @@ async function secretsGate(key, folders) {
   if (report?.status !== "findings") return true;
   const ok = await confirmSecretsInline(key, report);
   if (!ok) return false;
+  // Each of them set aside as not a secret meanwhile: nothing was overridden.
+  if (secrets.reports.get(key)?.status === "clean") return true;
   auditSecretsOverride(report, folders);
   return "override";
 }
@@ -17493,13 +17573,16 @@ function secretsBody(r) {
     fix.onclick = () => openSetup();
     body.append(fix);
   } else if (r.status === "clean") note("sec.clean", { n: r.scanned.length });
-  for (const f of r.findings) {
-    const row = el("div", "hooks-row");
-    row.append(el("strong", "", f.rule), el("span", "mono", `${shortPath(f.file)}:${f.line}`));
-    body.append(row);
-  }
   if (r.findings.length) note("sec.found_hint");
+  body.append(...secretRows(r.findings));
   if (r.failed.length) note("sec.failed", { list: r.failed.map(shortPath).join(", ") });
+  if (r.aside?.length) {
+    const aside = el("details", "sec-aside");
+    aside.open = secrets.asideOpen;
+    aside.ontoggle = () => (secrets.asideOpen = aside.open);
+    aside.append(el("summary", "", tn("sec.aside", r.aside.length)), ...secretRows(r.aside, true));
+    body.append(aside);
+  }
   return body;
 }
 function renderSecretsDrawer() {

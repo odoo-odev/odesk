@@ -345,6 +345,9 @@ version, macOS may ask whether Odesk may read what was copied in the browser: ac
 
 - **Secret detection**: when a conversation starts, then on demand from the status bar, its folders are scanned by
   `odev ai-scan` (gitleaks).
+  - Each result says what it looks like, in which file and line, with **Show the file** and **Copy the path**. **Not a
+    secret** sets an example or a harmless value aside: it is no longer counted nor asked about (logged as
+    `secrets.not_secret`), and **Put back** undoes it.
   - The report lists the rule and `file:line`, never the values; a tab carries a ⚠ if there are findings. The journal
     keeps the status, the count and the rules (`secrets.scan`).
   - On start (on click for a deferred tab, not when tabs are restored), the scan finishes before the terminal: if there

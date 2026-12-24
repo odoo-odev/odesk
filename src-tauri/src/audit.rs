@@ -88,7 +88,12 @@ pub fn audit_log(prefix: String, limit: usize) -> Vec<Value> {
 
 /// Kinds the window may journal itself: what only it sees (a pull request created in its terminal,
 /// a warning the user went on past).
-const FROM_UI: &[&str] = &["git.pr", "secrets.override", "db.choice"];
+const FROM_UI: &[&str] = &[
+    "git.pr",
+    "secrets.override",
+    "secrets.not_secret",
+    "db.choice",
+];
 
 #[tauri::command]
 pub fn audit_add(kind: String, detail: Value) -> Result<(), String> {

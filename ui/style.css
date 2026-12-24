@@ -6541,12 +6541,36 @@ body.resizing-v .bp-body {
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }
-.wiz-sec-list {
+.sec-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   margin: 6px 0 8px;
-  padding-left: 18px;
-  max-height: 120px;
+  max-height: 260px;
   overflow: auto;
-  font: 0.78rem var(--f-mono);
+}
+/* A long path has no space to wrap at: anywhere, rather than past the card's edge. */
+.sec-row {
+  flex: none;
+  min-width: 0;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+.sec-folder {
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+.sec-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sec-aside summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+.sec-aside .sec-row {
+  margin-top: 6px;
 }
 .sec-gate {
   padding: 10px 14px;
