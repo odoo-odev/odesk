@@ -4696,7 +4696,9 @@ function netAllowButton(m, always) {
 /** Why a refused site has no Allow button, or "". */
 function netStuck(m) {
   if (m.why) return T(`net.why_${m.why}`);
-  const listed = m.refusedIn.some((sid) => net.sessions.get(sid)?.deny.some((p) => netPatternMatch(m.site, p)));
+  const listed =
+    netBlocked(m.site) ||
+    m.refusedIn.some((sid) => net.sessions.get(sid)?.deny.some((p) => netPatternMatch(m.site, p)));
   return listed ? T("net.why_blocked") : "";
 }
 function netRefusedRow(m) {
@@ -4709,12 +4711,41 @@ function netRefusedRow(m) {
   if (netCanAlways(m.site)) buttons.push(netAllowButton(m, true));
   return netRow(m.site, [said, folders], ...buttons);
 }
+/** Refuse `patterns` for good, allowed by mistake. odev reads its blocked list when a conversation
+ * starts: the running ones lose their permission, and Odesk refuses the question that follows. */
+async function netBlockSite(site, patterns) {
+  const isDefault = patterns.some((p) => net.defaults.some((d) => netPatternMatch(p.replace(/^\*\./, ""), d)));
+  if (isDefault && !(await confirmAction(T("net.block_default", { host: site }), T("net.block_btn")))) return;
+  for (const host of patterns) await call("net_deny_shared_add", { host });
+  await loadNetBlocked();
+  const runs = [...net.sessions.keys()];
+  await Promise.allSettled(runs.flatMap((session) => patterns.map((host) => call("net_revoke", { session, host }))));
+  // Watched only, or allowed by a rule for a whole domain (*.site), which odev does not withdraw
+  // from a running conversation: these stop at their next start.
+  const wide = (p) => p.includes("*") && (patterns.includes(p.trim().toLowerCase()) || netPatternMatch(site, p));
+  const later = [...net.sessions.values()].some((run) => run.audit || run.allow.some(wide));
+  toast(T(later ? "net.blocked_later" : "net.blocked_done", { host: site }));
+  renderNet();
+}
+function netBlockButton(site, patterns = [site]) {
+  const btn = el("button", "btn sm", T("net.block_btn"));
+  btn.title = T("net.block_tip");
+  btn.onclick = () => {
+    btn.disabled = true;
+    netBlockSite(site, patterns)
+      .catch(() => {})
+      .finally(() => (btn.disabled = false));
+  };
+  return btn;
+}
 function netReachedRow(m) {
   const notes = [m.github ? T("net.with_github") : "", m.failed && !m.ok ? T("net.failed") : "", netFolders(m.sids)];
   const row = netRow(m.site, notes);
   row.classList.add("quiet");
   if (m.ok) row.append(el("span", "net-when", tn("net.times", m.ok)));
   row.append(el("span", "net-when", m.ts.slice(0, 5)));
+  if (netBlocked(m.site)) row.append(el("span", "net-when", T("net.blocked_now")));
+  else if (netCanAlways(m.site)) row.append(netBlockButton(m.site));
   return row;
 }
 /** Registrable domain, roughly: the last two labels, three under a short second level (co.uk, com.au). */
@@ -4808,9 +4839,11 @@ function netRules(sessions) {
   const allow = netRuleLines(sessions, (s) => s.allow);
   const added = allow.filter((line) => !isDefault(line));
   const included = allow.filter(isDefault);
-  const deny = netRuleLines(sessions, (s) => s.deny);
+  const deny = netRuleLines(sessions, (s) => [...s.deny, ...net.blocked]);
+  const block = (line) =>
+    netCanAlways(line.site) && !netBlocked(line.site) ? [netBlockButton(line.site, [...line.patterns])] : [];
   const row = (asks) => (line) =>
-    netRow(line.site, [netRuleNote(line), netFolders([...line.sids])], netRevokeButton(line, asks));
+    netRow(line.site, [netRuleNote(line), netFolders([...line.sids])], netRevokeButton(line, asks), ...block(line));
   const out = [];
   if (sessions.some(([, s]) => s.audit)) out.push(el("div", "net-note", T("net.audit_note")));
   if (grants.length) out.push(netSection(T("net.sec_grants"), grants.length, () => grants.map(row(false))));

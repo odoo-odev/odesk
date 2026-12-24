@@ -1324,6 +1324,12 @@ const I18N = {
     "net.block": "Always block",
     "net.block_tip":
       "Refuse this site in every conversation, now and later, without asking again (Settings → Allowed domains to take it back)",
+    "net.block_btn": "Block",
+    "net.block_default":
+      "Block {host}? It is included by default because the AI or its tools often need it: some things may stop working. You can take it back in Settings → Allowed domains.",
+    "net.blocked_done": "{host} is blocked in every conversation. To take it back: Settings → Allowed domains.",
+    "net.blocked_later": "{host} is blocked. Some open conversations may still reach it until you restart them.",
+    "net.blocked_now": "blocked",
     "net.ports": "Ports of the sandbox in {folder}",
     "net.hide": "Hide",
     "net.pill_tip": "Sites the AI reached, and those it was refused: click to see them",
@@ -3348,6 +3354,14 @@ const I18N = {
     "net.block": "Toujours bloquer",
     "net.block_tip":
       "Refuser ce site dans toutes les conversations, maintenant et ensuite, sans plus demander (Réglages → Domaines autorisés pour le retirer)",
+    "net.block_btn": "Bloquer",
+    "net.block_default":
+      "Bloquer {host} ? Ce site est inclus par défaut car l'IA ou ses outils en ont souvent besoin : certaines choses pourraient ne plus marcher. Vous pouvez revenir en arrière dans Paramètres → Domaines autorisés.",
+    "net.blocked_done":
+      "{host} est bloqué dans toutes les conversations. Pour revenir en arrière : Paramètres → Domaines autorisés.",
+    "net.blocked_later":
+      "{host} est bloqué. Des conversations ouvertes peuvent encore le joindre jusqu'à leur redémarrage.",
+    "net.blocked_now": "bloqué",
     "net.ports": "Ports du sandbox dans {folder}",
     "net.hide": "Masquer",
     "net.pill_tip": "Les sites que l'IA a atteints, et ceux qui lui ont été refusés : cliquez pour les voir",

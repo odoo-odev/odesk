@@ -377,7 +377,8 @@ version, macOS may ask whether Odesk may read what was copied in the browser: ac
   - **Internet access** (the network chip at the bottom) opens on the sites the AI was refused, by you or for lack of an
     answer in time, each with “Allow” and “Always allow”. The allowed sites it reached are folded under them, sorted by
     latest, most used or name. It shows the conversation on screen, or all the open ones. “Allowed sites” lists each
-    site once: allowed until the conversation stops, added by you, included by default, blocked.
+    site once: allowed until the conversation stops, added by you, included by default, blocked. A site accepted by
+    mistake has a “Block” button in both lists: it is then refused everywhere, as with “Always block”.
   - What Chrome and Firefox contact by themselves when the AI opens a page (updates, start page, usage figures, clock)
     is refused without a question: a site you allow is open to every program the AI runs, not only the browser.
     Internet access keeps what was refused in a folded list of its own; Settings → Allowed domains shows all these sites,
