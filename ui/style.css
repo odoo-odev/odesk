@@ -1523,7 +1523,8 @@ body.starting #profileSwitch {
   gap: 16px;
   padding: 14px 16px;
 }
-.field + .field {
+.field + .field,
+.field + .drive-setup + .field {
   border-top: 1px solid var(--line);
 }
 .field > :first-child {

@@ -51,6 +51,19 @@ describe("page", () => {
     assert.deepEqual(twice, []);
   });
 
+  test("a line stands between the settings of a card", async () => {
+    const without = await odesk.run(() => {
+      const rows = [...document.querySelectorAll("#overlay .card > .field")].filter(
+        (f) => f.parentElement.querySelector(".field") !== f,
+      );
+      if (rows.length < 20) return ["the settings were not found"];
+      return rows
+        .filter((f) => getComputedStyle(f).borderTopStyle !== "solid")
+        .map((f) => f.textContent.trim().slice(0, 40));
+    });
+    assert.deepEqual(without, []);
+  });
+
   test("a link never replaces Odesk's page: it opens in the browser", async () => {
     const seen = await odesk.run(() => {
       const box = document.body.appendChild(document.createElement("div"));
