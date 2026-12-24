@@ -1,5 +1,31 @@
 [
   {
+    "version": "0.58.4",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "Safer: the checks run at a commit can no longer leave anything behind that would run later on your computer",
+        "fr": "Plus sûr : les vérifications lancées à un commit ne peuvent plus rien laisser qui s'exécuterait plus tard sur votre ordinateur"
+      },
+      {
+        "en": "Safer: a link never replaces Odesk's window by another page, it opens in your browser; only Odesk itself can use the microphone",
+        "fr": "Plus sûr : un lien ne remplace jamais la fenêtre d'Odesk par une autre page, il s'ouvre dans votre navigateur ; seul Odesk peut utiliser le micro"
+      },
+      {
+        "en": "Safer on macOS: “Show in file manager” shows an app in its folder instead of starting it",
+        "fr": "Plus sûr sur macOS : « Afficher dans les fichiers » montre une application dans son dossier au lieu de la lancer"
+      },
+      {
+        "en": "Skills: “Create a draft PR” now reads the title and the description you typed",
+        "fr": "Skills : « Créer la PR en brouillon » lit maintenant le titre et la description saisis"
+      },
+      {
+        "en": "Some panel headers and rows had lost their background, and some error messages were in French for everyone",
+        "fr": "Certains en-têtes et lignes de panneaux avaient perdu leur fond, et certains messages d'erreur étaient en français pour tout le monde"
+      }
+    ]
+  },
+  {
     "version": "0.58.3",
     "date": "2026-12-24",
     "items": [
