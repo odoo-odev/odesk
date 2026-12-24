@@ -11776,6 +11776,18 @@ async function runFilesDriveSync(mode) {
   }
 }
 $("#filesDriveSync").onclick = () => runFilesDriveSync("sync");
+async function unlinkDriveFolder() {
+  const dir = filesp.dir;
+  if (!dir || filesp.syncing) return;
+  if (!(await confirmAction(T("drive.unlink_confirm"), T("drive.unlink_ok")))) return;
+  // A sync started meanwhile would write the link again.
+  if (filesp.syncing) return;
+  await call("gdrive_unlink", { dir });
+  await loadFileMarks(dir, true, false);
+  await refreshFilesDriveBar(filesp.dir);
+  refreshFilesPanel();
+  toast(T("drive.unlinked"));
+}
 /** The Sync button from the keyboard. The panel opens first, on the folder of the conversation
  * shown: closed, it may still hold the folder of another one, and what is synced must be seen. */
 async function syncDriveByKey() {
@@ -11796,6 +11808,7 @@ $("#filesDriveMore").onclick = () =>
     [
       [T("drive.pull_only"), "", () => runFilesDriveSync("pull"), "download"],
       [T("drive.push_only"), "", () => runFilesDriveSync("push"), "upload"],
+      [T("drive.unlink"), "", unlinkDriveFolder, "close"],
     ],
     $("#filesDriveMore"),
   );

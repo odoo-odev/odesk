@@ -808,6 +808,11 @@ const I18N = {
     "clash.compare": "Compare with Google Drive's version",
     "drive.sync_hint": "Get the changes made on Google Drive and send yours",
     "drive.more": "Other ways to sync",
+    "drive.unlink": "Stop syncing this folder…",
+    "drive.unlink_confirm":
+      "Stop syncing this folder with Google Drive? Nothing is deleted: the files stay on your computer and on Google Drive.",
+    "drive.unlink_ok": "Stop syncing",
+    "drive.unlinked": "This folder is no longer synced with Google Drive.",
     "drive.pull_only": "Only get the changes from Google Drive",
     "drive.push_only": "Only send my changes to Google Drive",
     "drive.done": "Synced with Google Drive: {what}.",
@@ -2795,6 +2800,11 @@ const I18N = {
     "clash.compare": "Comparer avec la version Google Drive",
     "drive.sync_hint": "Récupérer les changements faits sur Google Drive et envoyer les vôtres",
     "drive.more": "Autres façons de synchroniser",
+    "drive.unlink": "Ne plus synchroniser ce dossier…",
+    "drive.unlink_confirm":
+      "Ne plus synchroniser ce dossier avec Google Drive ? Rien n'est supprimé : les fichiers restent sur votre ordinateur et sur Google Drive.",
+    "drive.unlink_ok": "Ne plus synchroniser",
+    "drive.unlinked": "Ce dossier n'est plus synchronisé avec Google Drive.",
     "drive.pull_only": "Seulement récupérer les changements de Google Drive",
     "drive.push_only": "Seulement envoyer mes changements vers Google Drive",
     "drive.done": "Synchronisé avec Google Drive : {what}.",
