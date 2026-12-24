@@ -45,7 +45,7 @@ videos) and for code (git, pull requests), without opening anything more to the 
   database (`https://mydatabase.odoo.com/mcp` with an API key). Each is **read only** by default: the AI looks things up
   but changes nothing. “Read and change” asks first and stays marked with a warning. Needs a recent odev AI plugin;
   Odesk says so when the installed one cannot apply the limit. The AI's own connectors (claude.ai…) are not limited by it.
-- **Folder settings** hold the connected tools, the other folders and the AI of one folder. What it gets from its space or
+- **Folder settings** hold the connected tools, the additional folders and the AI of one folder. What it gets from its space or
   from a folder above is shown greyed, with where it comes from. A launch command of its own is set in Settings →
   Advanced, yolo mode in the space.
 
@@ -197,7 +197,7 @@ Settings → Spaces, or “New space…” in the space menu. A space gathers th
 a client…
 
 - A conversation goes by itself to the space of its folder (the most specific folder wins) and takes its colour, its
-  section in the list and its settings: the AI it starts with, other folders open to its conversations, yolo mode; under
+  section in the list and its settings: the AI it starts with, additional folders open to its conversations, yolo mode; under
   “Advanced”, the command, the browser, the commit prompt and the patterns.
 - The space shown is chosen on the bar above the list (or Ctrl+1 for All, Ctrl+2 for the first one…). The button at the
   end of that bar sets the display: group by folder, date or AI, the order, only open conversations, unfold or fold by

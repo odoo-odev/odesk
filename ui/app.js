@@ -11501,7 +11501,7 @@ function fileRootRowEl(root) {
     fileTwisty(isOpen),
     fileTypeIcon("folder"),
     el("span", "file-name", baseName(root)),
-    el("span", "file-meta", root === filesp.main ? T("files.own") : shortPath(root)),
+    el("span", "file-meta", shortPath(root)),
   );
   addFileMark(li, main, fileMarkOf(root, "", true), true);
   main.onclick = () => toggleFilesFolder(root, "");
