@@ -95,7 +95,7 @@ const el = (tag, cls, text) => {
   if (text !== undefined) e.textContent = text;
   return e;
 };
-/** Projects root configured in Settings → Interface, or `<Documents>/Odesk`. */
+/** Projects root configured in Settings → Conversations, or `<Documents>/Odesk`. */
 function effectiveProjectsDir() {
   return (state.prefs.projectsDir || state.defaultProjectsDir || "").replace(/\/+$/, "");
 }
@@ -224,6 +224,8 @@ const ICONS = {
   select: '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/>',
   eraser: '<path d="M8 20l-4-4 10-10 6 6-8 8z"/><path d="M8 20h12M9 11l6 6"/>',
   window: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+  chat: '<path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5z"/>',
   zap: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>',
   image:
@@ -403,7 +405,7 @@ const PREF_DEFAULTS = {
   termCursor: "bar",
   termBlink: true,
   termPadding: "8",
-  termColors: null, // a Ghostty theme's colours, when termTheme is "ghostty:<name>"
+  termColors: null, // a Ghostty theme's colours, picked in an earlier version (termTheme "ghostty:<name>")
   termBg: "",
   termFg: "",
   termCursorColor: "",
@@ -462,7 +464,7 @@ function loadPrefs() {
       if (p.role === "marketing") p.docs = true;
       delete p.role;
     }
-    // Not tested enough yet: off for everyone once, then as chosen in Settings → Interface.
+    // Not tested enough yet: off for everyone once, then as chosen in Settings → Experimental.
     if (!p.experimental) Object.assign(p, { experimental: 1, demo: false, feeder: false, voice: false });
     // The home folder was only the former default: empty now opens the projects folder.
     if (p.pickDir === "~") p.pickDir = "";
@@ -548,7 +550,7 @@ function rgbOf(css) {
 }
 const hex = (rgb) => `#${rgb.map((x) => Math.round(x).toString(16).padStart(2, "0")).join("")}`;
 const mix = (a, b, w) => hex(rgbOf(a).map((x, i) => x * w + rgbOf(b)[i] * (1 - w)));
-/** Fixed terminal colour schemes (Settings → Terminal), as in Ghostty's theme list. */
+/** Fixed terminal colour schemes (Settings → Terminal); their authors are in the README. */
 const palette = (bg, fg, cursor, sel, c) => {
   const names = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"];
   const out = { background: bg, foreground: fg, cursor, cursorAccent: bg, selectionBackground: sel };
@@ -594,6 +596,132 @@ const TERM_THEMES = {
     "#ea76cb",
     "#179299",
     "#bcc0cc",
+  ]),
+  nord: palette("#2e3440", "#d8dee9", "#d8dee9", "#4c566a", [
+    "#3b4252",
+    "#bf616a",
+    "#a3be8c",
+    "#ebcb8b",
+    "#81a1c1",
+    "#b48ead",
+    "#88c0d0",
+    "#e5e9f0",
+    "#4c566a",
+    "#bf616a",
+    "#a3be8c",
+    "#ebcb8b",
+    "#81a1c1",
+    "#b48ead",
+    "#8fbcbb",
+    "#eceff4",
+  ]),
+  "solarized-dark": palette("#002b36", "#839496", "#93a1a1", "#073642", [
+    "#073642",
+    "#dc322f",
+    "#859900",
+    "#b58900",
+    "#268bd2",
+    "#d33682",
+    "#2aa198",
+    "#eee8d5",
+    "#002b36",
+    "#cb4b16",
+    "#586e75",
+    "#657b83",
+    "#839496",
+    "#6c71c4",
+    "#93a1a1",
+    "#fdf6e3",
+  ]),
+  "solarized-light": palette("#fdf6e3", "#657b83", "#586e75", "#eee8d5", [
+    "#073642",
+    "#dc322f",
+    "#859900",
+    "#b58900",
+    "#268bd2",
+    "#d33682",
+    "#2aa198",
+    "#eee8d5",
+    "#002b36",
+    "#cb4b16",
+    "#586e75",
+    "#657b83",
+    "#839496",
+    "#6c71c4",
+    "#93a1a1",
+    "#fdf6e3",
+  ]),
+  "gruvbox-dark": palette("#282828", "#ebdbb2", "#ebdbb2", "#504945", [
+    "#282828",
+    "#cc241d",
+    "#98971a",
+    "#d79921",
+    "#458588",
+    "#b16286",
+    "#689d6a",
+    "#a89984",
+    "#928374",
+    "#fb4934",
+    "#b8bb26",
+    "#fabd2f",
+    "#83a598",
+    "#d3869b",
+    "#8ec07c",
+    "#ebdbb2",
+  ]),
+  "gruvbox-light": palette("#fbf1c7", "#3c3836", "#3c3836", "#d5c4a1", [
+    "#fdf4c1",
+    "#cc241d",
+    "#98971a",
+    "#d79921",
+    "#458588",
+    "#b16286",
+    "#689d6a",
+    "#7c6f64",
+    "#928374",
+    "#9d0006",
+    "#79740e",
+    "#b57614",
+    "#076678",
+    "#8f3f71",
+    "#427b58",
+    "#3c3836",
+  ]),
+  "rose-pine": palette("#191724", "#e0def4", "#e0def4", "#403d52", [
+    "#26233a",
+    "#eb6f92",
+    "#31748f",
+    "#f6c177",
+    "#9ccfd8",
+    "#c4a7e7",
+    "#ebbcba",
+    "#e0def4",
+    "#6e6a86",
+    "#eb6f92",
+    "#31748f",
+    "#f6c177",
+    "#9ccfd8",
+    "#c4a7e7",
+    "#ebbcba",
+    "#e0def4",
+  ]),
+  "one-dark": palette("#282c34", "#abb2bf", "#abb2bf", "#3e4452", [
+    "#282c34",
+    "#e06c75",
+    "#98c379",
+    "#e5c07b",
+    "#61afef",
+    "#c678dd",
+    "#56b6c2",
+    "#abb2bf",
+    "#5c6370",
+    "#be5046",
+    "#98c379",
+    "#d19a66",
+    "#61afef",
+    "#c678dd",
+    "#56b6c2",
+    "#ffffff",
   ]),
   "tokyo-night": palette("#1a1b26", "#c0caf5", "#c0caf5", "#33467c", [
     "#15161e",
@@ -650,7 +778,7 @@ const TERM_THEMES = {
     "#8c959f",
   ]),
 };
-/** xterm theme from a Ghostty theme file's colours (palette.N, background, cursor-color…). */
+/** xterm theme from the colours of a Ghostty theme (palette.N, background, cursor-color…), as an earlier version kept them. */
 function ghosttyPalette(c) {
   const base = ANSI[isDark() ? "dark" : "light"];
   const order = Object.keys(base);
@@ -953,7 +1081,7 @@ const AGENTS = ["claude", "copilot", "agy", "opencode"];
 const AGENT_LABEL = { claude: "Claude Code", copilot: "Copilot", agy: "Antigravity", opencode: "OpenCode" };
 /** odev ai --cli name for an agent id (OpenCode is registered as opencode-cli in odev). */
 const cliFlag = (agent) => (agent === "opencode" ? "opencode-cli" : agent);
-/** The AIs to offer: installed (unknown until checked: all) and ticked in Settings → Interface. */
+/** The AIs to offer: installed (unknown until checked: all) and ticked in Settings → Conversations. */
 const usableAgents = () =>
   AGENTS.filter(
     (a) => (state.prefs.agents || {})[a] !== false && (!state.installedAgents || state.installedAgents.includes(a)),
@@ -4350,7 +4478,7 @@ $("#stopBtn").onclick = () => state.current && !state.current.task && closeTabKe
 // ------------------------------------------------------------------ notifications
 // Claude's own bell / OSC notifications mark a conversation as waiting for its user, and send a
 // desktop notification when it is in the background (another one open, or the window not
-// focused). Settings → Interface → Notifications: "guess" also takes a pause after a burst of
+// focused). Settings → Conversations → Notifications: "guess" also takes a pause after a burst of
 // output for waiting, which a long command or a slow tool looks like too; "off" keeps the
 // waiting dot but sends no notification.
 const QUIET_MS = 7000;
@@ -13721,8 +13849,18 @@ async function addDir(dirs, path, cwd = "") {
   dirs.push(path);
   return true;
 }
-/** The extra folders minus broad personal ones (kept in settings saved before they were refused). */
-async function safeDirs(dirs) {
+const missingDirs = (dirs) =>
+  dirs.length
+    ? invoke("missing_folders", { dirs })
+        .then((l) => l || [])
+        .catch(() => [])
+    : Promise.resolve([]);
+/** The extra folders minus those deleted since, and broad personal ones (kept in settings saved
+ * before they were refused). */
+async function safeDirs(all) {
+  const gone = await missingDirs(all);
+  if (gone.length) toast(T("risk.dir_missing", { paths: gone.map(shortPath).join(", ") }), true);
+  const dirs = all.filter((d) => !gone.includes(d));
   const risks = await Promise.all(dirs.map(workdirRisk));
   const kept = dirs.filter((_, i) => !risks[i]?.risky);
   if (kept.length < dirs.length)
@@ -13893,7 +14031,7 @@ function renderWizard() {
   if (!wiz.draft) initWizDraft();
   const d = wiz.draft;
   const step = wizStep();
-  // The demo-database mode only when switched on in Settings → Interface; the task modes only
+  // The demo-database mode only when switched on in Settings → Experimental; the task modes only
   // when the installed odev has analysis / scaffold reading a pasted task.
   if (!wizModesOn()[wiz.mode]) Object.assign(wiz, { mode: "conv", step: 0 });
   // Named on top, as its tab: what "+" or its ▾ menu opened.
@@ -14212,7 +14350,7 @@ function wizStartChips(d) {
   return kinds.length ? [wizStartChip(d, kinds)] : [];
 }
 const syncWizTop = () => ($(".wiz-top").hidden = $(".wiz-mode").hidden && $("#wizAgentRow").hidden);
-/** The AI to start, offered when Settings → Interface → "Conversations from" lists several. */
+/** The AI to start, offered when Settings → Conversations → "Conversations from" lists several. */
 function renderWizAgent(d) {
   const on = usableAgents();
   const project = agentFor(d.cwd);
@@ -14316,6 +14454,45 @@ function renderWizCwd(d) {
   }
   $("#wizDrivePanel").hidden = task || !d.driveOpen;
 }
+/** The additional folders the AI will not get, deleted or too broad, said before Start. Most come
+ * from the folder's settings or its space: that is where they are taken out for good. */
+async function renderWizDirWarn(d) {
+  const box = $("#wizDirWarn");
+  const dirs = [...d.dirs];
+  const [missing, ...risks] = await Promise.all([missingDirs(dirs), ...dirs.map(workdirRisk)]);
+  if (wiz.draft !== d || dirsSig(d.dirs) !== dirsSig(dirs)) return;
+  const bad = dirs
+    .map((f, i) => [f, missing.includes(f) ? "missing" : risks[i]?.risky ? "broad" : ""])
+    .filter((x) => x[1]);
+  box.hidden = !bad.length;
+  box.replaceChildren(
+    ...bad.map(([f, why]) => {
+      const row = el("p");
+      const name = el("b", "", baseName(f));
+      name.title = shortPath(f);
+      const out = el("button", "btn sm", T("wiz.dir_out"));
+      out.type = "button";
+      out.onclick = () => {
+        d.dirs = d.dirs.filter((x) => x !== f);
+        wiz.dirty = true;
+        renderWizard();
+      };
+      row.append(name, el("span", "", T(`wiz.dir_${why}`)), out, ...wizDirSource(d.cwd, f));
+      return row;
+    }),
+  );
+}
+/** The way to the settings that bring folder `f` in conversations of `cwd`, if any do. */
+function wizDirSource(cwd, f) {
+  const owner = Object.entries(state.prefs.projectDirs || {}).find(
+    ([p, dirs]) => (cwd === p || cwd.startsWith(`${p}/`)) && dirs.includes(f),
+  )?.[0];
+  if (!owner && !profileForCwd(cwd)?.dirs?.includes(f)) return [];
+  const b = el("button", "btn sm", T(owner ? "proj.title" : "wiz.dir_space"));
+  b.type = "button";
+  b.onclick = () => (owner ? openProjectSettings(owner, "dirs") : openTab("profiles"));
+  return [b];
+}
 function renderWizAccess(d) {
   // Same grid of pills as Working folder, with multi-select (dashed accent border when active).
   renderDirChoices($("#wizOtherDirs"), {
@@ -14327,7 +14504,7 @@ function renderWizAccess(d) {
       renderWizard();
     },
   });
-  renderDirRisks($("#wizDirRisk"), d.dirs);
+  void renderWizDirWarn(d);
 }
 function renderWizFeed(d) {
   const f = d.feed;
@@ -14864,14 +15041,14 @@ document.addEventListener("click", (e) => {
 // ------------------------------------------------------------------ settings modal
 const TABS = [
   "ui",
+  "convs",
+  "exp",
   "profiles",
   "term",
   "chat",
   "keys",
   "adv",
   "hist",
-  "audit",
-  "folders",
   "system",
   "news",
   "debug",
@@ -14883,16 +15060,16 @@ const TABS = [
 ];
 /** What a settings tab loads as it opens: only the awaited ones hold the opening up. */
 const TAB_LOAD = {
-  ui: () => void (syncPrefControls(), loadAiOptions(), refreshDemoStatus(), refreshWizDriveStatus()),
-  term: () => (syncPrefControls(), void loadGhosttyThemes()),
+  ui: () => syncPrefControls(),
+  convs: () => void (syncPrefControls(), refreshWizDriveStatus()),
+  exp: () => void (syncPrefControls(), loadAiOptions(), refreshDemoStatus()),
+  term: () => syncPrefControls(),
   chat: () => syncPrefControls(),
   profiles: () => loadProfilesEditor(),
   system: () => void (renderCheck(state.check) || runCheck()),
   keys: () => void renderShortcuts(),
   adv: () => void (syncPrefControls(), renderLaunchers(), loadUpdateChannel(), loadPrices()),
-  hist: () => void renderActivity(),
-  audit: () => void renderAudit(),
-  folders: () => renderFoldersAudit(),
+  hist: () => void renderHistory(),
   domains: () => void renderDomains(),
   news: () => void loadNews(),
   debug: () => loadDebug(),
@@ -15104,87 +15281,14 @@ $("#termColorsReset").onclick = () => {
 };
 $("#termOpacity").oninput = (e) => setPref("termOpacity", e.target.value);
 $("#sidePeekDelay").oninput = (e) => setPref("sidePeekDelay", e.target.value);
-/** The Colours list: built-in schemes, then every Ghostty theme installed on this machine. */
-let ghosttyThemeNames = null;
-async function loadGhosttyThemes() {
-  if (ghosttyThemeNames) return;
-  ghosttyThemeNames = await invoke("ghostty_themes").catch(() => []);
-  const g = $("#ghosttyThemes");
-  g.replaceChildren(...ghosttyThemeNames.map((n) => new Option(n, `ghostty:${n}`)));
-  g.hidden = !ghosttyThemeNames.length;
-  syncTermThemeSelect();
-}
 function syncTermThemeSelect() {
   const sel = $("#termThemeSel");
   const v = state.prefs.termTheme || "app";
-  if (v.startsWith("ghostty:") && ![...sel.options].some((o) => o.value === v)) {
-    $("#ghosttyThemes").append(new Option(v.slice(8), v));
-    $("#ghosttyThemes").hidden = false;
-  }
+  // A Ghostty theme picked in an earlier version stays, its colours kept in the preferences.
+  if (v.startsWith("ghostty:") && ![...sel.options].some((o) => o.value === v)) sel.append(new Option(v.slice(8), v));
   sel.value = v;
 }
-/** Use a Ghostty theme: its colours are kept in the preferences, so startup needs no lookup. */
-async function useGhosttyTheme(name) {
-  const colors = await call("ghostty_theme", { name });
-  state.prefs.termColors = colors;
-  setPref("termTheme", `ghostty:${name}`);
-}
-$("#termThemeSel").onchange = (e) => {
-  const v = e.target.value;
-  if (v.startsWith("ghostty:")) useGhosttyTheme(v.slice(8)).catch(() => syncTermThemeSelect());
-  else setPref("termTheme", v);
-};
-/** Terminal colours from a Ghostty config: its theme (matching the app's light/dark mode), then its own palette. */
-async function applyGhosttyTheme(g, done) {
-  // "light:A,dark:B" picks the one for the app's current theme.
-  let theme = g.theme || "";
-  if (theme.includes(":")) {
-    const parts = Object.fromEntries(theme.split(",").map((x) => x.split(":").map((y) => y.trim())));
-    theme = parts[isDark() ? "dark" : "light"] || Object.values(parts)[0] || "";
-  }
-  if (theme) {
-    try {
-      state.prefs.termColors = await invoke("ghostty_theme", { name: theme });
-      state.prefs.termTheme = `ghostty:${theme}`;
-      done.push(theme);
-    } catch {
-      /* theme file not found: keep the current scheme */
-    }
-  }
-  // Colours set in the config itself win over the theme's.
-  const own = Object.keys(g).filter((k) => k.startsWith("palette."));
-  if (own.length)
-    state.prefs.termColors = { ...(state.prefs.termColors || {}), ...Object.fromEntries(own.map((k) => [k, g[k]])) };
-}
-/** Settings → Terminal from the user's Ghostty config (theme, font, size, cursor, padding). */
-$("#termGhostty").onclick = async () => {
-  const g = await call("ghostty_settings").catch(() => ({}));
-  if (!Object.keys(g).length) return toast(T("term.ghostty_none"), true);
-  const done = [];
-  await applyGhosttyTheme(g, done);
-  state.prefs.termBg = g.background || "";
-  state.prefs.termFg = g.foreground || "";
-  state.prefs.termCursorColor = g["cursor-color"] || "";
-  const op = Number(g["background-opacity"]);
-  if (op > 0 && op <= 1) {
-    state.prefs.termOpacity = String(Math.round(op * 20) * 5);
-    done.push(`${Math.round(op * 100)} %`);
-  }
-  if (g["font-family"]) state.prefs.termFont = g["font-family"];
-  if (g["font-family"]) done.push(g["font-family"]);
-  // Ghostty sizes are points; the terminal's are CSS pixels.
-  const pt = Number(g["font-size"]);
-  if (pt) state.prefs.fontSize = String(Math.round((pt * 4) / 3));
-  if (pt) done.push(`${pt} pt`);
-  if (["bar", "block", "underline"].includes(g["cursor-style"])) state.prefs.termCursor = g["cursor-style"];
-  if (g["cursor-style-blink"]) state.prefs.termBlink = g["cursor-style-blink"] !== "false";
-  const pad = Number(g["window-padding-x"]);
-  if (pad) state.prefs.termPadding = String(pad);
-  if (!done.length && !g["cursor-style"] && !pad) return toast(T("term.ghostty_none"), true);
-  savePrefs();
-  syncPrefControls();
-  toast(T("term.ghostty_done", { keys: done.join(", ") || "cursor" }));
-};
+$("#termThemeSel").onchange = (e) => setPref("termTheme", e.target.value);
 $$("#prefAgents [data-agent]").forEach(
   (c) => (c.onchange = () => setPref("agents", { ...(state.prefs.agents || {}), [c.dataset.agent]: c.checked })),
 );
@@ -15298,147 +15402,86 @@ function logRun({ title, command, cwd, ok, output, echo = true }) {
   histOutputs.set(id, out.slice(-HIST_OUT_CAP));
   const kept = new Set(list.map((h) => h.id));
   for (const old of histOutputs.keys()) if (!kept.has(old)) histOutputs.delete(old);
-  if (!$("#pane-hist").hidden) renderActivity();
+  if (!$("#pane-hist").hidden) void renderHistory();
 }
-function renderActivity() {
-  const list = loadHistoryLog();
+/** A command Odesk ran, in the history: what it printed is there until Odesk is closed. */
+function histCommand(h) {
+  const d = el("details", "hist-run");
+  const sum = el("summary");
+  const st = h.ok === true ? "✓" : h.ok === false ? "✗" : "•";
+  sum.append(
+    el("span", `hr-st ${h.ok === true ? "ok" : h.ok === false ? "ko" : ""}`, st),
+    el("span", "hr-title", h.title),
+    histWhen(h.at),
+  );
+  const output = histOutputs.get(h.id);
+  const out = el("pre", "hr-out", output || T(output === undefined ? "hist.output_gone" : "hist.no_output"));
+  const copy = el("button", "btn sm", T("hist.copy"));
+  copy.onclick = () => copyText([`$ ${h.command}`, output].filter(Boolean).join("\n"), T("hist.copied"));
+  d.append(
+    sum,
+    h.cwd ? el("div", "hr-cwd mono", shortPath(h.cwd)) : "",
+    el("code", "hr-cmd", h.command || ""),
+    out,
+    copy,
+  );
+  return d;
+}
+/** Something allowed or sent out, as the backend wrote it down (audit.rs). */
+function histDecision({ at, kind, ...detail }) {
+  const d = el("details", "hist-run");
+  const sum = el("summary");
+  const mark = el("span", "hr-st");
+  mark.append(icon(kind.startsWith("net.") ? "globe" : kind.startsWith("dirs.") ? "folder" : "check"));
+  const title = el("span", "hr-title", T(`audit.k.${kind}`, {}, kind));
+  // Which site, without opening the line.
+  if (typeof detail.host === "string") title.append(el("span", "hr-what", detail.host));
+  sum.append(mark, title, histWhen(at));
+  const text = Object.entries(detail)
+    .filter(([, v]) => v !== null && v !== "")
+    .map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`)
+    .join("\n");
+  d.append(sum, el("pre", "hr-out", text));
+  return d;
+}
+const histWhen = (at) =>
+  el("span", "hr-when", new Date(at).toLocaleTimeString(getLang(), { hour: "2-digit", minute: "2-digit" }));
+const HIST_MAX = 300;
+let histKind = "";
+/** Settings → History: the commands and the decisions together, day by day. */
+async function renderHistory() {
+  const kind = histKind;
+  $$("#histKind button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.val === kind)));
+  const said = kind === "cmd" ? [] : (await call("audit_log", { prefix: kind, limit: 500 }).catch(() => null)) || [];
+  if (kind !== histKind) return;
+  const ran = kind && kind !== "cmd" ? [] : loadHistoryLog();
+  const list = [
+    ...ran.map((h) => [+new Date(h.at), histCommand, h]),
+    ...said.map((a) => [+new Date(a.at), histDecision, a]),
+  ]
+    .sort((a, b) => b[0] - a[0])
+    .slice(0, HIST_MAX);
   $("#histEmpty").hidden = list.length > 0;
-  $("#histList").replaceChildren(
-    ...list.map((h) => {
-      const d = el("details", "hist-run");
-      const sum = el("summary");
-      const st = h.ok === true ? "✓" : h.ok === false ? "✗" : "•";
-      sum.append(
-        el("span", `hr-st ${h.ok === true ? "ok" : h.ok === false ? "ko" : ""}`, st),
-        el("span", "hr-title", h.title),
-        el("span", "hr-when", new Date(h.at).toLocaleString(getLang())),
-      );
-      const cmd = el("code", "hr-cmd", h.command || "");
-      const output = histOutputs.get(h.id);
-      const out = el("pre", "hr-out", output || T(output === undefined ? "hist.output_gone" : "hist.no_output"));
-      const copy = el("button", "btn sm", T("hist.copy"));
-      copy.onclick = () => copyText([`$ ${h.command}`, output].filter(Boolean).join("\n"), T("hist.copied"));
-      d.append(sum, h.cwd ? el("div", "hr-cwd mono", shortPath(h.cwd)) : "", cmd, out, copy);
-      return d;
-    }),
-  );
+  let day = "";
+  const rows = [];
+  for (const [at, draw, item] of list) {
+    const date = new Date(at).toLocaleDateString(getLang(), { weekday: "long", day: "numeric", month: "long" });
+    if (date !== day) rows.push(el("h4", "hist-day", (day = date)));
+    rows.push(draw(item));
+  }
+  $("#histList").replaceChildren(...rows);
 }
-// The journal is written by the backend (see audit.rs); here it is only read.
-async function renderAudit() {
-  const list = await call("audit_log", { prefix: $("#auditKind").value, limit: 500 });
-  $("#auditEmpty").hidden = list.length > 0;
-  $("#auditList").replaceChildren(
-    ...list.map(({ at, kind, ...detail }) => {
-      const d = el("details", "hist-run");
-      const sum = el("summary");
-      sum.append(
-        el("span", "hr-title", T(`audit.k.${kind}`) === `audit.k.${kind}` ? kind : T(`audit.k.${kind}`)),
-        el("span", "hr-when", new Date(at).toLocaleString(getLang())),
-      );
-      const text = Object.entries(detail)
-        .filter(([, v]) => v !== null && v !== "")
-        .map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`)
-        .join("\n");
-      d.append(sum, el("pre", "hr-out", text));
-      return d;
+$$("#histKind button").forEach(
+  (b) =>
+    (b.onclick = () => {
+      histKind = b.dataset.val;
+      void renderHistory();
     }),
-  );
-}
-$("#auditKind").onchange = renderAudit;
+);
 $("#auditExport").onclick = async () => {
   const list = await call("audit_log", { prefix: "", limit: 2000 });
   copyText(JSON.stringify(list, null, 2), T("audit.copied"));
 };
-let lastFolderAuditPath = "";
-function folderAuditLabel(entry) {
-  if (entry.scope === "space") return profileById(entry.key)?.name || entry.key;
-  if (entry.scope === "conversation") {
-    const s = state.sessions.find((x) => x.id === entry.key);
-    return s?.title || entry.key;
-  }
-  return shortPath(entry.key);
-}
-function folderAuditDirRow(entry, d) {
-  const row = el("div", "row between");
-  const left = el("div", "row");
-  const pathEl = el("span", "mono", shortPath(d.path));
-  pathEl.title = d.resolved;
-  left.append(pathEl);
-  if (d.blocked) left.append(el("span", "pill err", T("folders.blocked")));
-  else if (d.risky) left.append(el("span", "pill warn", T("folders.risky", { reason: d.reason || "" })));
-  if (d.missing) left.append(el("span", "pill", T("folders.missing")));
-  const del = el("button", "icon-btn sm", "✕");
-  del.setAttribute("aria-label", T("folders.remove", { path: shortPath(d.path) }));
-  del.onclick = async () => {
-    if (!(await confirmAction(T("folders.remove_confirm", { path: shortPath(d.path) }), T("confirm.remove")))) return;
-    await call("remove_audited_folder", { scope: entry.scope, key: entry.key, dir: d.path });
-    await loadProjectConfig();
-    state.settings = await call("get_conv_settings").catch(() => state.settings);
-    toast(T("folders.removed"));
-    await renderFoldersAudit();
-  };
-  row.append(left, del);
-  return row;
-}
-function folderAuditCard(entry) {
-  const card = el("div", "card folder-card");
-  const head = el("div", "row between");
-  const title = el("div", "row");
-  title.append(
-    el("span", "pill", T(`folders.scope_${entry.scope}`)),
-    el("strong", entry.scope === "project" ? "mono" : "", folderAuditLabel(entry)),
-  );
-  if (entry.tooMany) head.append(title, el("span", "pill warn", T("folders.too_many", { n: entry.dirs.length })));
-  else head.append(title);
-  const body = el("div", "stack");
-  body.append(...entry.dirs.map((d) => folderAuditDirRow(entry, d)));
-  card.append(head, body);
-  return card;
-}
-function updateFoldersBadge(warnings) {
-  const badge = $("#navFolders");
-  if (!badge) return;
-  badge.hidden = !warnings;
-  badge.textContent = warnings ? String(warnings) : "";
-}
-let lastFolderAudit = null;
-const folderAuditWarns = (entry) => entry.tooMany || entry.dirs.some((d) => d.blocked || d.risky || d.missing);
-// A conversation with a folder or two is the usual case: only those with a warning are worth a look.
-const folderAuditShown = (entry) =>
-  entry.scope !== "conversation" || $("#foldersAllConv").checked || folderAuditWarns(entry);
-function folderAuditMatches(entry, q) {
-  if (!q) return true;
-  const hay = [folderAuditLabel(entry), entry.key, ...entry.dirs.flatMap((d) => [d.path, d.resolved])];
-  return hay.some((s) => (s || "").toLowerCase().includes(q));
-}
-function renderFoldersList() {
-  const report = lastFolderAudit;
-  if (!report) return;
-  const q = $("#foldersSearch").value.trim().toLowerCase();
-  // A search looks through every entry: "where is this folder used?" must not miss a conversation.
-  const kept = q ? report.entries : report.entries.filter(folderAuditShown);
-  const hidden = report.entries.length - kept.length;
-  const summary = T("folders.summary", {
-    total: report.totalDirs,
-    entries: report.entries.length,
-    warnings: report.warningCount,
-  });
-  $("#foldersSummary").textContent = hidden ? `${summary} · ${T("folders.hidden", { n: hidden })}` : summary;
-  $("#foldersEmpty").hidden = report.entries.length > 0;
-  $("#foldersList").replaceChildren(...kept.filter((e) => folderAuditMatches(e, q)).map(folderAuditCard));
-}
-async function renderFoldersAudit() {
-  const report = await call("audit_folders").catch(() => null);
-  if (!report) return;
-  lastFolderAuditPath = report.configPath || "";
-  lastFolderAudit = report;
-  updateFoldersBadge(report.warningCount);
-  renderFoldersList();
-}
-$("#foldersRefresh").onclick = () => renderFoldersAudit();
-$("#foldersSearch").oninput = renderFoldersList;
-$("#foldersAllConv").onchange = renderFoldersList;
-$("#foldersReveal").onclick = () => lastFolderAuditPath && invoke("reveal_path", { path: lastFolderAuditPath });
 $("#histClear").onclick = () => {
   try {
     localStorage.removeItem(HIST_KEY);
@@ -15446,7 +15489,7 @@ $("#histClear").onclick = () => {
     /* nothing kept */
   }
   histOutputs.clear();
-  renderActivity();
+  void renderHistory();
 };
 $("#sbHist").onclick = () => openTab("hist");
 // odev keeps its own command history (no output) in its database: shown as it is, in a task.
@@ -16107,13 +16150,13 @@ const SHORTCUTS = [
     () => state.current && !wiz.active && closeTabKey(state.current.key),
   ],
   // The last item: once per press, so that a key held down does not answer the next requests too.
-  ["sc.g_conv", "sc.allow", "Ctrl+Shift+A", ["ctrl+shift+a"], ["ctrl+shift+a"], () => answerAsk("allow"), true],
-  ["sc.g_conv", "sc.deny", "Ctrl+Shift+X", ["ctrl+shift+x"], ["ctrl+shift+x"], () => answerAsk("deny"), true],
-  ["sc.g_conv", "sc.drive_sync", "Ctrl+Shift+D", ["ctrl+shift+d"], ["ctrl+shift+d"], syncDriveByKey, true],
-  ["sc.g_conv", "sc.rename", "F2", ["f2"], ["f2"], () => currentSession() && startHeaderRename()],
-  ["sc.g_conv", "sc.restart", "Ctrl+Shift+R", ["ctrl+shift+r"], ["ctrl+shift+r"], () => state.current && relaunch()],
+  ["sc.g_open", "sc.allow", "Ctrl+Shift+A", ["ctrl+shift+a"], ["ctrl+shift+a"], () => answerAsk("allow"), true],
+  ["sc.g_open", "sc.deny", "Ctrl+Shift+X", ["ctrl+shift+x"], ["ctrl+shift+x"], () => answerAsk("deny"), true],
+  ["sc.g_open", "sc.drive_sync", "Ctrl+Shift+D", ["ctrl+shift+d"], ["ctrl+shift+d"], syncDriveByKey, true],
+  ["sc.g_open", "sc.rename", "F2", ["f2"], ["f2"], () => currentSession() && startHeaderRename()],
+  ["sc.g_open", "sc.restart", "Ctrl+Shift+R", ["ctrl+shift+r"], ["ctrl+shift+r"], () => state.current && relaunch()],
   [
-    "sc.g_conv",
+    "sc.g_open",
     "sc.export",
     "Ctrl+Shift+S",
     ["ctrl+shift+s"],
@@ -16121,7 +16164,7 @@ const SHORTCUTS = [
     () => currentSession() && exportSession(currentSession()),
   ],
   [
-    "sc.g_conv",
+    "sc.g_open",
     "sc.folders",
     "Ctrl+Shift+O",
     ["ctrl+shift+o"],
@@ -16129,17 +16172,17 @@ const SHORTCUTS = [
     () => currentSession() && openDirsPop(),
   ],
   [
-    "sc.g_conv",
+    "sc.g_open",
     "sc.git",
     "Ctrl+Shift+G",
     ["ctrl+shift+g"],
     ["ctrl+shift+g"],
     () => (dockOpen() || !$("#gitBtn").disabled) && $("#gitBtn").click(),
   ],
-  ["sc.g_conv", "sc.editor", "Ctrl+Alt+E", ["ctrl+alt+e"], ["ctrl+alt+e"], () => openInEditor(curCwd())],
-  ["sc.g_conv", "sc.terminal", "Ctrl+Alt+T", ["ctrl+alt+t"], ["ctrl+alt+t"], () => openTerminalIn(termDir())],
+  ["sc.g_open", "sc.editor", "Ctrl+Alt+E", ["ctrl+alt+e"], ["ctrl+alt+e"], () => openInEditor(curCwd())],
+  ["sc.g_open", "sc.terminal", "Ctrl+Alt+T", ["ctrl+alt+t"], ["ctrl+alt+t"], () => openTerminalIn(termDir())],
   [
-    "sc.g_conv",
+    "sc.g_open",
     "sc.push",
     "Ctrl+Alt+P",
     ["ctrl+alt+p"],
@@ -16313,13 +16356,23 @@ function renderShortcuts() {
     groups.get(sc[0]).push(sc);
   }
   const box = $("#keysList");
-  box.replaceChildren();
-  for (const [g, rows] of groups) {
+  const section = (g) => {
     const sec = el("section", "keys-sec");
-    sec.append(el("h4", "", T(g)));
-    for (const sc of rows) sec.append(shortcutRow(sc));
-    box.append(sec);
-  }
+    sec.append(el("h4", "", T(g)), ...groups.get(g).map(shortcutRow));
+    return sec;
+  };
+  // Two columns of about the same height.
+  const columns = [
+    ["sc.g_conv", "sc.g_view"],
+    ["sc.g_open", "sc.g_app"],
+  ];
+  box.replaceChildren(
+    ...columns.map((names) => {
+      const col = el("div", "keys-col");
+      col.append(...names.map(section));
+      return col;
+    }),
+  );
   if (Object.keys(state.prefs.keys || {}).length) {
     const reset = el("button", "btn sm keys-reset-all", T("sc.reset_all"));
     reset.type = "button";
@@ -16352,8 +16405,13 @@ function shortcutKbds(kb, keys) {
 }
 function shortcutButtons(sc) {
   const recording = keysRec?.label === sc[1];
-  const change = el("button", "btn sm", T(recording ? "sc.cancel" : "sc.change"));
+  const change = recording ? el("button", "btn sm", T("sc.cancel")) : el("button", "icon-btn xs keys-edit");
   change.type = "button";
+  if (!recording) {
+    change.append(icon("pencil"));
+    change.title = T("sc.change");
+    change.setAttribute("aria-label", `${T("sc.change")}: ${T(sc[1])}`);
+  }
   change.onclick = () => {
     keysRec = recording ? null : { label: sc[1], error: "" };
     renderShortcuts();
@@ -17776,7 +17834,7 @@ function renderServicesDrawer() {
     servicesState.open = false;
     renderServicesDrawer();
     renderServicesPill();
-    openTab("ui");
+    openTab("convs");
   };
   foot.append(cfgBtn);
 
@@ -19294,26 +19352,93 @@ $("#ghRemove").onclick = async () => {
   loadGithubStatus();
 };
 
-/** Odesk's own changelog (ui/changelog.json), in the language of the app. */
-async function loadNews() {
-  const box = $("#newsList");
-  const list = await fetch("changelog.json")
+/** Odesk's own changelog (ui/changelog.json), read once. */
+let newsFile = null;
+const newsReleases = () =>
+  (newsFile ??= fetch("changelog.json")
     .then((r) => r.json())
-    .catch(() => []);
-  if (!list.length) return box.replaceChildren(el("p", "hint", T("rel.empty")));
-  const l = getLang();
-  box.replaceChildren(
-    ...list.map((rel, idx) => {
-      const det = el("details", "rel-card");
-      det.open = idx === 0;
-      const sum = el("summary", "rel-head");
-      sum.append(el("b", "", rel.version), el("span", "rel-date mono", rel.date));
-      const ul = el("ul", "rel-entries news-entries");
-      for (const it of rel.items) ul.append(el("li", "news-row", it[l] || it.en));
-      det.append(sum, ul);
-      return det;
-    }),
+    .catch(() => []));
+/** How many releases, from the latest, came since What's new was last open. */
+function newsUnread(list) {
+  const seen = list.findIndex((r) => r.version === state.prefs.newsSeen);
+  return seen < 0 ? Math.min(1, list.length) : seen;
+}
+async function updateNewsBadge() {
+  const n = newsUnread(await newsReleases());
+  $("#navNews").hidden = !n;
+  $("#navNews").textContent = T("news.new");
+}
+/** An entry reads "Area: what changed": the area, then the rest with its capital. */
+function newsParts(text) {
+  const m = text.match(/^([^:.“«]{2,32}?)\s?: (.+)$/s);
+  return m ? [m[1], m[2][0].toUpperCase() + m[2].slice(1)] : ["", text];
+}
+/** Where an entry's "Show me" leads: New conversation, or a page of the settings. */
+function newsShow(go) {
+  if (go !== "wizard") return openTab(go);
+  $("#overlay").hidden = true;
+  openWizard();
+}
+function newsEntry(it, unread) {
+  const li = el("li", "news-item");
+  const p = el("span", "news-text", newsParts(it[getLang()] || it.en)[1]);
+  if (unread) p.prepend(el("span", "news-tag", T("news.new")));
+  li.append(p);
+  if (it.go) {
+    const b = el("button", "btn sm", T("news.show"));
+    b.type = "button";
+    b.onclick = () => newsShow(it.go);
+    li.append(b);
+  }
+  return li;
+}
+/** The releases of one version (0.64.0, 0.64.1…) on one card, their entries by area. */
+function newsCard(name, releases, open) {
+  const areas = new Map();
+  for (const { rel, unread } of releases)
+    for (const it of rel.items) {
+      const area = newsParts(it[getLang()] || it.en)[0] || T("news.other");
+      if (!areas.has(area)) areas.set(area, []);
+      areas.get(area).push(newsEntry(it, unread));
+    }
+  const card = el("details", "news-card");
+  card.open = open;
+  const day = new Date(`${releases[0].rel.date}T12:00`);
+  const head = el("summary", "news-head");
+  head.append(
+    el("b", "", name),
+    el("span", "news-date", day.toLocaleDateString(getLang(), { day: "numeric", month: "long", year: "numeric" })),
+    el("span", "news-areas", [...areas.keys()].join(" · ")),
   );
+  if (releases.some((r) => r.unread)) head.append(el("span", "news-tag", T("news.new")));
+  card.append(head);
+  for (const [area, items] of areas) {
+    const row = el("div", "news-area");
+    const ul = el("ul");
+    ul.append(...items);
+    row.append(el("h5", "", area), ul);
+    card.append(row);
+  }
+  return card;
+}
+async function loadNews() {
+  const list = await newsReleases();
+  const box = $("#newsList");
+  if (!list.length) return box.replaceChildren(el("p", "hint", T("rel.empty")));
+  const unread = newsUnread(list);
+  const versions = new Map();
+  list.forEach((rel, i) => {
+    const name = rel.version.split(".").slice(0, 2).join(".");
+    if (!versions.has(name)) versions.set(name, []);
+    versions.get(name).push({ rel, unread: i < unread });
+  });
+  box.replaceChildren(
+    ...[...versions].map(([name, releases], i) => newsCard(name, releases, !i || releases.some((r) => r.unread))),
+  );
+  if (state.prefs.newsSeen === list[0].version) return;
+  state.prefs.newsSeen = list[0].version;
+  savePrefs();
+  $("#navNews").hidden = true;
 }
 /** The plugins odev really loads: those of its plugins folder, whatever [plugins] enabled says. */
 function renderLoadedPlugins(list) {
@@ -19807,6 +19932,7 @@ window.addEventListener("unhandledrejection", (e) =>
   ]);
   const showHome = () => {
     initWizDraft();
+    closeWizDocks();
     renderWizard();
     renderWizFiles();
     renderTabs();
@@ -19816,9 +19942,7 @@ window.addEventListener("unhandledrejection", (e) =>
     showHome();
     document.body.classList.remove("starting");
   }
-  call("audit_folders")
-    .then((r) => updateFoldersBadge(r?.warningCount || 0))
-    .catch(() => {});
+  void updateNewsBadge();
   invoke("yolo_authorized")
     .then((ok) => (state.yoloOk = !!ok))
     .catch(() => {});

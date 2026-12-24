@@ -131,7 +131,12 @@ export async function openOdesk() {
         if (!started()) throw new Error(`Odesk did not start: ${window.errs.join("; ") || "no error"}`);
       });
     };
-    return { run, load, close };
+    /** A picture of the window, to look at a screen while working on it. */
+    const shot = async (file) => {
+      const { data } = await send("browsingContext.captureScreenshot", { context });
+      writeFileSync(file, Buffer.from(data, "base64"));
+    };
+    return { run, load, close, shot };
   } catch (error) {
     await close();
     throw error;

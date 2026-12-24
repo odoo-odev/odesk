@@ -274,16 +274,6 @@ pub(crate) fn replace_profiles_at(
     Ok(normalized)
 }
 
-/// Take `dir` out of the extra folders of space `id` (Settings → Folders, the audit's ✕).
-pub(crate) fn remove_profile_dir(id: &str, dir: &str) -> Result<(), String> {
-    let path = profiles_file();
-    let mut all = read_profiles_at(&path)?;
-    if let Some(p) = all.iter_mut().find(|p| p.id == id) {
-        p.dirs.retain(|d| d != dir);
-    }
-    write_profiles_at(&path, &all)
-}
-
 /// List all profiles configured in `~/.config/odev-desk/profiles.json`.
 #[tauri::command]
 pub fn list_profiles() -> Result<Vec<Profile>, String> {

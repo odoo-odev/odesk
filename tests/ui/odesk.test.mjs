@@ -264,12 +264,12 @@ describe("new conversation", () => {
 
 describe("command history", () => {
   test("what a command printed is shown, never written on the disk", async () => {
-    const seen = await odesk.run(() => {
+    const seen = await odesk.run(async () => {
       const old = { at: 1, title: "Old", command: "old", ok: true, output: "old-secret" };
       localStorage.setItem(HIST_KEY, JSON.stringify([old]));
       forgetStoredOutputs();
       logRun({ title: "Fix", command: "fix", cwd: "/", ok: true, output: "new-secret" });
-      renderActivity();
+      await renderHistory();
       return { stored: localStorage.getItem(HIST_KEY), shown: $$("#histList .hr-out").map((e) => e.textContent) };
     });
     assert.doesNotMatch(seen.stored, /secret/);
@@ -298,6 +298,86 @@ describe("network", () => {
       ],
       asked: ["example.com"],
     });
+  });
+});
+
+describe("settings", () => {
+  test("every page of the menu opens, alone", async () => {
+    const wrong = await odesk.run(async () => {
+      const out = [];
+      window.answers.read_agents_file = () => "";
+      window.answers.read_odev_cfg = () => [];
+      window.answers.odev_release_notes = () => [];
+      window.answers.list_skills = () => ({ skills: [], repos: [], links: [], extra: [] });
+      const tabs = $$("#overlay nav [data-tab]").map((b) => b.dataset.tab);
+      if ([...tabs].sort().join() !== [...TABS].sort().join()) out.push(`menu: ${tabs}`);
+      for (const tab of tabs.filter((t) => t !== "github")) {
+        await openTab(tab);
+        const shown = $$("#overlay .pane:not([hidden])").map((p) => p.id);
+        if (shown.join() !== `pane-${tab}`) out.push(`${tab}: ${shown}`);
+      }
+      return out;
+    });
+    assert.deepEqual(wrong, []);
+  });
+
+  test("the history has the commands and the decisions together, latest first", async () => {
+    const seen = await odesk.run(async () => {
+      localStorage.setItem(
+        HIST_KEY,
+        JSON.stringify([{ id: "a", at: Date.parse("2026-05-02T10:00"), title: "Update", ok: true }]),
+      );
+      const said = [
+        { at: "2026-05-02T11:00:00", kind: "net.grant", host: "example.com" },
+        { at: "2026-05-01T09:00:00", kind: "git.push" },
+      ];
+      window.answers.audit_log = ({ prefix }) => said.filter((a) => a.kind.startsWith(prefix));
+      const titles = () => $$("#histList .hr-title").map((e) => e.textContent);
+      await openTab("hist");
+      await renderHistory();
+      const all = titles();
+      const days = $$("#histList .hist-day").length;
+      $('#histKind [data-val="cmd"]').click();
+      await new Promise((r) => setTimeout(r, 50));
+      return { all, days, commands: titles() };
+    });
+    assert.deepEqual(seen.all, ["Network: host allowedexample.com", "Update", "Git: push"]);
+    assert.equal(seen.days, 2);
+    assert.deepEqual(seen.commands, ["Update"]);
+  });
+
+  test("the shortcuts fill two columns, none is lost", async () => {
+    const seen = await odesk.run(async () => {
+      await openTab("keys");
+      const cols = $$("#keysList .keys-col");
+      return {
+        rows: cols.map((c) => $$(".keys-row", c).length),
+        beside: cols[1].getBoundingClientRect().left > cols[0].getBoundingClientRect().right,
+        all: SHORTCUTS.filter((sc) => sc[1]).length,
+      };
+    });
+    assert.equal(seen.rows.length, 2);
+    assert.ok(seen.beside);
+    assert.equal(seen.rows[0] + seen.rows[1], seen.all);
+    assert.ok(Math.abs(seen.rows[0] - seen.rows[1]) <= 3, `${seen.rows}`);
+  });
+
+  test("What's new says what is new since the last visit, once", async () => {
+    const seen = await odesk.run(async () => {
+      const list = await newsReleases();
+      state.prefs.newsSeen = list[2].version;
+      await updateNewsBadge();
+      const badge = !$("#navNews").hidden;
+      await openTab("news");
+      await loadNews();
+      const cards = $$("#newsList .news-card").length;
+      const pages = list
+        .flatMap((r) => r.items.map((i) => i.go))
+        .filter((go) => go && go !== "wizard" && !TABS.includes(go));
+      return { badge, after: $("#navNews").hidden, seen: state.prefs.newsSeen === list[0].version, cards, pages };
+    });
+    assert.ok(seen.badge && seen.after && seen.seen && seen.cards > 10);
+    assert.deepEqual(seen.pages, []);
   });
 });
 
@@ -343,5 +423,27 @@ describe("side panels", () => {
     assert.equal(seen.kept, true);
     assert.deepEqual(seen.back, seen.before);
     assert.deepEqual(seen.files, [false, false, true, true, true]);
+  });
+});
+
+describe("folders of a new conversation", () => {
+  test("one deleted is said before Start, and can be left out", async () => {
+    const seen = await odesk.run(async () => {
+      window.answers.missing_folders = ({ dirs }) => dirs.filter((d) => d === "/h/old");
+      openWizard();
+      wiz.draft.dirs = ["/h/old", "/h/fine"];
+      renderWizard();
+      const wait = () => new Promise((r) => setTimeout(r, 60));
+      await wait();
+      const said = $("#wizDirWarn").innerText;
+      const kept = await safeDirs(["/h/old", "/h/fine"]);
+      $("#wizDirWarn button").click();
+      await wait();
+      return { said, kept, dirs: wiz.draft.dirs, hidden: $("#wizDirWarn").hidden };
+    });
+    assert.match(seen.said, /^old/);
+    assert.deepEqual(seen.kept, ["/h/fine"]);
+    assert.deepEqual(seen.dirs, ["/h/fine"]);
+    assert.ok(seen.hidden);
   });
 });

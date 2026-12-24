@@ -1,19 +1,14 @@
 //! Project and launcher settings stored as a flat JSON file in
-//! `~/.config/odev-desk/projects.json`, plus an audit of every extra folder configured
-//! across projects, spaces and conversations.
+//! `~/.config/odev-desk/projects.json`.
 
 use crate::audit;
-use crate::config::{desk_dir, load_convs, save_convs, write_private};
+use crate::config::{desk_dir, write_private};
 use crate::workdir;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-
-/// Projects, spaces or conversations carrying at least this many extra folders are flagged
-/// in the audit view so broad sessions are easy to spot and trim.
-const MANY_DIRS_THRESHOLD: usize = 4;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -54,36 +49,6 @@ pub struct ProjectsConfig {
     pub project_yolo: BTreeMap<String, bool>,
     #[serde(default)]
     pub allow_yolo: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AuditedDir {
-    pub path: String,
-    pub resolved: String,
-    pub missing: bool,
-    pub risky: bool,
-    pub blocked: bool,
-    pub reason: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct FolderAuditEntry {
-    /// `"project"`, `"space"` or `"conversation"`.
-    pub scope: String,
-    pub key: String,
-    pub dirs: Vec<AuditedDir>,
-    pub too_many: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct FolderAudit {
-    pub config_path: String,
-    pub entries: Vec<FolderAuditEntry>,
-    pub total_dirs: usize,
-    pub warning_count: usize,
 }
 
 pub(crate) fn projects_file() -> PathBuf {
@@ -142,51 +107,6 @@ fn read_at(path: &Path) -> Result<ProjectsConfig, String> {
 fn write_at(path: &Path, cfg: &ProjectsConfig) -> Result<(), String> {
     let text = serde_json::to_string_pretty(cfg).map_err(|e| e.to_string())?;
     write_private(path, &format!("{text}\n"))
-}
-
-fn audit_dir(dir: &str) -> AuditedDir {
-    let chk = workdir::check_workdir(dir.to_string());
-    let missing = !Path::new(&chk.resolved).exists();
-    let blocked = chk.reason.as_deref() == Some("desk_config");
-    AuditedDir {
-        path: dir.to_string(),
-        resolved: chk.resolved,
-        missing,
-        risky: chk.risky,
-        blocked,
-        reason: chk.reason,
-    }
-}
-
-fn build_entry(scope: &str, key: String, dirs: &[String]) -> Option<FolderAuditEntry> {
-    if dirs.is_empty() {
-        return None;
-    }
-    let audited: Vec<AuditedDir> = dirs.iter().map(|d| audit_dir(d)).collect();
-    let too_many = audited.len() >= MANY_DIRS_THRESHOLD;
-    Some(FolderAuditEntry {
-        scope: scope.to_string(),
-        key,
-        dirs: audited,
-        too_many,
-    })
-}
-
-fn count_warnings(entries: &[FolderAuditEntry]) -> (usize, usize) {
-    let mut total_dirs = 0;
-    let mut warnings = 0;
-    for entry in entries {
-        total_dirs += entry.dirs.len();
-        if entry.too_many {
-            warnings += 1;
-        }
-        warnings += entry
-            .dirs
-            .iter()
-            .filter(|d| d.blocked || d.risky || d.missing)
-            .count();
-    }
-    (total_dirs, warnings)
 }
 
 #[tauri::command]
@@ -319,81 +239,6 @@ pub fn spaces_from_groups(
         audit::record("spaces.from_groups", json!({ "spaces": made.len() }));
     }
     Ok(made)
-}
-
-#[tauri::command]
-pub async fn audit_folders() -> Result<FolderAudit, String> {
-    tauri::async_runtime::spawn_blocking(audit_folders_sync)
-        .await
-        .map_err(|e| e.to_string())?
-}
-
-fn audit_folders_sync() -> Result<FolderAudit, String> {
-    let path = projects_file();
-    let cfg = read_at(&path)?;
-    let convs = load_convs();
-    let mut entries = Vec::new();
-
-    for (folder, dirs) in &cfg.project_dirs {
-        if let Some(e) = build_entry("project", folder.clone(), dirs) {
-            entries.push(e);
-        }
-    }
-    for space in crate::profiles::load_profiles() {
-        if let Some(e) = build_entry("space", space.id, &space.dirs) {
-            entries.push(e);
-        }
-    }
-    for (session_id, val) in &convs {
-        let dirs: Vec<String> = val
-            .get("dirs")
-            .and_then(|v| v.as_array())
-            .map(|a| {
-                a.iter()
-                    .filter_map(|v| v.as_str().map(str::to_string))
-                    .collect()
-            })
-            .unwrap_or_default();
-        if let Some(e) = build_entry("conversation", session_id.clone(), &dirs) {
-            entries.push(e);
-        }
-    }
-
-    let (total_dirs, warning_count) = count_warnings(&entries);
-    Ok(FolderAudit {
-        config_path: path.display().to_string(),
-        entries,
-        total_dirs,
-        warning_count,
-    })
-}
-
-#[tauri::command]
-pub fn remove_audited_folder(scope: String, key: String, dir: String) -> Result<(), String> {
-    match scope.as_str() {
-        "project" => {
-            let path = projects_file();
-            let mut cfg = read_at(&path)?;
-            if let Some(list) = cfg.project_dirs.get_mut(&key) {
-                list.retain(|d| d != &dir);
-                if list.is_empty() {
-                    cfg.project_dirs.remove(&key);
-                }
-            }
-            write_at(&path, &cfg)
-        }
-        "space" => crate::profiles::remove_profile_dir(&key, &dir),
-        "conversation" => {
-            let mut convs = load_convs();
-            if let Some(obj) = convs.get_mut(&key).and_then(|v| v.as_object_mut()) {
-                if let Some(arr) = obj.get_mut("dirs").and_then(|v| v.as_array_mut()) {
-                    arr.retain(|v| v.as_str() != Some(dir.as_str()));
-                }
-            }
-            save_convs(&convs)
-        }
-        _ => Err(format!("Unknown folder audit scope: {scope}")),
-    }
 }
 
 #[cfg(test)]

@@ -424,6 +424,7 @@
                         </div>
                       </div>
                       <div class="wiz-chips" id="wizChips" role="group" aria-label="Settings" data-i18n-aria="wiz.chips"></div>
+                      <div class="wiz-dir-warn" id="wizDirWarn" role="alert" hidden></div>
                       <p class="hint wiz-solo" id="wizSolo" hidden>
                         <span data-i18n="wiz.solo">One-off conversation: nothing is shared with the others.</span>
                         <span data-i18n="wiz.solo_more">A client or a topic to follow up?</span>
@@ -532,7 +533,6 @@
                           data-i18n-aria="wiz.find"
                         />
                         <div class="choices" id="wizOtherDirs"></div>
-                        <div id="wizDirRisk" class="stack"></div>
                       </div>
                       <div class="wiz-db" id="wizDb" hidden>
                         <div class="lbl-row">
@@ -1154,7 +1154,7 @@
                 <h3 data-i18n="pagent.title">AI</h3>
                 <p class="hint" data-i18n="pagent.hint">
                   The AI its new conversations (and those of its sub-folders) start with; a saved conversation keeps its own. Only the
-                  installed ones ticked in Settings → Interface are offered.
+                  installed ones ticked in Settings → Conversations are offered.
                 </p>
                 <div class="seg" id="pagentPick" role="radiogroup" aria-label="AI" data-i18n-aria="pagent.title"></div>
               </section>
@@ -1226,59 +1226,61 @@
             />
             <div class="set-results" id="setResults" hidden></div>
             <nav role="tablist" aria-label="Sections" data-i18n-aria="set.nav">
-              <div class="nav-grp" data-i18n="nav.app">Application</div>
+              <div class="nav-grp" data-i18n="nav.g_general">General</div>
               <button role="tab" data-tab="ui">
                 <span class="ico" data-icon="contrast"></span><span data-i18n="nav.ui">Interface</span>
+              </button>
+              <button role="tab" data-tab="convs">
+                <span class="ico" data-icon="chat"></span><span data-i18n="nav.convs">Conversations</span>
               </button>
               <button role="tab" data-tab="profiles">
                 <span class="ico" data-icon="grid"></span><span data-i18n="nav.profiles">Spaces</span>
               </button>
-              <button role="tab" data-tab="term">
-                <span class="ico" data-icon="terminal"></span><span data-i18n="nav.term">Terminal</span>
-              </button>
-              <button role="tab" data-tab="chat"><span class="ico" data-icon="file"></span><span data-i18n="nav.chat">Chat</span></button>
               <button role="tab" data-tab="keys">
                 <span class="ico" data-icon="keyboard"></span><span data-i18n="nav.keys">Shortcuts</span>
               </button>
-              <button role="tab" data-tab="adv">
-                <span class="ico" data-icon="sliders"></span><span data-i18n="nav.adv">Advanced</span>
-              </button>
-              <button role="tab" data-tab="hist">
-                <span class="ico" data-icon="clock"></span><span data-i18n="nav.hist">Activity</span>
-              </button>
-              <button role="tab" data-tab="audit">
-                <span class="ico" data-icon="clock"></span><span data-i18n="nav.audit">Journal</span>
-              </button>
-              <button role="tab" data-tab="folders">
-                <span class="ico" data-icon="folder"></span><span data-i18n="nav.folders">Folder audit</span>
-                <span class="badge" id="navFolders" hidden></span>
-              </button>
-              <button role="tab" data-tab="news">
-                <span class="ico" data-icon="sparkles"></span><span data-i18n="nav.news">What's new</span>
-              </button>
-              <div class="nav-grp" data-i18n="nav.odev_claude">odev &amp; Claude</div>
-              <button role="tab" data-tab="odev">
-                <span class="ico" data-icon="settings"></span><span data-i18n="nav.odev">odev config</span>
-              </button>
-              <button role="tab" data-tab="domains">
-                <span class="ico" data-icon="settings"></span><span data-i18n="nav.domains">Allowed domains</span>
-              </button>
-              <button role="tab" data-tab="github" id="tabGithub" hidden>
-                <span class="ico" data-icon="settings"></span><span data-i18n="nav.github">GitHub tokens</span>
+              <div class="nav-grp" data-i18n="nav.g_ai">The AI</div>
+              <button role="tab" data-tab="claude">
+                <span class="ico" data-icon="file"></span><span data-i18n="nav.claude">Instructions</span>
               </button>
               <button role="tab" data-tab="skills">
                 <span class="ico" data-icon="sparkles"></span><span data-i18n="nav.skills">Skills</span>
               </button>
-              <button role="tab" data-tab="claude">
-                <span class="ico" data-icon="file"></span><span data-i18n="nav.claude">AGENTS.md</span>
+              <button role="tab" data-tab="chat"><span class="ico" data-icon="chat"></span><span data-i18n="nav.chat">Chat</span></button>
+              <button role="tab" data-tab="term">
+                <span class="ico" data-icon="terminal"></span><span data-i18n="nav.term">Terminal</span>
               </button>
-              <div class="nav-grp" data-i18n="nav.machine">Machine</div>
+              <div class="nav-grp" data-i18n="nav.g_safety">Safety</div>
+              <button role="tab" data-tab="domains">
+                <span class="ico" data-icon="globe"></span><span data-i18n="nav.domains">Allowed domains</span>
+              </button>
+              <button role="tab" data-tab="github" id="tabGithub" hidden>
+                <span class="ico" data-icon="settings"></span><span data-i18n="nav.github">GitHub tokens</span>
+              </button>
+              <button role="tab" data-tab="hist">
+                <span class="ico" data-icon="clock"></span><span data-i18n="nav.hist">History</span>
+              </button>
+              <div class="nav-grp" data-i18n="nav.g_computer">This computer</div>
               <button role="tab" data-tab="system">
-                <span class="ico" data-icon="check"></span><span data-i18n="nav.system">Config check</span>
-                <span class="badge" id="navCheck" hidden></span>
+                <span class="ico" data-icon="check"></span><span data-i18n="nav.system">Config check</span
+                ><span class="badge" id="navCheck" hidden></span>
+              </button>
+              <button role="tab" data-tab="odev">
+                <span class="ico" data-icon="settings"></span><span data-i18n="nav.odev">odev config</span>
               </button>
               <button role="tab" data-tab="debug">
                 <span class="ico" data-icon="activity"></span><span data-i18n="nav.debug">Diagnostics</span>
+              </button>
+              <div class="nav-grp" data-i18n="nav.g_more">More</div>
+              <button role="tab" data-tab="news">
+                <span class="ico" data-icon="sparkles"></span><span data-i18n="nav.news">What's new</span
+                ><span class="badge" id="navNews" hidden></span>
+              </button>
+              <button role="tab" data-tab="exp">
+                <span class="ico" data-icon="zap"></span><span data-i18n="ui.sec_experimental">Experimental</span>
+              </button>
+              <button role="tab" data-tab="adv">
+                <span class="ico" data-icon="sliders"></span><span data-i18n="nav.adv">Advanced</span>
               </button>
             </nav>
           </div>
@@ -1339,104 +1341,6 @@
               </div>
             </div>
 
-            <h4 class="set-sec-h" data-i18n="ui.sec_convs">Conversations &amp; notifications</h4>
-            <div class="card">
-              <div class="field">
-                <div>
-                  <div class="f-lbl" data-i18n="ui.projects_dir">Projects folder</div>
-                  <div class="f-sub" data-i18n="ui.projects_dir_sub">
-                    Where new folders and standalone conversations are stored. Can be inside a synced cloud drive.
-                  </div>
-                </div>
-                <div class="row">
-                  <span class="mono hint" id="prefProjectsDir"></span>
-                  <button type="button" class="btn sm" id="prefProjectsPick" data-i18n="ui.projects_pick">Choose…</button>
-                  <button type="button" class="btn sm" id="prefProjectsReset" hidden data-i18n="ui.projects_reset">Reset</button>
-                </div>
-              </div>
-              <div class="field">
-                <div>
-                  <div class="f-lbl" data-i18n="drive.settings_lbl">Google Drive accounts</div>
-                  <div class="f-sub" data-i18n="drive.settings_sub">
-                    The accounts whose folders can be brought here, to work on them with the AI.
-                  </div>
-                </div>
-                <div class="row">
-                  <select class="input auto" id="prefDriveDefault" hidden aria-label="Default Google Drive account"></select>
-                  <span class="mono hint" id="prefDriveRemotes"></span>
-                  <button type="button" class="btn sm" id="prefDriveAdd" data-i18n="drive.add_account">+ Account</button>
-                </div>
-              </div>
-              <div class="drive-setup card" id="prefDriveSetup" hidden></div>
-              <div class="field">
-                <div>
-                  <div class="f-lbl" data-i18n="ui.agents">Conversations from</div>
-                  <div class="f-sub" data-i18n="ui.agents_sub">
-                    Copilot, Antigravity and OpenCode conversations are resumed through odev ai --cli. Group them with Group by → Agent.
-                  </div>
-                </div>
-                <div class="agent-pick" id="prefAgents">
-                  <label><input type="checkbox" data-agent="claude" /> Claude Code</label>
-                  <label><input type="checkbox" data-agent="copilot" /> Copilot</label>
-                  <label><input type="checkbox" data-agent="agy" /> Antigravity</label>
-                  <label><input type="checkbox" data-agent="opencode" /> OpenCode</label>
-                </div>
-              </div>
-              <div class="field">
-                <div>
-                  <div class="f-lbl" data-i18n="ui.start">On start</div>
-                  <div class="f-sub" data-i18n="ui.start_sub">Reopen the conversation that was open when you quit.</div>
-                </div>
-                <div class="seg" id="prefStart" role="radiogroup" aria-label="On start" data-i18n-aria="ui.start">
-                  <button role="radio" data-val="last" data-i18n="ui.start_last">Open conversations</button
-                  ><button role="radio" data-val="home" data-i18n="ui.start_home">Home screen</button>
-                </div>
-              </div>
-              <div class="field">
-                <div>
-                  <div class="f-lbl" data-i18n="ui.notify">Notifications</div>
-                  <div class="f-sub" data-i18n="ui.notify_sub">When a conversation in the background waits for you.</div>
-                </div>
-                <select class="input auto" id="prefNotify" data-pref="notify" aria-label="Notifications" data-i18n-aria="ui.notify">
-                  <option value="claude" data-i18n="ui.notify_claude">When the AI asks</option>
-                  <option value="guess" data-i18n="ui.notify_guess">Also guess from a pause</option>
-                  <option value="off" data-i18n="ui.notify_off">Off</option>
-                </select>
-              </div>
-              <div class="field">
-                <div>
-                  <div class="f-lbl" data-i18n="ui.list_prs">Pull requests in the list</div>
-                  <div class="f-sub" data-i18n="ui.list_prs_sub">
-                    Shows the pull request of each conversation's branch and its checks, asked of GitHub (gh) or Forgejo (tea) every 5
-                    minutes, every 30 seconds while checks run.
-                  </div>
-                </div>
-                <input
-                  type="checkbox"
-                  class="switch"
-                  data-pref-bool="listPrs"
-                  aria-label="Pull requests in the list"
-                  data-i18n-aria="ui.list_prs"
-                />
-              </div>
-              <div class="field">
-                <div>
-                  <div class="f-lbl" data-i18n="ui.quota">Claude usage under the list</div>
-                  <div class="f-sub" data-i18n="ui.quota_sub">
-                    How much of your Claude subscription is used: this 5-hour session and the week. Asked of Claude every 5 minutes, with no
-                    message sent.
-                  </div>
-                </div>
-                <input
-                  type="checkbox"
-                  class="switch"
-                  data-pref-bool="showQuota"
-                  aria-label="Claude usage under the list"
-                  data-i18n-aria="ui.quota"
-                />
-              </div>
-            </div>
-
             <h4 class="set-sec-h" data-i18n="ui.sec_layout">Tabs &amp; list</h4>
             <div class="card">
               <div class="field">
@@ -1479,24 +1383,6 @@
                   data-pref-bool="winButtons"
                   aria-label="Minimize and maximize buttons"
                   data-i18n-aria="ui.win_buttons"
-                />
-              </div>
-              <div class="field">
-                <div>
-                  <div class="f-lbl" data-i18n="ui.chat_view">Conversations as a chat (experimental)</div>
-                  <div class="f-sub" data-i18n="ui.chat_view_sub">
-                    Claude conversations show their messages, actions and permission requests as a chat.
-                  </div>
-                  <div class="f-sub warn" id="chatViewOld" data-i18n="ui.chat_view_old" hidden>
-                    Needs a newer odev AI plugin: update odev, then reopen Settings.
-                  </div>
-                </div>
-                <input
-                  type="checkbox"
-                  class="switch"
-                  data-pref-bool="chatView"
-                  aria-label="Conversations as a chat"
-                  data-i18n-aria="ui.chat_view"
                 />
               </div>
               <div class="field">
@@ -1630,6 +1516,112 @@
               </div>
             </div>
 
+            <p class="hint" data-i18n="ui.hint">Grouping and sorting are set at the top of the conversation list.</p>
+          </section>
+
+          <section class="pane" id="pane-convs" hidden>
+            <div class="pane-head">
+              <h3 data-i18n="nav.convs">Conversations</h3>
+              <p class="sub" data-i18n="convs.sub">Where they are kept, what tells you about them, and what opens their links.</p>
+            </div>
+            <h4 class="set-sec-h" data-i18n="ui.sec_convs">Conversations &amp; notifications</h4>
+            <div class="card">
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.projects_dir">Projects folder</div>
+                  <div class="f-sub" data-i18n="ui.projects_dir_sub">
+                    Where new folders and standalone conversations are stored. Can be inside a synced cloud drive.
+                  </div>
+                </div>
+                <div class="row">
+                  <span class="mono hint" id="prefProjectsDir"></span>
+                  <button type="button" class="btn sm" id="prefProjectsPick" data-i18n="ui.projects_pick">Choose…</button>
+                  <button type="button" class="btn sm" id="prefProjectsReset" hidden data-i18n="ui.projects_reset">Reset</button>
+                </div>
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="drive.settings_lbl">Google Drive accounts</div>
+                  <div class="f-sub" data-i18n="drive.settings_sub">
+                    The accounts whose folders can be brought here, to work on them with the AI.
+                  </div>
+                </div>
+                <div class="row">
+                  <select class="input auto" id="prefDriveDefault" hidden aria-label="Default Google Drive account"></select>
+                  <span class="mono hint" id="prefDriveRemotes"></span>
+                  <button type="button" class="btn sm" id="prefDriveAdd" data-i18n="drive.add_account">+ Account</button>
+                </div>
+              </div>
+              <div class="drive-setup card" id="prefDriveSetup" hidden></div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.agents">Conversations from</div>
+                  <div class="f-sub" data-i18n="ui.agents_sub">
+                    Copilot, Antigravity and OpenCode conversations are resumed through odev ai --cli. Group them with Group by → Agent.
+                  </div>
+                </div>
+                <div class="agent-pick" id="prefAgents">
+                  <label><input type="checkbox" data-agent="claude" /> Claude Code</label>
+                  <label><input type="checkbox" data-agent="copilot" /> Copilot</label>
+                  <label><input type="checkbox" data-agent="agy" /> Antigravity</label>
+                  <label><input type="checkbox" data-agent="opencode" /> OpenCode</label>
+                </div>
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.start">On start</div>
+                  <div class="f-sub" data-i18n="ui.start_sub">Reopen the conversation that was open when you quit.</div>
+                </div>
+                <div class="seg" id="prefStart" role="radiogroup" aria-label="On start" data-i18n-aria="ui.start">
+                  <button role="radio" data-val="last" data-i18n="ui.start_last">Open conversations</button
+                  ><button role="radio" data-val="home" data-i18n="ui.start_home">Home screen</button>
+                </div>
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.notify">Notifications</div>
+                  <div class="f-sub" data-i18n="ui.notify_sub">When a conversation in the background waits for you.</div>
+                </div>
+                <select class="input auto" id="prefNotify" data-pref="notify" aria-label="Notifications" data-i18n-aria="ui.notify">
+                  <option value="claude" data-i18n="ui.notify_claude">When the AI asks</option>
+                  <option value="guess" data-i18n="ui.notify_guess">Also guess from a pause</option>
+                  <option value="off" data-i18n="ui.notify_off">Off</option>
+                </select>
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.list_prs">Pull requests in the list</div>
+                  <div class="f-sub" data-i18n="ui.list_prs_sub">
+                    Shows the pull request of each conversation's branch and its checks, asked of GitHub (gh) or Forgejo (tea) every 5
+                    minutes, every 30 seconds while checks run.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  class="switch"
+                  data-pref-bool="listPrs"
+                  aria-label="Pull requests in the list"
+                  data-i18n-aria="ui.list_prs"
+                />
+              </div>
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.quota">Claude usage under the list</div>
+                  <div class="f-sub" data-i18n="ui.quota_sub">
+                    How much of your Claude subscription is used: this 5-hour session and the week. Asked of Claude every 5 minutes, with no
+                    message sent.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  class="switch"
+                  data-pref-bool="showQuota"
+                  aria-label="Claude usage under the list"
+                  data-i18n-aria="ui.quota"
+                />
+              </div>
+            </div>
+
             <h4 class="set-sec-h" data-i18n="ui.sec_browsers">Browsers</h4>
             <div class="card">
               <div class="field">
@@ -1690,9 +1682,32 @@
                 <button class="btn sm" id="bookmarkletInstall" type="button" data-i18n="ui.bookmarklet_btn">Add to my browser…</button>
               </div>
             </div>
-            <h4 class="set-sec-h" data-i18n="ui.sec_experimental">Experimental</h4>
-            <p class="hint" data-i18n="ui.experimental_hint">Still being tested: these may not work well yet.</p>
+          </section>
+
+          <section class="pane" id="pane-exp" hidden>
+            <div class="pane-head">
+              <h3 data-i18n="ui.sec_experimental">Experimental</h3>
+              <p class="sub" data-i18n="ui.experimental_hint">Still being tested: these may not work well yet.</p>
+            </div>
             <div class="card">
+              <div class="field">
+                <div>
+                  <div class="f-lbl" data-i18n="ui.chat_view">Conversations as a chat (experimental)</div>
+                  <div class="f-sub" data-i18n="ui.chat_view_sub">
+                    Claude conversations show their messages, actions and permission requests as a chat.
+                  </div>
+                  <div class="f-sub warn" id="chatViewOld" data-i18n="ui.chat_view_old" hidden>
+                    Needs a newer odev AI plugin: update odev, then reopen Settings.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  class="switch"
+                  data-pref-bool="chatView"
+                  aria-label="Conversations as a chat"
+                  data-i18n-aria="ui.chat_view"
+                />
+              </div>
               <div class="field">
                 <div>
                   <div class="f-lbl" data-i18n="ui.voice">Dictation</div>
@@ -1731,7 +1746,6 @@
                 </div>
               </div>
             </div>
-            <p class="hint" data-i18n="ui.hint">Grouping and sorting are set at the top of the conversation list.</p>
           </section>
 
           <section class="pane" id="pane-profiles" hidden>
@@ -1759,19 +1773,28 @@
                 <h3 data-i18n="term.title">Terminal</h3>
                 <p class="sub" data-i18n="term.sub">Colours, font and cursor of the conversations' terminals. Applied right away.</p>
               </div>
-              <button class="btn sm" id="termGhostty" data-i18n="term.ghostty">Import from Ghostty</button>
             </div>
             <div class="card">
               <div class="field">
                 <div><div class="f-lbl" data-i18n="term.theme">Colours</div></div>
                 <select class="input auto" id="termThemeSel" aria-label="Colours" data-i18n-aria="term.theme">
                   <option value="app" data-i18n="term.theme_app">Follow the app (light / dark)</option>
-                  <option value="catppuccin-mocha">Catppuccin Mocha</option>
-                  <option value="catppuccin-latte">Catppuccin Latte</option>
-                  <option value="tokyo-night">Tokyo Night</option>
-                  <option value="dracula">Dracula</option>
-                  <option value="github-light">GitHub Light</option>
-                  <optgroup id="ghosttyThemes" label="Ghostty" hidden></optgroup>
+                  <optgroup label="Dark" data-i18n-label="term.dark">
+                    <option value="catppuccin-mocha">Catppuccin Mocha</option>
+                    <option value="dracula">Dracula</option>
+                    <option value="gruvbox-dark">Gruvbox Dark</option>
+                    <option value="nord">Nord</option>
+                    <option value="one-dark">One Dark</option>
+                    <option value="rose-pine">Rosé Pine</option>
+                    <option value="solarized-dark">Solarized Dark</option>
+                    <option value="tokyo-night">Tokyo Night</option>
+                  </optgroup>
+                  <optgroup label="Light" data-i18n-label="term.light">
+                    <option value="catppuccin-latte">Catppuccin Latte</option>
+                    <option value="github-light">GitHub Light</option>
+                    <option value="gruvbox-light">Gruvbox Light</option>
+                    <option value="solarized-light">Solarized Light</option>
+                  </optgroup>
                 </select>
               </div>
               <div class="field">
@@ -1998,8 +2021,8 @@
             <div class="pane-head">
               <h3 data-i18n="sc.title">Keyboard shortcuts</h3>
               <p class="sub" data-i18n="sc.sub">
-                In a terminal, Ctrl+N, Ctrl+K, Ctrl+P and Ctrl+B need Shift too: without it they go to the shell. Change gives a shortcut
-                the keys you prefer.
+                In a terminal, Ctrl+N, Ctrl+K, Ctrl+P and Ctrl+B need Shift too: without it they go to the shell. The pencil gives a
+                shortcut the keys you prefer.
               </p>
             </div>
             <div id="keysList" class="keys-grid"></div>
@@ -2133,74 +2156,27 @@
           <section class="pane" id="pane-hist" hidden>
             <div class="pane-head row between">
               <div>
-                <h3 data-i18n="hist.title">Activity</h3>
+                <h3 data-i18n="nav.hist">History</h3>
                 <p class="sub" data-i18n="hist.sub">
-                  Commands run by the app for you, with their output: fixes, updates, git, AI commit messages.
+                  What Odesk ran for you, and what was allowed or sent out, latest first. Kept on this computer only.
                 </p>
               </div>
               <div class="row">
-                <button class="btn sm" id="histOdev" title="odev history" data-i18n="hist.odev">odev history</button
-                ><button class="btn sm" id="histClear" data-i18n="hist.clear">Clear</button>
+                <button class="btn sm" id="histOdev" title="odev history" data-i18n="hist.odev">odev history</button>
+                <button class="btn sm" id="auditExport" data-i18n="audit.export">Copy as JSON</button>
+                <button class="btn sm" id="histClear" data-i18n="hist.clear">Clear the commands</button>
               </div>
+            </div>
+            <div class="seg hist-kinds" id="histKind" role="radiogroup" aria-label="Filter" data-i18n-aria="hist.filter">
+              <button role="radio" data-val="" data-i18n="audit.all">Everything</button>
+              <button role="radio" data-val="cmd" data-i18n="hist.cmds">Commands</button>
+              <button role="radio" data-val="net." data-i18n="audit.net">Internet</button>
+              <button role="radio" data-val="git." data-i18n="audit.git">Git</button>
+              <button role="radio" data-val="secrets." data-i18n="audit.secrets">Secrets</button>
+              <button role="radio" data-val="db." data-i18n="audit.db">Databases</button>
             </div>
             <p class="hint" id="histEmpty" data-i18n="hist.empty">Nothing yet.</p>
             <div id="histList" class="stack"></div>
-          </section>
-
-          <section class="pane" id="pane-audit" hidden>
-            <div class="pane-head row between">
-              <div>
-                <h3 data-i18n="audit.title">Security journal</h3>
-                <p class="sub" data-i18n="audit.sub">
-                  What was allowed or sent out: network answers, pushes, secrets found, databases chosen. Kept on this machine only.
-                </p>
-              </div>
-              <div class="row">
-                <select id="auditKind" aria-label="Filter">
-                  <option value="" data-i18n="audit.all">Everything</option>
-                  <option value="net." data-i18n="audit.net">Network</option>
-                  <option value="git." data-i18n="audit.git">Git</option>
-                  <option value="secrets." data-i18n="audit.secrets">Secrets</option>
-                  <option value="db." data-i18n="audit.db">Databases</option></select
-                ><button class="btn sm" id="auditExport" data-i18n="audit.export">Copy as JSON</button>
-              </div>
-            </div>
-            <p class="hint" id="auditEmpty" data-i18n="audit.empty">Nothing yet.</p>
-            <div id="auditList" class="stack"></div>
-          </section>
-
-          <section class="pane" id="pane-folders" hidden>
-            <div class="pane-head row between">
-              <div>
-                <h3 data-i18n="folders.title">Folder audit</h3>
-                <p class="sub" data-i18n="folders.sub">
-                  Extra folders configured across projects, groups and conversations (stored in projects.json and conversations.json,
-                  outside the sandbox).
-                </p>
-              </div>
-              <div class="row">
-                <button class="btn sm" id="foldersReveal" data-i18n="folders.open_cfg">Show projects.json</button>
-                <button class="btn sm" id="foldersRefresh" data-i18n="folders.refresh">↻ Refresh</button>
-              </div>
-            </div>
-            <div class="row folders-tools">
-              <input
-                class="input"
-                id="foldersSearch"
-                type="search"
-                placeholder="Filter by name or folder"
-                aria-label="Filter by name or folder"
-                data-i18n-placeholder="folders.search"
-                data-i18n-aria="folders.search"
-              />
-              <label class="folders-all"
-                ><input type="checkbox" class="switch" id="foldersAllConv" />
-                <span data-i18n="folders.all_conv">Every conversation</span></label
-              >
-            </div>
-            <p class="hint" id="foldersSummary"></p>
-            <p class="hint" id="foldersEmpty" data-i18n="folders.empty" hidden>No extra folders configured.</p>
-            <div id="foldersList" class="stack"></div>
           </section>
 
           <section class="pane" id="pane-system" hidden>
@@ -2450,7 +2426,7 @@
         <label class="setup-role">
           <input type="checkbox" class="switch" id="setupDocs" />
           <span data-i18n="setup.docs">Also download the Odoo documentation</span>
-          <span class="hint" data-i18n="setup.docs_hint">To write or check docs. Can be done later from Settings → Interface.</span>
+          <span class="hint" data-i18n="setup.docs_hint">To write or check docs. Can be done later from Settings → Conversations.</span>
         </label>
         <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="setupProgress">
           <div class="bar" id="setupBar"></div>

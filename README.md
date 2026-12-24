@@ -56,6 +56,8 @@ videos) and for code (git, pull requests), without opening anything more to the 
 - The folder chip offers the last ones used and those of the spaces (without `*`), even before their first conversation;
   “Browse or create…” opens another one, or creates one with the file picker's button. A deleted folder, or one the AI
   is not allowed to work in, is left out.
+- An additional folder that was deleted, or is too broad to be opened to the AI, is said before you start, with a button
+  to leave it out and one to the settings it comes from.
 - **Search a folder**: the box above them (and above the additional folders) looks through all the folders already used,
   then those of your personal folder. Type part of the name, Enter takes the first one. Hidden folders, and those inside
   a project's code, are left out.
@@ -79,7 +81,7 @@ videos) and for code (git, pull requests), without opening anything more to the 
 
 ### Conversations as a chat
 
-Experimental, turned on in Settings → Interface: a conversation is shown as a chat instead of a terminal, still in
+Turned on in Settings → Experimental: a conversation is shown as a chat instead of a terminal, still in
 odev's sandbox (`odev ai --structured`). The switch is only offered with an odev-plugin-ai that knows `--structured`.
 
 **What you see**
@@ -117,7 +119,7 @@ odev's sandbox (`odev ai --structured`). The switch is only offered with an odev
 **Writing**
 
 - **Esc** stops the current answer, as in Claude or ChatGPT.
-- **Dictate** (experimental, off by default: Settings → Interface → Experimental): the microphone beside Send writes what you say in the message as you speak, corrects it at each pause, then sends the message after a few seconds of silence (a
+- **Dictate** (experimental, off by default: Settings → Experimental): the microphone beside Send writes what you say in the message as you speak, corrects it at each pause, then sends the message after a few seconds of silence (a
   countdown you stop by speaking, typing or with Esc). It is also in New conversation, where nothing is sent by itself.
   Your voice is turned into text on the computer by `whisper-cli`, never sent nor recorded. On the first click, Odesk
   offers to install that program (also in the system check: built from a fixed version of whisper.cpp on Linux, Homebrew
@@ -177,7 +179,7 @@ reads as a document and not as your instructions. Otherwise they stay in a termi
 - **Pasting an image** (Ctrl+V or right-click → Paste): a screenshot, or an image copied in Files or the image viewer,
   reaches the agent as an image and not as a path it cannot open (Linux). The AI never reads the clipboard itself: Odesk
   hands it the image you paste, and nothing else (needs an odev-plugin-ai that knows `--clipboard`).
-- **Links** (Ctrl+click, listening services) open in the chosen browser (Settings → Interface, or per space); those to
+- **Links** (Ctrl+click, listening services) open in the chosen browser (Settings → Conversations, or per space); those to
   this computer (`localhost`, an Odoo started by the AI…) can go to another one, the **Browser for test links** (a
   Chromium for tests, Chrome for the rest). Right-click a link: open it in either one (the test one first for
   `localhost`), or copy it.
@@ -246,7 +248,7 @@ folder first. A large folder (more than 200 files or 250 MB) can be: Odesk says 
 Drive folders of the same name each get their own folder here (“Documents”, “Documents 2”).
 **Ctrl+Shift+D** opens the panel and starts the sync. The first time, the Google
 Drive panel guides you: it installs the program it needs (`rclone`), then opens Google's page in your browser to connect
-your account, with **Cancel** to give up. More accounts are added in Settings → Interface.
+your account, with **Cancel** to give up. More accounts are added in Settings → Conversations.
 
 So that you don't forget to sync, the panel's Google Drive bar says what is waiting (“↑ 2 to send · ↓ 1 to fetch”) or
 “Up to date”, and an orange dot appears on the **Folder** button, even with the panel closed. For this, Odesk looks at
@@ -288,7 +290,7 @@ Off by default: turned on in a terminal with `odesk --bookmarklet on`, off with 
 a Mac, the command is written in full: `/Applications/Odesk.app/Contents/MacOS/odesk --bookmarklet on`. Depending on its
 version, macOS may ask whether Odesk may read what was copied in the browser: accept.
 
-- Settings → Interface → Odoo tools → “Add to my browser…” shows how to drag the “To Odesk” button to the bookmarks bar.
+- Settings → Conversations → Odoo tools → “Add to my browser…” shows how to drag the “To Odesk” button to the bookmarks bar.
   The first time, the browser asks to open Odesk.
 - On an Odoo task, this button copies the task (title, description, link) and opens Odesk (`odesk://task` link, with no
   content): a banner offers to analyze the task or write the module, with its number already filled in. On a sub-task, it
@@ -312,7 +314,7 @@ version, macOS may ask whether Odesk may read what was copied in the browser: ac
 
 #### Demo video
 
-▾ arrow next to `+` → Demo video (experimental, off by default: Settings → Interface → Experimental). It needs `ffmpeg`.
+▾ arrow next to `+` → Demo video (experimental, off by default: Settings → Experimental). It needs `ffmpeg`.
 
 - Describe the demo in your own words: title, audience, applications and products, what to show, language, voice, files
   wanted.
@@ -322,7 +324,7 @@ version, macOS may ask whether Odesk may read what was copied in the browser: ac
   `.wav`.
 - Then ask for changes in plain language (“slower”, “in English”, “without subtitles”): it makes the video again.
 - **Natural voice** (Piper, offline): downloaded once per language, French or English (~90 MB, each file verified), from
-  Settings → Interface → Experimental or from the form. Without it, a robotic voice (espeak-ng, or macOS's own), otherwise
+  Settings → Experimental or from the form. Without it, a robotic voice (espeak-ng, or macOS's own), otherwise
   subtitles only.
 
 ### Source control
@@ -345,7 +347,7 @@ version, macOS may ask whether Odesk may read what was copied in the browser: ac
   (Claude and Copilot), greyed once the folder has left it, and its **pull request** (`#123`, coloured by open / draft /
   merged / closed, click to open it) with the state of its checks (✓ passed, ✗ failed, ● running, details on hover).
   Your GitHub PRs are read with `gh`, those of a Forgejo / Gitea repository with `tea` (only the `tea` account of the
-  repository's server); every 5 minutes per repository, every 30 seconds while checks are running (Settings → Interface
+  repository's server); every 5 minutes per repository, every 30 seconds while checks are running (Settings → Conversations
   to turn it off).
 - **When a commit, a pull or a push fails**, **Ask the AI to fix it** hands the error to the open conversation (if it
   works in that repository): the output is saved in `.git/odesk/` (never committed) and the AI reads it and fixes the
@@ -429,7 +431,10 @@ version, macOS may ask whether Odesk may read what was copied in the browser: ac
   AIs: title and folder only.
 - **Search in the settings**: the field at the top left of Settings finds a setting by its name, description or choices,
   whatever the accents and capitals; a click opens it and highlights it.
-- **Your own keyboard shortcuts**: Settings → Keyboard shortcuts (or F1) lists them; **Change** next to one of them
+- **History** (Settings → History): what Odesk ran for you and what was allowed or sent out, day by day, by kind.
+- **What's new** (Settings → What's new): the changes by version and by part of the app; those since your last visit are
+  marked, and “Show me” opens the page concerned.
+- **Your own keyboard shortcuts**: Settings → Shortcuts (or F1) lists them; the pencil next to one of them
   waits for the new keys (Ctrl or Alt with a key, or F1 to F12; Esc cancels), **Default** puts it back, and the menus
   show the chosen keys. Esc stays reserved for closing a window and stopping an answer; on macOS, it no longer takes the
   window out of full screen.
@@ -440,7 +445,7 @@ version, macOS may ask whether Odesk may read what was copied in the browser: ac
 - **The bottom of the list**: “Settings & help” (Settings, new window, shortcuts, what's new), and the share of your
   subscription already used by the open conversation's assistant: 5-hour session and week for Claude and Antigravity (for
   the chosen model's family), month for Copilot (asked to GitHub), plus a model's own week when Claude counts one
-  (Fable). On hover, when it resets; a click opens the details; Settings → Interface to hide it. In a chat, a “Context”
+  (Fable). On hover, when it resets; a click opens the details; Settings → Conversations to hide it. In a chat, a “Context”
   bar shows what the assistant still has in mind, updated after each answer (a click shows the details, like
   `/context`).
 - **The “⋯”** at the top right gathers what concerns the open conversation.
@@ -550,7 +555,7 @@ launch, System Settings → Privacy & Security → “Open Anyway” (macOS 15 n
 | Demo videos               | `~/.local/share/odesk-demo/` (macOS: `~/Library/Application Support/odesk-demo/`): the AI's instructions, recorder and natural voice                                                                                                                                                                              |
 | Global instructions       | `~/.agents/` (local git repository for `AGENTS.md` and its files; migration backup in `~/.config/odev-desk/claude-md-history/`)                                                                                                                                                                                   |
 | Allowed commands          | `~/.config/odev-desk/trusted-commands.json` (accepted launcher, editor, folder and browser templates)                                                                                                                                                                                                             |
-| Security journal          | `~/.config/odev-desk/audit.jsonl` (network answers, pushes, secret scans; Settings → Journal; rotates at 2 MB)                                                                                                                                                                                                    |
+| Security journal          | `~/.config/odev-desk/audit.jsonl` (network answers, pushes, secret scans; Settings → History; rotates at 2 MB)                                                                                                                                                                                                    |
 | odev config               | `~/.config/odev/odev.cfg` (copy in `odev.cfg.odev-desk.bak` on the first save)                                                                                                                                                                                                                                    |
 | Claude's AI servers       | `~/.claude/settings-<name>.json` (address, model and token; readable by you alone when Odesk creates it)                                                                                                                                                                                                          |
 | AI without tools          | `~/.config/odev-desk/claude-no-tools.json` (settings Claude gets to write a commit message or a pull request: no tool; your default AI server's address and token, readable by you alone)                                                                                                                         |
@@ -574,6 +579,9 @@ The built-in terminal colours come from these themes, all under the MIT license:
 - [Catppuccin](https://github.com/catppuccin/catppuccin) (Mocha and Latte), Copyright (c) 2021 Catppuccin
 - [Dracula](https://github.com/dracula/dracula-theme), Copyright (c) 2023 Dracula Theme
 - [GitHub Light](https://github.com/primer/github-vscode-theme), Copyright (c) 2020 Primer
+- [Gruvbox](https://github.com/morhetz/gruvbox) (Dark and Light), by morhetz
+- [Nord](https://github.com/nordtheme/nord), Copyright (c) 2016-present Sven Greb
+- [One Dark](https://github.com/joshdick/onedark.vim), Copyright (c) 2015 Joshua Dick
+- [Rosé Pine](https://github.com/rose-pine/rose-pine-theme), Copyright (c) 2023 Rosé Pine
+- [Solarized](https://github.com/altercation/solarized) (Dark and Light), Copyright (c) 2011 Ethan Schoonover
 - [Tokyo Night](https://github.com/enkia/tokyo-night-vscode-theme), Copyright (c) 2018-present Enkia
-
-Ghostty's themes are not part of Odesk: it only reads those installed on the computer.

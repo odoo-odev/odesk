@@ -47,6 +47,20 @@ fn kept(folders: impl Iterator<Item = String>, usable: impl Fn(&str) -> bool) ->
         .collect()
 }
 
+/// Those of `dirs` that are no longer there: deleted, moved, or on a disk not plugged in.
+#[tauri::command]
+pub async fn missing_folders(dirs: Vec<String>) -> Vec<String> {
+    tauri::async_runtime::spawn_blocking(move || missing(dirs))
+        .await
+        .unwrap_or_default()
+}
+
+fn missing(dirs: Vec<String>) -> Vec<String> {
+    dirs.into_iter()
+        .filter(|d| !Path::new(&crate::workdir::check_workdir(d.clone()).resolved).is_dir())
+        .collect()
+}
+
 /// The folders of this computer that `query` names, best first: in `near` (where the user keeps
 /// their projects) and beside the folders already used, then in the personal folder.
 #[tauri::command]
@@ -201,5 +215,8 @@ mod tests {
         assert!(usable(&t.0.join("here").display().to_string()));
         assert!(!usable(&t.0.join("deleted").display().to_string()));
         assert!(!usable("~"));
+        let deleted = t.0.join("deleted").display().to_string();
+        let here = t.0.join("here").display().to_string();
+        assert_eq!(missing(vec![here, deleted.clone(), "~".into()]), [deleted]);
     }
 }

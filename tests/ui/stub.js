@@ -4,7 +4,8 @@
   window.errs = [];
   addEventListener("error", (e) => window.errs.push(`${e.message} (line ${e.lineno})`));
   addEventListener("unhandledrejection", (e) => window.errs.push(`rejected: ${e.reason?.stack || e.reason}`));
-  const answers = {
+  // A test can add its own.
+  const answers = (window.answers = {
     list_sessions: () => ({ items: [], total: 0 }),
     ai_options: () => ({ structured: true, settings: true, structured_agents: true, structured_prompt: true }),
     net_filter_option: () => true,
@@ -15,7 +16,7 @@
     check_workdir: ({ path }) => ({ risky: false, resolved: path, playground: "/h/playground" }),
     default_projects_dir: () => "/h/projects",
     get_conv_settings: () => ({}),
-  };
+  });
   const lists = /list|sessions|tasks|profiles|servers|links|recent|agents|databases|skills|repos/;
   const invoke = async (cmd, args = {}) => {
     window.calls.push([cmd, args]);
