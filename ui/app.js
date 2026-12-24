@@ -4131,6 +4131,7 @@ function adoptNewSessions() {
     state.terms.delete(p.key);
     state.terms.set(match.id, t);
     moveSecrets(p.key, match.id);
+    moveChat(p.key, match.id);
     // An analysis or scaffold is now a conversation: out of "Tasks", into its folder's group.
     if (p.task) state.tasks = state.tasks.filter((x) => x.key !== p.key);
     // Event names keep the original key: the PTY was spawned under it.
@@ -4161,6 +4162,14 @@ function moveSecrets(from, to) {
   if (secrets.running.delete(from)) secrets.running.add(to);
 }
 
+/** A conversation's chat follows its key: the usage, the model and the paste look it up by that key. */
+function moveChat(from, to) {
+  const chat = chats.get(from);
+  if (!chat) return;
+  chats.delete(from);
+  chats.set(to, chat);
+}
+
 /** Move terminal `t` (a conversation's, running under key `from`) to session `s`. */
 function moveTerm(from, t, s) {
   state.terms.delete(from);
@@ -4169,12 +4178,7 @@ function moveTerm(from, t, s) {
   // Event names keep the original key: the PTY was spawned under it.
   t.respawnKey ||= from;
   t.key = s.id;
-  // Its chat too: the paste, the model and the questions look it up by the conversation's key.
-  const chat = chats.get(from);
-  if (chat) {
-    chats.delete(from);
-    chats.set(s.id, chat);
-  }
+  moveChat(from, s.id);
   const kept = state.settings[from];
   if (kept) {
     invoke("set_conv_settings", { id: s.id, settings: kept }).catch(() => {});
@@ -5484,6 +5488,8 @@ function chatChips(c) {
   $(".cv-chip-n", c.effort).textContent = effort.current ? effortName(effort.current) : T("chat.effort_default");
   c.effort.title = T("chat.effort_tip");
   chatAutoChip(c);
+  // The usage card shows the quota of the model in use.
+  if (state.current && chats.get(state.current.key) === c) refreshQuota();
 }
 const ACP_YOLO_MODES = new Set(["auto", "autopilot", "yolo", "allow_all"]);
 const ACP_SAFE_MODES = new Set([
