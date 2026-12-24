@@ -17,6 +17,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # The Rust Odesk is built with: a new one comes with new lints and new code in the program, so it is
+  # taken on purpose. The same as in checks.yml.
+  RUST_VERSION: "1.100.1"
+
 # Two pushes in a row: the second waits, so releases come out in order.
 concurrency:
   group: odesk-${{ github.ref }}
@@ -38,8 +43,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     container:
       # Ubuntu 22.04 on purpose: the binary then needs glibc >= 2.35, so the packages install
-      # on Ubuntu 22.04+, Debian 12+ and every supported Fedora.
-      image: ubuntu:22.04
+      # on Ubuntu 22.04+, Debian 12+ and every supported Fedora. Pinned by its digest (x86_64 and arm64).
+      image: ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
     timeout-minutes: 60
     env:
       CARGO_INCREMENTAL: "0"
@@ -63,7 +68,7 @@ jobs:
         run: |
           set -e
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
-            sh -s -- -y --profile minimal --default-toolchain stable
+            sh -s -- -y --profile minimal --default-toolchain "$RUST_VERSION"
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - name: Install Node
@@ -78,9 +83,9 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             src-tauri/target
-          key: odesk-cargo-${{ matrix.arch }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+          key: odesk-cargo-${{ matrix.arch }}-${{ env.RUST_VERSION }}-${{ hashFiles('src-tauri/Cargo.lock') }}
           restore-keys: |
-            odesk-cargo-${{ matrix.arch }}-
+            odesk-cargo-${{ matrix.arch }}-${{ env.RUST_VERSION }}-
 
       # Package release/revision = 1000 + this workflow's run number: a rebuild without a version
       # bump is still an upgrade, and above every package built before the move to GitHub.
@@ -135,11 +140,10 @@ jobs:
           set -e
           export PATH="$HOME/.cargo/bin:$PATH"
           command -v rustup >/dev/null || \
-            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
-          rustup toolchain install stable --profile minimal
-          rustup default stable
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup default "$RUST_VERSION"
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
-          rustup component add clippy
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           dirname "$(command -v rustup)" >> "$GITHUB_PATH"
           cargo --version
@@ -156,19 +160,18 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             src-tauri/target
-          key: odesk-cargo-macos-${{ hashFiles('src-tauri/Cargo.lock') }}
+          key: odesk-cargo-macos-${{ env.RUST_VERSION }}-${{ hashFiles('src-tauri/Cargo.lock') }}
           restore-keys: |
-            odesk-cargo-macos-
+            odesk-cargo-macos-${{ env.RUST_VERSION }}-
 
       # The macOS-only code (git's Seatbelt jail, lsof, the login shell's PATH) is compiled and
-      # tested here only.
-      - name: Lint & test
+      # tested here only; the lint is in checks.yml.
+      - name: Test
         shell: bash
         run: |
           set -euo pipefail
           npm ci --ignore-scripts
           npm run vendor
-          cargo clippy --quiet --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
           cargo test --quiet --manifest-path src-tauri/Cargo.toml
 
       # One .dmg for Apple Silicon and Intel Macs, and the same app as an .app.tar.gz for Odesk's

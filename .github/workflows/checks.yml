@@ -17,6 +17,8 @@ jobs:
     env:
       CARGO_INCREMENTAL: "0"
       CARGO_TERM_COLOR: never
+      # The same as in build.yml.
+      RUST_VERSION: "1.100.1"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install what Tauri is built with
@@ -35,13 +37,14 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             src-tauri/target
-          key: odesk-checks-${{ hashFiles('src-tauri/Cargo.lock') }}
+          key: odesk-checks-${{ env.RUST_VERSION }}-${{ hashFiles('src-tauri/Cargo.lock') }}
           restore-keys: |
-            odesk-checks-
+            odesk-checks-${{ env.RUST_VERSION }}-
       - name: Lint & test
         run: |
           set -euo pipefail
-          rustup component add rustfmt clippy
+          rustup toolchain install "$RUST_VERSION" --profile minimal --component rustfmt,clippy
+          rustup default "$RUST_VERSION"
           # --ignore-scripts: "prepare" would install the lefthook git hooks, useless here.
           npm ci --ignore-scripts
           npm run vendor
