@@ -7160,9 +7160,20 @@ async function chatOpenPath(c, path) {
   }
   openWorkspaceFileExternally({ root, relPath });
 }
+/** The classes markdown itself gives: a code block's language, a list of tasks. */
+const MD_CLASS = /^(lang-[\w+#.-]+|task-list-item|checked)$/;
+/** HTML written in an answer keeps its tags, not what would let it pass for a part of Odesk or cover
+ * one: names, styles, Odesk's own classes. */
+function chatPlainHtml(box) {
+  for (const e of $$(".toastui-editor-contents *", box)) {
+    for (const name of ["id", "name", "style"]) e.removeAttribute(name);
+    for (const cls of [...e.classList]) if (!MD_CLASS.test(cls)) e.classList.remove(cls);
+  }
+}
 /** Markdown on screen, live or read back from the record: its code blocks with their buttons. */
 function chatDrawMd(md, text) {
   md.viewer.setMarkdown(text);
+  chatPlainHtml(md.box);
   chatCodeTools(md.box);
 }
 function chatRender(c, piece, now) {
@@ -17880,40 +17891,45 @@ function mdSaved(id, text) {
 // The app's own confirmation box, in its theme (the system one is a grey window of its own).
 // Cancel gets the focus, so Enter alone never confirms, unless `enterOk` (an action the user just
 // asked for, shown in full: Enter goes on); Escape, a click beside it or a newer question answer no.
+// Its elements are kept from the start: looked up by name each time, one of the same name in a text
+// written by the AI would be found first, and the box would open without the command it asks about.
+const askBox = Object.fromEntries(
+  ["Modal", "Title", "Text", "Cmd", "Note", "Ok", "Cancel"].map((n) => [n.toLowerCase(), $(`#ask${n}`)]),
+);
 let askDone = null;
 function askUser(text, { title, ok, cancel, enterOk = false, cmd = "", note = "", editCmd = false }) {
   askDone?.(false);
-  $("#askOk").autofocus = enterOk;
-  $("#askTitle").textContent = title;
-  $("#askText").textContent = text;
+  askBox.ok.autofocus = enterOk;
+  askBox.title.textContent = title;
+  askBox.text.textContent = text;
   // A command is shown apart, as in a terminal, so it cannot be mistaken for the question.
-  $("#askCmd").hidden = !cmd;
-  $("#askCmd").textContent = cmd;
-  $("#askCmd").contentEditable = editCmd ? "plaintext-only" : "false";
-  $("#askCmd").classList.toggle("editable", editCmd);
-  $("#askNote").hidden = !note;
-  $("#askNote").textContent = note;
-  $("#askOk").textContent = ok;
-  $("#askCancel").textContent = cancel;
-  $("#askModal").hidden = false;
+  askBox.cmd.hidden = !cmd;
+  askBox.cmd.textContent = cmd;
+  askBox.cmd.contentEditable = editCmd ? "plaintext-only" : "false";
+  askBox.cmd.classList.toggle("editable", editCmd);
+  askBox.note.hidden = !note;
+  askBox.note.textContent = note;
+  askBox.ok.textContent = ok;
+  askBox.cancel.textContent = cancel;
+  askBox.modal.hidden = false;
   return new Promise((resolve) => {
     askDone = (yes) => {
       askDone = null;
-      $("#askModal").hidden = true;
+      askBox.modal.hidden = true;
       resolve(yes);
     };
   });
 }
-$("#askOk").onclick = () => askDone?.(true);
+askBox.ok.onclick = () => askDone?.(true);
 // In an editable command Enter starts a new line; Ctrl+Enter runs it, as Start does in the wizard.
-$("#askCmd").onkeydown = (e) => {
+askBox.cmd.onkeydown = (e) => {
   if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
     e.preventDefault();
     askDone?.(true);
   }
 };
-$("#askCancel").onclick = () => askDone?.(false);
-new MutationObserver(() => $("#askModal").hidden && askDone?.(false)).observe($("#askModal"), {
+askBox.cancel.onclick = () => askDone?.(false);
+new MutationObserver(() => askBox.modal.hidden && askDone?.(false)).observe(askBox.modal, {
   attributes: true,
   attributeFilter: ["hidden"],
 });
@@ -17933,7 +17949,7 @@ async function confirmCommand(text, ok, { cmd, note = "" }) {
     editCmd: true,
   });
   if (!yes) return null;
-  const edited = commandOf(($("#askCmd").textContent || "").replace(/\u00a0/g, " "));
+  const edited = commandOf((askBox.cmd.textContent || "").replace(/\u00a0/g, " "));
   return edited || null;
 }
 /** Whether unsaved edits of the Markdown editors inside `root` may be dropped: asks when there are some. */
