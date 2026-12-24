@@ -4,7 +4,11 @@
 
 use crate::pty::shell_quote as q;
 
-const FEEDER_URL: &str = "https://raw.githubusercontent.com/odoo-ps/odoo-feeder/main/feed.sh";
+/// The odoo-feeder version run, by its commit, and the SHA-256 of its script: a change upstream is
+/// never run unseen. `REPO_REF` has the script take its other files from the same commit. Bump the
+/// two together.
+const FEEDER_COMMIT: &str = "b2b4dd85ea53b6e8a115ce56393726c5ee02d856";
+const FEEDER_SHA256: &str = "cf05ac78637e5ed4267b6f5541de61fa0ed7006849b912c01e5b98eab27b235b";
 
 #[derive(serde::Deserialize, Default)]
 #[serde(default)]
@@ -38,7 +42,9 @@ fn line(f: &Feed) -> String {
     } else {
         r#" --template <(printf "%s\n" "$FEEDER_TEMPLATE")"#
     };
-    let script = format!(r#"bash <(curl -fsSL {FEEDER_URL}) "$@"{from_template}"#);
+    let script = format!(
+        r#"d=$(mktemp -d) && trap 'rm -rf "$d"' EXIT && f="$d/feed.sh" && curl -fsSL -o "$f" https://raw.githubusercontent.com/odoo-ps/odoo-feeder/{FEEDER_COMMIT}/feed.sh && echo "{FEEDER_SHA256}  $f" | {{ sha256sum -c - 2>/dev/null || shasum -a 256 -c -; }} && REPO_REF={FEEDER_COMMIT} bash "$f" "$@"{from_template}"#
+    );
     let env = if template.is_empty() {
         String::new()
     } else {
@@ -71,7 +77,8 @@ mod tests {
             ..Feed::default()
         };
         let l = line(&f);
-        assert!(l.starts_with("bash -c 'bash <(curl -fsSL "), "{l}");
+        assert!(l.starts_with("bash -c 'd=$(mktemp -d) "), "{l}");
+        assert!(l.contains(FEEDER_SHA256), "{l}");
         assert!(l.ends_with(
             "odoo-feeder --ai-cli claude --url https://x.odoo.com --login a@b.c --size small --company 'Café $(id)'"
         ));

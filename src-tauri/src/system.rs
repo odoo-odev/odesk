@@ -937,11 +937,59 @@ fn install_cmd(pm: &str, pkgs: &[&str]) -> Option<String> {
     (!pkgs.is_empty()).then(|| format!("{base} {}", pkgs.join(" ")))
 }
 
-/// Official odev install (README), idempotent: pulls when already cloned.
+/// Official odev install (README), idempotent: pulls when already cloned. The script run is the
+/// one of a given commit, which git checks by its hash: a change to it is never run unseen.
 pub(crate) const ODEV_INSTALL: &str = "test -d ~/odoo/repositories/odoo-odev/odev/.git \
      && git -C ~/odoo/repositories/odoo-odev/odev pull --ff-only \
      || git clone https://github.com/odoo-odev/odev.git ~/odoo/repositories/odoo-odev/odev \
-     && cd ~/odoo/repositories/odoo-odev/odev && ./install.sh";
+     && cd ~/odoo/repositories/odoo-odev/odev \
+     && (d=$(mktemp -d) && trap 'rm -rf \"$d\"' EXIT \
+     && git show 0c67cfc43bcae32c07df56604c5810e92b2b7f1c:install.sh > \"$d/install.sh\" \
+     && bash \"$d/install.sh\")";
+
+/// The Claude Code release first installed, with the SHA-256 of its program per platform (from
+/// its `manifest.json`): that program then installs and updates the current one itself, as with
+/// Anthropic's install script, which changes and cannot be pinned. Bump them together.
+const CLAUDE_VERSION: &str = "2.1.352";
+const CLAUDE_SHA256: &[(&str, &str, &str)] = &[
+    (
+        "linux",
+        "x86_64",
+        "8bc94a846d365351c589c3e249b3c15de0f4fa7b17e32b903ad137d9cfdfa2fa",
+    ),
+    (
+        "linux",
+        "aarch64",
+        "c8cb45c2b0d99c8ff8c8d5c82bee3164a367da500de74635afb656278edf8588",
+    ),
+    (
+        "macos",
+        "x86_64",
+        "172c1ec0299008064dc4247800cdfa93099a24d820832b159ca30295f8e4bdc0",
+    ),
+    (
+        "macos",
+        "aarch64",
+        "366bea1a9845844a54b928f99fb746a1c1924c3eaceac684b9f601e7a65d5148",
+    ),
+];
+
+fn claude_install(os: &str, arch: &str) -> Option<String> {
+    let (.., sha) = CLAUDE_SHA256
+        .iter()
+        .find(|(o, a, _)| (*o, *a) == (os, arch))?;
+    let os = if os == "macos" { "darwin" } else { os };
+    let arch = if arch == "x86_64" { "x64" } else { "arm64" };
+    // Not in /tmp, where some systems run no program.
+    Some(format!(
+        "(mkdir -p ~/.claude/downloads && d=$(mktemp -d ~/.claude/downloads/odesk.XXXXXX) \
+         && trap 'rm -rf \"$d\"' EXIT && f=\"$d/claude\" \
+         && curl -fL --progress-bar -o \"$f\" \
+         https://downloads.claude.ai/claude-code-releases/{CLAUDE_VERSION}/{os}-{arch}/claude \
+         && echo \"{sha}  $f\" | {{ sha256sum -c - 2>/dev/null || shasum -a 256 -c -; }} \
+         && chmod +x \"$f\" && \"$f\" install)"
+    ))
+}
 
 /// rtk's hook in Claude Code's global settings: Bash outputs filtered before they reach Claude.
 const RTK_HOOK: &str = "rtk init -g --auto-patch";
@@ -993,7 +1041,7 @@ fn extra_fix(item: &str, pm: &str) -> Option<String> {
             let setup = crate::setup::odev_setup_command();
             return Some(format!("{ODEV_INSTALL} && {setup}"));
         }
-        ("claude", _) => "curl -fsSL https://claude.ai/install.sh | bash",
+        ("claude", _) => return claude_install(std::env::consts::OS, std::env::consts::ARCH),
         // Installed, its hook not set: only the hook. Else the official install (~/.local/bin).
         ("rtk_hook", _) => RTK_HOOK,
         ("rtk", "brew") => return Some(format!("brew install rtk && {RTK_HOOK}")),
@@ -1841,6 +1889,19 @@ pub async fn status_info() -> StatusInfo {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn claude_is_installed_from_a_checked_program() {
+        for (os, arch, name) in [
+            ("linux", "x86_64", "linux-x64"),
+            ("macos", "aarch64", "darwin-arm64"),
+        ] {
+            let line = super::claude_install(os, arch).unwrap();
+            assert!(line.contains(&format!("/{name}/claude")), "{line}");
+            assert!(line.contains("sha256sum -c"), "{line}");
+        }
+        assert_eq!(super::claude_install("linux", "riscv64"), None);
+    }
 
     #[test]
     fn quick_odev_commands_take_turns() {
