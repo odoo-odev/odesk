@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.63.6",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "Git: the Push button at the top shows its progress in the Git panel, like the panel's own button, when that panel is open",
+        "fr": "Git : le bouton Push du haut montre sa progression dans le panneau Git, comme le bouton du panneau, quand celui-ci est ouvert"
+      }
+    ]
+  },
+  {
     "version": "0.63.5",
     "date": "2026-12-24",
     "items": [
