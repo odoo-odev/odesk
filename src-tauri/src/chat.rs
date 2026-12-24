@@ -119,13 +119,18 @@ fn script(args: &[String]) -> Result<String, String> {
     crate::pty::odev_exec(&args)
 }
 
+/// The process each chat runs in, by the chat's id.
+pub(crate) fn roots() -> Vec<(String, u32)> {
+    chats()
+        .iter()
+        .map(|(key, chat)| (key.clone(), chat.child.id()))
+        .collect()
+}
+
 /// The chat whose process runs `pid`, itself or as one of its ancestors: a network session of
 /// odev's then belongs to that conversation only, not to every chat open in the same folder.
 pub(crate) fn chat_of(pid: u32) -> Option<String> {
-    let roots: Vec<(String, u32)> = chats()
-        .iter()
-        .map(|(key, chat)| (key.clone(), chat.child.id()))
-        .collect();
+    let roots = roots();
     if roots.is_empty() {
         return None;
     }

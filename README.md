@@ -156,8 +156,8 @@ rangé la tâche, que l'IA lit comme un document et non comme vos instructions. 
   **Navigateur des liens de test** (un Chromium pour les tests, Chrome pour le reste). Clic droit sur un lien : l'ouvrir
   dans l'un ou l'autre (celui de test en premier pour `localhost`), ou le copier.
 - **Les services** : la pastille en bas de la fenêtre liste les serveurs lancés dans toutes les conversations ouvertes
-  (un Odoo démarré dans l'une reste visible depuis les autres), avec leur icône et le nom de leur conversation (ou du
-  terminal du panneau du bas) : un clic sur ce nom y emmène.
+  (un Odoo démarré dans l'une reste visible depuis les autres, avec le nom de sa base si sa commande le donne), avec
+  leur icône et le nom de leur conversation (ou du terminal du panneau du bas) : un clic sur ce nom y emmène.
 - **Exécuter dans un terminal** (clic droit sur un texte sélectionné) : après confirmation (la commande est montrée en
   entier, Entrée confirme), elle tourne sur l'ordinateur, avec vos droits et hors du sandbox de la conversation (un
   `git push` que l'agent ne peut pas faire, par exemple), dans le terminal du panneau du bas déjà ouvert dans ce

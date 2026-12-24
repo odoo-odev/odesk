@@ -4762,6 +4762,7 @@ function onNetEvent({ payload: { session, message } }) {
     });
   } else if (message.type === "ports") {
     net.ports.set(session.id, { session, ports: message.ports || {} });
+    refreshServices();
   } else if (message.type === "event") {
     const s = net.sessions.get(session.id);
     if (s) {
@@ -16168,6 +16169,9 @@ function servicesDrawerEl() {
   return d;
 }
 
+/** A service's name, with its database for an Odoo. */
+const serviceLabel = (svc) => (svc.database ? `${svc.name} · ${svc.database}` : svc.name);
+
 function renderServicesPill() {
   const pill = $("#sbServices");
   if (!pill) return;
@@ -16179,7 +16183,7 @@ function renderServicesPill() {
   }
   pill.textContent =
     list.length === 1
-      ? T("svc.pill_one", { name: list[0].name, port: list[0].port })
+      ? T("svc.pill_one", { name: serviceLabel(list[0]), port: list[0].port })
       : T("svc.pill_many", { n: list.length });
   pill.classList.add("ok");
   pill.setAttribute("aria-expanded", String(servicesState.open));
@@ -16217,7 +16221,7 @@ function serviceRow(svc) {
   const info = el("div", "svc-info");
   const icon = serviceIcon(svc);
   const mark = icon ? Object.assign(el("img", "svc-icon"), { src: icon, alt: "" }) : el("span", "svc-dot");
-  info.append(mark, el("span", "svc-name", svc.name), el("span", "svc-url mono", url));
+  info.append(mark, el("span", "svc-name", serviceLabel(svc)), el("span", "svc-url mono", url));
   const text = el("div", "svc-text");
   text.append(info, serviceOrigin(svc));
 
@@ -16279,41 +16283,62 @@ function liveKeyIn(cwd) {
   return "";
 }
 
-/** A port listening in one of Odesk's terminals: a conversation's, or a terminal of the bottom
- * panel (a shell, Output), which is no conversation and is named by its folder. */
+/** The conversation whose terminal or chat was started under `id`: its key may have changed since. */
+function liveKeyOf(id) {
+  for (const [key, c] of chats) if (c.id === id) return key;
+  for (const [key, t] of state.terms) if (safeKey(t.respawnKey || key) === id) return key;
+  return id;
+}
+
+/** A port listening in one of Odesk's terminals or chats: a conversation's, or a terminal of the
+ * bottom panel (a shell, Output), which is no conversation and is named by its folder. */
 function terminalService(s) {
-  const base = { port: s.port, name: s.name || "service", pid: s.pid, key: "", cwd: "" };
+  const base = { port: s.port, name: s.name || "service", database: s.database || "", pid: s.pid, key: "", cwd: "" };
   const shell = bp.terms.find((t) => t.key === s.id);
   if (shell) return { ...base, shell: shell.key, cwd: shell.cwd || "" };
-  const known =
-    sessionOf(s.id) || state.tasks.some((x) => x.key === s.id) || state.pendingNew.some((x) => x.key === s.id);
-  return known ? { ...base, key: s.id, cwd: tabCwd(s.id) } : base;
+  const key = liveKeyOf(s.id);
+  const known = sessionOf(key) || state.tasks.some((x) => x.key === key) || state.pendingNew.some((x) => x.key === key);
+  return known ? { ...base, key, cwd: tabCwd(key) } : base;
+}
+
+/** The ports odev published for one sandbox. On this computer it is odev that listens on them: what
+ * runs behind is the process listening inside the sandbox, in the same terminal or chat. */
+function publishedServices({ session, ports }, found) {
+  const cwd = session?.cwd || "";
+  const owner = session?.chat ? liveKeyOf(session.chat) : liveKeyIn(cwd);
+  return Object.entries(ports || {})
+    .map(([inner, outer]) => [Number(inner), Number(outer)])
+    .filter(([inner, port]) => port > 0 && port < 32768 && inner < 32768) // above: Linux's ephemeral IPC ports
+    .map(([inner, port]) => {
+      const relay = found.find((s) => !s.sandboxed && s.port === port);
+      const from = relay ? terminalService(relay) : { port, key: owner, cwd };
+      const id = relay?.id ?? session?.chat;
+      const program = found.find((s) => s.sandboxed && s.port === inner && s.id === id);
+      return { ...from, name: program?.name || "service", database: program?.database || "" };
+    });
+}
+
+/** A chat whose sandbox publishes no port (macOS, or the network filter off) hears of its services here. */
+function announceServices(found) {
+  const published = new Set([...net.sessions.values()].map(({ session }) => session.chat));
+  for (const c of chats.values()) {
+    if (!c.t.alive || (published.has(c.id) && !IS_MAC)) continue;
+    const mine = found.filter((s) => s.id === c.id && !s.sandboxed);
+    chatPorts(c, { cwd: c.cwd }, Object.fromEntries(mine.map((s) => [s.port, s.port])));
+  }
 }
 
 /** Services of every open conversation, not only the one shown: a server started in one stays reachable. */
 async function refreshServices() {
   const seq = ++servicesState.seq;
-  const byPort = new Map();
-  // 1. Ports published by odev's sandbox, for any conversation (skip Linux ephemeral IPC ports >= 32768).
-  for (const [, entry] of net.ports) {
-    const cwd = entry.session?.cwd || "";
-    for (const [inner, outer] of Object.entries(entry.ports || {})) {
-      const port = Number(outer);
-      if (port > 0 && port < 32768 && Number(inner) < 32768 && !byPort.has(port))
-        byPort.set(port, { port, name: "service", key: liveKeyIn(cwd), cwd });
-    }
-  }
-  // 2. Ports listening inside the terminals' processes: they also give the service's name.
+  let found = [];
   if ([...state.terms.values()].some((t) => t.alive)) {
-    try {
-      const found = await invoke("pty_listening_ports");
-      if (seq !== servicesState.seq) return;
-      for (const s of Array.isArray(found) ? found : []) byPort.set(s.port, terminalService(s));
-    } catch {
-      /* ignore */
-    }
+    const answer = await invoke("pty_listening_ports").catch(() => null);
+    if (seq !== servicesState.seq) return;
+    if (Array.isArray(answer)) announceServices((found = answer));
   }
-  if (seq !== servicesState.seq) return;
+  const byPort = new Map(found.filter((s) => !s.sandboxed).map((s) => [s.port, terminalService(s)]));
+  for (const entry of net.ports.values()) for (const svc of publishedServices(entry, found)) byPort.set(svc.port, svc);
   // The conversation shown first, then by port.
   const cur = state.current?.key || "";
   const rank = (svc) => (svc.key && svc.key === cur ? 0 : 1);

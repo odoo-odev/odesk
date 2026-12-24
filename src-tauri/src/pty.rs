@@ -581,6 +581,11 @@ pub struct ListeningService {
     pub port: u16,
     pub pid: u32,
     pub name: String,
+    /// The database an Odoo server was started on, when its command names one.
+    pub database: Option<String>,
+    /// Listens on the loopback of odev's sandbox: `port` is the one inside, which odev publishes
+    /// on this computer under the same number or another (netguard.rs).
+    pub sandboxed: bool,
 }
 
 /// Ports above this are Linux's ephemeral range (internal IPC sockets, not web services).
@@ -588,11 +593,39 @@ const EPHEMERAL_PORT_START: u16 = 32768;
 /// Port used by odev's in-sandbox HTTP proxy relay (`common.netrelay`).
 const NETRELAY_PORT: u16 = 3128;
 
+/// Whether `args` run an Odoo server, by the name of the program: "odoo" is also in the path of
+/// many a folder.
+fn runs_odoo(args: &[String]) -> bool {
+    args.iter()
+        .take(4)
+        .any(|a| matches!(a.rsplit('/').next(), Some("odoo-bin" | "odoo")))
+}
+
+/// The value of Odoo's `-d` / `--database` in `args`.
+fn odoo_database(args: &[String]) -> Option<String> {
+    let mut args = args.iter();
+    let mut found = None;
+    while let Some(arg) = args.next() {
+        if arg == "-d" || arg == "--database" {
+            found = args.next().cloned();
+        } else if let Some(name) = arg.strip_prefix("--database=") {
+            found = Some(name.to_string());
+        }
+    }
+    found.filter(|name| !name.is_empty())
+}
+
+/// What a listening process is called in the list of services, and its database if it is an Odoo.
+fn describe_service(args: &[String], comm: &str) -> (String, Option<String>) {
+    if runs_odoo(args) {
+        return ("odoo".to_string(), odoo_database(args));
+    }
+    (infer_service_name(&args.join(" "), comm), None)
+}
+
 fn infer_service_name(cmdline: &str, comm: &str) -> String {
     let lower = cmdline.to_ascii_lowercase();
     for (needle, label) in [
-        ("odoo-bin", "odoo"),
-        ("odoo", "odoo"),
         ("personalos", "personalos"),
         ("vite", "vite"),
         ("next-server", "next"),
@@ -612,6 +645,31 @@ fn infer_service_name(cmdline: &str, comm: &str) -> String {
     } else {
         "service".to_string()
     }
+}
+
+#[cfg(target_os = "linux")]
+fn process_args(pid: u32) -> Vec<String> {
+    std::fs::read(format!("/proc/{pid}/cmdline"))
+        .map(|b| {
+            b.split(|c| *c == 0)
+                .map(|part| String::from_utf8_lossy(part).into_owned())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn process_args(pid: u32) -> Vec<String> {
+    std::process::Command::new("ps")
+        .args(["-ww", "-o", "args=", "-p", &pid.to_string()])
+        .output()
+        .map(|out| {
+            String::from_utf8_lossy(&out.stdout)
+                .split_whitespace()
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 #[cfg(target_os = "linux")]
@@ -636,65 +694,81 @@ fn parse_proc_net_tcp(text: &str) -> Vec<(u16, u64)> {
     out
 }
 
+/// The process holding each socket open, by the socket's inode (unique across network namespaces).
 #[cfg(target_os = "linux")]
-fn listening_for_pids(pids: &[u32], comm_by_pid: &HashMap<u32, String>) -> Vec<ListeningService> {
-    let mut inode_owner: HashMap<u64, (u32, String)> = HashMap::new();
+fn socket_owners(pids: &[u32]) -> HashMap<u64, u32> {
+    let mut owners = HashMap::new();
     for &pid in pids {
         let Ok(fds) = std::fs::read_dir(format!("/proc/{pid}/fd")) else {
             continue;
         };
-        let mut label: Option<String> = None;
         for entry in fds.flatten() {
             let Ok(target) = std::fs::read_link(entry.path()) else {
                 continue;
             };
-            let s = target.to_string_lossy();
-            let Some(rest) = s.strip_prefix("socket:[").and_then(|x| x.strip_suffix(']')) else {
-                continue;
-            };
-            let Ok(inode) = rest.parse::<u64>() else {
-                continue;
-            };
-            let name = label.get_or_insert_with(|| {
-                let cmdline = std::fs::read(format!("/proc/{pid}/cmdline"))
-                    .map(|b| {
-                        b.split(|c| *c == 0)
-                            .map(|part| String::from_utf8_lossy(part).into_owned())
-                            .collect::<Vec<_>>()
-                            .join(" ")
-                    })
-                    .unwrap_or_default();
-                let comm = comm_by_pid.get(&pid).map(String::as_str).unwrap_or("");
-                infer_service_name(&cmdline, comm)
-            });
-            inode_owner
-                .entry(inode)
-                .or_insert_with(|| (pid, name.clone()));
+            let inode = target
+                .to_string_lossy()
+                .strip_prefix("socket:[")
+                .and_then(|x| x.strip_suffix(']'))
+                .and_then(|x| x.parse::<u64>().ok());
+            if let Some(inode) = inode {
+                owners.entry(inode).or_insert(pid);
+            }
         }
     }
-    if inode_owner.is_empty() {
+    owners
+}
+
+/// The network tables to read for `pids`: this computer's, then one per sandbox with a network of
+/// its own, through a process that is in it. With whether it is a sandbox's.
+#[cfg(target_os = "linux")]
+fn network_tables(pids: &[u32]) -> Vec<(String, bool)> {
+    let namespace = |who: &str| std::fs::read_link(format!("/proc/{who}/ns/net")).ok();
+    let mut seen = vec![namespace("self")];
+    let mut tables = vec![("/proc/self/net".to_string(), false)];
+    for pid in pids {
+        let ns = namespace(&pid.to_string());
+        if ns.is_some() && !seen.contains(&ns) {
+            seen.push(ns);
+            tables.push((format!("/proc/{pid}/net"), true));
+        }
+    }
+    tables
+}
+
+#[cfg(target_os = "linux")]
+fn listening_for_pids(pids: &[u32], comm_by_pid: &HashMap<u32, String>) -> Vec<ListeningService> {
+    let owners = socket_owners(pids);
+    if owners.is_empty() {
         return Vec::new();
     }
-    let mut by_port: HashMap<u16, ListeningService> = HashMap::new();
-    for path in ["/proc/net/tcp", "/proc/net/tcp6"] {
-        let Ok(text) = std::fs::read_to_string(path) else {
-            continue;
-        };
-        for (port, inode) in parse_proc_net_tcp(&text) {
-            if port >= EPHEMERAL_PORT_START || port == NETRELAY_PORT {
-                continue;
-            }
-            if let Some((pid, name)) = inode_owner.get(&inode) {
-                by_port.entry(port).or_insert_with(|| ListeningService {
-                    port,
-                    pid: *pid,
-                    name: name.clone(),
+    let mut found: HashMap<(bool, u16), ListeningService> = HashMap::new();
+    for (table, sandboxed) in network_tables(pids) {
+        for file in ["tcp", "tcp6"] {
+            let text = std::fs::read_to_string(format!("{table}/{file}")).unwrap_or_default();
+            for (port, inode) in parse_proc_net_tcp(&text) {
+                if port >= EPHEMERAL_PORT_START || port == NETRELAY_PORT {
+                    continue;
+                }
+                let Some(&pid) = owners.get(&inode) else {
+                    continue;
+                };
+                found.entry((sandboxed, port)).or_insert_with(|| {
+                    let comm = comm_by_pid.get(&pid).map(String::as_str).unwrap_or("");
+                    let (name, database) = describe_service(&process_args(pid), comm);
+                    ListeningService {
+                        port,
+                        pid,
+                        name,
+                        database,
+                        sandboxed,
+                    }
                 });
             }
         }
     }
-    let mut services: Vec<ListeningService> = by_port.into_values().collect();
-    services.sort_by_key(|s| s.port);
+    let mut services: Vec<ListeningService> = found.into_values().collect();
+    services.sort_by_key(|s| (s.sandboxed, s.port));
     services
 }
 
@@ -730,11 +804,15 @@ fn listening_for_pids(pids: &[u32], comm_by_pid: &HashMap<u32, String>) -> Vec<L
                 continue;
             }
             let comm = comm_by_pid.get(&cur_pid).map(String::as_str).unwrap_or("");
-            let name = infer_service_name(comm, comm);
-            by_port.entry(port).or_insert_with(|| ListeningService {
-                port,
-                pid: cur_pid,
-                name,
+            by_port.entry(port).or_insert_with(|| {
+                let (name, database) = describe_service(&process_args(cur_pid), comm);
+                ListeningService {
+                    port,
+                    pid: cur_pid,
+                    name,
+                    database,
+                    sandboxed: false,
+                }
             });
         }
     }
@@ -743,26 +821,27 @@ fn listening_for_pids(pids: &[u32], comm_by_pid: &HashMap<u32, String>) -> Vec<L
     services
 }
 
-/// A service listening in one terminal's process tree.
+/// A service listening in the process tree of one terminal or chat.
 #[derive(serde::Serialize, Clone, Debug)]
 pub struct TerminalService {
-    /// The terminal (conversation or task) whose processes listen.
+    /// The terminal (conversation or task) or chat whose processes listen.
     pub id: String,
     #[serde(flatten)]
     pub service: ListeningService,
 }
 
-/// TCP services currently listening inside every open terminal's process tree, so that a
+/// TCP services currently listening inside the process tree of every open terminal and chat, so that a
 /// server started in one conversation stays reachable from the others. Off the main thread:
 /// polled every few seconds, it starts `ps` once and reads `/proc` (`lsof` on macOS).
 #[tauri::command]
 pub async fn pty_listening_ports(
     state: State<'_, PtyState>,
 ) -> Result<Vec<TerminalService>, String> {
-    let roots: Vec<(String, u32)> = lock(&state)
+    let mut roots: Vec<(String, u32)> = lock(&state)
         .iter()
         .filter_map(|(id, pty)| Some((id.clone(), pty.child.process_id()?)))
         .collect();
+    roots.extend(crate::chat::roots());
     if roots.is_empty() {
         return Ok(Vec::new());
     }
@@ -879,10 +958,6 @@ mod tests {
     #[test]
     fn infers_known_service_names() {
         assert_eq!(
-            infer_service_name("python3 /opt/odoo/odoo-bin -d db", "python3"),
-            "odoo"
-        );
-        assert_eq!(
             infer_service_name("uvicorn personalos.app:app --port 8000", "uvicorn"),
             "personalos"
         );
@@ -891,6 +966,35 @@ mod tests {
             "vite"
         );
         assert_eq!(infer_service_name("ruby server.rb", "ruby"), "ruby");
+    }
+
+    #[test]
+    fn an_odoo_is_named_with_its_database() {
+        let of = |cmd: &str| {
+            let args: Vec<String> = cmd.split(' ').map(str::to_string).collect();
+            let (name, database) = describe_service(&args, "python3");
+            (name, database.unwrap_or_default())
+        };
+        let odoo = |db: &str| ("odoo".to_string(), db.to_string());
+        assert_eq!(of("python3 /opt/odoo/odoo-bin -d shop"), odoo("shop"));
+        assert_eq!(of("/usr/bin/odoo --database=shop -u sale"), odoo("shop"));
+        assert_eq!(of("python3 odoo-bin --database shop"), odoo("shop"));
+        assert_eq!(of("python3 odoo-bin -c odoo.conf"), odoo(""));
+        // A program in a folder called odoo is no Odoo server.
+        assert_eq!(of("python3 /home/me/odoo/tool.py -d x").0, "python3");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_listening_port_is_found_with_its_process() {
+        // Below the ephemeral range, where the ports of services are looked for.
+        let (port, _server) = (20000..20100)
+            .find_map(|p| Some((p, std::net::TcpListener::bind(("127.0.0.1", p)).ok()?)))
+            .unwrap();
+        let me = std::process::id();
+        let found = listening_for_pids(&[me], &HashMap::from([(me, "tests".to_string())]));
+        let service = found.iter().find(|s| s.port == port).unwrap();
+        assert_eq!((service.pid, service.sandboxed), (me, false));
     }
 
     #[cfg(target_os = "linux")]
