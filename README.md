@@ -537,3 +537,7 @@ launch, System Settings → Privacy & Security → “Open Anyway” (macOS 15 n
 | Browser button turned on  | `~/.config/odev-desk/bookmarklet-authorized` (created and removed only by `odesk --bookmarklet on\|off`, never by the app)                                                                                                                                                                                        |
 | odev setup done           | `~/.config/odev-desk/odev-setup.done` (created when `odev setup` succeeds from the wizard; before that, Odoo is not downloaded)                                                                                                                                                                                   |
 | Skills                    | `<paths.repositories>/<repository>/skills/*/SKILL.md`, ps-ai-skills, then the extra ones in `[skills] repositories` (e.g. bs-ai-skills), each one's branch in that same list (`repository:branch`), or in `[skills] branch` and `branches` with an old odev AI plugin; your own skills in each AI's skills folder |
+
+## License
+
+[AGPL-3.0](LICENSE), like odev. To report a security problem: [SECURITY.md](SECURITY.md).

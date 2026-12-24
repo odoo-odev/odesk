@@ -2,6 +2,7 @@
 name = "odesk"
 version = "0.58.4"
 edition = "2021"
+license = "AGPL-3.0-only"
 
 [lib]
 name = "odesk_lib"
