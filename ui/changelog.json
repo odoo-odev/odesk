@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.53.1",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "Antigravity: the usage under the list is the one of the model you use (Gemini or Claude), and follows it when you change model",
+        "fr": "Antigravity : l'utilisation affichée sous la liste est celle du modèle utilisé (Gemini ou Claude), et le suit quand vous en changez"
+      },
+      {
+        "en": "In a new chat, a click on the usage opens its details above the message box, as /usage does",
+        "fr": "Dans un nouveau chat, un clic sur l'utilisation ouvre le détail au-dessus de la zone de message, comme /usage"
+      }
+    ]
+  },
+  {
     "version": "0.53.0",
     "date": "2026-12-24",
     "items": [
