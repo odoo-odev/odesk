@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.63.5",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "Chat: skills and commands like /review work: their answer stays in the conversation (it only flashed in a small window), also when you reopen it",
+        "fr": "Chat : les skills et commandes comme /review fonctionnent : leur réponse reste dans la conversation (elle ne passait que dans une petite fenêtre), même en la rouvrant"
+      },
+      {
+        "en": "Chat: “/” lists all your skills and commands from the start, with what they do and the best match first; one typed while the assistant is starting now waits for it",
+        "fr": "Chat : « / » liste tous vos skills et commandes dès le début, avec ce qu'ils font et le plus proche en premier ; une commande tapée pendant le démarrage de l'assistant l'attend maintenant"
+      }
+    ]
+  },
+  {
     "version": "0.63.4",
     "date": "2026-12-24",
     "items": [
