@@ -565,12 +565,10 @@ pub async fn git_repos_in(path: String) -> Vec<String> {
 /// if any: the panel says so rather than "no repository".
 #[tauri::command]
 pub async fn git_refused(path: String) -> Option<String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        guard::unsafe_setting(Path::new("git"), checked_dir(&path).ok()?)
-    })
-    .await
-    .ok()
-    .flatten()
+    tauri::async_runtime::spawn_blocking(move || guard::unsafe_setting(checked_dir(&path).ok()?))
+        .await
+        .ok()
+        .flatten()
 }
 
 #[tauri::command]

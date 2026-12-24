@@ -39,6 +39,7 @@ fn with_stdin(line: &str, then: &str, text: &str) -> String {
 fn host_git(args: &[&str]) -> String {
     let mut argv: Vec<&str> = guard::ALWAYS.to_vec();
     argv.extend(guard::NO_HOOKS);
+    argv.extend(guard::NO_SUBMODULES);
     argv.extend(args);
     jail::Line::plain(Path::new("git"), &argv).shell()
 }
@@ -140,8 +141,8 @@ fn pr_create(root: &Path, pr: &Pr) -> Result<String, String> {
 /// The shell line opening the pull request `pr` from the repository of `path`.
 pub(super) fn pr_line(path: &str, pr: &Pr) -> Result<String, String> {
     let root = root_of(path)?;
-    if let Some(key) = guard::unsafe_setting(Path::new("git"), &root) {
-        return Err(guard::refusal(&key));
+    if let Some(why) = guard::online_refusal(&root) {
+        return Err(why);
     }
     pr_create(&root, pr)
 }
@@ -150,8 +151,12 @@ pub(super) fn pr_line(path: &str, pr: &Pr) -> Result<String, String> {
 /// `path`; `message` is the commit's.
 pub(super) fn line(path: &str, cmd: &str, message: &str) -> Result<String, String> {
     let root = root_of(path)?;
-    if let Some(key) = guard::unsafe_setting(Path::new("git"), &root) {
-        return Err(guard::refusal(&key));
+    let refusal = match cmd {
+        "git_commit" => guard::refusal(&root),
+        _ => guard::online_refusal(&root),
+    };
+    if let Some(why) = refusal {
+        return Err(why);
     }
     match cmd {
         "git_commit" => commit(&root, message),

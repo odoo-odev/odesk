@@ -239,8 +239,12 @@ fn collect(rx: &Drained) -> (Vec<u8>, bool) {
 /// remote, which then runs no hook.
 pub(super) fn git(dir: &Path, args: &[&str], opts: &Opts) -> GitOut {
     let git = Path::new("git");
-    if let Some(key) = guard::unsafe_setting(git, dir) {
-        return GitOut::failed(guard::refusal(&key));
+    let refusal = match opts.online {
+        true => guard::online_refusal(dir),
+        false => guard::refusal(dir),
+    };
+    if let Some(why) = refusal {
+        return GitOut::failed(why);
     }
     let mut argv: Vec<&str> = guard::ALWAYS.to_vec();
     // Read-only commands run no hook, and must see the real hooks path (the hooks status
@@ -248,6 +252,9 @@ pub(super) fn git(dir: &Path, args: &[&str], opts: &Opts) -> GitOut {
     // write the settings.
     if opts.online || opts.settings {
         argv.extend(guard::NO_HOOKS);
+    }
+    if opts.online {
+        argv.extend(guard::NO_SUBMODULES);
     }
     argv.extend(args);
     let line = match opts.online {
@@ -389,6 +396,71 @@ mod tests {
             "{}",
             String::from_utf8_lossy(&settings.stdout)
         );
+    }
+
+    /// A fetch stays in the repository it was asked for, and does not go through a proxy that
+    /// repository names.
+    #[test]
+    fn a_fetch_neither_enters_submodules_nor_takes_the_repositorys_proxy() {
+        let base = env_dir("odesk-online");
+        let sh = |script: &str| {
+            let out = Command::new("sh")
+                .args(["-ec", script])
+                .current_dir(&base)
+                .env("GIT_CONFIG_COUNT", "3")
+                .env("GIT_CONFIG_KEY_0", "protocol.file.allow")
+                .env("GIT_CONFIG_VALUE_0", "always")
+                .env("GIT_CONFIG_KEY_1", "user.name")
+                .env("GIT_CONFIG_VALUE_1", "t")
+                .env("GIT_CONFIG_KEY_2", "user.email")
+                .env("GIT_CONFIG_VALUE_2", "t@t")
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        };
+        // The submodule gets a commit, which the next fetch of the main repository names.
+        sh(
+            "git init -q sub && git -C sub commit -q --allow-empty -m one
+            git init -q main && git -C main submodule --quiet add ../sub sub
+            git -C main commit -q -m one && git clone -q --recurse-submodules main clone
+            git -C clone config fetch.recurseSubmodules true
+            git -C clone config submodule.sub.fetchRecurseSubmodules true
+            git -C sub commit -q --allow-empty -m two
+            git -C main/sub pull -q && git -C main commit -q -a -m two",
+        );
+        let clone = base.join("clone");
+        let online = || Opts::write(NETWORK_TIMEOUT).online();
+        let head = |dir: &Path, name: &str| {
+            let out = Command::new("git")
+                .args(["rev-parse", name])
+                .current_dir(dir)
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        };
+        let upstream = "@{u}";
+        let sub_before = head(&clone.join("sub"), "origin/HEAD");
+        let fetched = git(&clone, &["fetch"], &online());
+        let sub_after = head(&clone.join("sub"), "origin/HEAD");
+        let main_after = head(&clone, upstream);
+        let main_head = head(&base.join("main"), "HEAD");
+        sh("git -C clone config http.proxy http://127.0.0.1:1");
+        let refused = git(&clone, &["fetch"], &online());
+        let read = git(&clone, &["status"], &Opts::read());
+        let _ = fs::remove_dir_all(&base);
+        assert!(fetched.ok(), "{}", String::from_utf8_lossy(&fetched.stdout));
+        assert_eq!(main_after, main_head, "the repository was fetched");
+        assert_eq!(sub_after, sub_before, "the submodule was fetched too");
+        assert!(
+            refused.error().contains("http.proxy"),
+            "{}",
+            refused.error()
+        );
+        assert!(read.ok(), "a read needs no proxy: {}", read.error());
     }
 
     fn env_dir(name: &str) -> std::path::PathBuf {

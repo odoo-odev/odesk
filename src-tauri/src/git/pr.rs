@@ -41,8 +41,8 @@ fn gh_path() -> Option<PathBuf> {
 pub(super) fn gh(root: &Path, args: &[&str], opts: Opts) -> Result<super::exec::GitOut, String> {
     let gh = gh_path().ok_or("The GitHub CLI (gh) is not installed.")?;
     // gh runs git in the repository, with its settings.
-    if let Some(key) = super::guard::unsafe_setting(Path::new("git"), root) {
-        return Err(super::guard::refusal(&key));
+    if let Some(why) = super::guard::online_refusal(root) {
+        return Err(why);
     }
     Ok(program(&gh, root, args, &opts))
 }
