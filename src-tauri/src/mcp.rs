@@ -21,6 +21,15 @@ fn servers_file() -> PathBuf {
         .join("ai-mcp.json")
 }
 
+/// Close to the other users of the computer a file written before Odesk did so by itself.
+pub fn protect_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let file = servers_file();
+    if fs::metadata(&file).is_ok_and(|m| m.permissions().mode() & 0o077 != 0) {
+        let _ = fs::set_permissions(&file, fs::Permissions::from_mode(0o600));
+    }
+}
+
 /// Check the shape odev reads: an object whose `mcpServers` maps a name to a server
 /// having a `command` (started locally) or a `url` (reached over HTTP).
 fn validate(config: &Value) -> Result<(), String> {
@@ -86,7 +95,8 @@ fn save_in(file: &Path, dir: &str, config: Value) -> Result<(), String> {
         all.insert(dir.to_string(), config);
     }
     let text = serde_json::to_string_pretty(&Value::Object(all)).map_err(|e| e.to_string())? + "\n";
-    crate::config::write_atomic(file, &text, None)
+    // The servers' keys are in it.
+    crate::config::write_private(file, &text)
 }
 
 /// The servers configured for `dir` itself (not those it inherits from a parent folder).
@@ -190,6 +200,9 @@ mod tests {
         save_in(&file, "/a", a.clone()).unwrap();
         save_in(&file, "/b", b.clone()).unwrap();
         assert_eq!(read_in(&file, "/a").unwrap(), a);
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(&file).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
         save_in(&file, "/a", json!({ "mcpServers": {} })).unwrap();
         assert_eq!(read_in(&file, "/a").unwrap(), json!({ "mcpServers": {} }));
         assert_eq!(read_in(&file, "/b").unwrap(), b);

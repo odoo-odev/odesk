@@ -507,6 +507,51 @@ pub async fn gdrive_status() -> Result<DriveStatus, String> {
         .map_err(|e| e.to_string())
 }
 
+fn given(value: &Option<String>) -> Option<&str> {
+    value.as_deref().map(str::trim).filter(|s| !s.is_empty())
+}
+
+/// The rclone configuration `text` with the secret of the remote `name`; `None` when that remote
+/// is not in it (an encrypted configuration).
+fn with_secret(text: &str, name: &str, secret: &str) -> Option<String> {
+    let title = format!("[{name}]");
+    let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
+    let at = lines.iter().position(|l| l.trim() == title)?;
+    lines.insert(at + 1, format!("client_secret = {secret}"));
+    Some(lines.join("\n") + "\n")
+}
+
+/// Create the Google Drive remote `name`, the user signing in in the browser. The secret is
+/// written in rclone's own file, never given on its command line, which every user of the
+/// computer can read while it runs.
+fn create_remote(name: &str, id: Option<&str>, secret: Option<&str>) -> Result<(), String> {
+    let words = |list: &[&str]| -> Vec<String> { list.iter().map(|w| w.to_string()).collect() };
+    let mut create = words(&["config", "create", name, "drive", "scope", "drive"]);
+    if let Some(id) = id {
+        create.extend(words(&["client_id", id]));
+    }
+    let Some(secret) = secret else {
+        return run_rclone(&create).map(drop);
+    };
+    if secret.chars().any(char::is_control) {
+        return Err("This secret holds characters it should not: copy it again.".into());
+    }
+    // Only written down, without the sign-in, which needs the secret.
+    create.push("--non-interactive".into());
+    run_rclone(&create)?;
+    let said = run_rclone(&words(&["config", "file"]))?;
+    let file = said.lines().last().unwrap_or_default().trim();
+    // Where it really is, when it is a link: the link stays one.
+    let file = fs::canonicalize(file).map_err(|e| format!("{file}: {e}"))?;
+    let text = fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let text = with_secret(&text, name, secret).ok_or(
+        "rclone's settings are protected by a password: add this account in a terminal, with \
+         \"rclone config\".",
+    )?;
+    crate::config::write_private(&file, &text)?;
+    run_rclone(&words(&["config", "update", name])).map(drop)
+}
+
 #[tauri::command]
 pub async fn gdrive_connect(
     remote: String,
@@ -515,31 +560,7 @@ pub async fn gdrive_connect(
 ) -> Result<DriveStatus, String> {
     let name = checked_remote(&remote)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let mut args = vec![
-            "config".into(),
-            "create".into(),
-            name,
-            "drive".into(),
-            "scope".into(),
-            "drive".into(),
-        ];
-        if let Some(id) = client_id
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            args.push("client_id".into());
-            args.push(id.into());
-        }
-        if let Some(sec) = client_secret
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            args.push("client_secret".into());
-            args.push(sec.into());
-        }
-        run_rclone(&args)?;
+        create_remote(&name, given(&client_id), given(&client_secret))?;
         Ok(drive_status())
     })
     .await
@@ -1016,6 +1037,19 @@ pub async fn gdrive_sync(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_secret_goes_in_its_own_remote() {
+        let text = "[other]\ntype = drive\n\n[mine]\ntype = drive\n";
+        assert_eq!(
+            with_secret(text, "mine", "s3").as_deref(),
+            Some("[other]\ntype = drive\n\n[mine]\nclient_secret = s3\ntype = drive\n")
+        );
+        assert_eq!(
+            with_secret("# Encrypted\nRCLONE_ENCRYPT_V0:\nx", "mine", "s"),
+            None
+        );
+    }
 
     #[test]
     fn a_remote_is_a_name_never_a_backend_or_an_option() {

@@ -261,6 +261,7 @@ pub fn run() {
         .setup(|app| {
             // Before the page reads the conversations' folders: they stop naming what is deleted.
             attachments::prune();
+            mcp::protect_file();
             watch::start(app.handle());
             netguard::start(app.handle());
             bookmarklet::setup_links(app);
