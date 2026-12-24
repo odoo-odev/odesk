@@ -5525,9 +5525,33 @@ function chatQueueAdd(c) {
   chatQueueSyncBtn(c);
   chatQueueDraw(c);
 }
+/** What goes in the next message: all that waits, so that the agent reads the conversation again once
+ * and not for each. A command only works alone, and so goes one picked with "Send now". */
+function chatQueueBatch(c) {
+  const alone = (item) => item.alone || item.text.startsWith("/");
+  if (!c.queued.length || alone(c.queued[0])) return c.queued.slice(0, 1);
+  const end = c.queued.findIndex(alone);
+  return end < 0 ? [...c.queued] : c.queued.slice(0, end);
+}
+/** Over several messages: says they go together, and sends them without waiting. */
+function chatQueueHead(c) {
+  const n = chatQueueBatch(c).length;
+  if (n < 2) return [];
+  const head = el("div", "cv-queue-head");
+  head.append(el("span", "cv-queue-text", T("chat.queue_together", { n })));
+  if (!c.preparing) {
+    const all = el("button", "cv-btn", T("chat.queue_all_now"));
+    all.type = "button";
+    all.title = T("chat.queue_all_now_tip");
+    all.onclick = () => chatQueueSendSoon(c);
+    head.append(all);
+  }
+  return [head];
+}
 function chatQueueDraw(c) {
   if (!c.queueBox) return;
   c.queueBox.replaceChildren(
+    ...chatQueueHead(c),
     ...c.queued.map((item, idx) => {
       const row = el("div", "cv-queue-item");
       const extra = item.images.length + item.files.length;
@@ -5576,8 +5600,13 @@ function chatQueueEdit(c, idx) {
 function chatQueueSendNow(c, idx) {
   const [item] = c.queued.splice(idx, 1);
   if (!item) return;
+  item.alone = true;
   c.queued.unshift(item);
   chatQueueDraw(c);
+  chatQueueSendSoon(c);
+}
+/** The answer under way is stopped, if any, for what waits first in the queue. */
+function chatQueueSendSoon(c) {
   if (!c.busy) return chatQueueFlush(c);
   c.sendNowPending = true;
   c.manualStop = false;
@@ -5585,9 +5614,18 @@ function chatQueueSendNow(c, idx) {
 }
 function chatQueueFlush(c) {
   if (c.busy || c.ended || c.preparing || !c.queued?.length) return false;
-  const next = c.queued.shift();
+  const batch = chatQueueBatch(c);
+  c.queued.splice(0, batch.length);
   chatQueueDraw(c);
-  chatUser(c, next.text, next.images, next.files);
+  chatUser(
+    c,
+    batch
+      .map((item) => item.text)
+      .filter(Boolean)
+      .join("\n\n"),
+    batch.flatMap((item) => item.images),
+    batch.flatMap((item) => item.files),
+  );
   return true;
 }
 /* ---- Unified slash-command palette and dismissible info popovers (/usage, /context…) for all 4 LLMs. */

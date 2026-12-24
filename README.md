@@ -131,7 +131,8 @@ odev's sandbox (`odev ai --structured`). The switch is only offered with an odev
   mode: Ask, Auto-edit, Plan and Auto (Shift+Tab moves to the next one, as in Claude Code). Auto is Claude's own: it
   runs what it judges safe and asks you when in doubt.
 - A message sent while the assistant is working waits in a queue above the box: sent by itself afterwards, or right away
-  with **Send now**.
+  with **Send now**. Several waiting messages go together, as one: the assistant answers them at once, which uses fewer
+  tokens.
 - A multiple-choice question from the assistant becomes a card where you click your choices (or write in “Other…”), sent
   in one click. When there are several, **Next** goes to the next unanswered question; sending is only offered once all
   are answered.

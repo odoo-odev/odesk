@@ -7950,6 +7950,16 @@ p.hint.dirs-warn {
   flex-direction: column;
   gap: 4px;
 }
+.cv-queue-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 0 10px;
+  font-size: 12px;
+}
+.cv-queue-head .cv-queue-text {
+  color: var(--muted);
+}
 .cv-queue-item {
   display: flex;
   align-items: center;
