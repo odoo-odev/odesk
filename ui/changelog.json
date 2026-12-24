@@ -1,5 +1,31 @@
 [
   {
+    "version": "0.53.0",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "Settings: a search field finds a setting by its name, its description or its choices, and takes you to it",
+        "fr": "Réglages : un champ de recherche trouve un réglage par son nom, sa description ou ses choix, et vous y emmène"
+      },
+      {
+        "en": "Odesk starts faster: New conversation can be filled in right away, and an old conversation reopens without reading all the others",
+        "fr": "Odesk démarre plus vite : Nouvelle conversation se remplit tout de suite, et une ancienne conversation se rouvre sans relire toutes les autres"
+      },
+      {
+        "en": "Chat: write your message while the conversation gets ready, it goes as soon as the assistant is there",
+        "fr": "Chat : écrivez votre message pendant que la conversation se prépare, il part dès que l'assistant est là"
+      },
+      {
+        "en": "Fewer questions about sites: what the browser contacts for itself (updates, dictionary, clock) is refused without asking you",
+        "fr": "Moins de questions sur les sites : ce que le navigateur contacte pour lui-même (mises à jour, dictionnaire, horloge) est refusé sans vous déranger"
+      },
+      {
+        "en": "Back on a chat tab, what you type goes to its message box again",
+        "fr": "De retour sur l'onglet d'un chat, ce que vous tapez va bien dans sa zone de message"
+      }
+    ]
+  },
+  {
     "version": "0.52.0",
     "date": "2026-12-23",
     "items": [
