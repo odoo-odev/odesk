@@ -1,5 +1,51 @@
 [
   {
+    "version": "0.59.1",
+    "date": "2026-12-24",
+    "items": [
+      {
+        "en": "Tabs: a tab with a short title is no longer cut while there is room, and the edge fades when tabs are out of view",
+        "fr": "Onglets : un onglet au titre court n'est plus coupé quand il reste de la place, et le bord s'estompe quand des onglets dépassent"
+      },
+      {
+        "en": "Chat: the model you chose is shown and ticked in the conversation, and a model changed there is kept after a restart",
+        "fr": "Chat : le modèle choisi est affiché et coché dans la conversation, et un modèle changé là est gardé après un redémarrage"
+      },
+      {
+        "en": "Chat: larger icons on the messages waiting to be sent",
+        "fr": "Chat : icônes plus grandes sur les messages en attente d'envoi"
+      },
+      {
+        "en": "Google Drive: a clearer window to pick a folder; you see which part of Drive is shown, open a folder, then use it",
+        "fr": "Google Drive : une fenêtre plus claire pour choisir un dossier ; on voit quelle partie du Drive est affichée, on ouvre un dossier, puis on l'utilise"
+      },
+      {
+        "en": "Safer: the link of a whole Drive or shared drive is refused, only a folder in it can be synced",
+        "fr": "Plus sûr : le lien d'un Drive ou d'un Drive partagé entier est refusé, seul un dossier qu'il contient peut être synchronisé"
+      },
+      {
+        "en": "Dictation, demo videos and demo databases are now experimental and turned off: turn them on in Settings → Interface → Experimental",
+        "fr": "La dictée, les vidéos et les bases de démo sont maintenant expérimentales et désactivées : activez-les dans Paramètres → Interface → Expérimental"
+      },
+      {
+        "en": "Browsing for a folder starts in your projects folder",
+        "fr": "La recherche d'un dossier s'ouvre dans votre dossier des projets"
+      },
+      {
+        "en": "Settings: the plugins odev really loads are listed, and the update channel says when something is on another version",
+        "fr": "Paramètres : les plugins vraiment chargés par odev sont listés, et le canal de mise à jour signale ce qui est sur une autre version"
+      },
+      {
+        "en": "Conversation menu: “Open folder” and “Open a terminal” say which folder is the conversation's and which one the AI works in",
+        "fr": "Menu d'une conversation : « Ouvrir le dossier » et « Ouvrir un terminal » disent quel dossier est celui de la conversation et dans lequel l'IA travaille"
+      },
+      {
+        "en": "The short messages at the bottom of the window follow the dark theme",
+        "fr": "Les petits messages en bas de la fenêtre suivent le thème sombre"
+      }
+    ]
+  },
+  {
     "version": "0.59.0",
     "date": "2026-12-24",
     "items": [

@@ -110,7 +110,7 @@ odev's sandbox (`odev ai --structured`). The switch is only offered with an odev
 **Writing**
 
 - **Esc** stops the current answer, as in Claude or ChatGPT.
-- **Dictate**: the microphone beside Send writes what you say in the message as you speak, corrects it at each pause, then sends the message after a few seconds of silence (a
+- **Dictate** (experimental, off by default: Settings → Interface → Experimental): the microphone beside Send writes what you say in the message as you speak, corrects it at each pause, then sends the message after a few seconds of silence (a
   countdown you stop by speaking, typing or with Esc). It is also in New conversation, where nothing is sent by itself.
   Your voice is turned into text on the computer by `whisper-cli`, never sent nor recorded. On the first click, Odesk
   offers to install that program (also in the system check: built from a fixed version of whisper.cpp on Linux, Homebrew
@@ -230,7 +230,8 @@ contents; the tooltip explains it):
 
 **Google Drive**: a folder can be linked to a Drive folder (by pasting its link or browsing My Drive / Shared drives /
 Shared with me) and synced from the Files panel: **⇄ Sync**, or fetch only / send only in the ⋮ menu next to it, which
-also stops syncing the folder (no file is deleted).
+also stops syncing the folder (no file is deleted). A whole Drive or shared drive cannot be linked: open the project's
+folder first.
 **Ctrl+Shift+D** opens the panel and starts the sync. It needs `rclone`, set up in Settings → Interface.
 
 So that you don't forget to sync, the panel's Google Drive bar says what is waiting (“↑ 2 to send · ↓ 1 to fetch”) or
@@ -294,7 +295,7 @@ version, macOS may ask whether Odesk may read what was copied in the browser: ac
 
 #### Demo video
 
-▾ arrow next to `+` → Demo video (can be turned off in Settings → Interface → Odoo tools). It needs `ffmpeg`.
+▾ arrow next to `+` → Demo video (experimental, off by default: Settings → Interface → Experimental). It needs `ffmpeg`.
 
 - Describe the demo in your own words: title, audience, applications and products, what to show, language, voice, files
   wanted.
@@ -304,7 +305,7 @@ version, macOS may ask whether Odesk may read what was copied in the browser: ac
   `.wav`.
 - Then ask for changes in plain language (“slower”, “in English”, “without subtitles”): it makes the video again.
 - **Natural voice** (Piper, offline): downloaded once per language, French or English (~90 MB, each file verified), from
-  Settings → Interface → Odoo tools or from the form. Without it, a robotic voice (espeak-ng, or macOS's own), otherwise
+  Settings → Interface → Experimental or from the form. Without it, a robotic voice (espeak-ng, or macOS's own), otherwise
   subtitles only.
 
 ### Source control
@@ -443,7 +444,8 @@ version, macOS may ask whether Odesk may read what was copied in the browser: ac
   package with `dnf` / `apt-get` in a terminal (password asked). Restart Odesk afterwards. If GitHub does not answer, on
   Linux, the version from the package repository (dnf or apt cache) is offered as before. The Update button in the
   header only appears after “Later”.
-- **odev update channel** (`main` / `beta`) in Settings → Advanced, without editing `odev.cfg`.
+- **odev update channel** (`main` / `beta`) in Settings → Advanced, without editing `odev.cfg`. It also says which of odev
+  and its plugins are on another branch; the plugins loaded are listed in Settings → odev config.
 - **AI server** (New conversation, ▾ arrow next to Claude): Claude uses Anthropic's servers, or another one, Odoo's for
   example. **Add a server…** takes the Claude settings file provided by the team and keeps a private copy of it;
   `~/.claude/settings-<name>.json` files already there are offered automatically. The choice applies to the
