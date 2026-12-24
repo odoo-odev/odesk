@@ -154,7 +154,6 @@ const I18N = {
     "hooks.installed_err": "Failed to install {tool} hook: {err}",
     "hooks.task_title": "odev pre-commit ({repo})",
     "sb.item_keys": "Keyboard shortcuts",
-    "sb.item_versions": "Versions",
     "ui.tab_group": "Tab groups",
     "ui.tab_group_sub": "The tabs gathered behind a chip that folds them, as in Chrome.",
     "ui.tab_group_profile": "By space",
@@ -517,7 +516,6 @@ const I18N = {
     "sb.check_ok": "✓ config OK",
     "sb.check_bad_one": "✗ {n} config issue",
     "sb.check_bad_other": "✗ {n} config issues",
-    "sb.versions_tip": "Diagnostics",
 
     // terminals
     "term.deferred": "── waiting for you · click the tab to resume this session ──",
@@ -2228,7 +2226,6 @@ const I18N = {
     "hooks.installed_err": "Échec d'installation du hook {tool} : {err}",
     "hooks.task_title": "odev pre-commit ({repo})",
     "sb.item_keys": "Raccourcis clavier",
-    "sb.item_versions": "Versions",
     "ui.tab_group": "Groupes d'onglets",
     "ui.tab_group_sub": "Les onglets réunis derrière une étiquette qui les replie, comme dans Chrome.",
     "ui.tab_group_profile": "Par espace",
@@ -2591,7 +2588,6 @@ const I18N = {
     "sb.check_ok": "✓ config OK",
     "sb.check_bad_one": "✗ {n} point de config",
     "sb.check_bad_other": "✗ {n} points de config",
-    "sb.versions_tip": "Diagnostic",
     "term.deferred": "── en attente · cliquez sur l'onglet pour reprendre cette session ──",
     "term.ended": "── session terminée · « Relancer » pour la reprendre ──",
     "term.copy": "Copier",

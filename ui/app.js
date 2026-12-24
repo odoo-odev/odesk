@@ -14794,7 +14794,7 @@ async function runUpdateKeys(keys) {
   if (valid.includes("odesk")) toast(T("upd.odesk_downloading"));
   const cmd = await call("update_command", { keys: valid }).catch(() => null);
   // The new Odesk is installed, not running: it starts with the next launch.
-  const after = () => (statusVersions(true), valid.includes("odesk") && toast(T("upd.odesk_restart")));
+  const after = () => valid.includes("odesk") && toast(T("upd.odesk_restart"));
   if (cmd) runTask(title, cmd, after);
 }
 function toggleMenu(open) {
@@ -16550,34 +16550,6 @@ async function checkUpdates() {
   bar.replaceChildren(el("span", "upd-ic", "⬆"), el("span", "upd-txt", T("upd.banner", { items: text })), now, later);
 }
 
-// ------------------------------------------------------------------ status bar
-let versions = null;
-async function statusVersions(force) {
-  if (versions && !force) return;
-  try {
-    versions = await invoke("status_info");
-  } catch {
-    return;
-  }
-  renderVersions();
-}
-/** The versions in the status bar: the agent of the open conversation, every installed one without. */
-function renderVersions() {
-  if (!versions) return;
-  const agents = versions.agents || {};
-  // A conversation just started has no session yet: its tab still knows which AI it runs.
-  const agent = state.current?.key && agentOf(state.current.key);
-  // The CLI's name and version, not the model's: "Claude 2.1" read as a model.
-  const label = (a) => `${AGENT_LABEL[a] || a} ${agents[a]}`;
-  const line = (list) =>
-    [versions.os, versions.odev && `odev ${versions.odev}`, ...list.map(label), `Desk ${versions.desk}`]
-      .filter(Boolean)
-      .join(" · ");
-  // Without a conversation, every AI would not fit: they are in the tooltip.
-  const pill = $("#sbVersions");
-  pill.textContent = line(agent && agents[agent] ? [agent] : []);
-  pill.title = `${T("sb.versions_tip")}\n${line(Object.keys(agents)).replaceAll(" · ", "\n")}`;
-}
 // ------------------------------------------------------------------ folders of a project
 // Right-click on a folder → Project folders: other folders every conversation working there
 // (or under it) can open, kept in the preferences (they are this machine's paths). A new
@@ -17344,7 +17316,6 @@ const SB_ITEMS = [
   ["sbCheck", "sb.item_check"],
   ["sbHist", "nav.hist"],
   ["sbKeys", "sb.item_keys"],
-  ["sbVersions", "sb.item_versions"],
 ];
 const sbShown = (id) => !(state.prefs.sbHidden || []).includes(id);
 function applySbItems() {
@@ -18226,7 +18197,6 @@ function updateStatusbar() {
   $("#sbSession").hidden = !s;
   if (s) $("#sbSession").textContent = s.id;
   renderLastActivity();
-  renderVersions();
   refreshHooks();
   // The list redraws often: the backend is asked again only when another tab is shown; the
   // timers below keep the figures fresh.
@@ -18436,7 +18406,6 @@ $("#priceSave").onclick = async () => {
 };
 
 $("#sbCheck").onclick = () => openTab("system");
-$("#sbVersions").onclick = () => openTab("debug");
 $("#sbKeys").onclick = () => openTab("keys");
 $("#sbLive").onclick = () => {
   const live = [...state.terms.entries()].find(([, t]) => t.alive);
@@ -19713,10 +19682,7 @@ async function runSetup() {
   setup.running = false;
   setup.current = null;
   renderSetup();
-  if (!setup.failed && !setup.aborted) {
-    statusVersions(true);
-    runCheck();
-  }
+  if (!setup.failed && !setup.aborted) runCheck();
 }
 
 function openSetup() {
@@ -19894,7 +19860,6 @@ window.addEventListener("unhandledrejection", (e) =>
     }
     refresh();
   });
-  statusVersions();
   // The checks, updates, last conversation and setup assistant belong to the main window.
   if (PROJECT) return;
   setTimeout(runCheck, 1500);

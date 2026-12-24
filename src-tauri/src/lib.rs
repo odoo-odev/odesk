@@ -389,7 +389,6 @@ pub fn run() {
             setup::setup_plan,
             system::check_system,
             system::debug_info,
-            system::status_info,
             system::open_detached,
             system::reveal_path,
             updates::update_status,

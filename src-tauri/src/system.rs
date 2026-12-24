@@ -17,7 +17,6 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 const TIMEOUT: Duration = Duration::from_secs(6);
-const STATUS_TTL: Duration = Duration::from_secs(10 * 60);
 const DESK_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 // ---------------------------------------------------------------- running commands
@@ -1826,71 +1825,6 @@ pub async fn debug_info() -> DebugInfo {
     tauri::async_runtime::spawn_blocking(compute_debug)
         .await
         .expect("debug_info")
-}
-
-// ---------------------------------------------------------------- status bar
-
-#[derive(Serialize, Clone)]
-pub struct StatusInfo {
-    os: String,
-    odev: Option<String>,
-    /// Version of each agent CLI installed (`claude`, `copilot`, `agy`), by command name.
-    agents: HashMap<String, String>,
-    desk: String,
-}
-
-static STATUS: Mutex<Option<(Instant, StatusInfo)>> = Mutex::new(None);
-
-fn compute_status() -> StatusInfo {
-    if let Some((at, info)) = STATUS.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
-        if at.elapsed() < STATUS_TTL {
-            return info.clone();
-        }
-    }
-    let probes = [
-        ("odev", "odev version".to_string()),
-        ("claude", "claude --version".to_string()),
-        ("copilot", "copilot --version".to_string()),
-        ("agy", "agy --version".to_string()),
-        (
-            "opencode",
-            "(command -v opencode >/dev/null 2>&1 && opencode --version) || \
-             ([ -x \"$HOME/.opencode/bin/opencode\" ] && \"$HOME/.opencode/bin/opencode\" --version)"
-                .to_string(),
-        ),
-    ];
-    let (os, r) = thread::scope(|s| {
-        let os = s.spawn(detect_os);
-        let r = run_all(&probes);
-        (os.join().unwrap_or_else(|_| detect_os()), r)
-    });
-    // "Fedora Linux 45" → "Fedora 45", "Debian GNU/Linux 12" → "Debian 12".
-    let short = os.name.split_whitespace().next().unwrap_or_default();
-    let info = StatusInfo {
-        os: format!("{short} {}", os.version).trim().to_string(),
-        odev: r
-            .get("odev")
-            .filter(|o| o.ok())
-            .and_then(|o| version_of(&odev_line(o)?)),
-        agents: ["claude", "copilot", "agy", "opencode"]
-            .into_iter()
-            .filter_map(|agent| {
-                let out = r.get(agent).filter(|o| o.ok())?;
-                Some((agent.to_string(), version_of(&out.text)?))
-            })
-            .collect(),
-        desk: DESK_VERSION.into(),
-    };
-    *STATUS.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), info.clone()));
-    info
-}
-
-/// Short versions for the status bar, cached for 10 minutes.
-#[tauri::command]
-pub async fn status_info() -> StatusInfo {
-    tauri::async_runtime::spawn_blocking(compute_status)
-        .await
-        .expect("status_info")
 }
 
 #[cfg(test)]
