@@ -1796,9 +1796,11 @@ const I18N = {
     "adv.editor": "Editor command",
     "adv.folder": "Folder command",
     "adv.folder_ph": "File manager",
+    "adv.pick_dir_ph": "Projects folder",
     "adv.pick_dir": "Default folder",
     "adv.pick_dir_browse": "Browse…",
-    "adv.pick_dir_hint": "Where the folder picker opens when you add a folder. ~ is your home folder.",
+    "adv.pick_dir_hint":
+      "Where the folder picker opens when you add a folder. Empty: your projects folder (Settings → Interface).",
     "adv.folder_hint":
       "“Open folder location” runs it ({dir}). Empty: the file manager. E.g. nautilus {dir}, dolphin {dir}, ghostty --working-directory={dir}.",
     "reveal.folder_last": "Open the current folder ({name})",
@@ -3819,9 +3821,11 @@ const I18N = {
     "adv.editor": "Commande de l'éditeur",
     "adv.folder": "Commande du dossier",
     "adv.folder_ph": "Gestionnaire de fichiers",
+    "adv.pick_dir_ph": "Dossier des projets",
     "adv.pick_dir": "Dossier par défaut",
     "adv.pick_dir_browse": "Parcourir…",
-    "adv.pick_dir_hint": "Où s'ouvre le sélecteur quand vous ajoutez un dossier. ~ est votre dossier personnel.",
+    "adv.pick_dir_hint":
+      "Où s'ouvre le sélecteur quand vous ajoutez un dossier. Vide : votre dossier des projets (Paramètres → Interface).",
     "adv.folder_hint":
       "« Ouvrir l'emplacement du dossier » la lance ({dir}). Vide : le gestionnaire de fichiers. Ex. nautilus {dir}, dolphin {dir}, ghostty --working-directory={dir}.",
     "reveal.folder_last": "Ouvrir le dossier courant ({name})",

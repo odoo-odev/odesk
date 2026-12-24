@@ -214,9 +214,11 @@ const icon = (name, cls = "ic") => {
 };
 /** Fill the [data-icon] elements of the static markup. */
 const applyIcons = () => $$("[data-icon]").forEach((e) => e.replaceChildren(svgIcon(e.dataset.icon)));
-/** The "Default folder" preference as an absolute path ("~" is the home folder), or undefined. */
+/** Where the folder picker opens: the "Default folder" preference as an absolute path ("~" is the
+ * home folder), else the projects folder. */
 async function pickStart() {
-  const p = (state.prefs.pickDir || "~").trim();
+  const p = (state.prefs.pickDir || "").trim();
+  if (!p) return effectiveProjectsDir() || undefined;
   if (p !== "~" && !p.startsWith("~/")) return p || undefined;
   const home = await window.__TAURI__.path.homeDir().catch(() => null);
   return home ? home.replace(/\/+$/, "") + p.slice(1) : undefined;
@@ -294,7 +296,7 @@ const PREF_DEFAULTS = {
   scanMode: "default", // "default" (fast on Odoo repos), "uncommitted" (git: local/ignored only), "off"
   browser: "", // empty: the system's default browser
   browserDev: "", // for links to services on this computer (localhost); empty: same as browser
-  pickDir: "~", // where the folder picker opens
+  pickDir: "", // where the folder picker opens; empty: the projects folder
   projectsDir: "", // empty: <Documents>/Odesk (for new workspaces & standalone conversations)
   driveRemote: "", // empty: auto-pick odoo remote or first Drive remote in rclone.conf
   agents: { claude: true, copilot: true, agy: true, opencode: true },
@@ -14801,7 +14803,7 @@ $("#scanReset").onclick = () => {
   savePrefs();
 };
 $("#pickDirPref").onchange = (e) => {
-  state.prefs.pickDir = e.target.value.trim() || "~";
+  state.prefs.pickDir = e.target.value.trim();
   savePrefs();
 };
 $("#pickDirBrowse").onclick = async () => {
@@ -15094,7 +15096,7 @@ function renderLaunchers() {
   $("#editorCmd").value = state.prefs.editorCmd || "code {dir}";
   $("#folderCmd").value = state.prefs.folderCmd || "";
   $("#scanCmd").value = state.prefs.scanCmd || "";
-  $("#pickDirPref").value = state.prefs.pickDir || "~";
+  $("#pickDirPref").value = state.prefs.pickDir || "";
   $("#prefYolo").checked = !!state.prefs.allowYolo;
   // Not even shown until the command line authorized yolo.
   $("#advYoloCard").hidden = !state.yoloOk;
