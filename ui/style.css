@@ -3806,6 +3806,7 @@ html.translucent .empty {
 }
 body.tab-scroll .tab {
   flex: 0 0 180px;
+  width: 180px;
 }
 body.tabs-mode .chat-head .ttl-wrap {
   display: none;
@@ -3816,7 +3817,10 @@ body.tabs-mode .chat-head .ttl-wrap:has(.ttl-edit:not([hidden])) {
 }
 .tab {
   position: relative;
-  flex: 1 1 260px;
+  flex: 1 2 260px;
+  /* the bar is sized from this, not from the flex basis: without it, short titles made the bar too
+     narrow for its tabs, which scrolled with room to spare */
+  width: 260px;
   /* many tabs shrink down to their icon, rather than scrolling */
   min-width: 50px;
   max-width: 260px;
@@ -3879,13 +3883,16 @@ body.tabs-mode .chat-head .ttl-wrap:has(.ttl-edit:not([hidden])) {
   min-width: 0;
   padding-bottom: 2px;
 }
-/* Sized as its tabs would be outside it (260px each, shrunk by their 226px of content), plus its
-   chip, which does not shrink: sized by its content instead, a group with few tabs got almost no
-   room and its tabs were crushed down to their icon, while the tabs outside it stayed wide. The
-   chip's room is a chip with its count and gaps ("SoEz 3" is about 90px): less, and the tabs ran
-   past the group, the bar scrolled by a few pixels and faded the last chip with room to spare. */
+/* As wide as its chip and its tabs (260px each), and shrunk as the tabs outside it: by the 210px
+   each of its tabs can lose, twice as .tab does. The factors must add up to 1 at least, or a group
+   alone gives back only a part of what is missing and the bar scrolls. Never narrower than its
+   tabs' icons and its chip ("SoEz 3" is about 90px): they ran past the group, unseen by the fades. */
 .tab-group.has-tabs {
-  flex: 0 calc(var(--n) * 226 / (var(--n) * 262 + 100)) calc(var(--n) * 262px + 100px);
+  flex: 0 calc(2 * var(--n) * 210 / (var(--n) * 262 + 100)) auto;
+  min-width: calc(var(--n) * 52px + 100px);
+}
+body.tab-scroll .tab-group.has-tabs {
+  flex-shrink: 0;
 }
 .tab-group:not(.has-tabs) {
   /* as tall as an open group, its chip centred the same way: folding it no longer moves it */
