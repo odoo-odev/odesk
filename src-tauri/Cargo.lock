@@ -1031,7 +1031,7 @@ dependencies = [
  "rustc_version",
  "toml 1.2.3+spec-1.1.0",
  "vswhom",
- "winreg 0.55.3",
+ "winreg 0.56.0",
 ]
 
 [[package]]
