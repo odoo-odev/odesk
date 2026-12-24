@@ -5226,10 +5226,16 @@ function voiceStop(keep = false) {
   voiceClose(run);
   const last = keep && run.cut?.flush();
   if (last) voiceWrite(c, run, last);
+  c.voiceQueue = run.queue;
   c.mic.setAttribute("aria-pressed", "false");
   c.mic.title = T("voice.start");
   c.mic.setAttribute("aria-label", T("voice.start"));
   voiceBar(c, run);
+}
+/** The microphone is off and all that was said is written: before the message is used. */
+async function voiceSettle(c) {
+  if (voice.c === c) voiceStop(true);
+  await c.voiceQueue;
 }
 function voicePiece(c, run, piece) {
   if (voice.run !== run) return;
@@ -5267,6 +5273,7 @@ async function voiceDraft(c, run) {
 /** One phrase after the other, or a short one would be written before the long one it follows. */
 function voiceWrite(c, run, phrase) {
   const pcm = voicePcm(phrase, run.ctx.sampleRate);
+  const draft = c.draft?.(); // New conversation: another one may be open once the text is there
   run.pending++;
   run.phrase++; // a draft still on its way is too late
   run.drafted = 0;
@@ -5280,12 +5287,13 @@ function voiceWrite(c, run, phrase) {
     });
     run.pending--;
     if (!run.pending) run.draft = "";
-    if (text && !c.ended) {
+    if (text && !c.ended && draft === c.draft?.()) {
       const had = c.input.value.trimEnd();
       c.input.value = had ? `${had} ${text}` : text;
       chatGrow(c.input);
       chatQueueSyncBtn(c);
-      run.said = true;
+      c.input.dispatchEvent(new Event("voicetext"));
+      run.said = !c.neverSends;
     }
     voiceCountdown(c, run);
   });
@@ -13271,6 +13279,7 @@ function renderWizard() {
   renderWizChips(d);
   renderWizSolo(d);
   $("#wizPrompt").value = d.prompt;
+  renderWizVoice();
   // Yolo is offered only once authorized (command line) and allowed in Settings → Advanced;
   // ticked in advance only where the folder or its group starts with it.
   const yoloShown = (state.yoloOk && state.prefs.allowYolo) || yoloFor(d.cwd);
@@ -13568,6 +13577,15 @@ $("#wizPrompt").oninput = (e) => {
   wiz.draft.prompt = e.target.value;
   wiz.dirty = true;
 };
+$("#wizPrompt").addEventListener("voicetext", $("#wizPrompt").oninput);
+/** Dictation of the first message, as in a chat, except that it never starts the conversation by
+ * itself: its folder and the rest are still to be checked. */
+const wizVoice = { input: $("#wizPrompt"), root: $("#wizPrompt"), neverSends: true, draft: () => wiz.draft };
+function renderWizVoice() {
+  if (wizVoice.mic) return;
+  $("#wizAttach").append(voiceButton(wizVoice));
+  $("#wizAttach").before(wizVoice.voiceBar);
+}
 $("#wizYolo").onchange = (e) => {
   wiz.draft.yolo = e.target.checked;
   wiz.dirty = true;
@@ -13624,6 +13642,8 @@ async function linkDriveFolder(draft, folderInput) {
 }
 $("#wizNext").onclick = async () => {
   const draft = wiz.draft;
+  await voiceSettle(wizVoice);
+  if (!draft || wiz.draft !== draft) return; // closed, or started by a first click, in the meantime
   if (await wizBlocked(draft)) return;
   if (wiz.mode !== "feed" && !(await settleAiServer({ draft }, isTaskMode()))) return;
   const mode = wiz.mode;

@@ -1088,7 +1088,7 @@ const I18N = {
       "Dictation needs a small program, installed once on this computer. It takes a few minutes, and your computer's password may be asked. Your voice is never sent anywhere.",
     "voice.engine_ok": "Install",
     "voice.engine_task": "Install dictation",
-    "voice.engine_done": "Installed. Go back to your chat and click the microphone.",
+    "voice.engine_done": "Installed. Go back to your message and click the microphone.",
     "voice.no_mic":
       "The microphone cannot be used. Check that one is plugged in and that Odesk may use it, then try again.",
     "voice.failed": "What you said could not be written. Please say it again.",
@@ -3042,7 +3042,7 @@ const I18N = {
       "La dictée a besoin d'un petit programme, installé une seule fois sur cet ordinateur. Cela prend quelques minutes, et le mot de passe de l'ordinateur peut être demandé. Votre voix n'est jamais envoyée ailleurs.",
     "voice.engine_ok": "Installer",
     "voice.engine_task": "Installer la dictée",
-    "voice.engine_done": "C'est installé. Revenez à votre chat et cliquez sur le micro.",
+    "voice.engine_done": "C'est installé. Revenez à votre message et cliquez sur le micro.",
     "voice.no_mic":
       "Le micro n'est pas utilisable. Vérifiez qu'il est branché et qu'Odesk a le droit de s'en servir, puis réessayez.",
     "voice.failed": "Ce que vous avez dit n'a pas pu être écrit. Merci de le répéter.",

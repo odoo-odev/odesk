@@ -8821,6 +8821,9 @@ p.hint.dirs-warn {
     animation: none;
   }
 }
+#wizAttach .cv-mic {
+  margin-left: auto;
+}
 .cv-mic .ic {
   display: inline-grid;
 }
