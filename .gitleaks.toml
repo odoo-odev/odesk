@@ -12,7 +12,11 @@ paths = [
   '''(^|/)\.code-review-graph(/|$).*''',
   '''(^|/)polyscan-report[^/]*\.html$''',
 ]
-# Not secrets: the names of ggml's CI caches (`key: ggml-ci-x64-cpu-low-perf`), in a whisper.cpp
+# Not secrets: odev's telemetry key (odev/common/telemetry.py, public on purpose, as it says itself), in a
+# checkout of odev; the names of ggml's CI caches (`key: ggml-ci-x64-cpu-low-perf`), in a whisper.cpp
 # checkout. Only that wording, so a real key beside it is still found.
 regexTarget = "line"
-regexes = ['''^\s*key:\s*ggml-ci-[a-z0-9-]+\s*$''']
+regexes = [
+  '''^\s*key:\s*ggml-ci-[a-z0-9-]+\s*$''',
+  '''^\s*TELEMETRY_KEY = "[A-Za-z0-9+/=]{64}"\s*$''',
+]
