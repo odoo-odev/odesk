@@ -12895,6 +12895,9 @@ function renderWizCwd(d) {
     });
     box.append(c);
   }
+  const other = el("button", "choice other", T("wiz.other_folder"));
+  other.onclick = () => $("#wizPickCwd").click();
+  actions.append(other);
   if (!task) {
     const drive = el("button", "choice other", T("drive.btn"));
     drive.setAttribute("aria-expanded", String(!!d.driveOpen));
@@ -12907,9 +12910,6 @@ function renderWizCwd(d) {
     };
     actions.append(drive);
   }
-  const other = el("button", "choice other", T("wiz.other_folder"));
-  other.onclick = () => $("#wizPickCwd").click();
-  actions.append(other);
   if (hasHostedInfo()) {
     const byUrl = el("button", "choice other", T("task.from_url"));
     byUrl.setAttribute("aria-expanded", String(!!d.taskUrlOpen));
