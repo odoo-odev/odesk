@@ -346,14 +346,17 @@ version, macOS may ask whether Odesk may read what was copied in the browser: ac
   - odev's questions about a site: “This conversation” is suggested (“Once” in the settings); “Always allow” adds the
     site to the shared list, “Always block” refuses it everywhere without asking again, including in conversations
     already open.
-  - Allowed domains per space (`ai.net_allow_<space>`), added or removed in the settings; history (by domain or
-    chronological) and rules.
+  - Allowed domains per space (`ai.net_allow_<space>`), added or removed in the settings.
+  - **Internet access** (the network chip at the bottom) opens on the sites the AI was refused, by you or for lack of an
+    answer in time, each with “Allow” and “Always allow”. The allowed sites it reached are folded under them, sorted by
+    latest, most used or name. It shows the conversation on screen, or all the open ones. “Allowed sites” lists each
+    site once: allowed until the conversation stops, added by you, included by default, blocked.
   - What Chrome contacts by itself when the AI opens a page (updates, dictionary, clock) is refused without a question;
-    the history keeps it, and one of these sites added to the allowed domains goes through.
+    Internet access keeps it in a folded list of its own, and one of these sites added to the allowed domains goes through.
   - The shared list (`ai.net_allow`) marks odev-plugin-ai's default domains (`net_allow_defaults.txt`): each can be
     removed, and **Sync** puts back the missing ones, including defaults added since the installation. Blocked sites
     (`ai.net_deny`) are listed separately, each removed in one click.
-  - The network chip at the bottom counts the connections of the conversation shown; greyed, “net: not filtered”, it
+  - The network chip counts the sites reached and refused in the conversation shown; greyed, “net: not filtered”, it
     says that this one goes without the filter.
 - **GitHub tokens** (if `gh` is installed): one fine-grained token per organisation, stored encrypted by odev
   (`odev ai-token`), never by Odesk; a warning points out a token that is too broad. Before using the token of an

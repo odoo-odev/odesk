@@ -4306,10 +4306,12 @@ const net = {
   portsHover: "",
   portsDue: new Set(), // cards whose time ran out while the mouse was on them
   drawerOpen: false,
-  drawerTab: "history",
-  historyView: "domain",
-  historySort: "count",
-  collapsedRoots: new Set(),
+  drawerTab: "activity",
+  scopeAll: false, // every conversation rather than the one shown
+  sort: "latest",
+  unfolded: new Set(), // lists of the panel the user opened: what is allowed stays folded
+  seq: 0,
+  defaults: [], // the sites odev allows out of the box
   blocked: [], // odev's ai.net_deny: a question about one of these is refused without showing it
 };
 function netPanel() {
@@ -4442,24 +4444,81 @@ function netSessionsShown() {
   const here = [...net.sessions].filter(([, s]) => s.session.cwd === cwd);
   return here.length ? here : null;
 }
-function netCounts(sessions) {
-  let ok = 0;
-  let blocked = 0;
-  let audit = 0;
-  let anyAudit = false;
-  for (const [sid, s] of sessions) {
-    if (s.audit) anyAudit = true;
-    for (const ev of s.history) {
-      if (ev.kind === "deny") {
-        if (!netHostAllowed(sid, ev.host)) blocked += 1;
-      } else if (ev.kind === "audit") {
-        audit += 1;
-      } else if (ev.kind !== "error") {
-        ok += 1;
-      }
+/** What the panel and the chip show: the runs of the conversation shown, or every one. */
+function netScope() {
+  const here = netSessionsShown();
+  const all = [...net.sessions];
+  // An unfiltered conversation has nothing of its own to show: the others, and the panel says so.
+  const wide = net.scopeAll || !here;
+  return { sessions: wide ? all : here, wide, unfiltered: !here, more: !!here && here.length < all.length };
+}
+/** What odev lets the agent be allowed: the host alone on the web's ports, `host:port` otherwise. */
+const netSite = (ev) =>
+  [80, 443].includes(Number(ev.port)) || ev.host.includes("/") ? ev.host : `${ev.host}:${ev.port}`;
+/** Why allowing the site would change nothing, or "": the refusal is not about the lists. */
+function netFixedWhy(ev) {
+  if (ev.kind === "readonly") return "readonly";
+  if (ev.kind !== "deny") return "";
+  if (ev.source === "server name") return "identity";
+  return (ev.source || "").startsWith("github ") ? "github" : "";
+}
+const NET_SITES_MAX = 500;
+/** Keep one line per site rather than the last connections, where a busy site would push out a
+ * refused one. Its last connection says whether it is refused. */
+function netTrack(sites, ev) {
+  if (!ev.host) return;
+  const why = netFixedWhy(ev);
+  // Refused for its organisation: odev said so just before, under github.com/<organisation>.
+  if (why === "github" && sites.get(`github.com/${ev.source.slice(7)}`)?.refused) return;
+  const key = why ? `${netSite(ev)}#${why}` : netSite(ev);
+  const s = sites.get(key) || { key, site: netSite(ev), why, ok: 0, denied: 0 };
+  s.ts = ev.ts || "";
+  s.seq = ++net.seq;
+  s.refused = !!why || ev.kind === "deny";
+  s.failed = ev.kind === "error";
+  if (ev.kind === "audit") s.audit = true;
+  // odev says "github" on top of the "allow" of the same connection: not counted twice.
+  if (ev.kind === "github") s.github = true;
+  else if (s.refused) s.denied += 1;
+  else if (!s.failed) s.ok += 1;
+  sites.delete(key);
+  sites.set(key, s);
+  if (sites.size > NET_SITES_MAX) {
+    const oldest = [...sites.values()].find((x) => !x.refused) || sites.values().next().value;
+    sites.delete(oldest.key);
+  }
+}
+function netSitesOf(history) {
+  const sites = new Map();
+  for (const ev of history || []) netTrack(sites, ev);
+  return sites;
+}
+const netNewer = (a, b) => b.ts.localeCompare(a.ts) || b.seq - a.seq;
+/** The sites of several runs, one line each; `refusedIn`: the runs where it is refused. */
+function netMerged(sessions) {
+  const byKey = new Map();
+  for (const [sid, { sites }] of sessions) {
+    for (const s of sites.values()) {
+      const m = byKey.get(s.key) || { ...s, ok: 0, denied: 0, sids: [], refusedIn: [] };
+      m.ok += s.ok;
+      m.denied += s.denied;
+      m.sids.push(sid);
+      if (s.refused) m.refusedIn.push(sid);
+      for (const flag of ["audit", "github", "failed"]) m[flag] ||= s[flag];
+      if (netNewer(s, m) < 0) Object.assign(m, { ts: s.ts, seq: s.seq });
+      byKey.set(s.key, m);
     }
   }
-  return { ok, blocked, audit, anyAudit };
+  return [...byKey.values()].sort(netNewer);
+}
+const netAllowedNow = (m) => !m.why && m.refusedIn.every((sid) => netHostAllowed(sid, m.site));
+function netSorted(sessions) {
+  const out = { refused: [], browser: [], watched: [], reached: [] };
+  for (const m of netMerged(sessions)) {
+    if (m.refusedIn.length) out[BROWSER_OWN_HOSTS.has(m.site) ? "browser" : "refused"].push(m);
+    else out[m.audit ? "watched" : "reached"].push(m);
+  }
+  return out;
 }
 function renderNetPill() {
   const pill = $("#sbNet");
@@ -4472,12 +4531,14 @@ function renderNetPill() {
   }
   // Other conversations are filtered, not this one: said, greyed, rather than their figures.
   const shown = netSessionsShown();
-  const { ok, blocked, audit, anyAudit } = netCounts(shown || []);
+  const { refused, watched, reached } = netSorted(shown || []);
+  const blocked = refused.filter((m) => !netAllowedNow(m)).length;
+  const ok = watched.length + reached.length;
   pill.textContent = !shown
     ? T("net.pill_off")
-    : anyAudit && !ok && !blocked
-      ? T("net.pill_audit", { count: audit })
-      : T("net.pill", { ok, blocked });
+    : blocked
+      ? tn("net.pill_refused", blocked, { ok })
+      : tn("net.pill", ok);
   pill.title = T(shown ? "net.pill_tip" : "net.pill_off_tip");
   pill.classList.toggle("off", !shown);
   pill.classList.toggle("warn", !!shown && blocked > 0);
@@ -4498,11 +4559,25 @@ function netPatternMatch(host, pattern) {
   const re = new RegExp(`^${p.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`);
   return re.test(host);
 }
+const NET_ONCE_MS = 120000;
+/** odev does not say when a "Once" runs out: its age is kept here, from the first time it was listed. */
+function netGrants(grants, before = []) {
+  const now = Date.now();
+  return (grants || []).map((g) => {
+    const known = before.find((b) => b.host === g.host && b.scope === "once" && netGrantLive(b));
+    return { ...g, at: (g.scope === "once" && known?.at) || now };
+  });
+}
+const netGrantLive = (g) => g.scope !== "once" || Date.now() - g.at < NET_ONCE_MS;
 function netHostAllowed(sid, host) {
   const s = net.sessions.get(sid);
   if (!s || !host) return false;
   const h = host.toLowerCase();
-  return s.grants.some((g) => (g.host || "").toLowerCase() === h) || s.allow.some((p) => netPatternMatch(h, p));
+  if (s.deny.some((p) => netPatternMatch(h, p))) return false;
+  return (
+    s.grants.some((g) => (g.host || "").toLowerCase() === h && netGrantLive(g)) ||
+    s.allow.some((p) => netPatternMatch(h, p))
+  );
 }
 function grantHostSessions(sids, host) {
   const targets = [...sids].filter((sid) => !netHostAllowed(sid, host));
@@ -4514,33 +4589,6 @@ function grantHostSessions(sids, host) {
       }),
     ),
   );
-}
-function netHistoryRow(sids, ev, count = 1, extra = "") {
-  const row = el("div", extra ? `net-ev ${extra}` : "net-ev");
-  row.append(
-    el("span", "net-ev-ts", ev.ts || ""),
-    el("span", `net-badge ${ev.kind || "allow"}`, ev.kind || ""),
-    el("span", "net-ev-host", `${ev.host}:${ev.port}`),
-  );
-  if (count > 1) row.append(el("span", "net-ev-count", `×${count}`));
-  if (ev.kind === "deny") {
-    if ([...sids].every((sid) => netHostAllowed(sid, ev.host))) {
-      row.append(el("span", "net-badge allow", T("net.allowed_btn")));
-    } else {
-      const btn = el("button", "btn sm", T("net.allow_btn"));
-      btn.onclick = () => {
-        btn.disabled = true;
-        grantHostSessions(sids, ev.host)
-          .then(() => renderNet())
-          .catch((e) => {
-            btn.disabled = false;
-            toastError(e);
-          });
-      };
-      row.append(btn);
-    }
-  }
-  return row;
 }
 /** Segmented radio control; the picked value is read back from `current`. */
 function netSeg(values, current, labelPrefix, onPick) {
@@ -4555,49 +4603,65 @@ function netSeg(values, current, labelPrefix, onPick) {
   }
   return seg;
 }
-function netHistoryTools() {
-  const pick = (field) => (v) => {
-    net[field] = v;
-    renderNetDrawer();
+/** The folders of the runs a line is about, said only when the panel shows several conversations. */
+function netFolders(sids) {
+  if (!netScope().wide) return "";
+  const names = [...new Set(sids.map((sid) => baseName(net.sessions.get(sid)?.session.cwd)))].filter(Boolean);
+  return names.length > 2 ? T("net.folders_more", { a: names[0], n: names.length - 1 }) : names.join(", ");
+}
+function netRow(name, details, ...actions) {
+  const row = el("div", "net-row");
+  const what = el("div", "net-what");
+  what.append(el("div", "net-site", name));
+  const sub = details.filter(Boolean).join(" · ");
+  if (sub) what.append(el("div", "net-sub", sub));
+  row.append(what, ...actions);
+  return row;
+}
+/** Allow a refused site: in the runs that refused it, or for good, everywhere. */
+async function netAllowSite(m, always) {
+  if (always) {
+    await call("net_allow_shared_add", { host: m.site });
+    await loadNetBlocked();
+  }
+  await grantHostSessions(always ? net.sessions.keys() : m.refusedIn, m.site);
+}
+/** odev matches its lists on names only: an address, or a GitHub organisation, is never allowed for good. */
+const netCanAlways = (site) => !githubOrgOf(site) && site.includes(".") && !/^[\d.]+(:\d+)?$|:.*:/.test(site);
+function netAllowButton(m, always) {
+  const btn = el("button", always ? "btn sm" : "btn sm primary", T(always ? "net.everywhere" : "net.allow_btn"));
+  btn.title = T(always ? "net.everywhere_tip" : "net.session_tip");
+  btn.onclick = () => {
+    btn.disabled = true;
+    netAllowSite(m, always)
+      .then(() => renderNet())
+      .catch(() => (btn.disabled = false));
   };
-  const bar = el("div", "net-drawer-tools");
-  bar.append(netSeg(["domain", "time"], net.historyView, "net.view_", pick("historyView")));
-  if (net.historyView === "domain")
-    bar.append(netSeg(["count", "name"], net.historySort, "net.sort_", pick("historySort")));
-  return bar;
+  return btn;
 }
-/** Newest first across all active sandboxes, collapsing consecutive identical hits into ×N. */
-function netTimeline(rows) {
-  const grouped = [];
-  for (const { sid, ev } of rows) {
-    const prev = grouped.at(-1);
-    if (prev && prev.ev.kind === ev.kind && prev.ev.host === ev.host && prev.ev.port === ev.port) {
-      prev.count += 1;
-      prev.sids.add(sid);
-    } else {
-      grouped.push({ sids: new Set([sid]), ev, count: 1 });
-    }
-  }
-  return grouped;
+/** Why a refused site has no Allow button, or "". */
+function netStuck(m) {
+  if (m.why) return T(`net.why_${m.why}`);
+  const listed = m.refusedIn.some((sid) => net.sessions.get(sid)?.deny.some((p) => netPatternMatch(m.site, p)));
+  return listed ? T("net.why_blocked") : "";
 }
-/** One line per host, port and outcome, showing when it was last seen. */
-function netByDomain(rows) {
-  const byKey = new Map();
-  for (const { sid, ev } of rows) {
-    const key = `${ev.kind}|${ev.host}:${ev.port}`;
-    const g = byKey.get(key);
-    if (g) {
-      g.count += 1;
-      g.sids.add(sid);
-    } else {
-      byKey.set(key, { sids: new Set([sid]), ev, count: 1 });
-    }
-  }
-  return [...byKey.values()].sort(netHistoryCmp);
+function netRefusedRow(m) {
+  const said = tn("net.refused", m.denied, { ts: m.ts.slice(0, 5) });
+  const folders = netFolders(m.refusedIn);
+  if (netAllowedNow(m)) return netRow(m.site, [T("net.allowed_now"), folders]);
+  const stuck = netStuck(m);
+  if (stuck) return netRow(m.site, [said, stuck, folders]);
+  const buttons = [netAllowButton(m, false)];
+  if (netCanAlways(m.site)) buttons.push(netAllowButton(m, true));
+  return netRow(m.site, [said, folders], ...buttons);
 }
-function netHistoryCmp(a, b) {
-  const byName = a.ev.host.localeCompare(b.ev.host) || String(a.ev.kind).localeCompare(String(b.ev.kind));
-  return net.historySort === "name" ? byName : b.count - a.count || byName;
+function netReachedRow(m) {
+  const notes = [m.github ? T("net.with_github") : "", m.failed && !m.ok ? T("net.failed") : "", netFolders(m.sids)];
+  const row = netRow(m.site, notes);
+  row.classList.add("quiet");
+  if (m.ok) row.append(el("span", "net-when", tn("net.times", m.ok)));
+  row.append(el("span", "net-when", m.ts.slice(0, 5)));
+  return row;
 }
 /** Registrable domain, roughly: the last two labels, three under a short second level (co.uk, com.au). */
 function netRootDomain(host) {
@@ -4606,123 +4670,152 @@ function netRootDomain(host) {
   const n = labels.length > 2 && labels.at(-1).length === 2 && labels.at(-2).length <= 3 ? 3 : 2;
   return labels.slice(-n).join(".");
 }
-function netRootGroups(lines) {
-  const roots = new Map();
-  for (const line of lines) {
-    const root = netRootDomain(line.ev.host);
-    const g = roots.get(root) || { root, lines: [], count: 0 };
-    g.lines.push(line);
-    g.count += line.count;
-    roots.set(root, g);
-  }
-  const groups = [...roots.values()];
-  return net.historySort === "name"
-    ? groups.sort((a, b) => a.root.localeCompare(b.root))
-    : groups.sort((a, b) => b.count - a.count || a.root.localeCompare(b.root));
-}
-function netRootHeader(g) {
-  const open = !net.collapsedRoots.has(g.root);
-  const head = el("button", "net-root", `${open ? "▾" : "▸"} ${g.root}`);
-  head.setAttribute("aria-expanded", String(open));
-  head.append(el("span", "net-ev-count", `(${g.count})`));
-  head.onclick = () => {
-    if (open) net.collapsedRoots.add(g.root);
-    else net.collapsedRoots.delete(g.root);
+/** By name, the hosts of one domain stay together (api.github.com next to github.com). */
+const netByName = (a, b) => netRootDomain(a.site).localeCompare(netRootDomain(b.site)) || a.site.localeCompare(b.site);
+const NET_SORTS = { latest: netNewer, count: (a, b) => b.ok - a.ok || netByName(a, b), name: netByName };
+function netSortBar() {
+  const bar = el("div", "net-sort");
+  const pick = (sort) => {
+    net.sort = sort;
     renderNetDrawer();
   };
-  return head;
+  bar.append(el("span", "", T("list.sort_by")), netSeg(Object.keys(NET_SORTS), net.sort, "net.sort_", pick));
+  return bar;
 }
-/** By domain: one block per root domain with its total, its hosts under it; a lone host stays a plain line. */
-function netAppendRootGroups(box, rows) {
-  for (const g of netRootGroups(netByDomain(rows))) {
-    if (g.lines.length === 1) {
-      const { sids, ev, count } = g.lines[0];
-      box.append(netHistoryRow(sids, ev, count));
-      continue;
-    }
-    box.append(netRootHeader(g));
-    if (net.collapsedRoots.has(g.root)) continue;
-    for (const { sids, ev, count } of g.lines) box.append(netHistoryRow(sids, ev, count, "nested"));
+/** A titled list; with an `id` it is folded until asked for. */
+function netSection(title, count, rows, id = "") {
+  const sec = el("section", "net-sec");
+  const label = `${title} (${count})`;
+  if (!id) {
+    sec.append(el("div", "net-sec-title", label), ...rows());
+    return sec;
   }
-}
-function netHistoryBody() {
-  const box = el("div", "net-drawer-list");
-  const rows = [];
-  let seq = 0;
-  for (const [sid, s] of net.sessions) {
-    for (const ev of s.history) rows.push({ sid, ev, seq: seq++ });
-  }
-  if (!rows.length) {
-    box.append(el("div", "net-empty", T("net.empty_history")));
-    return box;
-  }
-  rows.sort((a, b) => (b.ev.ts || "").localeCompare(a.ev.ts || "") || b.seq - a.seq);
-  if (net.historyView === "domain") {
-    netAppendRootGroups(box, rows);
-    return box;
-  }
-  for (const { sids, ev, count } of netTimeline(rows).slice(0, 120)) box.append(netHistoryRow(sids, ev, count));
-  return box;
-}
-function netRuleChip(sid, label, kind, revocable) {
-  const chip = el("span", `net-rule ${kind}`);
-  chip.append(document.createTextNode(label));
-  if (revocable) {
-    const x = el("button", "net-rule-x", "×");
-    x.title = T("net.revoke");
-    x.onclick = () => call("net_revoke", { session: sid, host: label }).catch(() => {});
-    chip.append(x);
-  }
-  return chip;
-}
-function netSessionRules(sid, s) {
-  const sec = el("div", "net-rule-sec");
-  const mode = T(s.audit ? "net.mode_audit" : "net.mode_filter");
-  const meta = [baseName(s.session.cwd), s.session.profile || "—", mode, s.github ? T("net.github_proxy") : ""]
-    .filter(Boolean)
-    .join(" · ");
-  sec.append(el("div", "net-sub", meta));
-  if (s.grants.length) {
-    const gWrap = el("div", "net-rules-wrap");
-    for (const g of s.grants) gWrap.append(netRuleChip(sid, g.host, "grant", true));
-    sec.append(el("div", "net-rule-lbl", T("net.grants_title")), gWrap);
-  }
-  if (s.allow.length) {
-    const aWrap = el("div", "net-rules-wrap");
-    for (const p of s.allow) aWrap.append(netRuleChip(sid, p, "allow", true));
-    sec.append(el("div", "net-rule-lbl", T("net.allow_title")), aWrap);
-  }
-  if (s.deny.length) {
-    const dWrap = el("div", "net-rules-wrap");
-    for (const p of s.deny) dWrap.append(netRuleChip(sid, p, "deny", false));
-    sec.append(el("div", "net-rule-lbl", T("net.deny_title")), dWrap);
-  }
+  const open = net.unfolded.has(id);
+  const head = el("button", "net-sec-title fold", `${open ? "▾" : "▸"} ${label}`);
+  head.setAttribute("aria-expanded", String(open));
+  head.onclick = () => {
+    if (open) net.unfolded.delete(id);
+    else net.unfolded.add(id);
+    renderNetDrawer();
+  };
+  sec.append(head, ...(open ? rows() : []));
   return sec;
 }
-function netRulesBody() {
-  const box = el("div", "net-drawer-list");
-  for (const [sid, s] of net.sessions) box.append(netSessionRules(sid, s));
-  return box;
+function netActivity(sessions) {
+  const { refused, browser, watched, reached } = netSorted(sessions);
+  const out = [];
+  if (refused.length) out.push(netSection(T("net.sec_refused"), refused.length, () => refused.map(netRefusedRow)));
+  else out.push(el("div", "net-empty", T("net.none_refused")));
+  if (watched.length) out.push(netSection(T("net.sec_watched"), watched.length, () => watched.map(netReachedRow)));
+  const sorted = () => [netSortBar(), ...[...reached].sort(NET_SORTS[net.sort]).map(netReachedRow)];
+  if (reached.length) out.push(netSection(T("net.sec_reached"), reached.length, sorted, "reached"));
+  if (browser.length)
+    out.push(netSection(T("net.sec_browser"), browser.length, () => browser.map(netRefusedRow), "browser"));
+  return out;
+}
+/** The patterns of several runs, each once; `x.com` and `*.x.com` are one line. */
+function netRuleLines(sessions, patternsOf) {
+  const lines = new Map();
+  for (const [sid, s] of sessions) {
+    for (const raw of patternsOf(s)) {
+      const pattern = raw.trim().toLowerCase();
+      const site = pattern.replace(/^\*\./, "");
+      const line = lines.get(site) || { site, patterns: new Set(), sids: new Set() };
+      line.patterns.add(pattern);
+      line.sids.add(sid);
+      lines.set(site, line);
+    }
+  }
+  return [...lines.values()].sort(netByName);
+}
+function netRuleNote({ site, patterns }) {
+  if (!patterns.has(`*.${site}`)) return "";
+  return T(patterns.has(site) ? "net.with_subs" : "net.only_subs");
+}
+function netRevokeButton(line, asks) {
+  const x = el("button", "btn sm", T("net.revoke"));
+  x.title = T("net.revoke_tip");
+  x.onclick = async () => {
+    if (asks && !(await confirmAction(T("net.revoke_confirm", { host: line.site }), T("net.revoke")))) return;
+    const runs = [...line.sids].filter((session) => net.sessions.has(session));
+    const revokes = runs.flatMap((session) => [...line.patterns].map((host) => call("net_revoke", { session, host })));
+    await Promise.allSettled(revokes);
+  };
+  return x;
+}
+function netRules(sessions) {
+  const listed = (s) => new Set(s.allow.map((p) => p.trim().toLowerCase()));
+  // "Always" is both a grant and a line of the list: said once, with the list.
+  const grants = netRuleLines(sessions, (s) =>
+    s.grants.filter((g) => netGrantLive(g) && !listed(s).has(g.host)).map((g) => g.host),
+  );
+  const isDefault = (line) => [...line.patterns].every((p) => net.defaults.includes(p));
+  const allow = netRuleLines(sessions, (s) => s.allow);
+  const added = allow.filter((line) => !isDefault(line));
+  const included = allow.filter(isDefault);
+  const deny = netRuleLines(sessions, (s) => s.deny);
+  const row = (asks) => (line) =>
+    netRow(line.site, [netRuleNote(line), netFolders([...line.sids])], netRevokeButton(line, asks));
+  const out = [];
+  if (sessions.some(([, s]) => s.audit)) out.push(el("div", "net-note", T("net.audit_note")));
+  if (grants.length) out.push(netSection(T("net.sec_grants"), grants.length, () => grants.map(row(false))));
+  if (added.length) out.push(netSection(T("net.sec_added"), added.length, () => added.map(row(true))));
+  if (included.length)
+    out.push(netSection(T("net.sec_included"), included.length, () => included.map(row(true)), "included"));
+  const denied = () => deny.map((line) => netRow(line.site, [netRuleNote(line), netFolders([...line.sids])]));
+  if (deny.length) out.push(netSection(T("net.sec_blocked"), deny.length, denied));
+  const settings = el("button", "link-btn", T("net.open_settings"));
+  settings.onclick = () => {
+    net.drawerOpen = false;
+    renderNet();
+    openTab("domains");
+  };
+  out.push(settings);
+  return out;
+}
+function netDrawerHead() {
+  const head = el("div", "net-drawer-head");
+  const tabs = netSeg(["activity", "rules"], net.drawerTab, "net.tab_", (tab) => {
+    net.drawerTab = tab;
+    renderNetDrawer();
+  });
+  const close = el("button", "net-close", "×");
+  close.title = T("net.hide");
+  close.setAttribute("aria-label", T("net.hide"));
+  close.onclick = () => {
+    net.drawerOpen = false;
+    renderNet();
+  };
+  head.append(el("strong", "", T("net.drawer_title")), tabs, close);
+  return head;
+}
+function netScopeBar({ unfiltered, more }) {
+  if (unfiltered) return [el("div", "net-note", T("net.unfiltered_note"))];
+  if (!more) return [];
+  const box = el("input");
+  box.type = "checkbox";
+  box.className = "switch";
+  box.checked = net.scopeAll;
+  box.onchange = () => {
+    net.scopeAll = box.checked;
+    renderNetDrawer();
+  };
+  const label = el("label", "net-scope");
+  label.append(box, el("span", "", T("net.scope_all", { n: net.sessions.size })));
+  return [label];
 }
 function renderNetDrawer() {
   const drawer = netDrawerEl();
   drawer.hidden = !net.drawerOpen || !net.sessions.size;
   if (drawer.hidden) return;
-  const head = el("div", "net-drawer-head");
-  const title = net.sessions.size > 1 ? `${T("net.drawer_title")} (${net.sessions.size})` : T("net.drawer_title");
-  head.append(el("strong", "", title));
-  const tabs = netSeg(["history", "rules"], net.drawerTab, "net.tab_", (tab) => {
-    net.drawerTab = tab;
-    renderNetDrawer();
-  });
-  const close = el("button", "net-close", "×");
-  close.onclick = () => {
-    net.drawerOpen = false;
-    renderNet();
-  };
-  head.append(tabs, close);
-  const body = net.drawerTab === "history" ? [netHistoryTools(), netHistoryBody()] : [netRulesBody()];
-  drawer.replaceChildren(head, ...body);
+  // Redrawn at every connection: the reading position is kept.
+  const top = drawer.dataset.tab === net.drawerTab ? $(".net-drawer-list", drawer)?.scrollTop || 0 : 0;
+  drawer.dataset.tab = net.drawerTab;
+  const scope = netScope();
+  const list = el("div", "net-drawer-list");
+  list.append(...(net.drawerTab === "rules" ? netRules(scope.sessions) : netActivity(scope.sessions)));
+  drawer.replaceChildren(netDrawerHead(), ...netScopeBar(scope), list);
+  list.scrollTop = top;
   positionDrawerAbove(drawer, $("#sbNet"));
 }
 /** A run shown as a chat: its questions and services are in the thread (chatOnNet), the floating
@@ -4761,24 +4854,21 @@ function onNetEvent({ payload: { session, message } }) {
       github: !!message.github,
       allow: message.allow || [],
       deny: message.deny || [],
-      grants: message.grants || [],
-      history: message.history || [],
+      grants: netGrants(message.grants),
+      sites: netSitesOf(message.history),
     });
   } else if (message.type === "ports") {
     net.ports.set(session.id, { session, ports: message.ports || {} });
     refreshServices();
   } else if (message.type === "event") {
     const s = net.sessions.get(session.id);
-    if (s) {
-      s.history.push(message);
-      if (s.history.length > 200) s.history.splice(0, s.history.length - 200);
-    }
+    if (s) netTrack(s.sites, message);
   } else if (message.type === "rules") {
     const s = net.sessions.get(session.id);
     if (s) {
       s.allow = message.allow || [];
       s.deny = message.deny || [];
-      s.grants = message.grants || [];
+      s.grants = netGrants(message.grants, s.grants);
     }
   } else if (message.type === "ask") {
     net.asks.set(key, { ...message, session, at: net.asks.get(key)?.at ?? Date.now() });
@@ -13505,7 +13595,7 @@ document.addEventListener("click", (e) => {
     secrets.open = false;
     renderSecretsDrawer();
   }
-  if (net.drawerOpen && !clickedInside(e, $("#netDrawer"), $("#sbNet"))) {
+  if (net.drawerOpen && !clickedInside(e, $("#netDrawer"), $("#sbNet"), $("#askModal"))) {
     net.drawerOpen = false;
     renderNet();
   }
@@ -16764,6 +16854,7 @@ function updateStatusbar() {
     statusKey = key;
     refreshLiveCwd();
     renderNetPill();
+    renderNetDrawer();
     refreshServices();
     refreshTokens();
   }
@@ -18251,6 +18342,9 @@ window.addEventListener("unhandledrejection", (e) =>
   };
   listen("sessions-changed", refreshSoon);
   loadNetBlocked();
+  invoke("net_allow_defaults")
+    .then((hosts) => (net.defaults = hosts))
+    .catch(() => {});
   listen("net-event", onNetEvent);
   listen("notif-clicked", ({ payload: key }) => key && openTabKey(key));
   // odesk://task, opened by the browser button: the task is on the clipboard (bookmarklet.rs).
