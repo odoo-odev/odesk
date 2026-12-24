@@ -249,6 +249,23 @@ describe("new conversation", () => {
   });
 });
 
+describe("command history", () => {
+  test("what a command printed is shown, never written on the disk", async () => {
+    const seen = await odesk.run(() => {
+      const old = { at: 1, title: "Old", command: "old", ok: true, output: "old-secret" };
+      localStorage.setItem(HIST_KEY, JSON.stringify([old]));
+      forgetStoredOutputs();
+      logRun({ title: "Fix", command: "fix", cwd: "/", ok: true, output: "new-secret" });
+      renderActivity();
+      return { stored: localStorage.getItem(HIST_KEY), shown: $$("#histList .hr-out").map((e) => e.textContent) };
+    });
+    assert.doesNotMatch(seen.stored, /secret/);
+    assert.match(seen.stored, /"old"/);
+    assert.equal(seen.shown[0], "new-secret");
+    assert.doesNotMatch(seen.shown[1], /secret/);
+  });
+});
+
 describe("network", () => {
   test("a browser's own sites are refused without a question, any other is asked", async () => {
     const seen = await odesk.run(async () => {

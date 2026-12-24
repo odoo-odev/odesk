@@ -14775,11 +14775,14 @@ $("#prefNotify").addEventListener("change", (e) => e.target.value !== "off" && a
 
 // ------------------------------------------------------------------ activity history
 // Every command the app runs for the user (fix and update tasks, git, AI commit messages,
-// editor), with its output: kept in this browser storage, newest first, 100 at most.
+// editor): kept in this browser storage, newest first, 100 at most. Its output, which may show a
+// password or a client's data, is only kept in memory, until Odesk is closed.
 const HIST_KEY = "odev-desk.history";
 const HIST_OUT_CAP = 20000;
 // eslint-disable-next-line no-control-regex -- matching terminal escape sequences is the point
 const stripAnsi = (s) => s.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*(\x07|\x1b\\)/g, "");
+/** Output of the runs since Odesk started, by the run's `id`. */
+const histOutputs = new Map();
 function loadHistoryLog() {
   try {
     return JSON.parse(localStorage.getItem(HIST_KEY) || "[]");
@@ -14787,24 +14790,29 @@ function loadHistoryLog() {
     return [];
   }
 }
-function logRun({ title, command, cwd, ok, output, echo = true }) {
-  // Not blind: what Odesk ran also shows in the bottom panel's Output.
-  if (echo) outBlock({ command, cwd, ok, output });
-  const out = stripAnsi(output || "");
-  const entry = {
-    at: Date.now(),
-    title,
-    command,
-    cwd,
-    ok,
-    output: out.length > HIST_OUT_CAP ? `${out.slice(-HIST_OUT_CAP)}` : out,
-  };
-  const list = [entry, ...loadHistoryLog()].slice(0, 100);
+function saveHistoryLog(list) {
   try {
     localStorage.setItem(HIST_KEY, JSON.stringify(list));
   } catch {
     /* not kept */
   }
+}
+/** Earlier versions kept the outputs: they are removed. */
+function forgetStoredOutputs() {
+  const list = loadHistoryLog();
+  if (list.some((h) => "output" in h)) saveHistoryLog(list.map((h) => ({ ...h, output: undefined })));
+}
+forgetStoredOutputs();
+function logRun({ title, command, cwd, ok, output, echo = true }) {
+  // Not blind: what Odesk ran also shows in the bottom panel's Output.
+  if (echo) outBlock({ command, cwd, ok, output });
+  const out = stripAnsi(output || "");
+  const id = crypto.randomUUID();
+  const list = [{ id, at: Date.now(), title, command, cwd, ok }, ...loadHistoryLog()].slice(0, 100);
+  saveHistoryLog(list);
+  histOutputs.set(id, out.slice(-HIST_OUT_CAP));
+  const kept = new Set(list.map((h) => h.id));
+  for (const old of histOutputs.keys()) if (!kept.has(old)) histOutputs.delete(old);
   if (!$("#pane-hist").hidden) renderActivity();
 }
 function renderActivity() {
@@ -14821,9 +14829,10 @@ function renderActivity() {
         el("span", "hr-when", new Date(h.at).toLocaleString(getLang())),
       );
       const cmd = el("code", "hr-cmd", h.command || "");
-      const out = el("pre", "hr-out", h.output || T("hist.no_output"));
+      const output = histOutputs.get(h.id);
+      const out = el("pre", "hr-out", output || T(output === undefined ? "hist.output_gone" : "hist.no_output"));
       const copy = el("button", "btn sm", T("hist.copy"));
-      copy.onclick = () => copyText(`$ ${h.command}\n${h.output}`, T("hist.copied"));
+      copy.onclick = () => copyText([`$ ${h.command}`, output].filter(Boolean).join("\n"), T("hist.copied"));
       d.append(sum, h.cwd ? el("div", "hr-cwd mono", shortPath(h.cwd)) : "", cmd, out, copy);
       return d;
     }),
@@ -14951,6 +14960,7 @@ $("#histClear").onclick = () => {
   } catch {
     /* nothing kept */
   }
+  histOutputs.clear();
   renderActivity();
 };
 $("#sbHist").onclick = () => openTab("hist");
