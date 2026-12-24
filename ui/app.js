@@ -2446,14 +2446,13 @@ function syncPrefControls() {
   // Not even shown until `odesk --bookmarklet on`.
   $("#bookmarkletField").hidden = !state.bookmarkletOk;
   renderProjectsDirSetting();
-  refreshWizDriveStatus();
+  renderWizDrivePanel();
   if (state.defaultProjectsDir === undefined) {
     state.defaultProjectsDir = "";
     invoke("default_projects_dir")
       .then((p) => {
         state.defaultProjectsDir = p || "";
         renderProjectsDirSetting();
-        refreshWizDriveStatus();
         renderList();
       })
       .catch(() => {});
@@ -3319,10 +3318,9 @@ async function reopenLast() {
   const last = state.prefs.lastOpen;
   const ids = [...new Set([...(state.prefs.openIds || []).filter((id) => id !== last), last].filter(Boolean))];
   let items = state.sessions;
-  if (ids.some((id) => !items.some((x) => x.id === id))) {
-    const all = await invoke("list_sessions", { offset: 0, limit: 100000, query: null }).catch(() => null);
-    if (all) items = all.items;
-  }
+  const missing = ids.filter((id) => !items.some((x) => x.id === id));
+  // Those older than the first page, alone: the whole list would read every conversation.
+  if (missing.length) items = items.concat(await invoke("sessions_by_id", { ids: missing }).catch(() => []));
   try {
     const curs = ids
       .map((id) => items.find((x) => x.id === id))
@@ -10613,6 +10611,7 @@ function setDriveBusy(busy) {
   $("#wizDriveBrowser")?.classList.toggle("is-busy", busy);
   $$("#wizDrivePanel button").forEach((b) => (b.disabled = busy));
 }
+/** Asked when Settings or the Drive panel opens, never at startup: it runs rclone. */
 async function refreshWizDriveStatus(autoBrowse = false) {
   gdrive.status = await invoke("gdrive_status").catch(() => ({ rcloneAvailable: false, remotes: [] }));
   renderWizDrivePanel();
@@ -12154,7 +12153,6 @@ function initWizDraft(cwd) {
       .then((p) => {
         state.defaultProjectsDir = p || "";
         renderProjectsDirSetting();
-        refreshWizDriveStatus();
         if (wizVisible()) renderWizard();
         renderList();
       })
@@ -13484,7 +13482,7 @@ const TABS = [
 ];
 /** What a settings tab loads as it opens: only the awaited ones hold the opening up. */
 const TAB_LOAD = {
-  ui: () => void (syncPrefControls(), loadAiOptions(), refreshDemoStatus()),
+  ui: () => void (syncPrefControls(), loadAiOptions(), refreshDemoStatus(), refreshWizDriveStatus()),
   term: () => (syncPrefControls(), void loadGhosttyThemes()),
   chat: () => syncPrefControls(),
   profiles: () => loadProfilesEditor(),
@@ -13581,14 +13579,12 @@ $("#prefProjectsPick").onclick = async () => {
   if (r?.risky) return toast(riskMessage(r), true);
   setPref("projectsDir", picked);
   renderProjectsDirSetting();
-  refreshWizDriveStatus();
   renderList();
   if (wizVisible()) renderWizard();
 };
 $("#prefProjectsReset").onclick = () => {
   setPref("projectsDir", "");
   renderProjectsDirSetting();
-  refreshWizDriveStatus();
   renderList();
   if (wizVisible()) renderWizard();
 };
@@ -17944,10 +17940,23 @@ window.addEventListener("unhandledrejection", (e) =>
   window.addEventListener("storage", (e) => e.key === PREFS_KEY && followPrefs());
   window.addEventListener("focus", followPrefs);
   document.addEventListener("visibilitychange", () => !document.hidden && followPrefs());
-  state.settings = await call("get_conv_settings").catch(() => ({}));
-  await loadProjectConfig();
-  await spacesFromGroups();
-  await loadProfiles();
+  await Promise.all([
+    call("get_conv_settings")
+      .catch(() => ({}))
+      .then((s) => (state.settings = s)),
+    loadProjectConfig().then(spacesFromGroups).then(loadProfiles),
+  ]);
+  const showHome = () => {
+    initWizDraft();
+    renderWizard();
+    renderWizFiles();
+    renderTabs();
+  };
+  // New conversation can be filled in while the list is still being read.
+  if (!reopening) {
+    showHome();
+    document.body.classList.remove("starting");
+  }
   call("audit_folders")
     .then((r) => updateFoldersBadge(r?.warningCount || 0))
     .catch(() => {});
@@ -17970,14 +17979,10 @@ window.addEventListener("unhandledrejection", (e) =>
       checkTaskCopy();
     })
     .catch(() => {});
-  await loadPage(true);
-  if (!state.current) {
-    initWizDraft();
-    renderWizard();
-    renderWizFiles();
-    renderTabs();
-  }
-  if (!reopening) document.body.classList.remove("starting");
+  // A failed read is retried by the refresh below: it must not stop the start here.
+  await loadPage(true).catch(() => {});
+  if (reopening && !state.current) showHome();
+  else if (wizVisible()) renderWizard();
   setInterval(refresh, 15000);
   // A conversation appeared in an agent's store (a new one, Claude's /clear or /new): read the
   // list at once rather than at the next refresh. At most one read per half second, as

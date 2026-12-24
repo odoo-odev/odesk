@@ -658,7 +658,13 @@ pub struct TaskCommands {
 /// Read from odev's own command index (`~/.config/odev/odev-commands.json`) and the
 /// source files it points at: the paste flag is not in the index.
 #[tauri::command]
-pub fn task_commands() -> TaskCommands {
+pub async fn task_commands() -> TaskCommands {
+    tauri::async_runtime::spawn_blocking(task_commands_sync)
+        .await
+        .unwrap_or_default()
+}
+
+fn task_commands_sync() -> TaskCommands {
     let index = dirs::home_dir()
         .unwrap_or_default()
         .join(".config/odev/odev-commands.json");

@@ -61,7 +61,8 @@ fn bare(status: &str) -> ScanReport {
 }
 
 /// The shell commands to run for secret scanning, each with the folders it covers.
-/// When `template` is empty, uses `odev ai-scan --format json {dirs} 2>/dev/null`.
+/// When `template` is empty, uses `odev ai-scan --format json {dirs} 2>/dev/null`, at a low
+/// priority: gitleaks takes every core, and the window has to stay responsive meanwhile.
 /// Custom templates may use `{dirs}` (all folders) or `{dir}` (one folder: the command then
 /// runs once per folder, so none is reported scanned without being so); if neither is
 /// present, the quoted folders are appended.
@@ -71,7 +72,7 @@ fn build_commands(template: Option<&str>, dirs: &[String]) -> Vec<(String, Vec<S
     let tpl = template.map(str::trim).filter(|s| !s.is_empty());
     match tpl {
         None => vec![(
-            format!("odev ai-scan --format json {all} 2>/dev/null"),
+            format!("nice -n 10 odev ai-scan --format json {all} 2>/dev/null"),
             dirs.to_vec(),
         )],
         Some(t) if t.contains("{dirs}") => vec![(t.replace("{dirs}", &all), dirs.to_vec())],
@@ -292,7 +293,7 @@ mod tests {
         assert_eq!(
             build_commands(None, &dirs),
             one(
-                "odev ai-scan --format json '/tmp/a' '/tmp/b' 2>/dev/null",
+                "nice -n 10 odev ai-scan --format json '/tmp/a' '/tmp/b' 2>/dev/null",
                 &dirs
             )
         );

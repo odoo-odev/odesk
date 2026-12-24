@@ -491,13 +491,20 @@ fn exclude_args() -> Vec<String> {
     args
 }
 
-#[tauri::command]
-pub fn gdrive_status() -> DriveStatus {
+fn drive_status() -> DriveStatus {
     let (rclone_available, remotes) = drive_remotes();
     DriveStatus {
         rclone_available,
         remotes,
     }
+}
+
+/// Off the main thread, which draws the window: rclone takes a while to start.
+#[tauri::command]
+pub async fn gdrive_status() -> Result<DriveStatus, String> {
+    tauri::async_runtime::spawn_blocking(drive_status)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -533,7 +540,7 @@ pub async fn gdrive_connect(
             args.push(sec.into());
         }
         run_rclone(&args)?;
-        Ok(gdrive_status())
+        Ok(drive_status())
     })
     .await
     .map_err(|e| e.to_string())?
