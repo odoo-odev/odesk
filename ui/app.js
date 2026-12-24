@@ -11468,9 +11468,23 @@ function renderWizDrivePanel() {
     $("#wizDriveOAuthRow").hidden = !st.rcloneAvailable;
     return;
   }
-  $$("#wizDriveScope button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.scope === gdrive.scope)));
+  $$("#wizDriveScope button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.scope === gdrive.scope)));
 }
 const isDriveUrlInput = (s) => /drive\.google\.com\/|\/folders\//.test(s || "");
+/** The one button that picks a folder: the one opened, or the one whose link was pasted. */
+function renderDriveUse() {
+  const link = $("#wizDriveFilter").value.trim();
+  const cur = gdrive.crumbs.at(-1);
+  // Never the root of a shared drive: a project's sub-folder must be picked.
+  const isRoot = gdrive.scope === "shared_drives" && gdrive.crumbs.length === 1;
+  const pasted = isDriveUrlInput(link);
+  const use = $("#wizDriveUse");
+  use.hidden = !pasted && (!cur || isRoot);
+  $("#wizDriveHint").hidden = !use.hidden;
+  if (use.hidden) return;
+  use.textContent = pasted ? T("drive.use_link") : T("drive.use_current", { name: cur.name });
+  use.onclick = () => (pasted ? syncDriveFolder(link, null) : syncDriveFolder(cur.id, cur.name));
+}
 function renderDriveBrowser() {
   const crumbs = $("#wizDriveCrumbs");
   crumbs.replaceChildren();
@@ -11485,15 +11499,7 @@ function renderDriveBrowser() {
     b.onclick = () => browseDriveFolder(c.id, gdrive.crumbs.slice(0, idx + 1));
     crumbs.append(b);
   });
-  const cur = gdrive.crumbs.at(-1);
-  // Never allow selecting the root of a Shared Drive directly (must pick a project sub-folder).
-  const isSharedDriveRoot = gdrive.scope === "shared_drives" && gdrive.crumbs.length === 1;
-  if (cur && !isSharedDriveRoot) {
-    const useCur = el("button", "btn xs primary", T("drive.use_current", { name: cur.name }));
-    useCur.type = "button";
-    useCur.onclick = () => syncDriveFolder(cur.id, cur.name);
-    crumbs.append(useCur);
-  }
+  renderDriveUse();
   const ul = $("#wizDriveList");
   const q = ($("#wizDriveFilter").value || "").trim().toLowerCase();
   const shown =
@@ -11502,21 +11508,14 @@ function renderDriveBrowser() {
     ul.replaceChildren(el("li", "hint", T("drive.no_folders")));
     return;
   }
-  const atSharedDrivesList = gdrive.scope === "shared_drives" && gdrive.crumbs.length === 0;
   ul.replaceChildren(
     ...shown.map((f) => {
       const li = el("li", "drive-item");
       const open = el("button", "file-main");
       open.type = "button";
-      open.append(icon("folder"), el("span", "file-name", f.name));
+      open.append(icon("folder"), el("span", "file-name", f.name), icon("chevron-right"));
       open.onclick = () => browseDriveFolder(f.id, [...gdrive.crumbs, f]);
       li.append(open);
-      if (!atSharedDrivesList) {
-        const pick = el("button", "btn xs", T("drive.pick"));
-        pick.type = "button";
-        pick.onclick = () => syncDriveFolder(f.id, f.name);
-        li.append(pick);
-      }
       return li;
     }),
   );
@@ -11648,12 +11647,7 @@ $$("#wizDriveScope button").forEach((b) => {
     browseDriveFolder(null, []);
   };
 });
-$("#wizDriveFilter").oninput = () => {
-  const val = $("#wizDriveFilter").value.trim();
-  $("#wizDriveSyncUrl").hidden = !isDriveUrlInput(val);
-  renderDriveBrowser();
-};
-$("#wizDriveSyncUrl").onclick = () => syncDriveFolder($("#wizDriveFilter").value.trim(), null);
+$("#wizDriveFilter").oninput = renderDriveBrowser;
 async function refreshFilesDriveBar(dir) {
   const bar = $("#filesDriveBar");
   if (!bar) return;

@@ -462,33 +462,31 @@
                             </button>
                           </div>
                         </div>
-                        <div id="wizDriveReady" hidden>
-                          <div class="row">
-                            <div class="seg" id="wizDriveScope" role="tablist">
-                              <button type="button" role="tab" data-scope="my_drive" aria-selected="true" data-i18n="drive.my_drive">
+                        <div class="drive-pick" id="wizDriveReady" hidden>
+                          <div class="drive-top">
+                            <div class="seg" id="wizDriveScope" role="radiogroup" aria-label="Google Drive">
+                              <button type="button" role="radio" data-scope="my_drive" aria-checked="true" data-i18n="drive.my_drive">
                                 My Drive
                               </button>
                               <button
                                 type="button"
-                                role="tab"
+                                role="radio"
                                 data-scope="shared_drives"
-                                aria-selected="false"
+                                aria-checked="false"
                                 data-i18n="drive.shared_drives"
                               >
                                 Shared drives
                               </button>
                               <button
                                 type="button"
-                                role="tab"
+                                role="radio"
                                 data-scope="shared_with_me"
-                                aria-selected="false"
+                                aria-checked="false"
                                 data-i18n="drive.shared_with_me"
                               >
                                 Shared with me
                               </button>
                             </div>
-                          </div>
-                          <div class="row">
                             <input
                               class="input"
                               id="wizDriveFilter"
@@ -497,14 +495,15 @@
                               spellcheck="false"
                               data-i18n-placeholder="drive.filter_ph"
                             />
-                            <button class="btn sm primary" id="wizDriveSyncUrl" type="button" hidden data-i18n="drive.sync_select">
-                              Sync &amp; select
-                            </button>
                           </div>
                           <div class="drive-browser" id="wizDriveBrowser">
                             <div class="files-crumbs" id="wizDriveCrumbs"></div>
                             <p class="drive-status" id="wizDriveStatus" aria-live="polite" hidden></p>
                             <ul class="drive-list" id="wizDriveList"></ul>
+                          </div>
+                          <div class="drive-foot">
+                            <span class="hint" id="wizDriveHint" data-i18n="drive.open_first">Open the folder you want to use.</span>
+                            <button class="btn sm primary" id="wizDriveUse" type="button" hidden></button>
                           </div>
                         </div>
                       </div>
