@@ -12231,8 +12231,6 @@ function initWizDraft(cwd) {
     dbConfirm: "",
     version: "",
     prompt: "",
-    newOpen: false, // the "New folder…" panel, and the name typed in it
-    newName: "",
     taskUrlOpen: false,
     taskDbUrl: "",
     taskDb: { status: "idle", info: null, error: "", auth: false, seq: 0 },
@@ -12855,61 +12853,6 @@ function renderWizAgent(d) {
     }),
   );
 }
-/** "New folder…" and its panel: a name, and the folder is made in the Projects folder. */
-function newFolderButton(d) {
-  const b = el("button", "choice other", T("wiz.new_ws"));
-  b.setAttribute("aria-expanded", String(!!d.newOpen));
-  b.classList.toggle("active", !!d.newOpen);
-  b.onclick = () => {
-    d.newOpen = !d.newOpen;
-    d.driveOpen = d.taskUrlOpen = false;
-    renderWizard();
-    if (d.newOpen) $("#wizNewName").focus();
-  };
-  return b;
-}
-function renderWizNewFolder(d) {
-  $("#wizNewPanel").hidden = isTaskMode() || !d.newOpen;
-  $("#wizNewName").value = d.newName;
-  $("#wizNewCreate").disabled = !d.newName.trim();
-  $("#wizNewHint").textContent = T("wiz.new_ws_hint", { projects: projectsDirLabel() });
-}
-/** Make the folder named in the panel (one of that name is taken as it is): its path, "" when it
- * could not be, the reason then shown. */
-async function createNamedFolder(d) {
-  const cwd = await call("create_conv_folder", {
-    projectsDir: state.prefs.projectsDir || null,
-    name: d.newName.trim(),
-  }).catch(() => "");
-  // A name of dots or dashes only leaves nothing to name it by: made without a name.
-  if (cwd && isStandaloneCwd(cwd)) return (toast(T("wiz.new_ws_bad"), true), "");
-  return cwd;
-}
-async function createWizFolder() {
-  const d = wiz.draft;
-  if (!d.newName.trim()) return;
-  const cwd = await createNamedFolder(d);
-  if (!cwd || wiz.draft !== d) return;
-  Object.assign(d, { newOpen: false, newName: "" });
-  setWizCwd(d, cwd);
-  wiz.dirty = true;
-  if (wiz.panel === "folder") wiz.panel = "";
-  renderWizard();
-  renderTabs();
-  $("#wizPrompt").focus();
-}
-$("#wizNewCreate").onclick = createWizFolder;
-$("#wizNewName").oninput = (e) => {
-  wiz.draft.newName = e.target.value;
-  wiz.dirty = true;
-  $("#wizNewCreate").disabled = !e.target.value.trim();
-};
-$("#wizNewName").onkeydown = (e) => {
-  // Ctrl+Enter stays Start, which makes the folder too.
-  if (e.key !== "Enter" || e.ctrlKey || e.metaKey || e.isComposing) return;
-  e.preventDefault();
-  createWizFolder();
-};
 function renderWizCwd(d) {
   const box = $("#wizCwds");
   box.innerHTML = "";
@@ -12953,13 +12896,12 @@ function renderWizCwd(d) {
     box.append(c);
   }
   if (!task) {
-    actions.append(newFolderButton(d));
     const drive = el("button", "choice other", T("drive.btn"));
     drive.setAttribute("aria-expanded", String(!!d.driveOpen));
     drive.classList.toggle("active", !!d.driveOpen);
     drive.onclick = () => {
       d.driveOpen = !d.driveOpen;
-      d.taskUrlOpen = d.newOpen = false;
+      d.taskUrlOpen = false;
       renderWizard();
       if (d.driveOpen) refreshWizDriveStatus(true);
     };
@@ -12974,14 +12916,13 @@ function renderWizCwd(d) {
     byUrl.classList.toggle("active", !!d.taskUrlOpen);
     byUrl.onclick = () => {
       d.taskUrlOpen = !d.taskUrlOpen;
-      d.driveOpen = d.newOpen = false;
+      d.driveOpen = false;
       renderWizard();
       if (d.taskUrlOpen) $("#taskDbUrl").focus();
     };
     actions.append(byUrl);
   }
   $("#wizDrivePanel").hidden = task || !d.driveOpen;
-  renderWizNewFolder(d);
 }
 function renderWizAccess(d) {
   // Same grid of pills as Working folder, with multi-select (dashed accent border when active).
@@ -13053,12 +12994,12 @@ for (const [id, key] of [
     $("#wizNext").disabled = feedMissing(wiz.draft.feed);
   };
 $$("#feedSize button").forEach((b) => (b.onclick = () => ((wiz.draft.feed.size = b.dataset.val), renderWizard())));
-/** The folder of a conversation started with none chosen: the one typed in an open panel (a Google
- * Drive link, a new folder's name) but not made yet, else its own. "" when it cannot be made. */
+/** The folder of a conversation started with none chosen: the Google Drive link typed in its open
+ * panel but not synced yet, else its own. "" when it cannot be made. */
 async function startFolder(draft) {
   const folderInput = $("#wizDriveFilter").value.trim();
   if (draft.driveOpen && isDriveUrlInput(folderInput)) return linkDriveFolder(draft, folderInput);
-  return draft.newOpen && draft.newName.trim() ? createNamedFolder(draft) : ensureConvCwd("");
+  return ensureConvCwd("");
 }
 /** Sync the Google Drive folder at `folderInput`: where it is on this computer, "" when it failed. */
 async function linkDriveFolder(draft, folderInput) {

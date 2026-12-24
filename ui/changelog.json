@@ -8,6 +8,10 @@
         "fr": "Réglages : un champ de recherche trouve un réglage par son nom, sa description ou ses choix, et vous y emmène"
       },
       {
+        "en": "New conversation: one button, “Browse or create…”, picks a folder on the computer or makes a new one",
+        "fr": "Nouvelle conversation : un seul bouton, « Parcourir ou créer… », choisit un dossier de l'ordinateur ou en crée un"
+      },
+      {
         "en": "Odesk starts faster: New conversation can be filled in right away, and an old conversation reopens without reading all the others",
         "fr": "Odesk démarre plus vite : Nouvelle conversation se remplit tout de suite, et une ancienne conversation se rouvre sans relire toutes les autres"
       },
@@ -36,10 +40,6 @@
       {
         "en": "New conversation: without a folder, it now says “No folder” and explains that the conversation shares nothing with the others",
         "fr": "Nouvelle conversation : sans dossier choisi, « Sans dossier » s'affiche et explique que la conversation ne partage rien avec les autres"
-      },
-      {
-        "en": "“+ New folder…” creates a folder from a name, to keep the conversations of a client or a topic together",
-        "fr": "« + Nouveau dossier… » crée un dossier à partir d'un nom, pour regrouper les conversations d'un client ou d'un sujet"
       },
       {
         "en": "The setup assistant no longer risks erasing odev's settings while it checks the computer",

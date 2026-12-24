@@ -46,7 +46,7 @@ vidéos de démo) et pour le code (git, pull requests), sans rien ouvrir de plus
 - Le message d'abord (le curseur y attend), puis une ligne de pastilles pour le dossier, les autres dossiers et la
   base ; chacune ouvre son panneau en dessous.
 - Le dossier propose les derniers utilisés et ceux des espaces (sans `*`), même avant leur première conversation ;
-  « + Nouveau dossier… » en crée un à partir d'un nom (client, sujet) dans le dossier Projets.
+  « Parcourir ou créer… » en ouvre un autre, ou en crée un avec le bouton du sélecteur de fichiers.
 - « Sans dossier » : une discussion ponctuelle, qui ne partage rien avec les autres. Une ligne sous les pastilles le dit
   et propose de choisir un dossier, pour un client ou un sujet à suivre.
 - **Ctrl+Entrée** démarre de n'importe où (le raccourci est écrit sur Démarrer), avec « Le saviez-vous ? » en dessous.
