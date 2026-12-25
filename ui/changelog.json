@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.66.2",
+    "date": "2026-12-25",
+    "items": [
+      {
+        "en": "Search (Ctrl+P): type the name of a folder and “New conversation in…” for it comes second in the list; it was below every conversation named after it, or missing",
+        "fr": "Recherche (Ctrl+P) : tapez le nom d'un dossier et « Nouvelle conversation dans… » pour ce dossier arrive en deuxième dans la liste ; il était sous toutes les conversations qui portent son nom, ou absent"
+      },
+      {
+        "en": "Tabs: the icon of a conversation breathes again while its AI is working, and closing it then asks first",
+        "fr": "Onglets : l'icône d'une conversation respire de nouveau pendant que son IA travaille, et la fermer à ce moment demande d'abord confirmation"
+      },
+      {
+        "en": "Chat: while the AI thinks, the conversation keeps showing its latest lines instead of leaving them under the message box",
+        "fr": "Chat : pendant que l'IA réfléchit, la conversation continue de montrer ses dernières lignes au lieu de les laisser sous la zone de message"
+      }
+    ]
+  },
+  {
     "version": "0.66.1",
     "date": "2026-12-25",
     "items": [
