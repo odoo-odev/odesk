@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.67.3",
+    "date": "2026-12-25",
+    "items": [
+      {
+        "en": "Resuming a conversation: the card that shows it getting ready is now fully in view, no longer cut off by the message box",
+        "fr": "Reprise d'une conversation : la carte qui montre sa préparation est maintenant entièrement visible, elle n'est plus coupée par la zone de message"
+      },
+      {
+        "en": "Tabs: the ring of a conversation getting ready keeps the colour of its own space, whichever conversation is on screen",
+        "fr": "Onglets : l'anneau d'une conversation qui se prépare garde la couleur de son propre espace, quelle que soit la conversation affichée"
+      }
+    ]
+  },
+  {
     "version": "0.67.2",
     "date": "2026-12-25",
     "items": [
