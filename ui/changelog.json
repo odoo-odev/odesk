@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.68.6",
+    "date": "2026-12-25",
+    "items": [
+      {
+        "en": "Fixed: a new conversation with Antigravity, Copilot or OpenCode now gets its title and is selected in the list on the left, even when the assistant works in another folder",
+        "fr": "Corrigé : une nouvelle conversation avec Antigravity, Copilot ou OpenCode prend bien son titre et est sélectionnée dans la liste à gauche, même quand l'assistant travaille dans un autre dossier"
+      }
+    ]
+  },
+  {
     "version": "0.68.5",
     "date": "2026-12-25",
     "items": [
