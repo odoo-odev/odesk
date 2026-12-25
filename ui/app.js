@@ -1074,6 +1074,7 @@ async function refresh() {
     state.sessions = page.items;
     state.total = page.total;
     for (const s of page.items) if (state.terms.has(s.id)) state.tabSessions.set(s.id, s);
+    const curBefore = state.current?.key;
     adoptNewSessions();
     const moved = adoptClearedSessions();
     // A conversation adopted (or given up on) changes the tabs and titles: redraw.
@@ -1082,7 +1083,10 @@ async function refresh() {
     const recovered = state.listFailed > 0;
     state.loaded = true;
     state.listFailed = 0;
-    if (!same || recovered) renderList();
+    if (!same || recovered) {
+      if (state.current && state.current.key !== curBefore) revealInList(state.current);
+      else renderList();
+    }
     requestGitInfo(true);
     refreshLiveCwd();
   } catch {
@@ -4421,8 +4425,10 @@ function watchNew() {
     // One started with no folder runs where odev put it (its playground): asked the same way.
     // Any other one too: the agent records the real folder, which differs from the one it was
     // started in when that is a link (~/perso/infra -> SoEz).
-    for (const p of state.pendingNew)
-      p.agentCwd = (await invoke("pty_cwd", { id: safeKey(p.key) }).catch(() => null)) || p.agentCwd;
+    for (const p of state.pendingNew) {
+      const cmd = chats.has(p.key) ? "chat_cwd" : "pty_cwd";
+      p.agentCwd = (await invoke(cmd, { id: safeKey(p.key) }).catch(() => null)) || p.agentCwd;
+    }
     // The list may be filtered (a search, a project window) and never show the new one.
     if (state.query || PROJECT)
       state.recent =
@@ -4439,12 +4445,15 @@ function watchNew() {
 /** The session file/row created for the conversation started as `p`, once it is there. */
 function newSessionOf(p) {
   const known = [...state.sessions, ...state.recent];
-  // A chat is told its conversation by Claude itself: no guess, which would take another
-  // conversation of the same folder, written before the first message here, for this one.
+  // A chat is told its conversation by the agent itself (Claude or ACP): no guess, which would
+  // take another conversation of the same folder, written meanwhile, for this one, or miss it
+  // when the agent runs in another folder than the one started from.
   const chat = chats.get(p.key);
   if (chat?.early) return undefined; // its agent is not started: it has written nothing
-  if (chat?.proto === claudeProto)
-    return chat.sessionId ? known.find((s) => s.id === chat.sessionId && !state.terms.has(s.id)) : undefined;
+  if (chat?.proto === claudeProto || chat?.proto === acpProto) {
+    const id = chat.sessionId || chat.acp?.sessionId;
+    return id ? known.find((s) => s.id === id && !state.terms.has(s.id)) : undefined;
+  }
   const pCwd = normalizeProfilePath(p.cwd);
   const aCwd = normalizeProfilePath(p.agentCwd);
   return known.find((s) => {

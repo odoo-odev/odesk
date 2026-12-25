@@ -503,6 +503,41 @@ describe("a new conversation's place in the list", () => {
     assert.equal(seen.left, 0);
     assert.equal(seen.shown, "mine");
   });
+
+  test("an ACP chat takes the conversation its agent names, even when saved under another folder", async () => {
+    await withChat();
+    const seen = await odesk.run(() => {
+      const row = (id, cwd) => ({ id, agent: "agy", cwd, mtime: Date.now() / 1000, title: id });
+      const c = openChat("new-acp");
+      c.proto = acpProto;
+      c.acp = { sessionId: null };
+      state.terms.set("new-acp", c.t);
+      state.pendingNew = [
+        { key: "new-acp", cwd: "/h/infra", started: Date.now() / 1000 - 5, draft: { cwd: "/h/infra", cli: "agy" } },
+      ];
+      state.sessions = [row("other", "/h/infra")];
+      adoptNewSessions();
+      const before = [...state.terms.keys()];
+      c.acp.sessionId = "agy-mine";
+      state.sessions = [row("other", "/h/infra"), row("agy-mine", "/h/perso")];
+      adoptNewSessions();
+      renderList();
+      return {
+        before,
+        after: [...state.terms.keys()],
+        left: state.pendingNew.length,
+        shown: state.current.key,
+        chatMoved: chats.get("agy-mine") === c,
+        selected: $("#convs .conv[aria-selected='true']")?.dataset.id || null,
+      };
+    });
+    assert.deepEqual(seen.before, ["new-acp"]);
+    assert.deepEqual(seen.after, ["agy-mine"]);
+    assert.equal(seen.left, 0);
+    assert.equal(seen.shown, "agy-mine");
+    assert.equal(seen.chatMoved, true);
+    assert.equal(seen.selected, "agy-mine");
+  });
 });
 
 describe("side panels", () => {
