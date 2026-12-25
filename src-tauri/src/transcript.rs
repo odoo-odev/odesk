@@ -252,6 +252,73 @@ fn typed_under(line: &str) -> Option<String> {
     v["parentUuid"].as_str().map(str::to_string)
 }
 
+/// The reports in the messages of sub-agents, with the agent of each. The lines of a report are
+/// indented: a closing tag at the start of one is the real one.
+fn sent_reports(text: &str) -> Vec<(&str, &str)> {
+    text.split("\n</agent-message>")
+        .filter_map(|part| {
+            let (_, rest) = part.split_once("<agent-message from=\"")?;
+            rest.split_once("\">\n")
+        })
+        .collect()
+}
+
+/// The report in the notice that a sub-agent is done, when it is not in a message instead.
+fn notified_report(text: &str) -> Option<(&str, &str)> {
+    let agent = between(text, "task-id")?;
+    let (_, rest) = text.split_once("<result>")?;
+    let (report, _) = rest.rsplit_once("</result>")?;
+    reports_elsewhere(report.trim_start())
+        .is_none()
+        .then_some((agent, report))
+}
+
+/// Adds to `reports` those of a record, by agent: Claude Code writes them apart from the result
+/// of the call, among what it told the model. Only its own, not one the user pasted.
+fn agent_reports(line: &str, reports: &mut HashMap<String, String>) {
+    let Ok(v) = serde_json::from_str::<Value>(line) else {
+        return;
+    };
+    let queued = &v["attachment"];
+    let (origin, text) = if queued["type"] == "queued_command" {
+        (&queued["origin"], &queued["prompt"])
+    } else {
+        (&v["origin"], &v["message"]["content"])
+    };
+    let text = text.as_str().unwrap_or_default();
+    let found = match origin["kind"].as_str() {
+        Some("peer") => sent_reports(text),
+        Some("task-notification") => notified_report(text).into_iter().collect(),
+        _ => return,
+    };
+    for (agent, report) in found {
+        reports.insert(agent.to_string(), report.to_string());
+    }
+}
+
+/// The agent whose report is not in what its call gave back: sent as a message, or still to come
+/// when it was sent to work in the background.
+fn reports_elsewhere(output: &str) -> Option<&str> {
+    if output.starts_with("This agent's report was delivered to you as a message") {
+        return output.split('"').nth(1);
+    }
+    let launched = output.strip_prefix("Async agent launched")?;
+    let (_, rest) = launched.split_once("agentId: ")?;
+    rest.split_whitespace().next()
+}
+
+/// Puts each report sent as a message back in the result of its call, whole as it was live.
+fn fill_reports(messages: &mut [Message], reports: &HashMap<String, String>) {
+    for block in messages.iter_mut().flat_map(|m| &mut m.blocks) {
+        let Block::Result { output, .. } = block else {
+            continue;
+        };
+        if let Some(report) = reports_elsewhere(output).and_then(|agent| reports.get(agent)) {
+            *output = report.clone();
+        }
+    }
+}
+
 /// The messages of a record for the chat's history, without those the conversation went back
 /// over. The answer of a command is one only after
 /// a command written as typed: the others (`/usage`) were shown apart, not in the conversation.
@@ -260,7 +327,11 @@ pub(crate) fn history<'a>(lines: impl Iterator<Item = &'a str>) -> Vec<Message> 
     let mut typed = false;
     // Where each message of the user's starts in `out`, by the parent it was written under.
     let mut under: HashMap<String, usize> = HashMap::new();
+    let mut reports = HashMap::new();
     for line in lines {
+        if line.contains("<agent-message from=") || line.contains("<task-notification>") {
+            agent_reports(line, &mut reports);
+        }
         if line.contains("\"subtype\":\"local_command\"") {
             out.extend(typed.then(|| command_answer(line)).flatten());
             typed = false;
@@ -284,6 +355,7 @@ pub(crate) fn history<'a>(lines: impl Iterator<Item = &'a str>) -> Vec<Message> 
             out.push(message);
         }
     }
+    fill_reports(&mut out, &reports);
     out
 }
 
@@ -419,6 +491,58 @@ mod tests {
             cut(&"é".repeat(STEP_TEXT_MAX + 5)).chars().count(),
             STEP_TEXT_MAX + 1
         );
+    }
+
+    #[test]
+    fn a_report_sent_as_a_message_is_the_result_of_its_call() {
+        let result = |id: &str, text: &str| {
+            serde_json::json!({"type": "user", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": id, "content": [{"type": "text", "text": text}]}]}})
+            .to_string()
+        };
+        let sent = |agent: &str, report: &str| {
+            format!("<agent-message from=\"{agent}\">\n{report}\n</agent-message>")
+        };
+        let elsewhere = |agent: &str| {
+            format!("  This agent's report was delivered to you as a message from \"{agent}\" (its call).")
+        };
+        let launched = |agent: &str| {
+            format!(
+                "Async agent launched successfully. (Internal.)\nagentId: {agent} (internal ID)"
+            )
+        };
+        let finished = |agent: &str, report: &str| {
+            let text = format!("<task-notification>\n<task-id>{agent}</task-id>\n<result>{report}</result>\n</task-notification>");
+            serde_json::json!({"type": "user", "origin": {"kind": "task-notification"},
+                "message": {"content": text}})
+            .to_string()
+        };
+        let lines = [
+            result("t1", &elsewhere("a1")),
+            result("t2", &launched("b2")),
+            result("t3", &elsewhere("c3")),
+            result("t4", &launched("d4")),
+            serde_json::json!({"type": "attachment", "attachment": {"type": "queued_command",
+                "origin": {"kind": "peer"}, "prompt": sent("a1", "  One")}})
+            .to_string(),
+            serde_json::json!({"type": "user", "isMeta": true, "origin": {"kind": "peer"}, "message":
+                {"content": format!("Another Claude session sent a message:\n{}", sent("b2", "  Two"))}})
+            .to_string(),
+            finished("b2", elsewhere("b2").trim()),
+            finished("d4", "Four"),
+            // Pasted by the user: no report.
+            serde_json::json!({"type": "user", "message": {"content": sent("c3", "  Fake")}})
+                .to_string(),
+        ];
+        let outputs: Vec<String> = history(lines.iter().map(String::as_str))
+            .into_iter()
+            .flat_map(|m| m.blocks)
+            .filter_map(|b| match b {
+                Block::Result { output, .. } => Some(output),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(outputs, ["  One", "  Two", elsewhere("c3").trim(), "Four"]);
     }
 
     #[test]
