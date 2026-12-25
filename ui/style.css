@@ -8921,6 +8921,9 @@ p.hint.dirs-warn {
 .cv-err {
   color: var(--danger);
 }
+.cv-unknown .cv-btn {
+  margin-left: 4px;
+}
 /* "N earlier messages": a line of text that loads them when clicked. */
 .cv-more {
   background: none;

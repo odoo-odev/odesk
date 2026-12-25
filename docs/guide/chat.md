@@ -61,6 +61,10 @@ odev's sandbox (`odev ai --structured`). The switch is only offered with an odev
 - `/` opens the command menu: Odesk's own (`/usage` as a card above the box), and the commands and skills announced by
   the agent. Informational answers appear in a card you can close, without cluttering the thread; `/context` and
   `/usage` answer right away, even while the assistant is working.
+- `/terminal` opens the conversation in its terminal view, the assistant's own screen, for the commands an assistant
+  only has there (its settings screens, for instance). Restart the conversation to come back to the chat. A command
+  typed by hand that the assistant does not offer in the chat is not sent as a message: Odesk says so and offers the
+  terminal view, or to send it anyway.
 - `/remote-control` (Claude and Antigravity) continues the conversation from your phone or another device. Odesk asks
   first, then starts the conversation again in its terminal view with the assistant's own remote control on: the
   assistant shows the link to open. Restart the conversation to stop and come back to the chat. Copilot has its own,

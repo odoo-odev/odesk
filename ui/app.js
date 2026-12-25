@@ -4085,8 +4085,9 @@ async function startAgent(key, cur, run, t, cwd, scannedDirs) {
   const blocker = state.prefs.chatView && chatBlocker(cur);
   if (blocker) t.term.write(`\x1b[90m${blocker}\x1b[0m\r\n`);
   // For this start only: the next one (Restart) is a chat again.
+  delete cur.asTerminal;
   delete cur.remote;
-  if (run.remote) t.term.write(`\x1b[90m${T("term.remote_on")}\x1b[0m\r\n`);
+  if (run.asTerminal) t.term.write(`\x1b[90m${T(run.remote ? "term.remote_on" : "term.as_terminal")}\x1b[0m\r\n`);
   if (wantsChat(run)) return chatStart(key, t, run, cwd, scannedDirs);
   const size = { cwd: cur.draft.cwd || null, cols: t.term.cols, rows: t.term.rows };
   if (isDefaultLauncher(cur))
@@ -5279,8 +5280,8 @@ function onNetEvent({ payload: { session, message } }) {
    (netguard.rs: sites reached or blocked, questions, services opened) lands among those steps. */
 const chats = new Map(); // conversation key → chat
 function wantsChat(cur) {
-  // Remote control is the agent's own terminal screen: no chat for that start.
-  return !!state.prefs.chatView && !cur.remote && !chatBlocker(cur);
+  // Asked for from the chat (chatOpenTerminal): the agent's own terminal screen for that start.
+  return !!state.prefs.chatView && !cur.asTerminal && !chatBlocker(cur);
 }
 /** The agents Sarang can show as a chat (its --structured), the other launcher that speaks it. */
 const SARANG_CHAT_AGENTS = new Set(["claude", "agy", "copilot"]);
@@ -5994,6 +5995,8 @@ function chatBuiltinCmds(c) {
   if (chatAutoOffered(c)) list.push({ name: "auto", desc: T("chat.cmd_auto"), run: () => chatSetAuto(c, !c.autoMode) });
   if (chatRemoteOffered(c))
     list.push({ name: "remote-control", desc: T("chat.cmd_remote"), run: () => void chatRemoteControl(c) });
+  if (chatTerminalOffered(c))
+    list.push({ name: "terminal", desc: T("chat.cmd_terminal"), run: () => void chatOpenTerminal(c) });
   if (LOGIN_COMMAND[c.agent]) {
     list.push({
       name: "login",
@@ -6047,9 +6050,46 @@ async function chatRemoteControl(c) {
     cancel: T("chat.remote_cancel"),
   });
   if (!yes || state.current !== cur) return;
-  chatToTerminal(cur.key);
   cur.remote = true;
+  await chatOpenTerminal(c);
+}
+/** Whether this chat's conversation can be shown in its terminal: it is the one in front, and no
+ * other window has it (a chat that only follows it has nothing to start). */
+function chatTerminalOffered(c) {
+  return state.current?.key === (c.t.key || c.key) && !c.follow && !c.ended;
+}
+/** /terminal: the conversation is started again in the agent's own terminal screen, for what the
+ * agent only has there (some of its commands). The start after that one is a chat again. */
+async function chatOpenTerminal(c) {
+  const cur = state.current;
+  if (!cur || cur.key !== (c.t.key || c.key)) return;
+  if (c.busy) return toast(T("chat.terminal_busy"), true);
+  if (!cur.session) return toast(T("chat.terminal_wait"), true);
+  chatToTerminal(cur.key);
+  cur.asTerminal = true;
   await relaunch();
+}
+/** A command typed by hand that this agent does not offer to a chat: a slip, or one it keeps for
+ * its terminal screen (/config, /resume…). Not a path nor a sentence that starts with a slash. */
+function chatUnknownCmd(c, cmd, rest) {
+  if (rest.length || !/^[a-z][\w:-]*$/.test(cmd) || !c.agentCmds || !chatTerminalOffered(c)) return false;
+  return !chatAllCmds(c).some((x) => x.name.toLowerCase() === cmd || x.aliases?.includes(cmd));
+}
+/** Said in the thread rather than sent as if it were a message, with the two ways on. */
+function chatUnknownCmdNote(c, text) {
+  const note = el("div", "cv-end cv-unknown", T("chat.cmd_unknown", { cmd: text, agent: c.agentName }));
+  const button = (label, run) => {
+    const b = el("button", "cv-btn", T(label));
+    b.type = "button";
+    b.onclick = () => {
+      note.remove();
+      run();
+    };
+    note.append(" ", b);
+  };
+  button("chat.cmd_unknown_terminal", () => void chatOpenTerminal(c));
+  button("chat.cmd_unknown_send", () => chatUser(c, text));
+  chatAdd(c, c.col, note);
 }
 function chatAllCmds(c) {
   const builtins = chatBuiltinCmds(c);
@@ -6522,6 +6562,10 @@ function chatTrySlash(c, text, images, files) {
       chatBusy(c, false);
       chatInfoShow(c, `/${cmd}`, el("p", "hint", String(e.message || e)));
     });
+    return true;
+  }
+  if (chatUnknownCmd(c, cmd, rest)) {
+    chatUnknownCmdNote(c, text);
     return true;
   }
   return false;

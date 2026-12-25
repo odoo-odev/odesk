@@ -366,6 +366,8 @@ const I18N = {
     "conv.starting": "starting…",
     "term.checking": "Checking the folders for passwords and keys before starting…",
     "term.starting": "Starting the AI…",
+    "term.as_terminal":
+      "Terminal view for this start: every command of the AI is available here. Restart the conversation to come back to the chat.",
     "term.remote_on":
       "Remote control is on for this start: the AI shows below how to connect. Restart the conversation to come back to the chat.",
     "cmd.tip": "Show the command that started this conversation",
@@ -1339,6 +1341,12 @@ const I18N = {
     "chat.cmd_auto": "Toggle auto mode for this conversation",
     "chat.cmd_login": "Sign in to {agent} again",
     "chat.cmd_remote": "Continue this conversation from your phone or another device",
+    "chat.cmd_terminal": "Open this conversation in its terminal view, for the commands the chat does not have",
+    "chat.terminal_busy": "Wait for the end of the answer, or stop it, before opening the terminal view",
+    "chat.terminal_wait": "Send a first message before opening the terminal view",
+    "chat.cmd_unknown": "{cmd} is not a command {agent} offers in the chat. It may exist in its terminal view.",
+    "chat.cmd_unknown_terminal": "Open the terminal view",
+    "chat.cmd_unknown_send": "Send it as a message",
     "chat.remote_title": "Continue from another device?",
     "chat.remote_text":
       "This conversation will start again in its terminal view, with {agent}'s remote control turned on. Whoever is signed in to your {agent} account can then read it and send it messages from a phone or a browser. {agent} shows the link to open once it has started. Restart the conversation to stop and come back to the chat.",
@@ -2472,6 +2480,8 @@ const I18N = {
     "conv.starting": "démarrage…",
     "term.checking": "Vérification des dossiers (mots de passe, clés) avant de démarrer…",
     "term.starting": "Démarrage de l'IA…",
+    "term.as_terminal":
+      "Vue terminal pour ce démarrage : toutes les commandes de l'IA sont disponibles ici. Redémarrez la conversation pour revenir au chat.",
     "term.remote_on":
       "Le contrôle à distance est activé pour ce démarrage : l'IA affiche ci-dessous comment se connecter. Redémarrez la conversation pour revenir au chat.",
     "cmd.tip": "Voir la commande qui a démarré cette conversation",
@@ -3460,6 +3470,13 @@ const I18N = {
     "chat.cmd_auto": "Activer ou couper le mode auto pour cette conversation",
     "chat.cmd_login": "Se reconnecter à {agent}",
     "chat.cmd_remote": "Continuer cette conversation depuis votre téléphone ou un autre appareil",
+    "chat.cmd_terminal": "Ouvrir cette conversation dans sa vue terminal, pour les commandes que le chat n'a pas",
+    "chat.terminal_busy": "Attendez la fin de la réponse, ou arrêtez-la, avant d'ouvrir la vue terminal",
+    "chat.terminal_wait": "Envoyez un premier message avant d'ouvrir la vue terminal",
+    "chat.cmd_unknown":
+      "{cmd} n'est pas une commande que {agent} propose dans le chat. Elle existe peut-être dans sa vue terminal.",
+    "chat.cmd_unknown_terminal": "Ouvrir la vue terminal",
+    "chat.cmd_unknown_send": "L'envoyer comme message",
     "chat.remote_title": "Continuer depuis un autre appareil ?",
     "chat.remote_text":
       "Cette conversation va redémarrer dans sa vue terminal, avec le contrôle à distance de {agent} activé. Toute personne connectée à votre compte {agent} pourra alors la lire et lui envoyer des messages depuis un téléphone ou un navigateur. {agent} affiche le lien à ouvrir une fois démarré. Redémarrez la conversation pour arrêter et revenir au chat.",

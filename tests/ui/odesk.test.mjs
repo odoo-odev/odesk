@@ -746,11 +746,52 @@ describe("remote control", () => {
       // That start is the agent's own terminal screen, with its remote control on; the next is a chat again.
       const cur = { session: { id: "abc", agent: "agy" }, draft: { cwd: "/h/x", dirs: [] } };
       out.push(wantsChat(cur), argsFor(cur).includes("--remote-control"));
-      cur.remote = true;
+      cur.asTerminal = cur.remote = true;
       out.push(wantsChat(cur), argsFor(cur).slice(-1)[0]);
       return out;
     });
     assert.deepEqual(seen, [false, true, false, true, true, false, false, "--remote-control"]);
+  });
+
+  test("a command the chat does not have is not sent as a message: the terminal view is offered", async () => {
+    await withChat();
+    const seen = await odesk.run(() => {
+      const c = openChat("unknown");
+      const sent = [];
+      c.proto = { ...c.proto, send: (_c, text) => (sent.push(text), Promise.resolve()) };
+      const notes = () => c.col.querySelectorAll(".cv-unknown").length;
+      const out = [chatBuiltinCmds(c).some((x) => x.name === "terminal")];
+      // Not known yet what the agent offers: nothing is held back.
+      out.push(chatUnknownCmd(c, "config", []));
+      c.agentCmds = [{ name: "compact" }, { name: "code-review", aliases: ["review"] }];
+      for (const text of [
+        "/config",
+        "/remote-controle",
+        "/compact",
+        "/review",
+        "/home/me/file.txt is wrong",
+        "/odd now",
+      ])
+        out.push([text, chatTrySlash(c, text, [], [])]);
+      out.push(notes());
+      // "Send it as a message" does send it.
+      c.col.querySelector(".cv-unknown .cv-btn:last-child").click();
+      out.push(notes(), sent);
+      return out;
+    });
+    assert.deepEqual(seen, [
+      true,
+      false,
+      ["/config", true],
+      ["/remote-controle", true],
+      ["/compact", false],
+      ["/review", false],
+      ["/home/me/file.txt is wrong", false],
+      ["/odd now", false],
+      2,
+      1,
+      ["/config"],
+    ]);
   });
 });
 
