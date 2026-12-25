@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.68.9",
+    "date": "2026-12-25",
+    "items": [
+      {
+        "en": "Fixed: when an assistant cannot start, the details now open right on the error, and the conversation no longer stays stuck on “starting”",
+        "fr": "Corrigé : quand un assistant ne peut pas démarrer, les détails s'ouvrent directement sur l'erreur, et la conversation ne reste plus bloquée sur « démarrage »"
+      }
+    ]
+  },
+  {
     "version": "0.68.8",
     "date": "2026-12-25",
     "items": [
