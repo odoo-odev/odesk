@@ -5340,6 +5340,12 @@ function chatStick(c) {
   if (c.log.scrollTop > top + 2) c.hold = null;
   c.log.scrollTop = Math.min(c.log.scrollHeight - c.log.clientHeight, c.hold ? top : Infinity);
 }
+/** To the end of a past just read back: what came faster than the page scrolled left it behind. */
+function chatToEnd(c) {
+  c.hold = null;
+  c.atEnd = true; // hidden for now (another tab): it goes there once shown
+  chatStick(c);
+}
 function chatAdd(c, parent, node) {
   const stick = chatNearBottom(c);
   parent.append(node);
@@ -8205,7 +8211,8 @@ function chatThought(c, delta) {
   if (how === "off" || !delta) return;
   if (!c.thought) {
     chatTextEnd(c);
-    c.thought = chatThoughtBox(c, how === "open" || how === "active");
+    // Open while it works: not in the past the agent replays, which nothing would fold again.
+    c.thought = chatThoughtBox(c, how === "open" || (how === "active" && !c.acp?.replaying));
     c.thought.firstChild.textContent = `💭 ${T("chat.thought_now")}`;
     chatStepsCount(c.steps);
   }
@@ -9210,6 +9217,7 @@ async function acpStart(c, run) {
       chatTextEnd(c);
       c.turn = c.steps = c.text = null;
       chatAdd(c, c.col, el("div", "cv-resumed", T("chat.resumed")));
+      chatToEnd(c);
     } else {
       chatBootDetail(c, T("chat.boot_opening_session", { agent: c.agentName }));
       session = await acpRequest(c, "session/new", { cwd, mcpServers: [] });

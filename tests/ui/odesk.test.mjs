@@ -750,6 +750,50 @@ describe("thinking", () => {
 });
 
 describe("reading", () => {
+  test("a conversation its agent replays opens at its end, its steps folded", async () => {
+    await withChat();
+    const seen = await odesk.run(async () => {
+      const wait = () => new Promise((done) => setTimeout(done, 100));
+      const real = acpRequest;
+      const replay = async (c) => {
+        const say = (kind, text) => acpUpdate(c, { sessionUpdate: kind, content: { type: "text", text } });
+        for (let i = 0; i < 12; i++) {
+          say("user_message_chunk", `question ${i}`);
+          for (let j = 0; j < 3; j++) {
+            say("agent_thought_chunk", "A long thought about it.\n".repeat(30));
+            acpUpdate(c, { sessionUpdate: "tool_call", toolCallId: `t${i}-${j}`, title: "look", status: "completed" });
+            // One message after the other, as an agent sends them: the page scrolls and draws meanwhile.
+            await new Promise((done) => setTimeout(done, 5));
+          }
+          say("agent_message_chunk", `answer ${i}\n\n`.repeat(8));
+        }
+        return {};
+      };
+      acpRequest = async (c, method) =>
+        method === "initialize"
+          ? { agentCapabilities: { loadSession: true } }
+          : method === "session/load"
+            ? replay(c)
+            : {};
+      const out = {};
+      for (const how of ["active", "folded", "open"]) {
+        state.prefs.chatThinking = how;
+        const c = openChat(`past-${how}`);
+        c.proto = acpProto;
+        await acpStart(c, { session: { id: "s" }, draft: {} });
+        await wait();
+        const steps = [...c.col.querySelectorAll(".cv-steps")];
+        const gap = Math.round(c.log.scrollHeight - c.log.scrollTop - c.log.clientHeight);
+        out[how] = [steps.length, steps.filter((d) => d.open).length, gap];
+        c.root.parentElement.remove();
+      }
+      acpRequest = real;
+      state.prefs.chatThinking = "folded";
+      return out;
+    });
+    assert.deepEqual(seen, { active: [12, 0, 0], folded: [12, 0, 0], open: [12, 12, 0] });
+  });
+
   test("the thread stops following an answer when its first line reaches the top", async () => {
     await withChat();
     const seen = await odesk.run(async () => {
