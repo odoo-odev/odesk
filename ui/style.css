@@ -3908,7 +3908,8 @@ body.tabs-mode .chat-head .ttl-wrap:has(.ttl-edit:not([hidden])) {
   height: 12px;
   box-sizing: border-box;
   border: 2px solid color-mix(in srgb, var(--muted) 35%, transparent);
-  border-top-color: var(--accent);
+  /* its own space's colour: --accent is the one of the conversation on screen */
+  border-top-color: var(--grp, var(--accent));
   border-radius: 50%;
   animation: spin 0.9s linear infinite;
 }

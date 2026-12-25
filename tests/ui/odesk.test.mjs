@@ -1076,4 +1076,20 @@ describe("getting ready", () => {
     });
     assert.deepEqual(seen, [[0, 0, 0], 0]);
   });
+
+  test("the ring of a tab getting ready has its own space's colour, not the one on screen", async () => {
+    const color = await odesk.run(() => {
+      document.documentElement.style.setProperty("--accent", "rgb(255, 0, 255)");
+      const group = el("div", "tab-group");
+      group.style.setProperty("--grp", "rgb(200, 150, 0)");
+      const ring = el("span", "tab-spin");
+      group.append(ring);
+      document.body.append(group);
+      const seen = getComputedStyle(ring).borderTopColor;
+      group.remove();
+      document.documentElement.style.removeProperty("--accent");
+      return seen;
+    });
+    assert.equal(color, "rgb(200, 150, 0)");
+  });
 });
