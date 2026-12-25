@@ -31,12 +31,12 @@ pre-commit:
       glob: "*.rs"
       skip: &no-cargo
         - run: '! PATH="$HOME/.cargo/bin:$PATH" command -v cargo >/dev/null'
-      run: PATH="$HOME/.cargo/bin:$PATH" cargo fmt --manifest-path src-tauri/Cargo.toml
+      run: sh scripts/cargo-run.sh fmt --manifest-path src-tauri/Cargo.toml
       stage_fixed: true
     clippy:
       glob: "{*.rs,src-tauri/Cargo.toml}"
       skip: *no-cargo
-      run: PATH="$HOME/.cargo/bin:$PATH" cargo clippy --quiet --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+      run: sh scripts/cargo-run.sh clippy --quiet --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
     gitleaks:
       skip:
         - run: "! command -v gitleaks >/dev/null"
@@ -66,7 +66,7 @@ pre-push:
       run: npm run --silent test:ui
     rust:
       skip: *no-cargo
-      run: PATH="$HOME/.cargo/bin:$PATH" cargo fmt --manifest-path src-tauri/Cargo.toml --check && PATH="$HOME/.cargo/bin:$PATH" cargo clippy --quiet --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+      run: sh scripts/cargo-run.sh fmt --manifest-path src-tauri/Cargo.toml --check && sh scripts/cargo-run.sh clippy --quiet --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
     rust-audit:
       skip:
         - run: '! PATH="$HOME/.cargo/bin:$PATH" command -v cargo-audit >/dev/null'
