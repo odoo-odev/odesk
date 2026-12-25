@@ -36,6 +36,8 @@ odev's sandbox (`odev ai --structured`). The switch is only offered with an odev
   folders. A command block has Copy and Run in a terminal buttons (asks first; also by right-clicking a selected
   command). Right-clicking selected text also offers **Copy as Markdown**, which keeps titles, lists, bold, tables and
   code.
+- A double-click selects the whole of what it is on: a code block, a piece of code, an e-mail or a web address, or
+  else the word.
 - A click in the thread puts the cursor in the message box; it also goes back there when you return to the window.
 - The sites contacted or blocked and the services the assistant starts (`localhost:…`, one click to open) appear in the
   thread. The folder it works in is shown under the message box; a click shows the folders it can see.

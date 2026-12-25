@@ -7170,6 +7170,7 @@ function chatPanel(key, t, cwd) {
   root.append(main, c.mods.side);
   root.addEventListener("click", () => chatSlashClose(c));
   log.addEventListener("click", (e) => chatClickFocus(c, e));
+  chatDoubleClick(log);
   copyOnSelect(log, () => window.getSelection()?.toString() || "");
   t.el.append(root);
   return c;
@@ -8299,6 +8300,46 @@ function selectionMarkdown() {
     return mdNode(wrap);
   });
   return mdTidy(parts.join("\n\n"));
+}
+/** What reads as one thing and the browser cuts in pieces: a web address, an e-mail, a compound word. */
+const ONE_PIECE = [
+  /(?:https?:\/\/|www\.)[^\s<>"`]*[^\s<>"'`.,;:!?…)\]}»”’*]/gi,
+  /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu,
+  /[\p{L}\p{N}_]+(?:-[\p{L}\p{N}_]+)+/gu,
+];
+/** The piece of `text` around the character at `at`, as [start, end]. */
+function pieceAt(text, at) {
+  for (const re of ONE_PIECE)
+    for (const m of text.matchAll(re)) {
+      const end = m.index + m[0].length;
+      if (m.index <= at && at < end) return [m.index, end];
+    }
+  return null;
+}
+/** A double-click in the thread: all of a code block or of a piece of code, a whole address or e-mail;
+ * elsewhere the word, as the browser picked it. */
+function chatSelectPiece(target) {
+  const sel = window.getSelection();
+  const code = target.closest("pre, code");
+  if (code) {
+    const block = code.closest("pre");
+    // Not the block itself: its Copy and Run buttons are in it.
+    return sel.selectAllChildren(block?.querySelector("code") || block || code);
+  }
+  if (!sel.rangeCount) return;
+  const { startContainer: node, startOffset } = sel.getRangeAt(0);
+  const piece = node.nodeType === Node.TEXT_NODE && pieceAt(node.data, startOffset);
+  if (piece) sel.setBaseAndExtent(node, piece[0], node, piece[1]);
+}
+function chatDoubleClick(log) {
+  let from = null;
+  log.addEventListener("mousedown", (e) => (from = e));
+  log.addEventListener("dblclick", (e) => {
+    if (e.button !== 0 || e.target.closest("button, input, textarea, select, summary")) return;
+    // Held and dragged, the second click picks word by word: that selection is the user's.
+    if (from && Math.hypot(e.clientX - from.clientX, e.clientY - from.clientY) > 4) return;
+    chatSelectPiece(e.target);
+  });
 }
 /** Text that may be a command: one line, or picked inside a code block. Sentences are not. */
 function mayBeCommand(sel, target) {

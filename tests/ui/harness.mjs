@@ -131,12 +131,20 @@ export async function openOdesk() {
         if (!started()) throw new Error(`Odesk did not start: ${window.errs.join("; ") || "no error"}`);
       });
     };
+    /** A real double-click at this point of the window; `dragTo`: the second one held up to there. */
+    const doubleClick = async ({ x, y }, dragTo) => {
+      const move = (to) => ({ type: "pointerMove", x: Math.round(to.x), y: Math.round(to.y) });
+      const [down, up] = ["pointerDown", "pointerUp"].map((type) => ({ type, button: 0 }));
+      const actions = [move({ x, y }), down, up, down, ...(dragTo ? [move(dragTo)] : []), up];
+      await send("input.performActions", { context, actions: [{ type: "pointer", id: "mouse", actions }] });
+      await send("input.releaseActions", { context });
+    };
     /** A picture of the window, to look at a screen while working on it. */
     const shot = async (file) => {
       const { data } = await send("browsingContext.captureScreenshot", { context });
       writeFileSync(file, Buffer.from(data, "base64"));
     };
-    return { run, load, close, shot };
+    return { run, load, close, shot, doubleClick };
   } catch (error) {
     await close();
     throw error;

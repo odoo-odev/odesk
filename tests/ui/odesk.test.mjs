@@ -1235,6 +1235,65 @@ describe("markdown", () => {
     });
   });
 
+  test("a double-click takes the whole code block, piece of code, e-mail or address, else the word", async () => {
+    await withChat();
+    await odesk.run(() => {
+      const c = openChat("double-click");
+      const md = chatMarkdown(c);
+      c.col.append(md.box);
+      const lines = [
+        "Write to jane.doe+x@my-shop.example.com, today please.",
+        "",
+        "See the page (https://example.com/a-b?c=1). It is a follow-up here.",
+        "",
+        "Run `odev run --all` now",
+        "",
+        "```bash",
+        "first line",
+        "second one",
+        "```",
+      ];
+      chatDrawMd(md, lines.join("\n"));
+      // An address written as text: a click on a link opens it.
+      for (const a of md.box.querySelectorAll("a")) a.replaceWith(a.textContent);
+      md.box.normalize();
+      /** The middle of `word` on screen. */
+      window.middleOf = (word) => {
+        const walk = document.createTreeWalker(md.box, NodeFilter.SHOW_TEXT);
+        while (walk.nextNode()) {
+          const at = walk.currentNode.data.indexOf(word);
+          if (at < 0) continue;
+          const range = document.createRange();
+          range.setStart(walk.currentNode, at);
+          range.setEnd(walk.currentNode, at + word.length);
+          const box = range.getBoundingClientRect();
+          return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+        }
+        throw new Error(`not on screen: ${word}`);
+      };
+    });
+    const at = (word) => odesk.run((w) => middleOf(w), word);
+    const picked = () => odesk.run(() => getSelection().toString().trim());
+    const seen = {};
+    for (const word of ["doe", "shop", "today", "example.com/a", "follow", "odev", "second"]) {
+      await odesk.run(() => getSelection().removeAllRanges());
+      await odesk.doubleClick(await at(word));
+      seen[word] = await picked();
+    }
+    assert.deepEqual(seen, {
+      doe: "jane.doe+x@my-shop.example.com",
+      shop: "jane.doe+x@my-shop.example.com",
+      today: "today",
+      "example.com/a": "https://example.com/a-b?c=1",
+      follow: "follow-up",
+      odev: "odev run --all",
+      second: "first line\nsecond one",
+    });
+    await odesk.run(() => getSelection().removeAllRanges());
+    await odesk.doubleClick(await at("first"), await at("line"));
+    assert.equal(await picked(), "first line", "dragged, it stays what the user picked");
+  });
+
   test("a callout is a titled box, its mark gone; a plain quote stays a quote", async () => {
     await withChat();
     const seen = await odesk.run(() => {
