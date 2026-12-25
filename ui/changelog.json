@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.68.11",
+    "date": "2026-12-25",
+    "items": [
+      {
+        "en": "Double-click in the chat now selects the whole of what you point at: a code block, an e-mail or a web address, or else the word",
+        "fr": "Un double-clic dans le chat sélectionne maintenant tout ce que vous pointez : un bloc de code, un e-mail ou une adresse web, sinon le mot"
+      }
+    ]
+  },
+  {
     "version": "0.68.10",
     "date": "2026-12-25",
     "items": [
