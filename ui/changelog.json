@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.68.4",
+    "date": "2026-12-25",
+    "items": [
+      {
+        "en": "Fixed: in a chat, the card of a sub-agent shows its answer, neatly laid out, instead of raw technical text",
+        "fr": "Corrigé : dans un chat, la carte d'un sous-agent affiche sa réponse, bien mise en page, au lieu d'un texte technique brut"
+      }
+    ]
+  },
+  {
     "version": "0.68.3",
     "date": "2026-12-25",
     "items": [
