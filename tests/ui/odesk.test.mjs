@@ -1090,6 +1090,51 @@ describe("remote control", () => {
     assert.deepEqual(seen, [false, true, false, true, true, false, false, "--remote-control"]);
   });
 
+  test("the / menu has the latest used first, then Odesk's, then the agent's by name, whatever order it sends", async () => {
+    await withChat();
+    const seen = await odesk.run(() => {
+      state.prefs.chatRecentCmds = {};
+      const c = openChat("slash-order");
+      c.preparing = false;
+      const sent = [];
+      c.proto = { ...c.proto, send: (_c, text) => (sent.push(text), Promise.resolve()) };
+      c.agentCmds = ["zeta", "compact", "review-all", "code-review", "alpha"].map((name) => ({ name, desc: "" }));
+      const menu = (typed) => {
+        c.input.value = typed;
+        chatSlashSync(c);
+        return [...c.cmdMenu.querySelectorAll(".cv-slash-group, .cv-slash-name")].map((x) => x.textContent);
+      };
+      const agents = (list) => list.slice(list.indexOf(c.agentName));
+      const fresh = menu("/");
+      for (const text of ["/zeta", "/compact with words", "/clearly-not-one", "/zeta"]) chatCmdUsed(c, text);
+      for (const text of ["/clear", "/auto", "/new", "/login"]) chatCmdUsed(c, text);
+      const used = menu("/");
+      const typed = menu("/co").filter((x) => x !== "/context");
+      const narrowed = menu("/review");
+      // Another assistant has its own.
+      c.agent = "agy";
+      const other = menu("/")[0];
+      c.agent = "claude";
+      state.prefs.chatRecentCmds = {};
+      return {
+        first: fresh[0],
+        fresh: agents(fresh),
+        top: used.slice(0, 4),
+        used: agents(used),
+        typed,
+        narrowed,
+        other,
+      };
+    });
+    assert.equal(seen.first, "Odesk");
+    assert.deepEqual(seen.fresh.slice(1), ["/alpha", "/code-review", "/compact", "/review-all", "/zeta"]);
+    assert.deepEqual(seen.top, ["Recent", "/zeta", "/compact", "Odesk"]);
+    assert.deepEqual(seen.used.slice(1), ["/alpha", "/code-review", "/review-all"]);
+    assert.deepEqual(seen.typed.slice(0, 2), ["/compact", "/code-review"]);
+    assert.deepEqual(seen.narrowed, ["/review-all", "/code-review"]);
+    assert.equal(seen.other, "Odesk");
+  });
+
   test("a command the chat does not have is not sent as a message: the terminal view is offered", async () => {
     await withChat();
     const seen = await odesk.run(() => {

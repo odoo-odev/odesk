@@ -63,7 +63,8 @@ odev's sandbox (`odev ai --structured`). The switch is only offered with an odev
   with its steps, and is found again when it is reopened. Enter runs the one picked, Tab leaves room for its arguments.
 - `/` opens the command menu: Odesk's own (`/usage` as a card above the box), and the commands and skills announced by
   the agent. Informational answers appear in a card you can close, without cluttering the thread; `/context` and
-  `/usage` answer right away, even while the assistant is working.
+  `/usage` answer right away, even while the assistant is working. The menu starts with the commands you used last with
+  this assistant, then Odesk's, then the assistant's in alphabetical order; type a few letters to narrow it down.
 - `/terminal` opens the conversation in its terminal view, the assistant's own screen, for the commands an assistant
   only has there (its settings screens, for instance). Restart the conversation to come back to the chat. A command
   typed by hand that the assistant does not offer in the chat is not sent as a message: Odesk says so and offers the

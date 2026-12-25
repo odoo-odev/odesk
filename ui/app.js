@@ -394,6 +394,7 @@ const PREF_DEFAULTS = {
   voiceModel: "fast", // dictation: "fast", or "precise" for a computer with a graphics chip
   voiceLang: "auto", // dictation: "auto", "fr" or "en"
   chatMode: "", // permission mode last chosen in a Claude chat, set again when the next one starts
+  chatRecentCmds: {}, // agent -> its "/" commands last used in a chat, latest first
   agentChoices: {}, // agent -> the models, thinking levels and modes it last announced in a chat
   notSecrets: [], // findings of the secret scan the user said are not secrets: "rule|file|line"
   startWith: {}, // agent -> the mode last chosen in New conversation
@@ -5896,6 +5897,7 @@ function chatQueueAdd(c) {
   // Local slash popovers (/usage, /model…) still run right away even while busy, not before the
   // agent is there: they wait for it, as the messages do.
   if (!c.preparing && !c.images.length && !c.files.length && text.startsWith("/")) {
+    chatCmdUsed(c, text);
     const cmd = text.slice(1).split(/\s+/)[0]?.toLowerCase() || "";
     const alias = { quota: "usage", effort: "thinking" }[cmd] || cmd;
     const builtin = chatBuiltinCmds(c).find((x) => x.name === alias);
@@ -6205,6 +6207,47 @@ function chatCmdRank(x, q) {
   if (names.some((n) => n.includes(q))) return 2;
   return x.desc.toLowerCase().includes(q) ? 1 : 0;
 }
+/** First in the "/" menu, and so run by a plain Enter: never those that drop the conversation from
+ * view, sign in again or let the agent act alone. */
+const CHAT_CMD_NOT_RECENT = new Set(["clear", "new", "login", "auto"]);
+const CHAT_RECENT_MAX = 4;
+const chatRecentCmds = (c) => state.prefs.chatRecentCmds?.[c.agent] || [];
+/** The command `text` starts with, if this chat has it, becomes the latest used with this agent. */
+function chatCmdUsed(c, text) {
+  const typed = /^\/(\S+)/.exec(text)?.[1].toLowerCase();
+  const name = typed && chatAllCmds(c).find((x) => x.name.toLowerCase() === typed || x.aliases?.includes(typed))?.name;
+  if (!name || CHAT_CMD_NOT_RECENT.has(name)) return;
+  const recent = [name, ...chatRecentCmds(c).filter((x) => x !== name)].slice(0, CHAT_RECENT_MAX);
+  state.prefs.chatRecentCmds = { ...state.prefs.chatRecentCmds, [c.agent]: recent };
+  savePrefs();
+}
+const cmdByName = (a, b) => a.name.localeCompare(b.name);
+/** The whole menu, under its headings: the latest used, Odesk's own in their order, then the
+ * agent's by name (it lists them in an order of its own, which may change with each message). */
+function chatCmdGroups(c) {
+  const all = chatAllCmds(c);
+  const recent = chatRecentCmds(c).flatMap((name) => all.find((x) => x.name === name) || []);
+  const rest = all.filter((x) => !recent.includes(x));
+  const under = (group, list) => list.map((x) => ({ ...x, group }));
+  return [
+    ...under(T("chat.slash_recent"), recent),
+    ...under(
+      T("chat.slash_odesk"),
+      rest.filter((x) => x.run),
+    ),
+    ...under(c.agentName, rest.filter((x) => !x.run).sort(cmdByName)),
+  ];
+}
+/** The commands that answer `q`, best first; as good as each other, the latest used then by name. */
+function chatCmdSearch(c, q) {
+  const recent = chatRecentCmds(c);
+  const age = (x) => (recent.includes(x.name) ? recent.indexOf(x.name) : recent.length);
+  const found = chatAllCmds(c)
+    .map((x) => ({ x, rank: chatCmdRank(x, q) }))
+    .filter(({ rank }) => rank)
+    .sort((a, b) => b.rank - a.rank || age(a.x) - age(b.x) || cmdByName(a.x, b.x));
+  return { items: found.map(({ x }) => x), loose: !(found[0]?.rank > 1) };
+}
 function chatSlashClose(c) {
   if (!c.cmdMenu) return;
   c.cmdMenu.hidden = true;
@@ -6445,7 +6488,7 @@ function chatSlashDraw(c, items) {
     c.cmdMenu.replaceChildren(el("div", "cv-slash-empty", T("chat.slash_empty")));
   } else {
     c.cmdMenu.replaceChildren(
-      ...items.map((item, i) => {
+      ...items.flatMap((item, i) => {
         const b = el("button", i === c.cmdIdx ? "cv-slash-item on" : "cv-slash-item");
         b.type = "button";
         b.append(el("span", "cv-slash-name", item.label ?? `/${item.name}`));
@@ -6455,7 +6498,7 @@ function chatSlashDraw(c, items) {
           e.preventDefault();
           chatSlashPick(c, item);
         };
-        return b;
+        return item.group && item.group !== items[i - 1]?.group ? [el("div", "cv-slash-group", item.group), b] : [b];
       }),
     );
   }
@@ -6465,14 +6508,10 @@ function chatSlashSync(c) {
   const m = /^\/([^\s]*)$/.exec(c.input.value);
   if (!m || c.preparing) return void chatAtSync(c);
   const q = m[1].toLowerCase();
-  const ranked = chatAllCmds(c).map((x) => ({ x, rank: q ? chatCmdRank(x, q) : 1 }));
-  const items = ranked
-    .filter(({ rank }) => rank)
-    .sort((a, b) => b.rank - a.rank)
-    .map(({ x }) => x);
+  const { items, loose } = q ? chatCmdSearch(c, q) : { items: chatCmdGroups(c), loose: false };
   c.cmdIdx = 0;
   // Found by what it does only: Enter puts it in the box to be read, and does not run it.
-  c.cmdLoose = !!q && !ranked.some(({ rank }) => rank > 1);
+  c.cmdLoose = loose;
   chatSlashDraw(c, items);
   if (c.proto === claudeProto && !c.agentCmds)
     c.cmdMenu.append(el("div", "cv-slash-empty", T("chat.slash_loading", { agent: c.agentName })));
@@ -6485,6 +6524,7 @@ function chatSlashPick(c, item, enter = false) {
   if (item.run) {
     c.input.value = "";
     chatGrow(c.input);
+    chatCmdUsed(c, `/${item.name}`);
     item.run();
     return;
   }
@@ -6705,6 +6745,7 @@ function chatTrySlash(c, text, images, files) {
   const [raw, ...rest] = text.slice(1).split(/\s+/);
   const cmd = (raw || "").toLowerCase();
   if (!cmd) return false;
+  chatCmdUsed(c, text);
   const alias = { quota: "usage", effort: "thinking" }[cmd] || cmd;
   const builtin = chatBuiltinCmds(c).find((x) => x.name === alias);
   if (builtin && !rest.length) {

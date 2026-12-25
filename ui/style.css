@@ -9118,6 +9118,12 @@ p.hint.dirs-warn {
 .cv-slash-item.on {
   background: var(--surface-2);
 }
+.cv-slash-group {
+  padding: 8px 10px 3px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
 .cv-slash-name {
   flex: none;
   font-family: var(--f-mono);
