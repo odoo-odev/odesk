@@ -17287,6 +17287,7 @@ const PAL_SAID_MAX = 30;
 const PAL_MAX = 60;
 const PAL_USE_MAX = 200;
 const PAL_IDLE_CONVS = 15;
+const PAL_NAMED_FOLDERS = 3;
 const PAL_KIND_RANK = { tab: 0, conv: 1, new: 2, cmd: 3 };
 function paletteCommands() {
   const cwd = currentCwd();
@@ -17489,11 +17490,26 @@ function paletteSaid(words, candidates, named) {
 }
 /** What is named as typed, then the conversations where it was said, then the looser matches. */
 function paletteFound(words, candidates, scored) {
-  const literal = scored.filter((it) => palLiteral(words, it));
+  // The folders go up first: what follows only keeps the top of the list.
+  const literal = palFoldersUp(
+    words,
+    scored.filter((it) => palLiteral(words, it)),
+  );
   const said = paletteSaid(words, candidates, new Set(literal.map((it) => it.id)));
   const shown = new Set([...literal, ...said].map((it) => it.id));
   const loose = scored.filter((it) => !shown.has(it.id));
   return [...literal.slice(0, PAL_MAX - said.length), ...said, ...loose].slice(0, PAL_MAX);
+}
+/** The folders named as typed, right below the best result: "New conversation in " before the
+ * name costs them points, so they came after every conversation titled with it. */
+function palFoldersUp(words, rows) {
+  const named = rows
+    .filter((it) => it.kind === "new" && words.every((w) => foldChars(baseName(it.cwd)).join("").includes(w)))
+    .slice(0, PAL_NAMED_FOLDERS);
+  if (!named.length) return rows;
+  const rest = rows.filter((it) => !named.includes(it));
+  const head = named.includes(rows[0]) ? 0 : 1;
+  return [...rest.slice(0, head), ...named, ...rest.slice(head)];
 }
 function paletteItems(text) {
   const commandsOnly = text.startsWith(">");
