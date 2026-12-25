@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.68.8",
+    "date": "2026-12-25",
+    "items": [
+      {
+        "en": "Fixed: the close-tab shortcut (Ctrl+W, or your custom shortcut) now also closes the New conversation tab when another conversation is open",
+        "fr": "Corrigé : le raccourci pour fermer un onglet (Ctrl+W, ou votre raccourci personnalisé) ferme désormais aussi l'onglet Nouvelle conversation quand une autre conversation est ouverte"
+      },
+      {
+        "en": "Fixed: clicking a desktop notification brings Odesk straight to the front on the right conversation in one click, and notifications for the same conversation no longer stack up",
+        "fr": "Corrigé : cliquer sur une notification affiche directement Odesk sur la bonne conversation en un seul clic, et les notifications d'une même conversation ne s'empilent plus en double"
+      },
+      {
+        "en": "Fixed: a website access request that arrives while a conversation is starting now appears right above its message box instead of floating in the corner under another conversation's name",
+        "fr": "Corrigé : une demande d'accès à un site qui arrive au démarrage d'une conversation s'affiche désormais juste au-dessus de sa zone de saisie au lieu de flotter dans le coin sous le nom d'une autre conversation"
+      }
+    ]
+  },
+  {
     "version": "0.68.7",
     "date": "2026-12-25",
     "items": [
