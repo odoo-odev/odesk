@@ -5298,10 +5298,26 @@ function chatSend(c, message) {
 function chatNearBottom(c) {
   return c.log.scrollHeight - c.log.scrollTop - c.log.clientHeight < 80;
 }
+/** Where the thread stops following an answer: the user's message still in view when it is short,
+ * else its end, so that the answer can be read from its first line. Infinity: nothing holds it. */
+function chatHoldTop(c) {
+  const me = c.hold;
+  if (!me?.isConnected) return Infinity;
+  const box = me.getBoundingClientRect();
+  const edge = box.height < c.log.clientHeight / 3 ? box.top : box.bottom;
+  return Math.max(0, edge - c.log.getBoundingClientRect().top + c.log.scrollTop - 8);
+}
+/** To the end of the thread, but no further than the start of the answer being written: the
+ * reader scrolls on as they read. Once they have, the thread follows its end again. */
+function chatStick(c) {
+  const top = chatHoldTop(c);
+  if (c.log.scrollTop > top + 2) c.hold = null;
+  c.log.scrollTop = Math.min(c.log.scrollHeight - c.log.clientHeight, c.hold ? top : Infinity);
+}
 function chatAdd(c, parent, node) {
   const stick = chatNearBottom(c);
   parent.append(node);
-  if (stick) c.log.scrollTop = c.log.scrollHeight;
+  if (stick) chatStick(c);
   return node;
 }
 function chatComposer(c) {
@@ -6872,7 +6888,7 @@ function chatKeepEnd(c) {
   // Hidden (another tab), the log has no height and WebKit resets its scroll: not the reader's doing.
   c.log.addEventListener("scroll", () => c.log.clientHeight && (c.atEnd = chatNearBottom(c)), { passive: true });
   // Follow viewport resizes (composer growing) and <details> expanding, without layout thrash per token.
-  const stick = () => c.atEnd && c.log.clientHeight && (c.log.scrollTop = c.log.scrollHeight);
+  const stick = () => c.atEnd && c.log.clientHeight && chatStick(c);
   new ResizeObserver(stick).observe(c.log);
   c.log.addEventListener("toggle", () => c.atEnd && requestAnimationFrame(stick), true);
 }
@@ -6997,6 +7013,7 @@ function chatUser(c, text, images = [], files = []) {
   );
   chatAdd(c, c.col, me);
   c.log.scrollTop = c.log.scrollHeight;
+  c.hold = me;
   chatBusy(c, true);
   const uuid = crypto.randomUUID();
   chatBackButton(c, me, uuid);
@@ -7781,7 +7798,7 @@ function chatRender(c, piece, now) {
   const draw = () => {
     const stick = chatNearBottom(c);
     chatDrawMd(piece, piece.src);
-    if (stick) c.log.scrollTop = c.log.scrollHeight;
+    if (stick) chatStick(c);
   };
   if (now) draw();
   else if (c.log.clientHeight) piece.timer = setTimeout(draw, 250);
@@ -7984,7 +8001,7 @@ function chatStickSoon(c) {
   c.sticking = true;
   requestAnimationFrame(() => {
     c.sticking = false;
-    if (c.log.clientHeight) c.log.scrollTop = c.log.scrollHeight;
+    if (c.log.clientHeight) chatStick(c);
   });
 }
 /** The thought entry at the end of the current steps, in the order things happened: the one

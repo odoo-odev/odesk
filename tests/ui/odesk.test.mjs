@@ -697,6 +697,36 @@ describe("thinking", () => {
   });
 });
 
+describe("reading", () => {
+  test("the thread stops following an answer when its first line reaches the top", async () => {
+    await withChat();
+    const seen = await odesk.run(async () => {
+      const frame = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const c = openChat("read");
+      const gap = () => Math.round(c.log.scrollHeight - c.log.scrollTop - c.log.clientHeight);
+      const say = (n) => {
+        for (let i = 0; i < n; i++) chatAdd(c, c.col, el("p", "", `line ${i}`));
+      };
+      say(60);
+      const me = chatAdd(c, c.col, el("div", "cv-me", "a question"));
+      c.log.scrollTop = c.log.scrollHeight;
+      c.hold = me;
+      say(3);
+      const short = gap();
+      say(200);
+      await frame();
+      const fromTop = Math.round(me.getBoundingClientRect().top - c.log.getBoundingClientRect().top);
+      const held = gap() > 1000;
+      // The reader catches up with the end: the thread follows again.
+      c.log.scrollTop = c.log.scrollHeight;
+      await frame();
+      say(50);
+      return [short, fromTop, held, gap()];
+    });
+    assert.deepEqual(seen, [0, 8, true, 0]);
+  });
+});
+
 describe("choices", () => {
   test("the chat view offers the test version of odev when it is missing, and does nothing on No", async () => {
     const seen = await odesk.run(async () => {
