@@ -18,7 +18,16 @@ const withChat = () =>
       const host = document.createElement("div");
       host.style.cssText = "position:fixed;inset:0;z-index:99;display:flex;flex-direction:column";
       $("#terms").append(host); // where conversations are: before Odesk's own boxes in the page
-      const c = chatPanel(key, { el: host, term: { focus() {} }, key, unlisten: [] }, "/h/x");
+      const term = {
+        focus() {},
+        scrollAnchor: () => ({ line: 0 }),
+        scrollToBottom() {},
+        scrollToLine() {},
+        refresh() {},
+        rows: 24,
+        buffer: { active: { baseY: 0 } },
+      };
+      const c = chatPanel(key, { el: host, term, fit: { fit() {} }, key, unlisten: [] }, "/h/x");
       chatSetup(c, key, state.current);
       chats.set(key, c);
       if (!c.root.isConnected) host.append(c.root);
@@ -478,6 +487,38 @@ describe("closing a conversation", () => {
       return { opened, closed, early, then: asked(), left: stopping.size };
     });
     assert.deepEqual(seen, { opened: true, closed: true, early: [true, 0], then: 1, left: 0 });
+  });
+
+  test("the close-tab shortcut closes New conversation when another tab is open, even remapped to Ctrl+X", async () => {
+    await withChat();
+    const seen = await odesk.run(() => {
+      const press = (target, key) =>
+        target.dispatchEvent(new KeyboardEvent("keydown", { key, ctrlKey: true, bubbles: true, cancelable: true }));
+      // Alone (no other open tab): New conversation stays open.
+      openWizard("/h/x");
+      press($("#wizPrompt"), "w");
+      const alone = wiz.active;
+
+      // With an open conversation tab: default Ctrl+W closes New conversation.
+      const c = openChat("c1");
+      state.sessions = [{ id: "c1", agent: "claude", cwd: "/h/x", title: "One", mtime: 1 }];
+      state.terms.set("c1", Object.assign(c.t, { alive: true }));
+      openWizard("/h/x");
+      press($("#wizPrompt"), "w");
+      const afterW = [wiz.active, wiz.open, state.current?.key];
+
+      // Remapped to Ctrl+X: closes New conversation from inside the prompt box too.
+      state.prefs.keys = { ...state.prefs.keys, "sc.close_tab": "ctrl+x" };
+      openWizard("/h/x");
+      press($("#wizPrompt"), "x");
+      const afterX = [wiz.active, wiz.open, state.current?.key];
+      return { alone, afterW, afterX };
+    });
+    assert.deepEqual(seen, {
+      alone: true,
+      afterW: [false, false, "c1"],
+      afterX: [false, false, "c1"],
+    });
   });
 });
 

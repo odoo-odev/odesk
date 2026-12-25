@@ -16729,7 +16729,7 @@ const SHORTCUTS = [
     "Ctrl+W",
     ["ctrl+w"],
     ["ctrl+w"],
-    () => state.current && !wiz.active && closeTabKey(state.current.key),
+    () => (wiz.active ? state.terms.size > 0 && closeWizard() : state.current && closeTabKey(state.current.key)),
   ],
   // The last item: once per press, so that a key held down does not answer the next requests too.
   ["sc.g_open", "sc.allow", "Ctrl+Shift+A", ["ctrl+shift+a"], ["ctrl+shift+a"], () => answerAsk("allow"), true],
