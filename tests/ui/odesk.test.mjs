@@ -1271,4 +1271,25 @@ describe("getting ready", () => {
     });
     assert.equal(color, "rgb(200, 150, 0)");
   });
+
+  test("usage: a model's name looks like a title, and reset times stay on one line", async () => {
+    await withChat();
+    const seen = await odesk.run(() => {
+      const c = openChat("usage");
+      const limit = (window, group) => ({ window, group, percent: 10, resets_at: "2030-01-01T00:00:00Z" });
+      const body = chatUsageBody(c, [limit("session"), limit("week"), limit("week", "Fable")]);
+      chatInfoShow(c, "Usage", body);
+      const title = getComputedStyle(body.querySelector(".cv-usage-gname"));
+      const label = getComputedStyle(body.querySelector(".q-l"));
+      const out = {
+        text: title.color === getComputedStyle(c.root).color && title.color !== label.color,
+        bigger: parseFloat(title.fontSize) > parseFloat(label.fontSize),
+        line: title.borderTopWidth,
+        wrap: getComputedStyle(body.querySelector(".cv-usage-reset")).whiteSpace,
+      };
+      chatInfoHide(c);
+      return out;
+    });
+    assert.deepEqual(seen, { text: true, bigger: true, line: "1px", wrap: "nowrap" });
+  });
 });

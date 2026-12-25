@@ -9303,17 +9303,27 @@ p.hint.dirs-warn {
   width: auto;
   overflow: visible;
 }
+/* A title, not one more label: in the grey of the rows, "Fable" over "Week" read as one label on two lines. */
 .cv-usage-gname {
   grid-column: 1 / -1;
-  margin-top: 6px;
-  font-size: 12px;
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 13.5px;
   font-weight: 600;
-  color: var(--muted);
+  color: var(--fg);
+}
+/* Nothing above the first title to be set apart from. */
+.cv-usage-group:first-child > .cv-usage-gname {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
 }
 .cv-usage-reset {
   font-size: 11.5px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 /* In the narrow list, the reset time goes under its bar: beside it, it wrapped over two lines and
    squeezed the bars. */
