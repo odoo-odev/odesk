@@ -7883,10 +7883,30 @@ function chatPlainHtml(box) {
     for (const cls of [...e.classList]) if (!MD_CLASS.test(cls)) e.classList.remove(cls);
   }
 }
+/** GitHub's callouts, which the agents write a lot: a quote that starts with "[!NOTE]" (or TIP,
+ * IMPORTANT, WARNING, CAUTION). The viewer showed the mark as text, in a quote's pale grey: what
+ * was flagged as important read as the least of the answer. Here a titled, coloured box. */
+const MD_ALERT = /^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/i;
+const MD_ALERT_ICON = { note: "ℹ️", tip: "💡", important: "❗", warning: "⚠️", caution: "⛔" };
+function chatAlerts(box) {
+  for (const quote of $$(".toastui-editor-contents blockquote", box)) {
+    const first = quote.firstElementChild;
+    const mark = first?.firstChild;
+    const kind = mark?.nodeType === Node.TEXT_NODE && MD_ALERT.exec(mark.data)?.[1].toLowerCase();
+    if (!kind) continue;
+    mark.data = mark.data.replace(MD_ALERT, "");
+    // The mark stood on its own line: neither that line break nor an empty paragraph is kept.
+    if (!mark.data && mark.nextSibling?.nodeName === "BR") mark.nextSibling.remove();
+    if (!first.textContent.trim() && !first.children.length) first.remove();
+    quote.classList.add("cv-alert", `cv-alert-${kind}`);
+    quote.prepend(el("div", "cv-alert-title", `${MD_ALERT_ICON[kind]} ${T(`chat.alert_${kind}`)}`));
+  }
+}
 /** Markdown on screen, live or read back from the record: its code blocks with their buttons. */
 function chatDrawMd(md, text) {
   md.viewer.setMarkdown(text);
   chatPlainHtml(md.box);
+  chatAlerts(md.box);
   chatCodeTools(md.box);
 }
 function chatRender(c, piece, now) {

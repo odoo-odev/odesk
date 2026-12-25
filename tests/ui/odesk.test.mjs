@@ -795,6 +795,35 @@ describe("remote control", () => {
   });
 });
 
+describe("markdown", () => {
+  test("a callout is a titled box, its mark gone; a plain quote stays a quote", async () => {
+    await withChat();
+    const seen = await odesk.run(() => {
+      const c = openChat("callout");
+      const md = [
+        "> [!IMPORTANT]\n>\n> - first\n> - second",
+        "> [!warning]\n> Pay before the 31st.",
+        "> [!NOPE] not a kind",
+        "> Only a quote.",
+      ].join("\n\n");
+      chatText(c, md);
+      chatTextEnd(c);
+      return [...c.col.querySelectorAll("blockquote")].map((q) => [
+        [...q.classList].join(" "),
+        q.querySelector(".cv-alert-title")?.textContent.replace(/^\S+\s/, "") || "",
+        q.textContent.includes("[!"),
+        q.querySelectorAll("li").length,
+      ]);
+    });
+    assert.deepEqual(seen, [
+      ["cv-alert cv-alert-important", "Important", false, 2],
+      ["cv-alert cv-alert-warning", "Warning", false, 0],
+      ["", "", true, 0],
+      ["", "", false, 0],
+    ]);
+  });
+});
+
 describe("choices", () => {
   test("the chat view offers the test version of odev when it is missing, and does nothing on No", async () => {
     const seen = await odesk.run(async () => {

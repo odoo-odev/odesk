@@ -8099,6 +8099,40 @@ p.hint.dirs-warn {
 .cv-text .toastui-editor-contents hr {
   border-top-color: color-mix(in srgb, var(--accent) 30%, var(--line));
 }
+/* A callout ("> [!IMPORTANT]"): a titled box in its kind's colour, its text as readable as the rest. */
+.cv-text .toastui-editor-contents blockquote.cv-alert {
+  --alert: var(--link);
+  padding: 8px 14px;
+  border-left: 3px solid var(--alert);
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--alert) 9%, transparent);
+  color: var(--fg);
+}
+.cv-text .toastui-editor-contents blockquote.cv-alert p,
+.cv-text .toastui-editor-contents blockquote.cv-alert ul,
+.cv-text .toastui-editor-contents blockquote.cv-alert ol,
+.cv-text .toastui-editor-contents blockquote.cv-alert li {
+  color: var(--fg);
+}
+.cv-text .toastui-editor-contents .cv-alert-title {
+  color: var(--alert);
+  font-weight: 600;
+}
+.cv-text .toastui-editor-contents blockquote.cv-alert > p {
+  margin: 4px 0 0;
+}
+.cv-text .toastui-editor-contents blockquote.cv-alert-tip {
+  --alert: var(--ok);
+}
+.cv-text .toastui-editor-contents blockquote.cv-alert-important {
+  --alert: var(--accent-text);
+}
+.cv-text .toastui-editor-contents blockquote.cv-alert-warning {
+  --alert: var(--warn);
+}
+.cv-text .toastui-editor-contents blockquote.cv-alert-caution {
+  --alert: var(--danger);
+}
 .cv-steps-sum,
 .cv-step > summary,
 .cv-odev > summary,
