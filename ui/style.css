@@ -8070,6 +8070,35 @@ p.hint.dirs-warn {
 .cv-text .toastui-editor-contents ol > li::before {
   color: var(--muted);
 }
+/* A little of the accent colour in an answer, where the eye looks for the structure: its titles,
+   the marks of its lists, the head of a table, a quote, a rule. The text itself stays as it is. */
+.cv-text .toastui-editor-contents h1,
+.cv-text .toastui-editor-contents h2,
+.cv-text .toastui-editor-contents h3,
+.cv-text .toastui-editor-contents h4 {
+  color: var(--accent-text);
+}
+.cv-text .toastui-editor-contents ul > li::before {
+  background-color: color-mix(in srgb, var(--accent) 65%, var(--muted));
+}
+.cv-text .toastui-editor-contents ol > li::before {
+  color: var(--accent-text);
+}
+.cv-text .toastui-editor-contents table th {
+  background-color: var(--accent-soft);
+  border-bottom: 2px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  color: var(--fg);
+  font-weight: 600;
+}
+.cv-text .toastui-editor-contents th p {
+  color: var(--fg);
+}
+.cv-text .toastui-editor-contents blockquote {
+  border-left-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+}
+.cv-text .toastui-editor-contents hr {
+  border-top-color: color-mix(in srgb, var(--accent) 30%, var(--line));
+}
 .cv-steps-sum,
 .cv-step > summary,
 .cv-odev > summary,
