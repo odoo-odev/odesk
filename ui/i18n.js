@@ -366,6 +366,7 @@ const I18N = {
     "conv.ended": "ended",
     "conv.starting": "starting…",
     "term.checking": "Checking the folders for passwords and keys before starting…",
+    "term.stopping": "Closing its previous session first…",
     "term.starting": "Starting the AI…",
     "term.as_terminal":
       "Terminal view for this start: every command of the AI is available here. Restart the conversation to come back to the chat.",
@@ -2488,6 +2489,7 @@ const I18N = {
     "conv.ended": "terminé",
     "conv.starting": "démarrage…",
     "term.checking": "Vérification des dossiers (mots de passe, clés) avant de démarrer…",
+    "term.stopping": "Fermeture de sa session précédente d'abord…",
     "term.starting": "Démarrage de l'IA…",
     "term.as_terminal":
       "Vue terminal pour ce démarrage : toutes les commandes de l'IA sont disponibles ici. Redémarrez la conversation pour revenir au chat.",

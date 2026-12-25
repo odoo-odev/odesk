@@ -218,7 +218,9 @@ fn spawn_chat(
     cwd: Option<String>,
     protocol: Protocol,
 ) -> Result<String, String> {
-    if let Some(old) = chats().remove(&id) {
+    // Out of the table first: its lock is not held while the old one stops.
+    let old = chats().remove(&id);
+    if let Some(old) = old {
         stop(old);
     }
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into());
@@ -542,11 +544,13 @@ pub async fn chat_cwd(id: String) -> Option<String> {
         .flatten()
 }
 
+/// Stop chat `id`, and answer once it is gone. Off the window's thread: odev takes seconds to stop
+/// its sandbox and its database, and all of Odesk froze meanwhile.
 #[tauri::command]
-pub fn chat_kill(id: String) {
+pub async fn chat_kill(id: String) {
     let chat = chats().remove(&id);
     if let Some(chat) = chat {
-        stop(chat);
+        let _ = tauri::async_runtime::spawn_blocking(move || stop(chat)).await;
     }
 }
 

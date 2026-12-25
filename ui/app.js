@@ -4154,6 +4154,15 @@ async function prepareScan(key, cur, run, t, folders) {
   return report?.status === "clean" || report?.status === "findings" ? report.scanned || [] : [];
 }
 async function spawnPrepared(key, cur, t) {
+  if (stopping.has(key)) {
+    t.term.write(`\x1b[90m${T("term.stopping")}\x1b[0m\r\n`);
+    await stopping.get(key);
+    if (state.terms.get(key) !== t) {
+      // Closed again meanwhile; and opened once more, that start was refused, this one being under way.
+      if (state.current?.key === key) setTimeout(() => launch());
+      return;
+    }
+  }
   if (wantsChat(cur)) {
     const cwd = cur.draft.cwd || cur.session?.cwd;
     if (cur.session && isClaude(cur.session)) {
@@ -4315,13 +4324,23 @@ function endTask(task, t, ok) {
   if (state.current?.key === task.key) updateStatus();
   renderList();
 }
+/** Conversations whose agent is being stopped: odev takes seconds to close its sandbox. */
+const stopping = new Map();
+/** Stop the agent of conversation `key`, started as `id`: settled once it is gone. Nothing waits for
+ * it but the same conversation opened again, which would else be taken for one open elsewhere. */
+function stopAgent(key, id) {
+  const gone = Promise.allSettled(["pty_kill", "chat_kill"].map((cmd) => invoke(cmd, { id: safeKey(id) }))).then(() => {
+    if (stopping.get(key) === gone) stopping.delete(key);
+  });
+  stopping.set(key, gone);
+  return gone;
+}
 /** Kill the process of terminal `key` and drop the terminal. */
 function disposeTerm(key) {
   const t = state.terms.get(key);
   if (!t) return;
   t.unlisten.forEach((u) => u());
-  invoke("pty_kill", { id: safeKey(t.respawnKey || key) }).catch(() => {});
-  invoke("chat_kill", { id: safeKey(t.respawnKey || key) }).catch(() => {});
+  void stopAgent(key, t.respawnKey || key);
   setGpu(t.term, false);
   t.term.dispose();
   t.el.remove();
@@ -4559,15 +4578,13 @@ async function relaunch() {
   if (t?.respawnKey) {
     // Started as a new conversation: from now on resume it under its real session id.
     t.unlisten.forEach((u) => u());
-    invoke("pty_kill", { id: safeKey(t.respawnKey) }).catch(() => {});
-    invoke("chat_kill", { id: safeKey(t.respawnKey) }).catch(() => {});
+    void stopAgent(cur.key, t.respawnKey);
     setGpu(t.term, false);
     t.term.dispose();
     t.el.remove();
     state.terms.delete(cur.key);
   } else if (t) {
-    await invoke("pty_kill", { id: safeKey(cur.key) }).catch(() => {});
-    await invoke("chat_kill", { id: safeKey(cur.key) }).catch(() => {});
+    await stopAgent(cur.key, cur.key);
     t.alive = false;
   }
   await launch();

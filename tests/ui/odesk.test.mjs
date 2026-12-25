@@ -426,6 +426,34 @@ describe("settings", () => {
   });
 });
 
+describe("closing a conversation", () => {
+  test("it goes at once, its agent stopped behind; opened again meanwhile, it waits for that", async () => {
+    const seen = await odesk.run(async () => {
+      const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+      const s = { id: "c1", agent: "claude", cwd: "/h/x", title: "one", mtime: Date.now() / 1000 };
+      state.prefs.scanMode = "off";
+      state.prefs.chatView = true;
+      state.sessions = [s];
+      await openSession(s);
+      await wait(100);
+      const opened = state.terms.has("c1");
+      let gone;
+      answers.chat_kill = () => new Promise((done) => (gone = done));
+      window.calls.length = 0;
+      stopConv("c1");
+      const closed = !state.terms.has("c1") && window.calls.some(([cmd]) => cmd === "chat_kill");
+      void openSession(s);
+      await wait(200);
+      const asked = () => window.calls.filter(([cmd]) => cmd === "chat_live").length;
+      const early = [state.terms.has("c1"), asked()];
+      gone();
+      await wait(200);
+      return { opened, closed, early, then: asked(), left: stopping.size };
+    });
+    assert.deepEqual(seen, { opened: true, closed: true, early: [true, 0], then: 1, left: 0 });
+  });
+});
+
 describe("a new conversation's place in the list", () => {
   test("a chat takes the conversation Claude names, not another one written meanwhile in its folder", async () => {
     await withChat();
