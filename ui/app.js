@@ -3506,17 +3506,24 @@ function showTerm(cur) {
     t.deferred = false;
     launch(cur);
   }
-  acknowledgeTerm(t);
+  acknowledgeTerm(t, cur.key);
   if (!translucent()) setGpu(t.term, true);
   requestAnimationFrame(() => focusTerm(t));
 }
 
+/** Dismiss the desktop notification still shown for tab `key` (and its pre-adoption key, if any). */
+function clearTabNotif(key, t) {
+  const keys = new Set([key, t?.key, t?.respawnKey].filter(Boolean));
+  for (const k of keys) invoke("clear_notif", { key: k }).catch(() => {});
+}
+
 /** Opening a tab acknowledges its notification: the bell does not stay lit once viewed. */
-function acknowledgeTerm(t) {
+function acknowledgeTerm(t, key = "") {
   if (!t.waiting && !t.notified) return;
   t.waiting = false;
   t.rang = false;
   t.notified = false;
+  clearTabNotif(key, t);
   updateStatusbar();
 }
 
@@ -4626,7 +4633,7 @@ async function askNotifyPermission() {
     /* notifications unavailable */
   }
 }
-const inBackground = (key) => !document.hasFocus() || state.current?.key !== key;
+const inBackground = (key) => !document.hasFocus() || wiz.active || state.current?.key !== key;
 function titleOf(key) {
   const s = state.sessions.find((x) => x.id === key);
   if (s) return s.title && s.title !== "(untitled)" ? s.title : baseName(s.cwd) || T("head.new");
@@ -10124,7 +10131,20 @@ function tabKeyForCwd(cwd) {
   }
   return "";
 }
-/** Send a desktop notification that focuses Odesk and switches to `key` when clicked (notify-send on Linux, fallback to Tauri plugin). */
+/** Open the tab named by a clicked desktop notification, following a new conversation that has
+ * since been adopted under its real session id. */
+function openNotifTab(key) {
+  if (!key) return;
+  const resolved =
+    state.terms.has(key) || sessionOf(key) ? key : [...state.terms].find(([, t]) => t.respawnKey === key)?.[0] || key;
+  const known =
+    state.terms.has(resolved) ||
+    sessionOf(resolved) ||
+    state.tasks.some((x) => x.key === resolved) ||
+    state.pendingNew.some((x) => x.key === resolved);
+  if (known) openTabKey(resolved);
+}
+/** Send a desktop notification that focuses Odesk and switches to `key` when clicked (D-Bus on Linux, fallback to Tauri plugin). */
 function sendDesktopNotif(key, title, body) {
   invoke("notify_tab", { key: key || "", title, body })
     .then((sent) => {
@@ -10139,7 +10159,7 @@ function sendDesktopNotif(key, title, body) {
     });
 }
 function attention(key, t) {
-  if (!t.alive || !inBackground(key)) return;
+  if (!(t.alive || t.starting) || !inBackground(key)) return;
   setWaiting(t, true);
   if (state.prefs.notify === "off" || t.notified) return;
   t.notified = true;
@@ -16886,7 +16906,7 @@ function focusOnReturn() {
     const a = document.activeElement;
     if (pressed || wizVisible() || !getSelection().isCollapsed || overlayOpen()) return;
     if (a?.closest("input, textarea, select, [contenteditable], .menu, .overlay, [tabindex='-1']")) return;
-    const t = state.terms.get(state.current.key);
+    const t = state.terms.get(state.current?.key);
     if (t) focusKeepScroll(t.term);
   }, 100);
 }
@@ -20691,16 +20711,19 @@ window.addEventListener("unhandledrejection", (e) =>
     .then((hosts) => (net.defaults = hosts))
     .catch(() => {});
   listen("net-event", onNetEvent);
-  listen("notif-clicked", ({ payload: key }) => key && openTabKey(key));
+  listen("notif-clicked", ({ payload: key }) => openNotifTab(key));
   // odesk://task, opened by the browser button: the task is on the clipboard (bookmarklet.rs).
   listen("task-link", () => checkTaskCopy());
   window.addEventListener("focus", () => {
     focusOnReturn();
     checkTaskCopy();
-    const t = state.terms.get(state.current?.key);
-    if (t && (t.waiting || t.notified)) {
-      t.notified = false;
-      setWaiting(t, false);
+    if (!wiz.active) {
+      const t = state.terms.get(state.current?.key);
+      if (t && (t.waiting || t.notified)) {
+        t.notified = false;
+        clearTabNotif(state.current.key, t);
+        setWaiting(t, false);
+      }
     }
     refresh();
   });

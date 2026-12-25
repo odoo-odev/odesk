@@ -420,6 +420,31 @@ describe("network", () => {
     });
     assert.deepEqual(seen, { floating: 0, notifs: 0 });
   });
+
+  test("clicking a notification for an adopted conversation opens its tab and clears its notification", async () => {
+    await withChat();
+    const seen = await odesk.run(() => {
+      const c = openChat("sess-1");
+      c.t.alive = true;
+      c.t.waiting = true;
+      c.t.notified = true;
+      c.t.respawnKey = "new-1";
+      state.sessions = [{ id: "sess-1", agent: "claude", cwd: "/h/x", title: "Adopted", mtime: 1 }];
+      state.terms.set("sess-1", c.t);
+      openWizard("/h/x");
+      window.calls.length = 0;
+      openNotifTab("new-1");
+      return {
+        current: state.current?.key,
+        wizActive: wiz.active,
+        cleared: window.calls.filter(([cmd]) => cmd === "clear_notif").map(([, a]) => a.key),
+      };
+    });
+    assert.equal(seen.current, "sess-1");
+    assert.equal(seen.wizActive, false);
+    assert.ok(seen.cleared.includes("sess-1"));
+    assert.ok(seen.cleared.includes("new-1"));
+  });
 });
 
 describe("settings", () => {

@@ -462,6 +462,7 @@ pub fn run() {
             netguard::net_grant,
             netguard::net_revoke,
             windows::notify_tab,
+            windows::clear_notif,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Odesk");
