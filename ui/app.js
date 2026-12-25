@@ -4409,6 +4409,28 @@ function watchNew() {
   };
   setTimeout(tick, 2000);
 }
+/** The session file/row created for the conversation started as `p`, once it is there. */
+function newSessionOf(p) {
+  const known = [...state.sessions, ...state.recent];
+  // A chat is told its conversation by Claude itself: no guess, which would take another
+  // conversation of the same folder, written before the first message here, for this one.
+  const chat = chats.get(p.key);
+  if (chat?.early) return undefined; // its agent is not started: it has written nothing
+  if (chat?.proto === claudeProto)
+    return chat.sessionId ? known.find((s) => s.id === chat.sessionId && !state.terms.has(s.id)) : undefined;
+  const pCwd = normalizeProfilePath(p.cwd);
+  const aCwd = normalizeProfilePath(p.agentCwd);
+  return known.find((s) => {
+    const sCwd = normalizeProfilePath(s.cwd);
+    return (
+      s.mtime >= p.started &&
+      !state.terms.has(s.id) &&
+      (!pCwd || sCwd === pCwd || (!!aCwd && sCwd === aCwd)) &&
+      // Started with a given AI: not another one's conversation in the same folder.
+      (!p.draft?.cli || (s.agent || "claude") === p.draft.cli)
+    );
+  });
+}
 /** Tie a conversation started here to the session file/row created for it. */
 function adoptNewSessions() {
   state.pendingNew = state.pendingNew.filter((p) => {
@@ -4416,18 +4438,7 @@ function adoptNewSessions() {
     // Its terminal is gone: storing it under the session id would leave an empty entry that
     // breaks every later redraw of the tabs.
     if (!t) return false;
-    const pCwd = normalizeProfilePath(p.cwd);
-    const aCwd = normalizeProfilePath(p.agentCwd);
-    const match = [...state.sessions, ...state.recent].find((s) => {
-      const sCwd = normalizeProfilePath(s.cwd);
-      return (
-        s.mtime >= p.started &&
-        !state.terms.has(s.id) &&
-        (!pCwd || sCwd === pCwd || (!!aCwd && sCwd === aCwd)) &&
-        // Started with a given AI: not another one's conversation in the same folder.
-        (!p.draft?.cli || (s.agent || "claude") === p.draft.cli)
-      );
-    });
+    const match = newSessionOf(p);
     if (!match) return true;
     state.tabSessions.set(match.id, match);
     state.terms.delete(p.key);

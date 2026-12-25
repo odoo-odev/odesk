@@ -398,6 +398,30 @@ describe("settings", () => {
   });
 });
 
+describe("a new conversation's place in the list", () => {
+  test("a chat takes the conversation Claude names, not another one written meanwhile in its folder", async () => {
+    await withChat();
+    const seen = await odesk.run(() => {
+      const row = (id) => ({ id, agent: "claude", cwd: "/h/x", mtime: Date.now() / 1000, title: id });
+      const c = openChat("new-1");
+      c.proto = claudeProto;
+      state.terms.set("new-1", c.t);
+      state.pendingNew = [{ key: "new-1", cwd: "/h/x", started: Date.now() / 1000 - 5, draft: { cwd: "/h/x" } }];
+      state.sessions = [row("older")];
+      adoptNewSessions();
+      const before = [...state.terms.keys()];
+      c.sessionId = "mine";
+      state.sessions = [row("older"), row("mine")];
+      adoptNewSessions();
+      return { before, after: [...state.terms.keys()], left: state.pendingNew.length, shown: state.current.key };
+    });
+    assert.deepEqual(seen.before, ["new-1"]);
+    assert.deepEqual(seen.after, ["mine"]);
+    assert.equal(seen.left, 0);
+    assert.equal(seen.shown, "mine");
+  });
+});
+
 describe("side panels", () => {
   test("New conversation has none; the conversation finds its own again", async () => {
     const seen = await odesk.run(async () => {
