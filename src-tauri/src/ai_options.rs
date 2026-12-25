@@ -33,6 +33,9 @@ pub struct AiOptions {
     structured_prompt: bool,
     /// A connected tool can be read only: an older plugin would ignore the choice.
     mcp_access: bool,
+    /// `--remote-control`: an agent started with its own remote control on, to follow the
+    /// conversation from another device.
+    remote_control: bool,
 }
 
 fn options_in(src: &str, handlers: &str) -> AiOptions {
@@ -43,6 +46,7 @@ fn options_in(src: &str, handlers: &str) -> AiOptions {
         structured_agents: structured && handlers.contains("structured_protocol"),
         structured_prompt: structured && src.contains("\"odev_prompt\""),
         mcp_access: false,
+        remote_control: src.contains("\"--remote-control\""),
     }
 }
 
@@ -354,13 +358,14 @@ mod tests {
 
     #[test]
     fn options_are_read_from_the_plugin_source() {
-        let src = r#"aliases=["--structured"], ... aliases=["--settings"], STRUCTURED_PROMPT_TYPE = "odev_prompt""#;
+        let src = r#"aliases=["--structured"], ... aliases=["--settings"], STRUCTURED_PROMPT_TYPE = "odev_prompt", aliases=["--remote-control"]"#;
         let all = AiOptions {
             structured: true,
             settings: true,
             structured_agents: true,
             structured_prompt: true,
             mcp_access: false,
+            remote_control: true,
         };
         assert_eq!(
             options_in(src, "structured_protocol: str | None = None"),
@@ -368,6 +373,7 @@ mod tests {
         );
         assert!(!options_in(src, "").structured_agents);
         assert!(!options_in(r#"aliases=["--structured"]"#, "").structured_prompt);
+        assert!(!options_in(r#"aliases=["--structured"]"#, "").remote_control);
         assert_eq!(
             options_in("--structured-ish", "structured_protocol"),
             AiOptions::default()

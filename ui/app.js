@@ -2947,6 +2947,8 @@ function argsFor(cur, { force = true } = {}) {
   if (server) args.push(server);
   if (cur.draft.model) args.push("--model", cur.draft.model);
   if (cur.draft.yolo) args.push("-y");
+  // Asked for from the chat (chatRemoteControl), for this start only.
+  if (cur.remote) args.push("--remote-control");
   // New conversations only: `odev ai [database] [-V version] [prompt]`.
   if (!cur.session) {
     if (cur.draft.db) {
@@ -4082,7 +4084,10 @@ async function launch(cur = state.current, background = false) {
 async function startAgent(key, cur, run, t, cwd, scannedDirs) {
   const blocker = state.prefs.chatView && chatBlocker(cur);
   if (blocker) t.term.write(`\x1b[90m${blocker}\x1b[0m\r\n`);
-  if (wantsChat(cur)) return chatStart(key, t, run, cwd, scannedDirs);
+  // For this start only: the next one (Restart) is a chat again.
+  delete cur.remote;
+  if (run.remote) t.term.write(`\x1b[90m${T("term.remote_on")}\x1b[0m\r\n`);
+  if (wantsChat(run)) return chatStart(key, t, run, cwd, scannedDirs);
   const size = { cwd: cur.draft.cwd || null, cols: t.term.cols, rows: t.term.rows };
   if (isDefaultLauncher(cur))
     return call("pty_spawn", {
@@ -5274,7 +5279,8 @@ function onNetEvent({ payload: { session, message } }) {
    (netguard.rs: sites reached or blocked, questions, services opened) lands among those steps. */
 const chats = new Map(); // conversation key → chat
 function wantsChat(cur) {
-  return !!state.prefs.chatView && !chatBlocker(cur);
+  // Remote control is the agent's own terminal screen: no chat for that start.
+  return !!state.prefs.chatView && !cur.remote && !chatBlocker(cur);
 }
 /** The agents Sarang can show as a chat (its --structured), the other launcher that speaks it. */
 const SARANG_CHAT_AGENTS = new Set(["claude", "agy", "copilot"]);
@@ -5986,6 +5992,8 @@ function chatBuiltinCmds(c) {
   if (chatModeList(c).length > 1) list.push({ name: "mode", desc: T("chat.cmd_mode"), run: () => c.autoChip.click() });
   if (c.proto === claudeProto) list.push({ name: "plan", desc: T("chat.cmd_plan"), run: () => chatSetMode(c, "plan") });
   if (chatAutoOffered(c)) list.push({ name: "auto", desc: T("chat.cmd_auto"), run: () => chatSetAuto(c, !c.autoMode) });
+  if (chatRemoteOffered(c))
+    list.push({ name: "remote-control", desc: T("chat.cmd_remote"), run: () => void chatRemoteControl(c) });
   if (LOGIN_COMMAND[c.agent]) {
     list.push({
       name: "login",
@@ -5998,6 +6006,50 @@ function chatBuiltinCmds(c) {
     { name: "new", desc: T("chat.cmd_new"), run: () => openWizard(c.cwd) },
   );
   return list;
+}
+/** The agents that can be started with their own remote control on (`odev ai --remote-control`). */
+const REMOTE_AGENTS = new Set(["claude", "agy"]);
+/** Whether this chat can hand its conversation to the agent's remote control: odev knows how, and
+ * Claude is on Anthropic's own server (its remote control goes through the user's Claude account). */
+function chatRemoteOffered(c) {
+  const key = c.t.key || c.key;
+  const cur = state.current?.key === key ? state.current : null;
+  return (
+    REMOTE_AGENTS.has(c.agent) &&
+    !!state.aiOptions?.remote_control &&
+    !otherAiServer(key) &&
+    !!cur &&
+    isDefaultLauncher(cur)
+  );
+}
+/** The chat goes, its terminal underneath shows again: what the agent's own screen is drawn in. */
+function chatToTerminal(key) {
+  const c = chats.get(key);
+  if (!c) return;
+  // Before its agent is stopped: its end would be taken for the end of the terminal started next.
+  c.unlisten?.forEach((un) => un());
+  clearInterval(c.followTimer);
+  chatBusy(c, false);
+  c.root.remove();
+  chats.delete(key);
+  delete c.t.term.focus; // the terminal's own again
+}
+/** /remote-control: the agents only have it in their terminal screen. The conversation is started
+ * again there with it on, once the user has agreed to open it to their other devices. */
+async function chatRemoteControl(c) {
+  const cur = state.current;
+  if (!cur || cur.key !== (c.t.key || c.key)) return;
+  if (c.busy) return toast(T("chat.remote_busy"), true);
+  if (!cur.session) return toast(T("chat.remote_wait"), true);
+  const yes = await askUser(T("chat.remote_text", { agent: c.agentName }), {
+    title: T("chat.remote_title"),
+    ok: T("chat.remote_ok"),
+    cancel: T("chat.remote_cancel"),
+  });
+  if (!yes || state.current !== cur) return;
+  chatToTerminal(cur.key);
+  cur.remote = true;
+  await relaunch();
 }
 function chatAllCmds(c) {
   const builtins = chatBuiltinCmds(c);

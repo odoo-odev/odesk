@@ -727,6 +727,33 @@ describe("reading", () => {
   });
 });
 
+describe("remote control", () => {
+  test("offered in the chat of an agent that has it, when odev can start it", async () => {
+    await withChat();
+    const seen = await odesk.run(() => {
+      const offered = (c) => chatBuiltinCmds(c).some((x) => x.name === "remote-control");
+      const c = openChat("remote");
+      state.prefs.chatView = true;
+      const out = [];
+      state.aiOptions = { structured: true, structured_agents: true, remote_control: false };
+      out.push(offered(c));
+      state.aiOptions.remote_control = true;
+      out.push(offered(c));
+      c.agent = "copilot";
+      out.push(offered(c));
+      c.agent = "agy";
+      out.push(offered(c));
+      // That start is the agent's own terminal screen, with its remote control on; the next is a chat again.
+      const cur = { session: { id: "abc", agent: "agy" }, draft: { cwd: "/h/x", dirs: [] } };
+      out.push(wantsChat(cur), argsFor(cur).includes("--remote-control"));
+      cur.remote = true;
+      out.push(wantsChat(cur), argsFor(cur).slice(-1)[0]);
+      return out;
+    });
+    assert.deepEqual(seen, [false, true, false, true, true, false, false, "--remote-control"]);
+  });
+});
+
 describe("choices", () => {
   test("the chat view offers the test version of odev when it is missing, and does nothing on No", async () => {
     const seen = await odesk.run(async () => {

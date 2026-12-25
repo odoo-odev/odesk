@@ -61,6 +61,10 @@ odev's sandbox (`odev ai --structured`). The switch is only offered with an odev
 - `/` opens the command menu: Odesk's own (`/usage` as a card above the box), and the commands and skills announced by
   the agent. Informational answers appear in a card you can close, without cluttering the thread; `/context` and
   `/usage` answer right away, even while the assistant is working.
+- `/remote-control` (Claude and Antigravity) continues the conversation from your phone or another device. Odesk asks
+  first, then starts the conversation again in its terminal view with the assistant's own remote control on: the
+  assistant shows the link to open. Restart the conversation to stop and come back to the chat. Copilot has its own,
+  `/remote`.
 - Under the message box, chips change the model during the conversation, the thinking time (Claude and Copilot) and the
   mode: Ask, Auto-edit, Plan and Auto (Shift+Tab moves to the next one, as in Claude Code). Auto is Claude's own: it
   runs what it judges safe and asks you when in doubt.
