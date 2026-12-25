@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.68.5",
+    "date": "2026-12-25",
+    "items": [
+      {
+        "en": "Fixed: when you reopen a conversation, the cards of its sub-agents show their answers again",
+        "fr": "Corrigé : quand vous rouvrez une conversation, les cartes de ses sous-agents affichent de nouveau leurs réponses"
+      }
+    ]
+  },
+  {
     "version": "0.68.4",
     "date": "2026-12-25",
     "items": [
