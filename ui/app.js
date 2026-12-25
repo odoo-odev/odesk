@@ -9599,7 +9599,9 @@ function chatBoot(c, scan = true) {
   return c.boot;
 }
 function chatBootDetail(c, text) {
-  if (c.boot?.detail) c.boot.detail.textContent = text;
+  if (!c.boot?.detail) return;
+  c.boot.detail.textContent = text;
+  chatStickSoon(c); // the card grows in place, under no chatAdd
 }
 /** Step `name` under way (`done`: all done): those before it ticked, the bar halfway through it.
  * A scan the card left out, because New conversation had done it, comes back if it runs after all. */
@@ -9615,6 +9617,7 @@ function chatBootStep(c, name) {
     ),
   );
   b.bar.style.setProperty("--p", `${i >= n ? 100 : Math.round(((i + 0.5) / n) * 100)}%`);
+  chatStickSoon(c);
 }
 /** odev is starting the agent itself: the last step, until it first answers. */
 function chatStarting(c) {

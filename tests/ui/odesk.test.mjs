@@ -1046,3 +1046,34 @@ describe("choices", () => {
     ]);
   });
 });
+
+describe("getting ready", () => {
+  test("the card of a resumed conversation stays in view as it grows", async () => {
+    await withChat();
+    const seen = await odesk.run(async () => {
+      const frame = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const c = openChat("boot");
+      const gap = () => Math.round(c.log.scrollHeight - c.log.scrollTop - c.log.clientHeight);
+      for (let i = 0; i < 60; i++) chatAdd(c, c.col, el("p", "", `line ${i}`));
+      chatBoot(c);
+      chatAdd(c, c.col, c.startLine);
+      await frame();
+      const gaps = [];
+      for (const step of ["scan", "space", "agent"]) {
+        chatBootStep(c, step);
+        chatBootDetail(c, "Checking the folders the agent will see for secrets\n".repeat(8));
+        await frame();
+        gaps.push(gap());
+      }
+      // A reader gone up is left where they are.
+      c.log.scrollTop = 0;
+      await frame();
+      chatBootDetail(c, "Another line");
+      await frame();
+      const top = c.log.scrollTop;
+      chatStartGone(c);
+      return [gaps, top];
+    });
+    assert.deepEqual(seen, [[0, 0, 0], 0]);
+  });
+});
