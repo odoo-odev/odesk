@@ -29,6 +29,21 @@ struct Pty {
 #[derive(Default)]
 pub struct PtyState(Mutex<HashMap<String, Pty>>);
 
+/// The terminal whose process runs `pid`, itself or as one of its ancestors: a network session of
+/// odev's then belongs to that tab only, even when several conversations share the same folder.
+pub(crate) fn pty_of(app: &AppHandle, pid: u32) -> Option<String> {
+    use tauri::Manager;
+    let state = app.try_state::<PtyState>()?;
+    let roots: Vec<(String, u32)> = lock(&state)
+        .iter()
+        .filter_map(|(id, pty)| Some((id.clone(), pty.child.process_id()?)))
+        .collect();
+    if roots.is_empty() {
+        return None;
+    }
+    crate::chat::owner(pid, &roots, &process_table())
+}
+
 /// The terminals, even after a panic while they were locked: one failed command must not
 /// leave every terminal unusable until the app restarts.
 fn lock(state: &PtyState) -> MutexGuard<'_, HashMap<String, Pty>> {

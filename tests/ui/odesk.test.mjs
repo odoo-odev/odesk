@@ -380,6 +380,46 @@ describe("network", () => {
       asked: ["example.com"],
     });
   });
+
+  test("a chat still starting takes its own sandbox questions and hello, never blaming another tab in the same folder", async () => {
+    await withChat();
+    const seen = await odesk.run(() => {
+      const other = openChat("other");
+      state.sessions = [
+        { id: "other", agent: "claude", cwd: "/h/x", title: "Other chat", mtime: 1 },
+        { id: "fresh", agent: "agy", cwd: "/h/x", title: "Fresh chat", mtime: 2 },
+      ];
+      state.terms.set("other", Object.assign(other.t, { alive: true, starting: false, exited: false }));
+      const fresh = openChat("fresh");
+      state.terms.set("fresh", Object.assign(fresh.t, { alive: false, starting: true, exited: false }));
+      const session = { id: "net-1", pid: 4242, cwd: "/h/x", chat: "fresh", profile: "work" };
+      onNetEvent({ payload: { session, message: { type: "hello", profile: "work", ports: {}, allow: [], deny: [] } } });
+      onNetEvent({ payload: { session, message: { type: "ask", id: "q1", host: "aicode.googleapis.com" } } });
+      return {
+        tabOf: netTabOf(session),
+        hasShield: fresh.note.textContent.includes("🛡"),
+        inFresh: fresh.approvals.querySelectorAll(".cv-approval-net").length,
+        inOther: other.approvals.querySelectorAll(".cv-approval-net").length,
+        floating: $$("#netPanel .net-card.ask").length,
+      };
+    });
+    assert.deepEqual(seen, { tabOf: "fresh", hasShield: true, inFresh: 1, inOther: 0, floating: 0 });
+  });
+
+  test("a chat or terminal owned by another window shows no floating card or duplicate notification here", async () => {
+    const seen = await odesk.run(() => {
+      window.calls.length = 0;
+      const fromChat = { id: "net-c", pid: 100, cwd: "/h/x", chat: "other-win-chat" };
+      const fromPty = { id: "net-p", pid: 101, cwd: "/h/x", pty: "other-win-pty" };
+      onNetEvent({ payload: { session: fromChat, message: { type: "ask", id: "q1", host: "example.com" } } });
+      onNetEvent({ payload: { session: fromPty, message: { type: "ask", id: "q2", host: "example.org" } } });
+      return {
+        floating: $$("#netPanel .net-card.ask").length,
+        notifs: window.calls.filter(([cmd]) => cmd === "notify_tab").length,
+      };
+    });
+    assert.deepEqual(seen, { floating: 0, notifs: 0 });
+  });
 });
 
 describe("settings", () => {

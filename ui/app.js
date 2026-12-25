@@ -4516,6 +4516,7 @@ function moveSecrets(from, to) {
 function moveChat(from, to) {
   const chat = chats.get(from);
   if (!chat) return;
+  chat.key = to;
   chats.delete(from);
   chats.set(to, chat);
 }
@@ -4744,10 +4745,25 @@ const netAskText = (host) =>
     : githubOrgOf(host)
       ? T("net.ask_github", { org: githubOrgOf(host) })
       : T("net.ask", { host });
+/** The terminal tab a sandbox belongs to (netguard.rs names its PTY id), or "". */
+function netPtyTab(session) {
+  if (!session.pty) return "";
+  const match = [...state.terms].find(
+    ([k, t]) => safeKey(t.respawnKey || k) === session.pty && !t.exited && (t.alive || t.starting),
+  );
+  return match ? match[0] : "";
+}
 /** The open conversation a run belongs to, "" when several share its folder: never a guess. */
 function netTabOf(session) {
+  if (session.chat) {
+    const match = [...chats.entries()].find(([, c]) => c.id === session.chat && chatLive(c));
+    return match ? match[0] : "";
+  }
+  if (session.pty) return netPtyTab(session);
   const norm = (p) => (p || "").replace(/\/+$/, "");
-  const here = [...state.terms].filter(([k, t]) => t.alive && norm(tabCwd(k)) === norm(session.cwd));
+  const here = [...state.terms].filter(
+    ([k, t]) => !t.exited && (t.alive || t.starting) && norm(tabCwd(k)) === norm(session.cwd),
+  );
   return here.length === 1 ? here[0][0] : "";
 }
 /** Who asks: the card floats over any conversation, its answer is for that one only. */
@@ -5251,15 +5267,16 @@ function renderNetDrawer() {
   list.scrollTop = top;
   positionDrawerAbove(drawer, $("#sbNet"));
 }
-/** A run shown as a chat: its questions and services are in the thread (chatOnNet), the floating
- * cards would say them twice. */
-const netInChat = (session) => netChats(session).length > 0;
+/** A run shown as a chat, or owned by a chat or terminal in another Odesk window: floating cards
+ * here would say it twice (or appear in the wrong window). */
+const netInChat = (session) => !!session.chat || netChats(session).length > 0;
+const netHandledElsewhere = (session) => netInChat(session) || (!!session.pty && !netPtyTab(session));
 function renderNet() {
   const panel = netPanel();
   panel.replaceChildren(
-    ...[...net.asks].filter(([, ask]) => !netInChat(ask.session)).map(([key, ask]) => netAskCard(key, ask)),
+    ...[...net.asks].filter(([, ask]) => !netHandledElsewhere(ask.session)).map(([key, ask]) => netAskCard(key, ask)),
     ...[...net.ports]
-      .filter(([, p]) => !netInChat(p.session))
+      .filter(([, p]) => !netHandledElsewhere(p.session))
       .filter(([id, p]) => Object.keys(p.ports).length && !net.hidden.has(`${id}:${JSON.stringify(p.ports)}`))
       .map(([id, p]) => netPortsCard(id, p)),
   );
@@ -5305,8 +5322,8 @@ function onNetEvent({ payload: { session, message } }) {
     }
   } else if (message.type === "ask") {
     net.asks.set(key, { ...message, session, at: net.asks.get(key)?.at ?? Date.now() });
-    // A chat rings itself (stepButtons → attention).
-    if (!netInChat(session) && (document.hidden || !document.hasFocus())) {
+    // A chat rings itself (stepButtons → attention); another window rings its own terminals.
+    if (!netHandledElsewhere(session) && (document.hidden || !document.hasFocus())) {
       sendDesktopNotif(netTabOf(session) || tabKeyForCwd(session.cwd), "Odesk", netAskText(message.host));
     }
   } else if (message.type === "settled") {
@@ -9766,6 +9783,9 @@ async function chatStart(key, t, run, cwd, scannedDirs) {
     chatStartGone(c);
     throw e;
   });
+  // The sandbox is already running while the agent finishes its handshake (ACP initialize / new
+  // session): early network events and approvals belong to this chat right away.
+  t.alive = !t.exited;
   const started = c.proto.start(c, run);
   c.protoStarted = true;
   if (c.odevPrompt) chatUser(c, c.odevPrompt);
@@ -9980,10 +10000,13 @@ function chatEnded(c, code) {
   chatAdd(c, c.col, end);
   c.log.scrollTop = c.log.scrollHeight;
 }
+/** A chat whose process is running or starting: early sandbox events (hello, startup network asks
+ * during ACP handshake) belong to it before `t.alive` flips. */
+const chatLive = (c) => !c.ended && !c.t.exited && (c.t.alive || c.t.starting);
 /* The sandbox's network, in the chat of the conversation it belongs to (same folder). */
 function chatsIn(cwd) {
   const norm = (p) => (p || "").replace(/\/+$/, "");
-  return [...chats.values()].filter((c) => norm(c.cwd) === norm(cwd) && c.t.alive);
+  return [...chats.values()].filter((c) => norm(c.cwd) === norm(cwd) && chatLive(c));
 }
 /** Sites reached or blocked: one "Internet" step per list of steps, its hosts counted. */
 /** Where the sites go: the current steps, or while text is written the steps just before it, so
@@ -10070,7 +10093,7 @@ function netChats(session) {
   if (session.pid === undefined) return chatsIn(session.cwd);
   // Not by folder too: odev may name it otherwise (a link followed, its own folder used instead),
   // and the question would leave its conversation for the corner of the window.
-  return [...chats.values()].filter((c) => c.id === session.chat && c.t.alive);
+  return [...chats.values()].filter((c) => c.id === session.chat && chatLive(c));
 }
 function chatOnNet(session, message) {
   for (const c of netChats(session)) {

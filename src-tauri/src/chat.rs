@@ -137,7 +137,11 @@ pub(crate) fn chat_of(pid: u32) -> Option<String> {
     owner(pid, &roots, &crate::pty::process_table())
 }
 
-fn owner(pid: u32, roots: &[(String, u32)], table: &[(u32, u32, String)]) -> Option<String> {
+pub(crate) fn owner(
+    pid: u32,
+    roots: &[(String, u32)],
+    table: &[(u32, u32, String)],
+) -> Option<String> {
     let mut cur = pid;
     // Bounded: a table read while processes come and go could hold a cycle.
     for _ in 0..64 {
