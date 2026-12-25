@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.68.10",
+    "date": "2026-12-25",
+    "items": [
+      {
+        "en": "The / menu of the chat is now in a clear order: the commands you used last, then Odesk's, then the assistant's from A to Z",
+        "fr": "Le menu / du chat est maintenant rangé clairement : vos dernières commandes utilisées, puis celles d'Odesk, puis celles de l'assistant de A à Z"
+      }
+    ]
+  },
+  {
     "version": "0.68.9",
     "date": "2026-12-25",
     "items": [
