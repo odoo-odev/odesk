@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.68.3",
+    "date": "2026-12-25",
+    "items": [
+      {
+        "en": "Fixed: in the usage window of a chat, the names of models (Fable, Gemini…) stand out as titles above their limits, and reset times stay on one line",
+        "fr": "Corrigé : dans la fenêtre d'utilisation d'un chat, les noms des modèles (Fable, Gemini…) ressortent comme des titres au-dessus de leurs limites, et l'heure de remise à zéro reste sur une ligne"
+      }
+    ]
+  },
+  {
     "version": "0.68.2",
     "date": "2026-12-25",
     "items": [
