@@ -17647,7 +17647,7 @@ function paletteSaid(words, candidates, named) {
 }
 /** What is named as typed, then the conversations where it was said, then the looser matches. */
 function paletteFound(words, candidates, scored) {
-  // The folders go up first: what follows only keeps the top of the list.
+  // The folders go first: what follows only keeps the top of the list.
   const literal = palFoldersUp(
     words,
     scored.filter((it) => palLiteral(words, it)),
@@ -17657,16 +17657,17 @@ function paletteFound(words, candidates, scored) {
   const loose = scored.filter((it) => !shown.has(it.id));
   return [...literal.slice(0, PAL_MAX - said.length), ...said, ...loose].slice(0, PAL_MAX);
 }
-/** The folders named as typed, right below the best result: "New conversation in " before the
- * name costs them points, so they came after every conversation titled with it. */
+/** The folders named as typed come first, the one named exactly so before the others: typing a
+ * folder's name is asking for it. "New conversation in " before the name costs them points, so
+ * they came after every conversation titled with it. */
 function palFoldersUp(words, rows) {
+  const name = (it) => foldChars(baseName(it.cwd)).join("");
+  const exact = (it) => (name(it) === words.join(" ") ? 0 : 1);
   const named = rows
-    .filter((it) => it.kind === "new" && words.every((w) => foldChars(baseName(it.cwd)).join("").includes(w)))
+    .filter((it) => it.kind === "new" && words.every((w) => name(it).includes(w)))
+    .sort((x, y) => exact(x) - exact(y))
     .slice(0, PAL_NAMED_FOLDERS);
-  if (!named.length) return rows;
-  const rest = rows.filter((it) => !named.includes(it));
-  const head = named.includes(rows[0]) ? 0 : 1;
-  return [...rest.slice(0, head), ...named, ...rest.slice(head)];
+  return [...named, ...rows.filter((it) => !named.includes(it))];
 }
 function paletteItems(text) {
   const commandsOnly = text.startsWith(">");

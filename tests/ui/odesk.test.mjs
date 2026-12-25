@@ -902,22 +902,21 @@ describe("choices", () => {
     ]);
   });
 
-  test("the search offers a new conversation in the folder named, right below the best result", async () => {
+  test("the search offers a new conversation in the folder named first, the one named exactly before", async () => {
     const seen = await odesk.run(() => {
       // More conversations titled after the folder than the search keeps.
       pal.all = Array.from({ length: 80 }, (_, i) => ({
         id: `c${i}`,
         title: `PersonalOS budget ${i}`,
-        cwd: i % 2 ? "/h/perso/PersonalOS" : "/h/perso/SoEz",
+        cwd: ["/h/perso/PersonalOS", "/h/perso/SoEz", "/h/perso/PersonalOS-old"][i % 3],
       }));
       const rows = (text) => paletteItems(text).map((it) => `${it.kind} ${it.cwd}`);
-      return ["PersonalOS", "perso os", "Personalod"].map((text) => rows(text).slice(0, 2));
+      return ["PersonalOS", "perso os", "Personalod", "budget"].map((text) => rows(text).slice(0, 3));
     });
-    assert.deepEqual(seen, [
-      ["conv /h/perso/SoEz", "new /h/perso/PersonalOS"],
-      ["conv /h/perso/SoEz", "new /h/perso/PersonalOS"],
-      ["conv /h/perso/SoEz", "conv /h/perso/PersonalOS"],
-    ]);
+    assert.deepEqual(seen[0], ["new /h/perso/PersonalOS", "new /h/perso/PersonalOS-old", "conv /h/perso/PersonalOS"]);
+    assert.deepEqual(seen[1].slice(0, 2).sort(), ["new /h/perso/PersonalOS", "new /h/perso/PersonalOS-old"]);
+    assert.ok(seen[2].every((row) => row.startsWith("conv ")));
+    assert.ok(seen[3].every((row) => row.startsWith("conv ")));
   });
 
   test("the new look is for new installs: who used Odesk keeps theirs", async () => {
