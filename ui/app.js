@@ -7094,7 +7094,10 @@ function chatKeepEnd(c) {
   c.log.addEventListener("scroll", () => c.log.clientHeight && (c.atEnd = chatNearBottom(c)), { passive: true });
   // Follow viewport resizes (composer growing) and <details> expanding, without layout thrash per token.
   const stick = () => c.atEnd && c.log.clientHeight && chatStick(c);
-  new ResizeObserver(stick).observe(c.log);
+  c.sizes = new ResizeObserver(stick);
+  c.sizes.observe(c.log);
+  // What grows in place, under no chatAdd: a line shown again, a title over a thought.
+  c.sizes.observe(c.col);
   c.log.addEventListener("toggle", () => c.atEnd && requestAnimationFrame(stick), true);
 }
 /** Under the box: where the assistant works (its folders, a click away) and what to keep in mind. */
@@ -7306,8 +7309,9 @@ function chatStepsCount(steps) {
 function chatThoughtAlone(steps, alone) {
   if (steps.classList.contains("thought-only") === alone) return;
   steps.classList.toggle("thought-only", alone);
-  // Being read as a first step comes: left open.
-  const open = alone || steps.open || state.prefs.chatThinking === "open";
+  // Being read as a first step comes: left open. Not when the list is only open while it works.
+  const read = steps.open && !steps.classList.contains("follow");
+  const open = alone || read || state.prefs.chatThinking === "open";
   for (const box of steps.querySelectorAll(".cv-thought")) box.open = open;
 }
 function chatStep(c, cls, label, detail, steps = chatSteps(c)) {
@@ -9810,6 +9814,8 @@ async function chatRedraw(c) {
     await chatReplay(c, c.follow.session, true);
   } finally {
     old.replaceWith(c.col);
+    c.sizes.unobserve(old);
+    c.sizes.observe(c.col);
   }
   for (const d of c.col.querySelectorAll("details")) if (opened.has(foldKey(d))) d.open = true;
   log.scrollTop = atEnd ? log.scrollHeight : top;

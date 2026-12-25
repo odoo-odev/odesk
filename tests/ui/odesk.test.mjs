@@ -750,6 +750,51 @@ describe("thinking", () => {
 });
 
 describe("reading", () => {
+  test("a first step folds the thought before it, and the thread stays at its end", async () => {
+    await withChat();
+    const seen = await odesk.run(async () => {
+      const frame = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const out = {};
+      for (const how of ["active", "folded", "open"]) {
+        state.prefs.chatThinking = how;
+        const c = openChat(`first-${how}`);
+        for (let i = 0; i < 40; i++) chatAdd(c, c.col, el("p", "", `line ${i}`));
+        chatUser(c, "go");
+        const gap = () => Math.round(c.log.scrollHeight - c.log.scrollTop - c.log.clientHeight);
+        chatThought(c, "I look at it, then I do it.\n".repeat(3));
+        await frame();
+        const reading = c.col.querySelector(".cv-thought").open;
+        chatThoughtEnd(c);
+        chatStep(c, "run", "Look", "");
+        await frame();
+        const gaps = [gap()];
+        chatWorkingLine(c); // each second
+        await frame();
+        gaps.push(gap());
+        out[how] = [reading, c.col.querySelector(".cv-thought").open, ...gaps];
+        chatBusy(c, false);
+        c.root.parentElement.remove();
+      }
+      // Opened by the user while there was only the thought: it is being read, and stays open.
+      state.prefs.chatThinking = "folded";
+      const c = openChat("read-first");
+      chatUser(c, "go");
+      chatThought(c, "I look at it.");
+      c.col.querySelector(".cv-steps").open = true;
+      chatThoughtEnd(c);
+      chatStep(c, "run", "Look", "");
+      out.read = c.col.querySelector(".cv-thought").open;
+      chatBusy(c, false);
+      return out;
+    });
+    assert.deepEqual(seen, {
+      active: [true, false, 0, 0],
+      folded: [true, false, 0, 0],
+      open: [true, true, 0, 0],
+      read: true,
+    });
+  });
+
   test("a conversation its agent replays opens at its end, its steps folded", async () => {
     await withChat();
     const seen = await odesk.run(async () => {
