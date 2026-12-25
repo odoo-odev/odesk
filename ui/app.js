@@ -6896,6 +6896,7 @@ function chatBusy(c, busy) {
   c.go.textContent = busy ? "■" : "↑";
   c.go.title = T(busy ? "chat.stop_esc" : "chat.send");
   c.go.classList.toggle("stop", busy);
+  setWorking(c.t.key || c.key, c.t, busy);
   chatQueueSyncBtn(c);
   clearInterval(c.timer);
   c.working?.remove();
@@ -9805,21 +9806,21 @@ function attention(key, t) {
   const agent = AGENT_LABEL[agentOf(key)] || agentOf(key);
   sendDesktopNotif(key, titleOf(key), T("notify.waiting", { agent }));
 }
-/** Output flowing in a tab: its icon breathes until the terminal has been quiet for WORKING_MS. */
+/** A tab's icon breathes while its agent works: until its terminal has been quiet for WORKING_MS,
+ * or for a chat (see chatBusy) until the answer is over. */
 const WORKING_MS = 2500;
 const tabOf = (key) => [...document.querySelectorAll("#tabbar .tab")].find((x) => x.dataset.key === key);
+function setWorking(key, t, on) {
+  t.working = on;
+  tabOf(key)?.classList.toggle("working", on);
+}
 function markWorking(key, t, bytes) {
   // A few bytes are a cursor blink or an echoed key, not work.
   if (bytes < 40 || !t.alive) return;
-  if (!t.working) {
-    t.working = true;
-    tabOf(key)?.classList.add("working");
-  }
+  if (!t.working) setWorking(key, t, true);
   clearTimeout(t.idle);
-  t.idle = setTimeout(() => {
-    t.working = false;
-    tabOf(key)?.classList.remove("working");
-  }, WORKING_MS);
+  // A chat has a quiet terminal under it: it works for as long as its answer is being written.
+  t.idle = setTimeout(() => setWorking(t.key || key, t, !!chats.get(t.key || key)?.busy), WORKING_MS);
 }
 function watchActivity(key, t, bytes) {
   markWorking(key, t, bytes);
