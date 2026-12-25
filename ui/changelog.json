@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.67.1",
+    "date": "2026-12-25",
+    "items": [
+      {
+        "en": "Chat: answers are easier to scan, with a discreet touch of your accent colour on titles, list marks, table headers and quotes",
+        "fr": "Chat : les réponses se parcourent mieux, avec une touche discrète de votre couleur d'accent sur les titres, les puces, les en-têtes de tableau et les citations"
+      },
+      {
+        "en": "Chat: the “Important”, “Warning”, “Tip” and “Note” boxes of an answer are shown as titled, coloured boxes instead of pale grey text",
+        "fr": "Chat : les encadrés « Important », « Attention », « Astuce » et « Note » d'une réponse s'affichent en encadrés titrés et colorés, au lieu d'un texte gris pâle"
+      }
+    ]
+  },
+  {
     "version": "0.67.0",
     "date": "2026-12-25",
     "items": [
