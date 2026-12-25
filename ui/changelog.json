@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.68.1",
+    "date": "2026-12-25",
+    "items": [
+      {
+        "en": "Fixed: while the AI works, the chat stays at its end instead of slipping under the message box, and its first thought folds like the next ones",
+        "fr": "Corrigé : pendant que l'IA travaille, le chat reste à la fin au lieu de glisser sous la zone de saisie, et sa première réflexion se replie comme les suivantes"
+      },
+      {
+        "en": "Fixed: a conversation reopened with Antigravity, Copilot or OpenCode shows its latest messages, its past steps and thinking folded, instead of stopping near the top with everything open",
+        "fr": "Corrigé : une conversation rouverte avec Antigravity, Copilot ou OpenCode montre ses derniers messages, les étapes et réflexions passées repliées, au lieu de s'arrêter près du début avec tout déplié"
+      }
+    ]
+  },
+  {
     "version": "0.68.0",
     "date": "2026-12-25",
     "items": [
