@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.68.0",
+    "date": "2026-12-25",
+    "items": [
+      {
+        "en": "Search (Ctrl+P): “New conversation in…” shows your AIs, the one it will start ringed. Click another one, press Tab, or type its name after the folder's (“infra copilot”) to start with it, this time only",
+        "fr": "Recherche (Ctrl+P) : « Nouvelle conversation dans… » montre vos IA, celle qui démarrera est entourée. Cliquez sur une autre, appuyez sur Tab ou tapez son nom après celui du dossier (« infra copilot ») pour démarrer avec elle, cette fois seulement"
+      },
+      {
+        "en": "Right-click a conversation or its tab → “New conversation with another AI”: a new one in the same folder, with the AI you pick",
+        "fr": "Clic droit sur une conversation ou son onglet → « Nouvelle conversation avec une autre IA » : une nouvelle dans le même dossier, avec l'IA de votre choix"
+      }
+    ]
+  },
+  {
     "version": "0.67.3",
     "date": "2026-12-25",
     "items": [
