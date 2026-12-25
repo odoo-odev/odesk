@@ -9311,7 +9311,7 @@ async function acpStart(c, run) {
     c.acp.replaying = false;
     chatStartGone(c);
     chatBusy(c, false);
-    if (!chatLoginLost(c, e))
+    if (!c.ended && !chatLoginLost(c, e))
       chatAdd(c, c.col, el("div", "cv-err", T("chat.acp_failed", { agent: c.agentName, error: e.message || e })));
     return;
   }
@@ -9377,7 +9377,7 @@ function acpSend(c, text, images) {
       .catch((e) => {
         c.ephemeralCmd = null;
         chatTurnDone(c);
-        if (!chatLoginLost(c, e)) chatAdd(c, c.col, el("div", "cv-err", String(e.message || e)));
+        if (!c.ended && !chatLoginLost(c, e)) chatAdd(c, c.col, el("div", "cv-err", String(e.message || e)));
       });
   if (c.acp.sessionId) return go();
   c.acp.queue.push(go);
@@ -9987,11 +9987,23 @@ function chatFailedWhy(c, code) {
   if (!c.logBox) chatLog(c, T("chat.failed_silent", { code: code ?? "?" }));
   c.logBox.open = true;
   chatAdd(c, c.col, c.logBox);
+  // The error is at the end of odev's output, past the sandbox warning: show the bottom of the box.
+  const pre = c.logBox.querySelector("pre");
+  if (pre) {
+    const toBottom = () => (pre.scrollTop = pre.scrollHeight);
+    toBottom();
+    requestAnimationFrame(toBottom);
+  }
 }
 function chatEnded(c, code) {
+  c.ended = true;
+  c.t.starting = false;
+  if (c.acp?.pending?.size) {
+    for (const done of c.acp.pending.values()) done({ error: { message: T("chat.ended") } });
+    c.acp.pending.clear();
+  }
   chatStartGone(c);
   chatBusy(c, false);
-  c.ended = true;
   modsGone(c);
   c.input.disabled = true;
   c.go.disabled = true;

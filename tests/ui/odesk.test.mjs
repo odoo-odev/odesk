@@ -1424,6 +1424,49 @@ describe("getting ready", () => {
     assert.deepEqual(seen, [[0, 0, 0], 0]);
   });
 
+  test("when startup fails, Details of the start scrolls to the error at the bottom and stops starting", async () => {
+    await withChat();
+    const seen = await odesk.run(async () => {
+      const frame = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const c = openChat("fail-start");
+      c.t.starting = true;
+      let rejected = false;
+      c.acp = { next: 1, pending: new Map([[1, (msg) => (rejected = !!msg.error)]]), sessionId: null, queue: [] };
+      for (let i = 0; i < 40; i++) chatLog(c, `[i] setup line ${i}`);
+      chatLog(c, "[-] Failed to run agy: [Errno 122] Disk quota exceeded");
+      chatEnded(c, 1);
+      await frame();
+      const pre = c.logBox.querySelector("pre");
+      return {
+        open: c.logBox.open,
+        scrolled: pre.scrollTop > 0 && pre.scrollHeight - pre.scrollTop - pre.clientHeight <= 2,
+        starting: c.t.starting,
+        rejected,
+      };
+    });
+    assert.deepEqual(seen, { open: true, scrolled: true, starting: false, rejected: true });
+  });
+
+  test("an assistant that stops in the middle of an answer says so once, without an error", async () => {
+    await withChat();
+    const seen = await odesk.run(async () => {
+      const c = openChat("stop-mid-turn");
+      c.started = true;
+      c.acp = { next: 1, pending: new Map(), sessionId: "s", queue: [] };
+      acpSend(c, "hello", []);
+      const asked = c.acp.pending.size;
+      chatEnded(c, 1);
+      await new Promise((done) => setTimeout(done, 50));
+      return {
+        asked,
+        errors: c.col.querySelectorAll(".cv-err").length,
+        ends: c.col.querySelectorAll(".cv-end").length,
+        busy: !!c.busy,
+      };
+    });
+    assert.deepEqual(seen, { asked: 1, errors: 0, ends: 1, busy: false });
+  });
+
   test("the ring of a tab getting ready has its own space's colour, not the one on screen", async () => {
     const color = await odesk.run(() => {
       document.documentElement.style.setProperty("--accent", "rgb(255, 0, 255)");
