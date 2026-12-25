@@ -1004,6 +1004,68 @@ describe("choices", () => {
     assert.ok(seen[3].every((row) => row.startsWith("conv ")));
   });
 
+  test("the search starts a folder with the AI picked, for that conversation only", async () => {
+    const seen = await odesk.run(async () => {
+      const real = [launch, workdirRisk, loadAiServers];
+      const started = [];
+      launch = async () => void started.push([state.current.draft.cwd, state.current.draft.cli]);
+      workdirRisk = async () => null;
+      loadAiServers = async () => {};
+      state.installedAgents = ["claude", "copilot", "agy"];
+      state.prefs.lastCli = "claude";
+      pal.all = [{ id: "c1", title: "Something", cwd: "/h/infra" }];
+      const ringed = () => $("#palList .pal-item[aria-selected='true'] .pal-ai[aria-pressed='true']")?.className;
+      const key = (k, shiftKey = false) =>
+        $("#palQ").onkeydown(new KeyboardEvent("keydown", { key: k, shiftKey, cancelable: true }));
+      const settle = () => new Promise((done) => setTimeout(done, 20));
+      const open = (text) => {
+        openPalette(text);
+        pal.all = [{ id: "c1", title: "Something", cwd: "/h/infra" }];
+        renderPalette();
+      };
+      const rings = [];
+      open("infra");
+      rings.push(ringed());
+      key("Enter");
+      await settle();
+      open("infra");
+      key("Tab");
+      rings.push(ringed());
+      key("Tab", true);
+      key("Tab", true);
+      rings.push(ringed());
+      key("Enter");
+      await settle();
+      open("infra copilot");
+      rings.push(ringed());
+      key("Enter");
+      await settle();
+      open("infra");
+      $("#palList .pal-ai.a-copilot").click();
+      await settle();
+      const menu = newWithEntry({ id: "c1", cwd: "/h/infra", agent: "agy" })[2].map((e) => e[0]);
+      const usual = state.prefs.lastCli;
+      state.installedAgents = ["claude"];
+      open("infra");
+      const alone = [$$("#palList .pal-ai").length, newWithEntry({ id: "c1", cwd: "/h/infra" })];
+      closePalette();
+      [launch, workdirRisk, loadAiServers] = real;
+      return { rings, started, menu, usual, alone };
+    });
+    assert.deepEqual(seen, {
+      rings: ["pal-ai a-claude", "pal-ai a-copilot", "pal-ai a-agy", "pal-ai a-copilot"],
+      started: [
+        ["/h/infra", "claude"],
+        ["/h/infra", "agy"],
+        ["/h/infra", "copilot"],
+        ["/h/infra", "copilot"],
+      ],
+      menu: ["Claude Code", "Copilot"],
+      usual: "claude",
+      alone: [0, null],
+    });
+  });
+
   test("the new look is for new installs: who used Odesk keeps theirs", async () => {
     const seen = await odesk.run(() => {
       const look = (raw) => {

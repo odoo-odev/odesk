@@ -5,7 +5,9 @@
 - **Palette** (Ctrl+P, Ctrl+Shift+P in the terminal): tabs, conversations, folders and commands in one fuzzy search as
   in VS Code (`lvpl` finds “Leave Plan”, words in any order, accents ignored); `>` at the start for commands only; what
   you choose often and recently moves up. “New conversation in …” starts with the project's AI or the space's (also via
-  `+` or Shift+Enter on a tab or a conversation). From three letters on, it also searches what was said in Claude
+  `+` or Shift+Enter on a tab or a conversation). With several AIs, their icons are at the end of that line, the one it
+  will start ringed: click another one, press Tab to go through them, or type its name (`infra copilot`). That choice is
+  for this conversation only. From three letters on, it also searches what was said in Claude
   conversations and shows the passage found.
 - **Search**: the magnifying glass at the top of the list (or Ctrl+K); Esc closes it. It searches titles, folders and
   what was said in Claude conversations: all the words, in any order, with or without accents. Copilot and the other

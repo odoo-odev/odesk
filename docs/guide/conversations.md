@@ -5,6 +5,8 @@
 - **The list**: Claude, Copilot, Antigravity and OpenCode conversations, read from their local folders.
 - **The tabs**: grouped by space or by folder, outlined or joined as in Chrome (Settings → Interface). The AI's icon
   breathes while the terminal is working; a folded group shows its number of tabs in a badge.
+- **New conversation with another AI** (right-click or ⋮ on a conversation, right-click on its tab): a new one in the
+  same folder, with the AI you pick. It starts empty: nothing of the first one is sent to the other AI.
 - **Delete** (right-click or ⋮ on a conversation): takes it off the list after confirmation, whatever its AI; “Undo”
   brings it back. Its files stay where the AI wrote them.
 - **The status bar** has two sides: “This conversation” on the left (network, secrets, tokens, last activity…), and what

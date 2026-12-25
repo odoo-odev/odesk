@@ -5424,15 +5424,19 @@ body.csd .win-resize {
   width: 15px;
   height: 15px;
 }
+.pal-ai.a-claude,
 .pal-ic.a-claude {
   color: var(--ai-claude);
 }
+.pal-ai.a-copilot,
 .pal-ic.a-copilot {
   color: var(--ai-copilot);
 }
+.pal-ai.a-agy,
 .pal-ic.a-agy {
   color: var(--ai-agy);
 }
+.pal-ai.a-opencode,
 .pal-ic.a-opencode {
   color: var(--ai-opencode);
 }
@@ -5485,6 +5489,37 @@ body.csd .win-resize {
   background: var(--surface);
   border-color: var(--line);
   color: var(--accent-text);
+}
+/* the AIs a folder can start with, the one it will start ringed */
+.pal-ais {
+  flex: none;
+  display: inline-flex;
+  gap: 2px;
+}
+.pal-ai {
+  width: 24px;
+  height: 24px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  opacity: 0.55;
+  cursor: pointer;
+}
+.pal-ai .i {
+  width: 14px;
+  height: 14px;
+}
+.pal-ai[aria-pressed="true"] {
+  border-color: currentColor;
+  opacity: 1;
+}
+.pal-ai:hover,
+.pal-ai:focus-visible {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  opacity: 1;
 }
 .pal-l {
   min-width: 0;

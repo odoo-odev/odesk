@@ -2352,6 +2352,13 @@ function newWindowEntry(cwd) {
   return [T("menu.windows"), "", [here, [T("win.other"), "", pickProjectWindow, "folder-plus"]], "window"];
 }
 /** An entry on the conversation's folder; a submenu of two when the AI works in another one (a worktree). */
+/** "New conversation with…": the same folder, another AI; nothing with a single AI. */
+function newWithEntry(s) {
+  const others = usableAgents().filter((a) => a !== (s.agent || "claude"));
+  if (!others.length) return null;
+  const picks = others.map((a) => [AGENT_LABEL[a], "", () => quickCreate(s, a), a]);
+  return [T("conv.new_with"), "", picks, "sparkles"];
+}
 function placesEntry(label, s, dir, run, ic) {
   if (!s.cwd) return null;
   if (!dir || dir === s.cwd) return [label, "", () => run(s.cwd), ic];
@@ -2367,6 +2374,7 @@ function openConvMenu(s, anchorEl, x, y) {
   showMenu(
     [
       [T("conv.new_same"), "", () => quickCreate(s), "plus"],
+      newWithEntry(s),
       isClaude(s) && [T("conv.rename"), "F2", () => startRename(s.id), "pencil"],
       [pinned ? T("conv.unpin") : T("conv.pin"), "", () => togglePin(s.id), "pin"],
       "-",
@@ -14238,14 +14246,22 @@ async function ensureConvCwd(cwd) {
     return "";
   }
 }
-/** Start a new conversation right away in `cwd`, with its project folders, yolo and profile's last AI. */
-async function quickCreateIn(cwd) {
-  if (cwd && (await workdirRisk(cwd))?.risky) return openWizard(cwd);
+/** New conversation, in a folder that asks for a look first: with the AI picked, if one was. */
+function openWizardWith(cwd, ai) {
+  openWizard(cwd);
+  if (!ai) return;
+  wiz.draft.cli = ai;
+  renderWizard();
+}
+/** Start a new conversation right away in `cwd`, with its project folders, yolo and profile's last AI;
+ * or with `ai`, for this conversation only. */
+async function quickCreateIn(cwd, ai = "") {
+  if (cwd && (await workdirRisk(cwd))?.risky) return openWizardWith(cwd, ai);
   cwd = await ensureConvCwd(cwd);
   if (!cwd) return;
   if (!state.aiServers) await loadAiServers();
   const dirs = [...projectDirsFor(cwd)];
-  const cli = pickQuickAgent(cwd, "");
+  const cli = pickQuickAgent(cwd, ai);
   const yoloAllowed = (state.yoloOk && state.prefs.allowYolo) || yoloFor(cwd);
   const yolo = yoloAllowed && !!yoloFor(cwd);
   wiz.open = wiz.active = wiz.dirty = false;
@@ -14262,17 +14278,22 @@ async function quickCreateIn(cwd) {
 /** What a new conversation takes over from another one: not its model nor its thinking, chosen for that one. */
 const sameStart = ({ mode = "", server = "" }) => ({ model: "", effort: "", mode, server });
 /** Start a new conversation right away with the same folder, AI, extra folders and yolo as the current one. */
-async function quickCreate(fromSession = null) {
+/** Mode and server of the conversation a new one is started from; those of another AI are not its own. */
+function quickStartWith(src, cli, ai) {
+  return ai ? startPicks({ cli, ...lastStartWith(cli) }) : sameStart(src);
+}
+/** `ai`: another AI than the conversation's. */
+async function quickCreate(fromSession = null, ai = "") {
   const s = fromSession || currentSession();
   let cwd = s?.cwd || currentCwd() || PROJECT || "";
   if (isStandaloneCwd(cwd)) cwd = "";
-  if (cwd && (await workdirRisk(cwd))?.risky) return openWizard(cwd);
+  if (cwd && (await workdirRisk(cwd))?.risky) return openWizardWith(cwd, ai);
   cwd = await ensureConvCwd(cwd);
   if (!cwd) return;
   if (!state.aiServers) await loadAiServers();
   const src = s ? state.settings[s.id] || {} : state.current?.draft || {};
   const dirs = [...(src.dirs?.length ? src.dirs : projectDirsFor(cwd))];
-  const cli = pickQuickAgent(cwd, s?.agent || src.cli);
+  const cli = pickQuickAgent(cwd, ai || s?.agent || src.cli);
   const yoloAllowed = (state.yoloOk && state.prefs.allowYolo) || yoloFor(cwd);
   const yolo = yoloAllowed && !!(src.yolo ?? yoloFor(cwd));
   wiz.open = wiz.active = wiz.dirty = false;
@@ -14284,7 +14305,7 @@ async function quickCreate(fromSession = null) {
     draft: {
       cwd,
       dirs,
-      ...sameStart(src),
+      ...quickStartWith(src, cli, ai),
       yolo,
       cli,
       db: "",
@@ -17529,7 +17550,7 @@ $("#mcpSave").onclick = async () => {
 // Matching is fuzzy, as in fzf or VS Code: each word's letters in order, scored (see
 // fuzzyMatch); the words in any order; what was picked often and lately comes first. What was
 // said in the conversations is searched too, a moment later (see searchPalette).
-const pal = { all: null, items: [], sel: 0, said: [], searching: false, timer: null };
+const pal = { all: null, items: [], sel: 0, said: [], searching: false, timer: null, ai: null };
 const PAL_SAID_MIN = 3;
 const PAL_SAID_MAX = 30;
 const PAL_MAX = 60;
@@ -17643,8 +17664,10 @@ function notePalUse(id) {
   state.prefs.palUse = use;
   savePrefs();
 }
-/** Unique known folders (open tabs, conversations, pinned) as "New conversation in …" palette entries. */
+/** Unique known folders (open tabs, conversations, pinned) as "New conversation in …" palette entries.
+ * `ais`: the AIs it can start with, when there is a choice. */
 function paletteFolders() {
+  const ais = usableAgents();
   const seen = new Set();
   const cwds = [
     ...[...state.terms.keys()].map(tabCwd),
@@ -17661,10 +17684,36 @@ function paletteFolders() {
       label: T("pal.new_in", { name: baseName(cwd) }),
       sub: shortPath(cwd),
       cwd,
-      run: () => quickCreateIn(cwd),
+      ais: ais.length > 1 ? ais : null,
+      run: (ai) => quickCreateIn(cwd, ai),
     });
   }
   return out;
+}
+const PAL_AI_NAMES = {
+  claude: "claude",
+  copilot: "copilot",
+  agy: "agy",
+  antigravity: "agy",
+  opencode: "opencode",
+};
+/** "infra copilot": the AI named last, and the words before it, which name the folder. */
+function palAskedAi(words) {
+  const cli = Object.hasOwn(PAL_AI_NAMES, words.at(-1) || "") ? PAL_AI_NAMES[words.at(-1)] : "";
+  return words.length > 1 && usableAgents().includes(cli) ? { cli, words: words.slice(0, -1) } : null;
+}
+/** The words `it` is looked for with: a folder without the AI's name, unless it is in its own. */
+function palScored(words, asked, it) {
+  const named = asked && it.ais && !palLiteral({ ...it, words });
+  const own = named ? asked.words : words;
+  const m = own.length ? paletteScore(own, it) : { score: 0, pos: null, subPos: null };
+  return m && { ...it, ...m, words: own, ai: named ? asked.cli : "" };
+}
+/** The AI a folder's row starts: the one picked on it, else the one typed, else the usual one. */
+function palAiOf(it) {
+  if (!it.ais) return "";
+  if (pal.ai?.id === it.id) return pal.ai.cli;
+  return it.ai || pickQuickAgent(it.cwd, "");
 }
 /** Everything the palette can offer, in its order when nothing scores above the rest. */
 function paletteCandidates(commandsOnly) {
@@ -17708,9 +17757,9 @@ function paletteCandidates(commandsOnly) {
   return out;
 }
 /** Whether each word is written as such in the item, not only its letters here and there. */
-function palLiteral(words, item) {
+function palLiteral(item) {
   const text = foldChars(`${item.label}\n${item.sub || ""}`).join("");
-  return words.every((w) => text.includes(w));
+  return item.words.every((w) => text.includes(w));
 }
 /** The characters of `text` where one of the words is. */
 function wordPositions(words, text) {
@@ -17739,10 +17788,7 @@ function paletteSaid(words, candidates, named) {
 /** What is named as typed, then the conversations where it was said, then the looser matches. */
 function paletteFound(words, candidates, scored) {
   // The folders go first: what follows only keeps the top of the list.
-  const literal = palFoldersUp(
-    words,
-    scored.filter((it) => palLiteral(words, it)),
-  );
+  const literal = palFoldersUp(scored.filter(palLiteral));
   const said = paletteSaid(words, candidates, new Set(literal.map((it) => it.id)));
   const shown = new Set([...literal, ...said].map((it) => it.id));
   const loose = scored.filter((it) => !shown.has(it.id));
@@ -17751,11 +17797,11 @@ function paletteFound(words, candidates, scored) {
 /** The folders named as typed come first, the one named exactly so before the others: typing a
  * folder's name is asking for it. "New conversation in " before the name costs them points, so
  * they came after every conversation titled with it. */
-function palFoldersUp(words, rows) {
+function palFoldersUp(rows) {
   const name = (it) => foldChars(baseName(it.cwd)).join("");
-  const exact = (it) => (name(it) === words.join(" ") ? 0 : 1);
+  const exact = (it) => (name(it) === it.words.join(" ") ? 0 : 1);
   const named = rows
-    .filter((it) => it.kind === "new" && words.every((w) => name(it).includes(w)))
+    .filter((it) => it.kind === "new" && it.words.every((w) => name(it).includes(w)))
     .sort((x, y) => exact(x) - exact(y))
     .slice(0, PAL_NAMED_FOLDERS);
   return [...named, ...rows.filter((it) => !named.includes(it))];
@@ -17767,10 +17813,11 @@ function paletteItems(text) {
     .split(/\s+/)
     .filter(Boolean);
   const candidates = paletteCandidates(commandsOnly);
+  const asked = palAskedAi(words);
   const scored = [];
   candidates.forEach((it, order) => {
-    const m = words.length ? paletteScore(words, it) : { score: 0, pos: null, subPos: null };
-    if (m) scored.push({ ...it, ...m, order, score: m.score + palFrecency(it.id) });
+    const m = palScored(words, asked, it);
+    if (m) scored.push({ ...m, order, score: m.score + palFrecency(it.id) });
   });
   // Nothing typed: one kind after the other (tabs, conversations, folders, commands), the most
   // picked first within each, rather than one list where frecency mixes them all up.
@@ -17809,10 +17856,10 @@ function marked(cls, text, pos) {
   else [...text].forEach((c, i) => span.append(pos.has(i) ? el("mark", "", c) : c));
   return span;
 }
-function runPaletteNew(cwd) {
+function runPaletteNew(cwd, ai = "") {
   notePalUse(`n:${cwd}`);
   closePalette();
-  quickCreateIn(cwd);
+  quickCreateIn(cwd, ai);
 }
 function palIcon(it) {
   const name = it.icon || (it.kind === "new" ? "folder-plus" : "terminal");
@@ -17839,6 +17886,31 @@ function palNewBtn(cwd) {
   };
   return b;
 }
+/** The AIs a folder's row can start, the one it will start ringed: a click starts with that one. */
+function palAiBtns(it) {
+  const box = el("span", "pal-ais");
+  const now = palAiOf(it);
+  for (const a of it.ais) {
+    const b = el("button", `pal-ai a-${a}`);
+    b.type = "button";
+    b.append(svgIcon(a));
+    b.title = T("pal.new_with", { name: baseName(it.cwd), agent: AGENT_LABEL[a] });
+    b.setAttribute("aria-label", b.title);
+    b.setAttribute("aria-pressed", String(a === now));
+    b.onclick = (e) => {
+      e.stopPropagation();
+      runPaletteNew(it.cwd, a);
+    };
+    box.append(b);
+  }
+  box.title = T("pal.ai_tip");
+  return box;
+}
+/** Tab on a folder's row: the next AI (Shift: the one before) will start it. */
+function palNextAi(it, step) {
+  const at = it.ais.indexOf(palAiOf(it)) + step;
+  pal.ai = { id: it.id, cli: it.ais[(at + it.ais.length) % it.ais.length] };
+}
 function renderPalette() {
   pal.items = paletteItems($("#palQ").value);
   pal.sel = Math.min(pal.sel, Math.max(0, pal.items.length - 1));
@@ -17855,6 +17927,7 @@ function renderPalette() {
       if (it.mark === "done") li.append(el("span", "tab-done", "✓"));
       if (it.sub) li.append(marked("pal-s", it.sub, it.subPos));
       if (it.cwd && it.kind !== "new") li.append(palNewBtn(it.cwd));
+      if (it.ais) li.append(palAiBtns(it));
       li.onmousemove = () => {
         if (pal.sel === i) return;
         pal.sel = i;
@@ -17871,6 +17944,7 @@ function openPalette(text = "") {
   $("#palette").hidden = false;
   $("#palQ").value = text;
   pal.sel = 0;
+  pal.ai = null;
   searchPalette();
   renderPalette();
   $("#palQ").focus();
@@ -17889,20 +17963,24 @@ function runPalette(i) {
   const it = pal.items[i];
   if (!it) return;
   notePalUse(it.id);
+  const ai = palAiOf(it);
   closePalette();
-  it.run();
+  it.run(ai);
 }
 $("#palQ").oninput = () => {
   pal.sel = 0;
+  pal.ai = null;
   searchPalette();
   renderPalette();
 };
 $("#palQ").onkeydown = (e) => {
   e.stopPropagation();
   const n = pal.items.length;
-  if (e.key === "ArrowDown" && n) pal.sel = (pal.sel + 1) % n;
+  const it = pal.items[pal.sel];
+  if (e.key === "Tab" && it?.ais) palNextAi(it, e.shiftKey ? -1 : 1);
+  else if (e.key === "ArrowDown" && n) pal.sel = (pal.sel + 1) % n;
   else if (e.key === "ArrowUp" && n) pal.sel = (pal.sel - 1 + n) % n;
-  else if (e.key === "Enter" && e.shiftKey && pal.items[pal.sel]?.cwd) return runPaletteNew(pal.items[pal.sel].cwd);
+  else if (e.key === "Enter" && e.shiftKey && it?.cwd) return runPaletteNew(it.cwd, palAiOf(it));
   else if (e.key === "Enter") return runPalette(pal.sel);
   else if (e.key === "Escape") return closePalette();
   else return;
