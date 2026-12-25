@@ -1,6 +1,6 @@
 [package]
 name = "odesk"
-version = "0.68.11"
+version = "0.68.12"
 edition = "2021"
 license = "AGPL-3.0-only"
 
