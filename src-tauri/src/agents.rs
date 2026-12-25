@@ -43,6 +43,43 @@ pub(crate) fn find(id: &str) -> Option<Session> {
     sessions().into_iter().find(|s| s.id == id)
 }
 
+/// Transcript or event log of another agent's conversation, when it writes one as jsonl.
+pub(crate) fn session_log(agent: &str, id: &str) -> Option<PathBuf> {
+    session_log_in(&dirs::home_dir()?, agent, id)
+}
+
+fn session_log_in(home: &Path, agent: &str, id: &str) -> Option<PathBuf> {
+    if id.is_empty() || id == "." || id == ".." || id.contains(['/', '\\']) {
+        return None;
+    }
+    match agent {
+        "agy" => {
+            let logs = home
+                .join(".gemini")
+                .join("antigravity-cli")
+                .join("brain")
+                .join(id)
+                .join(".system_generated")
+                .join("logs");
+            [
+                logs.join("transcript.jsonl"),
+                logs.join("transcript_full.jsonl"),
+            ]
+            .into_iter()
+            .find(|p| p.is_file())
+        }
+        "copilot" => {
+            let path = home
+                .join(".copilot")
+                .join("session-state")
+                .join(id)
+                .join("events.jsonl");
+            path.is_file().then_some(path)
+        }
+        _ => None,
+    }
+}
+
 /// Name of the folder Claude Code keeps the sessions of `cwd` in, so that the other
 /// agents' conversations group with Claude's.
 fn project_of(cwd: Option<&str>) -> String {
@@ -543,6 +580,50 @@ mod tests {
         assert_eq!(s.cwd.as_deref(), Some("/r"));
         assert_eq!(s.mtime, 1_796_059_317);
         assert!(opencode_json_session(r#"{"id":"sub","parentID":"ses_1"}"#).is_none());
+    }
+
+    #[test]
+    fn locates_agent_session_logs() {
+        let home = std::env::temp_dir().join(format!("odev-desk-logs-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&home);
+        let agy_logs = home
+            .join(".gemini")
+            .join("antigravity-cli")
+            .join("brain")
+            .join("conv-1")
+            .join(".system_generated")
+            .join("logs");
+        fs::create_dir_all(&agy_logs).unwrap();
+        let agy_full = agy_logs.join("transcript_full.jsonl");
+        fs::write(&agy_full, "{}\n").unwrap();
+        assert_eq!(
+            session_log_in(&home, "agy", "conv-1").as_deref(),
+            Some(agy_full.as_path())
+        );
+        let agy_compact = agy_logs.join("transcript.jsonl");
+        fs::write(&agy_compact, "{}\n").unwrap();
+        assert_eq!(
+            session_log_in(&home, "agy", "conv-1").as_deref(),
+            Some(agy_compact.as_path())
+        );
+
+        let copilot = home
+            .join(".copilot")
+            .join("session-state")
+            .join("cop-1")
+            .join("events.jsonl");
+        fs::create_dir_all(copilot.parent().unwrap()).unwrap();
+        fs::write(&copilot, "{}\n").unwrap();
+        assert_eq!(
+            session_log_in(&home, "copilot", "cop-1").as_deref(),
+            Some(copilot.as_path())
+        );
+
+        assert_eq!(session_log_in(&home, "opencode", "conv-1"), None);
+        assert_eq!(session_log_in(&home, "agy", "../conv-1"), None);
+        assert_eq!(session_log_in(&home, "agy", "a/b"), None);
+        assert_eq!(session_log_in(&home, "agy", ""), None);
+        let _ = fs::remove_dir_all(&home);
     }
 }
 

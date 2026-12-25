@@ -191,16 +191,22 @@ pub(super) fn of_path(path: &str) -> Result<Vec<Worktree>, String> {
 
 /// Worktrees of the repository of a conversation: the one of its first working
 /// directory, or of its last one when the first is not (or no longer) in a repository.
-/// For another agent's conversation, only its working directory is known: no scan of
-/// the worktrees it used beyond that one and the main one.
+/// For another agent's conversation, its jsonl transcript (Antigravity, Copilot) is
+/// scanned the same way as Claude Code's, and the last non-prunable worktree mentioned
+/// becomes the current one.
 pub(super) fn of_conversation(id: &str) -> Result<ConvWorktrees, String> {
-    let (file, cwd, last_cwd) = match session_path(id) {
+    let (file, cwd, last_cwd, from_claude) = match session_path(id) {
         Ok(file) => {
             let (cwd, last_cwd) = session_dirs(&file);
-            (Some(file), cwd, last_cwd)
+            (Some(file), cwd, last_cwd, true)
         }
         Err(e) => match agents::find(id) {
-            Some(s) => (None, s.cwd, s.last_cwd),
+            Some(s) => (
+                agents::session_log(&s.agent, &s.id),
+                s.cwd,
+                s.last_cwd,
+                false,
+            ),
             None => return Err(e),
         },
     };
@@ -216,14 +222,22 @@ pub(super) fn of_conversation(id: &str) -> Result<ConvWorktrees, String> {
         });
     };
     let root = listed[0].path.clone();
-    let current = containing(&listed, last_cwd.as_deref());
+    let mut current = containing(&listed, last_cwd.as_deref());
     let used = match &file {
         Some(file) => {
             let needles: Vec<usage::Needle> = listed
                 .iter()
                 .map(|l| usage::Needle::new(&l.path, &root))
                 .collect();
-            usage::scan(file, &needles)
+            if from_claude {
+                usage::scan(file, &needles)
+            } else {
+                let (hits, last) = usage::scan_last(file, &needles);
+                if let Some(i) = last.filter(|&i| !listed[i].prunable) {
+                    current = Some(i);
+                }
+                hits
+            }
         }
         None => (0..listed.len()).map(|i| Some(i) == current).collect(),
     };
@@ -231,6 +245,29 @@ pub(super) fn of_conversation(id: &str) -> Result<ConvWorktrees, String> {
         root: Some(root),
         worktrees: build(&listed, &used, current),
     })
+}
+
+/// Active worktree path of another agent's conversation, read from its transcript when
+/// its repository has extra worktrees.
+pub(super) fn agent_cwd(s: &crate::sessions::Session) -> Option<String> {
+    let file = agents::session_log(&s.agent, &s.id)?;
+    let listed = [&s.cwd, &s.last_cwd]
+        .into_iter()
+        .flatten()
+        .filter(|d| Path::new(d).is_dir())
+        .find_map(|d| list(Path::new(d)).ok())?;
+    if listed.len() <= 1 {
+        return s.last_cwd.clone();
+    }
+    let root = &listed[0].path;
+    let needles: Vec<usage::Needle> = listed
+        .iter()
+        .map(|l| usage::Needle::new(&l.path, root))
+        .collect();
+    let (_, last) = usage::scan_last(&file, &needles);
+    last.filter(|&i| !listed[i].prunable)
+        .map(|i| listed[i].path.clone())
+        .or_else(|| s.last_cwd.clone())
 }
 
 #[cfg(test)]

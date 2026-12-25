@@ -54,12 +54,36 @@ impl Needle {
         }
     }
 
-    fn found_in(&self, line: &str) -> bool {
-        self.always
-            || find(line, &self.abs, false)
+    fn mentioned_in(&self, line: &str) -> bool {
+        find(line, &self.abs, false)
             || self.rel.as_deref().is_some_and(|r| find(line, r, true))
             || self.added.as_deref().is_some_and(|a| after_add(line, a))
     }
+
+    fn found_in(&self, line: &str) -> bool {
+        self.always || self.mentioned_in(line)
+    }
+}
+
+/// Deepest worktree explicitly named on `line`, or `None` when none is named or two
+/// unrelated (non-nested) worktrees appear together (such as `git worktree list` output).
+fn line_worktree(needles: &[Needle], line: &str) -> Option<usize> {
+    let mut deepest: Option<usize> = None;
+    let mut matched = Vec::new();
+    for (i, n) in needles.iter().enumerate() {
+        if n.mentioned_in(line) {
+            matched.push(i);
+            if deepest.is_none_or(|d| n.abs.len() > needles[d].abs.len()) {
+                deepest = Some(i);
+            }
+        }
+    }
+    let d = deepest?;
+    let deep = Path::new(&needles[d].abs);
+    matched
+        .into_iter()
+        .all(|i| deep.starts_with(&needles[i].abs))
+        .then_some(d)
 }
 
 fn is_name_byte(b: u8) -> bool {
@@ -118,6 +142,10 @@ struct Usage {
     /// End of the last complete line read.
     offset: u64,
     hits: Vec<bool>,
+    /// Whether `last` was tracked across the whole file (instead of stopping once every hit matched).
+    track_last: bool,
+    /// Deepest unambiguous worktree mentioned most recently.
+    last: Option<usize>,
 }
 
 static CACHE: LazyLock<Mutex<HashMap<PathBuf, Usage>>> = LazyLock::new(Default::default);
@@ -138,7 +166,7 @@ fn stamp(path: &Path) -> (u64, u64) {
     (mtime, meta.len())
 }
 
-/// Search the complete lines after `usage.offset`, stopping once everything is found.
+/// Search the complete lines after `usage.offset`, stopping early unless `track_last` is set.
 fn scan_from(path: &Path, usage: &mut Usage) {
     let Ok(mut f) = File::open(path) else { return };
     if f.seek(SeekFrom::Start(usage.offset)).is_err() {
@@ -146,7 +174,7 @@ fn scan_from(path: &Path, usage: &mut Usage) {
     }
     let mut reader = BufReader::with_capacity(256 * 1024, f);
     let mut buf = Vec::new();
-    while usage.hits.iter().any(|h| !h) {
+    while usage.track_last || usage.hits.iter().any(|h| !h) {
         buf.clear();
         match reader.read_until(b'\n', &mut buf) {
             Ok(0) | Err(_) => break,
@@ -157,35 +185,61 @@ fn scan_from(path: &Path, usage: &mut Usage) {
                 for (hit, needle) in usage.hits.iter_mut().zip(&usage.needles) {
                     *hit = *hit || needle.found_in(&line);
                 }
+                if usage.track_last {
+                    if let Some(i) = line_worktree(&usage.needles, &line) {
+                        usage.last = Some(i);
+                    }
+                }
             }
         }
     }
 }
 
-/// For each needle, whether the session file at `path` mentions it.
-pub(super) fn scan(path: &Path, needles: &[Needle]) -> Vec<bool> {
+fn scan_inner(path: &Path, needles: &[Needle], track_last: bool) -> (Vec<bool>, Option<usize>) {
+    if needles.len() == 1 && needles[0].always {
+        return (vec![true], Some(0));
+    }
     let (mtime, size) = stamp(path);
     let cached = cache().get(path).cloned();
     let mut usage = match cached {
-        Some(u) if u.needles == needles && u.mtime == mtime && u.size == size => return u.hits,
-        Some(u) if u.needles == needles && u.size <= size => u,
+        Some(u)
+            if u.needles == needles
+                && (!track_last || u.track_last)
+                && u.mtime == mtime
+                && u.size == size =>
+        {
+            return (u.hits, u.last);
+        }
+        Some(u) if u.needles == needles && (!track_last || u.track_last) && u.size <= size => u,
         _ => Usage {
             needles: needles.to_vec(),
             mtime,
             size,
             offset: 0,
             hits: needles.iter().map(|n| n.always).collect(),
+            track_last,
+            last: None,
         },
     };
     scan_from(path, &mut usage);
     (usage.mtime, usage.size) = (mtime, size);
-    let hits = usage.hits.clone();
+    let out = (usage.hits.clone(), usage.last);
     let mut cache = cache();
     if cache.len() >= CACHE_MAX {
         cache.clear();
     }
     cache.insert(path.to_path_buf(), usage);
-    hits
+    out
+}
+
+/// For each needle, whether the session file at `path` mentions it.
+pub(super) fn scan(path: &Path, needles: &[Needle]) -> Vec<bool> {
+    scan_inner(path, needles, false).0
+}
+
+/// Like [`scan`], also returning the index of the worktree mentioned most recently.
+pub(super) fn scan_last(path: &Path, needles: &[Needle]) -> (Vec<bool>, Option<usize>) {
+    scan_inner(path, needles, true)
 }
 
 #[cfg(test)]
@@ -289,6 +343,40 @@ mod tests {
         drop(f);
         assert_eq!(scan(&path, &needles), [true, true, true]);
         assert_eq!(scan(&path, &needles[2..]), [true]);
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn tracks_last_unambiguous_worktree() {
+        let path =
+            std::env::temp_dir().join(format!("odev-desk-usage-last-{}.jsonl", std::process::id()));
+        let needles = vec![
+            Needle::new(ROOT, ROOT),
+            Needle::new("/home/u/repo-other", ROOT),
+            Needle::new("/home/u/repo/.claude/worktrees/release", ROOT),
+        ];
+        fs::write(
+            &path,
+            concat!(
+                "{\"path\":\"/home/u/repo/ui/app.js\"}\n",
+                // `git worktree list` prints unrelated siblings together: ignored for `last`.
+                "{\"out\":\"/home/u/repo /home/u/repo-other /home/u/repo/.claude/worktrees/release\"}\n",
+                "{\"path\":\"/home/u/repo/.claude/worktrees/release/ui/app.js\"}\n",
+                "{\"text\":\"plain message without paths\"}\n",
+            ),
+        )
+        .unwrap();
+        let (hits, last) = scan_last(&path, &needles);
+        assert_eq!(hits, [true, true, true]);
+        assert_eq!(last, Some(2));
+        // Appending a line back in the main worktree moves `last` incrementally.
+        let mut f = fs::OpenOptions::new().append(true).open(&path).unwrap();
+        f.write_all(b"{\"path\":\"/home/u/repo/README.md\"}\n")
+            .unwrap();
+        drop(f);
+        let (hits, last) = scan_last(&path, &needles);
+        assert_eq!(hits, [true, true, true]);
+        assert_eq!(last, Some(0));
         let _ = fs::remove_file(&path);
     }
 }

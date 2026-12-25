@@ -751,6 +751,11 @@ pub async fn conversation_worktrees(id: String) -> Result<ConvWorktrees, String>
         .map_err(|e| e.to_string())?
 }
 
+/// Active worktree path of another agent's conversation, read from its transcript.
+pub(crate) fn agent_worktree_cwd(s: &crate::sessions::Session) -> Option<String> {
+    worktrees::agent_cwd(s)
+}
+
 #[cfg(test)]
 mod tests {
 

@@ -476,7 +476,9 @@ fn sessions_by_id_sync(ids: &[String]) -> Vec<Session> {
 pub async fn session_cwd(id: String) -> Option<String> {
     tauri::async_runtime::spawn_blocking(move || match session_path(&id) {
         Ok(file) => session_dirs(&file).1,
-        Err(_) => crate::agents::find(&id).and_then(|s| s.last_cwd),
+        Err(_) => {
+            crate::agents::find(&id).and_then(|s| crate::git::agent_worktree_cwd(&s).or(s.last_cwd))
+        }
     })
     .await
     .ok()
