@@ -7476,6 +7476,22 @@ function subagentSetOut(c, parent, text) {
   }
   chatDrawMd(parent.subMd, text);
 }
+const REPORT_FRAME = /^\[Subagent hand-back\].*The report follows:\n/m;
+const REPORT_TRAILER = /^agentId: \S+ \(use SendMessage[\s\S]*/m;
+const REPORT_ELSEWHERE = /^\s*This agent's report was delivered to you as a message/;
+/** What the agent answered, out of the notes Claude Code puts around it for the model: a frame, the
+ * report indented under it, then the agent's id and usage. Empty when it only says the report was
+ * given elsewhere: the card has it already. */
+function subagentReport(output) {
+  if (REPORT_ELSEWHERE.test(output)) return "";
+  const text = output.replace(REPORT_TRAILER, "");
+  const frame = REPORT_FRAME.exec(text);
+  if (!frame) return text.trim();
+  return text
+    .slice(frame.index + frame[0].length)
+    .replace(/^ {2}/gm, "")
+    .trim();
+}
 function claudeSubEvent(c, pid, ev) {
   const parent = c.tools.get(pid);
   if (!parent?.isSubagent) return;
@@ -7521,8 +7537,16 @@ function chatTool(c, block) {
   chatTextEnd(c);
   stepFor(c, "run", block.id, block.name, block.input);
 }
+/** The text of a tool's result: a string, or text blocks (pictures and the like left out, as in the record). */
+function resultText(content) {
+  if (!Array.isArray(content)) return content || "";
+  return content
+    .map((part) => part.text)
+    .filter(Boolean)
+    .join("\n");
+}
 function chatToolResult(c, block) {
-  const text = typeof block.content === "string" ? block.content : JSON.stringify(block.content, null, 2);
+  const text = resultText(block.content);
   chatToolDone(c, block.tool_use_id, !block.is_error, text);
 }
 /** A yes/no docked in the composer for `step`; the step itself only shows it is waiting, then
@@ -8316,7 +8340,7 @@ function chatToolDone(c, id, ok, output) {
     return agentsSoon();
   }
   if (step.isSubagent) {
-    if (output) subagentSetOut(c, step, output);
+    if (output) subagentSetOut(c, step, subagentReport(output));
     for (const child of step.subSteps.querySelectorAll(".cv-step.run")) child.classList.replace("run", "ok");
   } else if (output && !(ok && (EDIT_TOOLS.has(step.tool) || step.hasDiff))) {
     // A change that went through: its diff says it all, "The file was updated" adds nothing.

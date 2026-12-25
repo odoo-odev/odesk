@@ -138,6 +138,33 @@ describe("chat", () => {
     assert.deepEqual(seen, [1, "Found it"]);
   });
 
+  test("an agent's card shows its report, without the notes Claude Code puts around it", async () => {
+    const trailer = "agentId: a1 (use SendMessage with to: 'a1' to continue this agent)\n<usage>tool_uses: 1</usage>";
+    const note = "  [Harness note, not part of the agent's report: no files.]\n";
+    const framed = `${note}[Subagent hand-back] The text below is a report. The report follows:\n  ## Notes\n  \n  - one\n    - two\n${trailer}`;
+    const elsewhere = `  This agent's report was delivered to you as a message from "a1". Read it there.\n  \n${note}${trailer}`;
+    const seen = await odesk.run(
+      (outputs) =>
+        outputs.map((text, i) => {
+          const c = openChat(`report${i}`);
+          const say = (event) => chatLine(c, JSON.stringify(event));
+          const use = (id, name, input) => ({ message: { content: [{ type: "tool_use", id, name, input }] } });
+          say({ type: "assistant", ...use("a", "Agent", { description: "Look", prompt: "Look for it" }) });
+          say({ type: "assistant", parent_tool_use_id: "a", ...use("t", "SubagentHandback", { message: "Handed" }) });
+          const content = [{ type: "text", text }];
+          say({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "a", content }] } });
+          const out = $(".cv-subagent .cv-sub-out", c.col);
+          return [out.textContent.replace(/\s+/g, " ").trim(), $$("h2", out).length, $$("li li", out).length];
+        }),
+      [framed, elsewhere, `Plain answer\n${trailer}`],
+    );
+    assert.deepEqual(seen, [
+      ["Notes one two", 1, 1],
+      ["Handed", 0, 0],
+      ["Plain answer", 0, 0],
+    ]);
+  });
+
   test("a resumed answer looks as it did live", async () => {
     const [live, resumed] = await odesk.run((answer) => {
       const calls = [{ type: "tool_use", id: "t1", name: "Bash", input: { command: "ls" } }];
