@@ -1,7 +1,8 @@
 # also the link a worktree makes to the main checkout's
 node_modules
 ui/vendor/
-src-tauri/target/
+# no trailing slash so a linked worktree target stays ignored too
+src-tauri/target
 src-tauri/gen/
 # polyscan HTML reports
 polyscan-report*.html

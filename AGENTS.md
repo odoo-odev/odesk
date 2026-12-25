@@ -37,8 +37,23 @@ When a change only makes sense to a developer, hide it behind a setting or leave
     npm run test:ui      # the interface's tests, in a headless Firefox
     npm run quality      # polyscan HTML report, in polyscan-report.html (not opened)
 
-Run `cargo` as `PATH="$HOME/.cargo/bin:$PATH" cargo …`. In a sandbox without Rust the cargo hooks skip themselves:
-say so, never claim the Rust code was compiled.
+Run `cargo` via `sh scripts/cargo-run.sh …` (adds `~/.cargo/bin` to `PATH` and reuses the main checkout's
+`src-tauri/target` in linked worktrees). In a sandbox without Rust the cargo hooks skip themselves: say so, never claim
+the Rust code was compiled.
+
+## Worktrees, Cargo and `/tmp`
+
+- **Never put `CARGO_TARGET_DIR`, worktrees or build artifacts in `/tmp`**: on Linux `/tmp` is RAM-backed `tmpfs`
+  (often 8–16 GB), and a Tauri + bundled `rusqlite` + clippy build takes 3–6 GB — a couple of runs fill `/tmp` and
+  break the host. Remove any temporary probe/test folders you create in `/tmp` before finishing.
+- **Share one Cargo target on disk**: in a linked worktree, run `cargo` (`clippy`, `test`, `check`, `tauri`) through
+  `sh scripts/cargo-run.sh …` or with `CARGO_TARGET_DIR="<main-checkout>/src-tauri/target"` so worktrees do not each
+  compile a separate multi-GB `src-tauri/target/`. The git hooks (`lefthook.yml`) do this automatically whenever the
+  main checkout is writable (outside Odesk's git jail).
+- **Lightweight worktrees & cleanup**: create worktrees with `wt-new` (or symlink `node_modules` from the main checkout
+  when `package-lock.json` matches; `.gitignore` already ignores the link). After merge, remove the worktree and branch
+  (`git worktree remove` + `git worktree prune`, `wt-prune`, or Odesk's "Clean up…" worktree action); if a worktree
+  ever built its own `src-tauri/target/`, delete the worktree or run `cargo clean --manifest-path src-tauri/Cargo.toml`.
 
 ## Rules
 
