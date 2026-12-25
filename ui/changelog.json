@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.67.2",
+    "date": "2026-12-25",
+    "items": [
+      {
+        "en": "A new conversation starts on your AI's default model again: a model or a thinking level picked for one conversation is no longer used for the next ones",
+        "fr": "Une nouvelle conversation démarre de nouveau sur le modèle par défaut de votre IA : un modèle ou un niveau de réflexion choisi pour une conversation ne sert plus aux suivantes"
+      },
+      {
+        "en": "Chat: your own messages now show **bold**, *italic*, `code`, blocks of code (between two lines of ```), quoted lines (starting with “> ”) and links; everything else stays exactly as you typed it",
+        "fr": "Chat : vos propres messages affichent maintenant le **gras**, l'*italique*, le `code`, les blocs de code (entre deux lignes de ```), les lignes citées (commençant par « > ») et les liens ; tout le reste demeure exactement tel que vous l'avez tapé"
+      },
+      {
+        "en": "Search (Ctrl+P): type a folder's name and “New conversation in” that folder is the first result",
+        "fr": "Recherche (Ctrl+P) : tapez le nom d'un dossier et « Nouvelle conversation dans » ce dossier est le premier résultat"
+      },
+      {
+        "en": "Fixed: a new conversation could take the name and the place of another one of the same folder, and its own then looked missing from the list",
+        "fr": "Corrigé : une nouvelle conversation pouvait prendre le nom et la place d'une autre du même dossier, et la sienne semblait alors absente de la liste"
+      }
+    ]
+  },
+  {
     "version": "0.67.1",
     "date": "2026-12-25",
     "items": [
