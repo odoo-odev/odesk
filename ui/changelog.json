@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.68.7",
+    "date": "2026-12-25",
+    "items": [
+      {
+        "en": "Source control and Push now also follow Antigravity and Copilot when they work in another copy of the folder (worktree), as they already did for Claude Code",
+        "fr": "Le contrôle de source et Pousser suivent désormais aussi Antigravity et Copilot quand ils travaillent dans une autre copie du dossier (worktree), comme ils le faisaient déjà pour Claude Code"
+      }
+    ]
+  },
+  {
     "version": "0.68.6",
     "date": "2026-12-25",
     "items": [
