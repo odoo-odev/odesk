@@ -472,10 +472,10 @@ mod tests {
     fn notifications_replace_by_tab_and_carry_activation_tokens() {
         let mut store = notif_store::Store::default();
         assert_eq!(store.previous_id("main", "c1"), 0);
-        store.record(10, 0, "main".into(), "c1".into(), ());
+        store.record(10, 0, "main".into(), "c1".into(), "first");
         assert_eq!(store.previous_id("main", "c1"), 10);
         // Replacing a tab's notification with a new id drops the old entry.
-        store.record(11, 10, "main".into(), "c1".into(), ());
+        store.record(11, 10, "main".into(), "c1".into(), "second");
         assert!(store.take_id(10).is_none());
         assert_eq!(store.previous_id("main", "c1"), 11);
 
@@ -484,17 +484,18 @@ mod tests {
         assert_eq!(clicked.window, "main");
         assert_eq!(clicked.key, "c1");
         assert_eq!(clicked.token.as_deref(), Some("xdg-tok-1"));
+        assert_eq!(clicked.payload, "second");
         assert_eq!(store.previous_id("main", "c1"), 0);
 
         // Clearing a viewed tab removes both mappings.
-        store.record(12, 0, "main".into(), "c2".into(), ());
+        store.record(12, 0, "main".into(), "c2".into(), "third");
         assert_eq!(store.take_key("main", "c2"), Some(12));
         assert!(store.take_id(12).is_none());
 
         // Anonymous notifications (empty key) never collide or replace each other.
-        store.record(20, 0, "main".into(), String::new(), ());
+        store.record(20, 0, "main".into(), String::new(), "fourth");
         assert_eq!(store.previous_id("main", ""), 0);
-        store.record(21, 0, "main".into(), String::new(), ());
+        store.record(21, 0, "main".into(), String::new(), "fifth");
         assert!(store.take_id(20).is_some());
         assert!(store.take_id(21).is_some());
     }
