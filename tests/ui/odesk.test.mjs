@@ -277,6 +277,34 @@ describe("new conversation", () => {
     assert.ok(seen.label.startsWith(`Default model · ${seen.high}`), seen.label);
     assert.equal(seen.chips, 3);
   });
+
+  test("a model and a thinking are for one conversation; the mode is kept for the next", async () => {
+    const seen = await odesk.run(async () => {
+      const real = launch;
+      const started = [];
+      launch = async () => void started.push(state.current.draft);
+      const picks = ({ model, effort, mode }) => [model, effort, mode];
+      state.prefs.chatView = true;
+      // As kept by the versions before.
+      state.prefs.startWith = { claude: { model: "fable", effort: "high", mode: "plan" } };
+      state.prefs.chatMode = "plan";
+      const kept = picks(lastStartWith("claude"));
+      rememberStartWith({ cli: "copilot", model: "m", effort: "high", mode: "ask" });
+      const other = picks(lastStartWith("copilot"));
+      await quickCreateIn("/h/x");
+      state.settings.s1 = { model: "fable", effort: "high", mode: "plan", server: "srv" };
+      await quickCreate({ id: "s1", agent: "claude", cwd: "/h/x" });
+      launch = real;
+      return { kept, other, started: started.map(picks), server: started[1]?.server };
+    });
+    assert.deepEqual(seen.kept, ["", "", "plan"]);
+    assert.deepEqual(seen.other, ["", "", "ask"]);
+    assert.deepEqual(seen.started, [
+      ["", "", "plan"],
+      ["", "", "plan"],
+    ]);
+    assert.equal(seen.server, "srv");
+  });
 });
 
 describe("command history", () => {

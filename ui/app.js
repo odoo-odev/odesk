@@ -396,7 +396,7 @@ const PREF_DEFAULTS = {
   chatMode: "", // permission mode last chosen in a Claude chat, set again when the next one starts
   agentChoices: {}, // agent -> the models, thinking levels and modes it last announced in a chat
   notSecrets: [], // findings of the secret scan the user said are not secrets: "rule|file|line"
-  startWith: {}, // agent -> the model, thinking level and mode last chosen in New conversation
+  startWith: {}, // agent -> the mode last chosen in New conversation
   headIcons: true, // GNOME-style header: + and ▾ on the left, overview and ☰ menu on the right
   winButtons: true, // minimize and maximize next to the ✕, when the header is the title bar (GNOME shows only ✕)
   sbHidden: [], // status bar items turned off from its right-click menu
@@ -14256,8 +14256,8 @@ async function quickCreateIn(cwd) {
   Object.assign(state.current.draft, startPicks({ ...state.current.draft, ...lastStartWith(cli) }));
   await launch();
 }
-/** What a conversation answers with, taken over from another one. */
-const sameStart = ({ model = "", effort = "", mode = "", server = "" }) => ({ model, effort, mode, server });
+/** What a new conversation takes over from another one: not its model nor its thinking, chosen for that one. */
+const sameStart = ({ mode = "", server = "" }) => ({ model: "", effort: "", mode, server });
 /** Start a new conversation right away with the same folder, AI, extra folders and yolo as the current one. */
 async function quickCreate(fromSession = null) {
   const s = fromSession || currentSession();
@@ -14731,16 +14731,18 @@ function rememberChoices(agent, choices) {
   savePrefs();
 }
 const startAgentOf = (cli) => cli || usableAgents()[0] || "claude";
-/** What New conversation last started this AI with. Claude's mode is the one last used in a chat. */
+/** What a new conversation starts this AI with: its default model and thinking, as one picked for a
+ * hard task would else be used (and paid for) everywhere, and the mode last chosen. Claude's is
+ * the one last used in a chat. */
 function lastStartWith(cli) {
   const agent = startAgentOf(cli);
-  const last = { model: "", effort: "", mode: "", ...state.prefs.startWith?.[agent] };
-  return agent === "claude" ? { ...last, mode: state.prefs.chatMode || "" } : last;
+  const mode = agent === "claude" ? state.prefs.chatMode : state.prefs.startWith?.[agent]?.mode;
+  return { model: "", effort: "", mode: mode || "" };
 }
 function rememberStartWith(d) {
-  const { model, effort, mode } = d;
+  const { mode } = d;
   const agent = startAgentOf(d.cli);
-  state.prefs.startWith = { ...state.prefs.startWith, [agent]: { model, effort, mode } };
+  state.prefs.startWith = { ...state.prefs.startWith, [agent]: { mode } };
   if (agent === "claude" && mode) state.prefs.chatMode = mode;
 }
 /** The models to offer, the agent's own default first (""); none when there is nothing to choose. */
