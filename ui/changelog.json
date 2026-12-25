@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.66.3",
+    "date": "2026-12-25",
+    "items": [
+      {
+        "en": "Chat: a long answer no longer scrolls past its first line while it is written; read it from the start and scroll down at your pace, the conversation follows again once you reach the end",
+        "fr": "Chat : une longue réponse ne défile plus au-delà de sa première ligne pendant qu'elle s'écrit ; lisez-la depuis le début et descendez à votre rythme, la conversation suit de nouveau une fois la fin atteinte"
+      }
+    ]
+  },
+  {
     "version": "0.66.2",
     "date": "2026-12-25",
     "items": [
