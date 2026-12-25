@@ -7974,6 +7974,18 @@ function chatThought(c, delta) {
     chatStepsCount(c.steps);
   }
   c.thought.lastChild.textContent += delta;
+  chatStickSoon(c);
+}
+/** A thought grows a word at a time, under no chatAdd: the reader at the end is kept there, once
+ * a frame. Without it the latest lines went under the message box. Whether they are at the end is
+ * read now: by the frame, the text that came may have put the end out of reach. */
+function chatStickSoon(c) {
+  if (!c.atEnd || c.sticking) return;
+  c.sticking = true;
+  requestAnimationFrame(() => {
+    c.sticking = false;
+    if (c.log.clientHeight) c.log.scrollTop = c.log.scrollHeight;
+  });
 }
 /** The thought entry at the end of the current steps, in the order things happened: the one
  * before it when nothing came in between, else a new one. */

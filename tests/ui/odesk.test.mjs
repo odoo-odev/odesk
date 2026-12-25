@@ -670,6 +670,33 @@ describe("chat, your way", () => {
   });
 });
 
+describe("thinking", () => {
+  test("the thread follows a thought as it is written", async () => {
+    await withChat();
+    const seen = await odesk.run(async () => {
+      const frame = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const gap = (c) => Math.round(c.log.scrollHeight - c.log.scrollTop - c.log.clientHeight);
+      const think = async (how) => {
+        state.prefs.chatThinking = how;
+        const c = openChat(`think-${how}`);
+        for (let i = 0; i < 40; i++) chatAdd(c, c.col, el("p", "", `line ${i}`));
+        chatBusy(c, true);
+        await frame();
+        for (let i = 0; i < 200; i++) chatThought(c, `a thought that goes on, line ${i}\n`);
+        await frame();
+        const out = [c.log.scrollHeight > c.log.clientHeight, gap(c)];
+        chatBusy(c, false);
+        return out;
+      };
+      return [await think("active"), await think("open")];
+    });
+    assert.deepEqual(seen, [
+      [true, 0],
+      [true, 0],
+    ]);
+  });
+});
+
 describe("choices", () => {
   test("the chat view offers the test version of odev when it is missing, and does nothing on No", async () => {
     const seen = await odesk.run(async () => {
