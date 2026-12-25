@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.67.0",
+    "date": "2026-12-25",
+    "items": [
+      {
+        "en": "Chat: “/remote-control” continues a Claude or Antigravity conversation from your phone or another device; Odesk asks first, then shows the assistant's own screen with the link to open (needs the next update of odev)",
+        "fr": "Chat : « /remote-control » permet de continuer une conversation Claude ou Antigravity depuis votre téléphone ou un autre appareil ; Odesk demande d'abord, puis affiche l'écran de l'assistant avec le lien à ouvrir (nécessite la prochaine mise à jour d'odev)"
+      },
+      {
+        "en": "Chat: “/terminal” opens one conversation in the assistant's own screen, for the commands it only has there; a command the chat does not have is no longer sent as a message, Odesk offers the terminal view instead",
+        "fr": "Chat : « /terminal » ouvre une conversation dans l'écran propre à l'assistant, pour les commandes qu'il n'a que là ; une commande que le chat n'a pas n'est plus envoyée comme message, Odesk propose la vue terminal à la place"
+      }
+    ]
+  },
+  {
     "version": "0.66.3",
     "date": "2026-12-25",
     "items": [
