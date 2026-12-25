@@ -12,6 +12,9 @@ odev's sandbox (`odev ai --structured`). The switch is only offered with an odev
 - Answers in markdown. What the assistant does folds into “N steps” under its answer, each step with its result: a file
   change shows the removed lines in red and the added ones in green (“+3 −1” in its title). A diff in an answer is
   coloured the same way.
+- Your own messages show the little you mark them with: `**bold**`, `*italic*`, `` `code` ``, a block of code between
+  two lines of three backticks (handy to paste an error), lines starting with `> ` as a quote, and links. Everything
+  else stays exactly as typed, line breaks included.
 - **Agents in parallel**: when the AI starts helpers (sub-agents) that work at the same time, each has its card in the
   thread (instructions, steps, answer, “Open” button). The **Agents** button in the header (in terminal mode too) is the
   one place that counts those at work; its panel lists them and shows the whole work of one, live; once it is over, its

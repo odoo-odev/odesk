@@ -820,6 +820,63 @@ describe("remote control", () => {
 });
 
 describe("markdown", () => {
+  test("a message of the user shows bold, italic, code, quotes and links, and nothing else changes", async () => {
+    await withChat();
+    const seen = await odesk.run(() => {
+      const c = openChat("me-1");
+      const draw = (text) => {
+        const me = chatMe(c, text);
+        const all = (sel) => [...me.querySelectorAll(sel)].map((n) => n.textContent);
+        return { text: me.textContent, html: me.innerHTML, all };
+      };
+      const marked = draw(
+        [
+          "Fix **this now**, *please*: `a_b_c` in @src/x.py, see [the doc](https://example.com/d) or https://example.com/e.",
+          "```python",
+          "# not a title",
+          "x = a * b * c",
+          "```",
+          "> quoted **line**",
+          "> second",
+          "bye",
+        ].join("\n"),
+      );
+      const plain =
+        "# title\n| a | b |\n2 * 3 * 4 and *.py, a*b*c\nsnake_case_name __init__\n<b>x</b> <img src=x onerror=errs.push(1)>";
+      const kept = draw(plain);
+      return {
+        strong: marked.all("strong"),
+        em: marked.all("em"),
+        code: marked.all(":scope > code"),
+        block: marked.all("pre.cv-me-code"),
+        quote: marked.all("blockquote"),
+        inQuote: marked.all("blockquote strong"),
+        links: [...chatMe(c, "[the doc](https://example.com/d) or https://example.com/e.").querySelectorAll("a")].map(
+          (a) => a.href,
+        ),
+        mention: marked.all("a.cv-ref")[0],
+        tail: marked.text.slice(-3),
+        kept: kept.text === plain,
+        tags: chatMe(c, plain).querySelectorAll("*").length,
+        script: chatMe(c, "[x](javascript:alert(1))").querySelectorAll("a").length,
+      };
+    });
+    assert.deepEqual(seen, {
+      strong: ["this now", "line"],
+      em: ["please"],
+      code: ["a_b_c"],
+      block: ["# not a title\nx = a * b * c"],
+      quote: ["quoted line\nsecond"],
+      inQuote: ["line"],
+      links: ["https://example.com/d", "https://example.com/e"],
+      mention: "@src/x.py",
+      tail: "bye",
+      kept: true,
+      tags: 0,
+      script: 0,
+    });
+  });
+
   test("a callout is a titled box, its mark gone; a plain quote stays a quote", async () => {
     await withChat();
     const seen = await odesk.run(() => {

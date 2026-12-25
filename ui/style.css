@@ -7896,6 +7896,39 @@ p.hint.dirs-warn {
   overflow-wrap: anywhere;
   line-height: 1.5;
 }
+/* What a message of the user is marked with: code, a block of it, quoted lines. */
+.cv-me code {
+  font-family: var(--f-mono);
+  font-size: 0.92em;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--fg) 9%, var(--bg));
+}
+.cv-me-code {
+  margin: 6px 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--fg) 4%, var(--bg));
+  white-space: pre;
+  overflow-x: auto;
+  line-height: 1.45;
+}
+.cv-me-code code {
+  padding: 0;
+  background: none;
+}
+.cv-me-quote {
+  margin: 6px 0;
+  padding-left: 10px;
+  border-left: 3px solid color-mix(in srgb, var(--accent) 50%, var(--line));
+  color: color-mix(in srgb, var(--fg) 75%, var(--bg));
+}
+.cv-me > :is(.cv-me-code, .cv-me-quote):first-child {
+  margin-top: 0;
+}
+.cv-me > :is(.cv-me-code, .cv-me-quote):last-child {
+  margin-bottom: 0;
+}
 .cv-me-pics {
   display: flex;
   flex-wrap: wrap;

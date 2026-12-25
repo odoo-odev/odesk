@@ -6222,9 +6222,93 @@ function chatFileLink(c, cls, label, ref) {
   };
   return a;
 }
+/** The parts of a message of the user: its text, its ``` blocks and its quoted lines ("> "). */
+function meBlocks(text) {
+  const out = [];
+  let kind = "text";
+  let lines = [];
+  const flush = (next) => {
+    const body = kind === "code" ? lines.join("\n") : lines.join("\n").replace(/^\n+|\n+$/g, "");
+    if (body) out.push({ kind, text: body });
+    lines = [];
+    kind = next;
+  };
+  for (const line of text.split("\n")) {
+    if (kind === "code") {
+      if (/^\s*```\s*$/.test(line)) flush("text");
+      else lines.push(line);
+    } else if (/^\s*```[\w+-]*\s*$/.test(line)) {
+      flush("code");
+    } else {
+      const quoted = /^>( |$)/.test(line);
+      if ((quoted ? "quote" : "text") !== kind) flush(quoted ? "quote" : "text");
+      lines.push(quoted ? line.slice(2) : line);
+    }
+  }
+  flush("text");
+  return out;
+}
+/** What is marked within a line of a message: `code`, [a link](https://…), **bold**, *italic*, a
+ * bare address. Only stars, and only around whole words: a_b_c, 2 * 3 and *.py stay as typed. */
+const ME_INLINE = new RegExp(
+  [
+    "(`+)(?!`)([^\\n]+?)\\1(?!`)",
+    "\\[([^\\]\\n]+)\\]\\((https?:\\/\\/[^\\s)]+)\\)",
+    "\\*\\*(?=\\S)([^\\n]*?\\S)\\*\\*(?!\\*)",
+    "(^|[^\\p{L}\\p{N}*])\\*(?=[^\\s*])([^*\\n]*?[^\\s*])\\*(?![\\p{L}\\p{N}*])",
+    "(https?:\\/\\/[^\\s<>\"')\\]]+[^\\s<>\"')\\].,;:!?])",
+  ].join("|"),
+  "gu",
+);
+function meLink(label, url) {
+  const a = el("a", "cv-ref", label);
+  a.href = url;
+  a.title = url;
+  return a;
+}
+/** What one match of ME_INLINE is drawn as. */
+function meMark(c, m) {
+  if (m[1]) return [el("code", "", m[2])];
+  if (m[4]) return [meLink(m[3], m[4])];
+  const marked = (tag, text) => {
+    const node = el(tag);
+    node.append(...meInline(c, text));
+    return node;
+  };
+  if (m[5]) return [marked("strong", m[5])];
+  if (m[7]) return [m[6], marked("em", m[7])].filter(Boolean);
+  return [meLink(m[8], m[8])];
+}
+function meInline(c, text) {
+  const out = [];
+  let end = 0;
+  for (const m of text.matchAll(ME_INLINE)) {
+    out.push(...chatMentions(c, text.slice(end, m.index)), ...meMark(c, m));
+    end = m.index + m[0].length;
+  }
+  return [...out, ...chatMentions(c, text.slice(end))];
+}
+/**
+ * A message of the user, with the little it may be marked with: bold, italic, code, quotes, links,
+ * the mentions of files. Nothing else of Markdown: a "#" or a "|" pasted from a log or from code
+ * stays what it is, and so do the line breaks.
+ */
+function chatMeText(c, text) {
+  return meBlocks(text).flatMap((b) => {
+    if (b.kind === "code") {
+      const pre = el("pre", "cv-me-code");
+      pre.append(el("code", "", b.text));
+      return [pre];
+    }
+    if (b.kind === "text") return meInline(c, b.text);
+    const quote = el("blockquote", "cv-me-quote");
+    quote.append(...meInline(c, b.text));
+    return [quote];
+  });
+}
 function chatMe(c, text) {
   const me = el("div", "cv-me");
-  me.append(...chatMentions(c, text));
+  me.append(...chatMeText(c, text));
   return me;
 }
 /** "Go back here", on a message Claude can return to: all but the conversation's first. */
@@ -9317,8 +9401,10 @@ function acpUpdate(c, u) {
     if (!c.acp.me) {
       c.turn = c.steps = c.text = null;
       c.acp.me = chatAdd(c, c.col, el("div", "cv-me", ""));
+      c.acp.meText = "";
     }
-    c.acp.me.replaceChildren(...chatMentions(c, c.acp.me.textContent + u.content.text));
+    c.acp.meText += u.content.text;
+    c.acp.me.replaceChildren(...chatMeText(c, c.acp.meText));
     return;
   } else if (kind === "tool_call" || kind === "tool_call_update") {
     acpToolApply(c, u);
