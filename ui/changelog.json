@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.71.6",
+    "date": "2026-12-26",
+    "items": [
+      {
+        "en": "Once a new version of Odesk is installed, the banner offers a “Restart Odesk” button, instead of offering the same update again",
+        "fr": "Une fois la nouvelle version d'Odesk installée, le bandeau propose un bouton « Relancer Odesk », au lieu de reproposer la même mise à jour"
+      }
+    ]
+  },
+  {
     "version": "0.71.5",
     "date": "2026-12-26",
     "items": [
