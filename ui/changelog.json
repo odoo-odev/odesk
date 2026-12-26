@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.71.2",
+    "date": "2026-12-26",
+    "items": [
+      {
+        "en": "When the AI wants to reach a site, three clear answers: “This conversation”, “Always, everywhere” (every conversation of every space, those already open included) or “Refuse”. To block a site for good: Internet access, at the bottom of the window",
+        "fr": "Quand l'IA veut accéder à un site, trois réponses claires : « Cette conversation », « Toujours, partout » (toutes les conversations de tous les espaces, même déjà ouvertes) ou « Refuser ». Pour bloquer un site pour de bon : Accès à internet, en bas de la fenêtre"
+      }
+    ]
+  },
+  {
     "version": "0.71.1",
     "date": "2026-12-26",
     "items": [
