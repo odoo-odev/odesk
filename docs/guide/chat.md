@@ -92,8 +92,8 @@ odev's sandbox (`odev ai --structured`). The switch is only offered with an odev
   are answered.
 
 **Permissions**: the assistant's requests (a command, a file, a site not on the space's list) wait on a line at the top
-of the message box, with Allow / Refuse, plus Always allow / Always block for sites, and Switch to auto (always with
-Claude; with the other assistants, if yolo mode is allowed). From the keyboard: **Ctrl+Shift+A** allows,
+of the message box, with Allow / Refuse (for a site: This conversation / Always, everywhere / Refuse), and Switch to auto
+(always with Claude; with the other assistants, if yolo mode is allowed). From the keyboard: **Ctrl+Shift+A** allows,
 **Ctrl+Shift+X** refuses. The keys are written on the buttons of the request they apply to, one at a time; they also
 work for the network card of a conversation in a terminal.
 

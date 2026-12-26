@@ -443,6 +443,62 @@ describe("command history", () => {
 });
 
 describe("network", () => {
+  test("a site's question has three answers; “Always, everywhere” reaches the other windows too", async () => {
+    const seen = await odesk.run(async () => {
+      net.asks.clear();
+      const session = { id: "n3", cwd: "/h/x", profile: "" };
+      const say = (message) => onNetEvent({ payload: { session, message } });
+      const labels = () => $$("#netPanel .net-actions .btn").map((b) => b.firstChild.textContent);
+      say({ type: "hello", ports: {}, allow: [], deny: [] });
+      const shown = {};
+      for (const [id, host] of Object.entries({ site: "example.com", org: "github.com/acme", ip: "10.0.0.1" })) {
+        say({ type: "ask", id, host });
+        shown[id] = labels();
+        if (id !== "site") say({ type: "settled", id, decision: "deny" });
+        else net.asks.clear();
+      }
+      say({ type: "ask", id: "q", host: "example.com" });
+      window.calls.length = 0;
+      $$("#netPanel .net-actions .btn")[1].click();
+      await new Promise((done) => setTimeout(done, 100));
+      const sent = window.calls.filter(([cmd]) => /^net_(answer|allow_shared_add|grant_others)$/.test(cmd));
+      const toast = $("#toast").textContent;
+      say({ type: "closed" });
+      return { shown, sent, toast };
+    });
+    assert.deepEqual(seen.shown, {
+      site: ["This conversation", "Always, everywhere", "Refuse"],
+      org: ["This conversation", "Refuse"],
+      ip: ["This conversation", "Refuse"],
+    });
+    assert.deepEqual(seen.sent, [
+      ["net_answer", { session: "n3", id: "q", decision: "session" }],
+      ["net_allow_shared_add", { host: "example.com" }],
+      ["net_grant_others", { host: "example.com", known: ["n3"] }],
+    ]);
+    assert.match(seen.toast, /example\.com is allowed in every conversation/);
+  });
+
+  test("a refused site can be blocked from Internet access, not what browsers contact by themselves", async () => {
+    const seen = await odesk.run(() => {
+      const session = { id: "n4", cwd: "/h/x", profile: "" };
+      onNetEvent({ payload: { session, message: { type: "hello", ports: {}, allow: [], deny: [] } } });
+      const row = (site) =>
+        [
+          ...netRefusedRow({ site, denied: 1, ts: "10:00:00", refusedIn: ["n4"], sids: ["n4"] }).querySelectorAll(
+            ".btn",
+          ),
+        ].map((b) => b.textContent);
+      const rows = [row("example.com"), row("update.googleapis.com")];
+      onNetEvent({ payload: { session, message: { type: "closed" } } });
+      return rows;
+    });
+    assert.deepEqual(seen, [
+      ["Allow", "Always, everywhere", "Block"],
+      ["Allow", "Always, everywhere"],
+    ]);
+  });
+
   test("a browser's own sites are refused without a question, any other is asked", async () => {
     const seen = await odesk.run(async () => {
       const session = { id: "n1", cwd: "/h/x", profile: "" };

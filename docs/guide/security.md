@@ -20,15 +20,15 @@
   - Set in Settings → Allowed domains (`ai.net_filter` in `odev.cfg`: Off, Watch only or On; turning it off asks for
     confirmation, every change is logged), or for a single conversation with the **Network filter** box of New
     conversation (`--net-filter`, with an odev-plugin-ai that knows it).
-  - odev's questions about a site: “This conversation” is suggested (“Once” in the settings); “Always allow” adds the
-    site to the shared list, “Always block” refuses it everywhere without asking again, including in conversations
-    already open.
+  - odev's questions about a site: “This conversation” (suggested) allows it until the conversation stops; “Always,
+    everywhere” adds it to the shared list, for every conversation of every space, those already open included;
+    “Refuse” says no for now. Your access to a GitHub organisation is only ever given to one conversation.
   - Allowed domains per space (`ai.net_allow_<space>`), added or removed in the settings.
   - **Internet access** (the network chip at the bottom) opens on the sites the AI was refused, by you or for lack of an
-    answer in time, each with “Allow” and “Always allow”. The allowed sites it reached are folded under them, sorted by
+    answer in time, each with “Allow”, “Always, everywhere” and “Block” (refused everywhere, without asking again). The allowed sites it reached are folded under them, sorted by
     latest, most used or name. It shows the conversation on screen, or all the open ones. “Allowed sites” lists each
     site once: allowed until the conversation stops, added by you, included by default, blocked. A site accepted by
-    mistake has a “Block” button in both lists: it is then refused everywhere, as with “Always block”.
+    mistake has a “Block” button in both lists: it is then refused everywhere.
   - What Chrome and Firefox contact by themselves when the AI opens a page (updates, start page, usage figures, clock)
     is refused without a question: a site you allow is open to every program the AI runs, not only the browser.
     Internet access keeps what was refused in a folded list of its own; Settings → Allowed domains shows all these sites,

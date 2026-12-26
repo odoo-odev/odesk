@@ -177,7 +177,8 @@ pub fn net_allow_sync() -> Result<usize, String> {
     Ok(added.len())
 }
 
-/// Allow `host` for good in the sandboxes of every profile: the network question's "Everywhere".
+/// Allow `host` for good in the sandboxes of every profile: the network question's "Always,
+/// everywhere".
 #[tauri::command]
 pub fn net_allow_shared_add(host: String) -> Result<(), String> {
     let host = host.trim().to_lowercase();
@@ -221,8 +222,8 @@ pub fn net_deny_list() -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Refuse `host` for good in the sandboxes of every profile: the network question's "Always
-/// block". It leaves the shared allowed list too, so the two lists never disagree.
+/// Refuse `host` for good in the sandboxes of every profile: "Block" in Internet
+/// access. It leaves the shared allowed list too, so the two lists never disagree.
 #[tauri::command]
 pub fn net_deny_shared_add(host: String) -> Result<(), String> {
     let host = host.trim().to_lowercase();

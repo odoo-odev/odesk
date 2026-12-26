@@ -214,6 +214,21 @@ pub fn net_grant(session: String, host: String, decision: String) -> Result<(), 
     )
 }
 
+/// Allow `host` in the running sessions the calling window does not list in `known`: a window only
+/// hears about its own folder, "Always, everywhere" is for all of them.
+#[tauri::command]
+pub fn net_grant_others(host: String, known: Vec<String>) {
+    let others: Vec<String> = lock(sessions())
+        .keys()
+        .filter(|id| !known.contains(id))
+        .cloned()
+        .collect();
+    for session in others {
+        // One that has just ended needs no answer.
+        let _ = net_grant(session, host.clone(), "session".into());
+    }
+}
+
 /// Revoke a host from a running session, and from the allowed list of its profile when it is there
 /// (odev leaves the list shared by every profile alone).
 #[tauri::command]

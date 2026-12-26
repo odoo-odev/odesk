@@ -6496,14 +6496,6 @@ body.resizing-v .bp-body {
 .net-from-open:hover {
   text-decoration: underline;
 }
-.net-always {
-  margin-top: 6px;
-}
-.net-always .btn:not(:hover) {
-  border-color: transparent;
-  background: none;
-  color: var(--muted);
-}
 .net-port {
   display: inline-block;
   margin: 6px 10px 0 0;

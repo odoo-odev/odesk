@@ -460,6 +460,7 @@ pub fn run() {
             allow::net_filter_set,
             netguard::net_answer,
             netguard::net_grant,
+            netguard::net_grant_others,
             netguard::net_revoke,
             windows::notify_tab,
             windows::clear_notif,

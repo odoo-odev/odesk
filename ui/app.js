@@ -391,7 +391,6 @@ const PREF_DEFAULTS = {
   agents: { claude: true, copilot: true, agy: true, opencode: true },
   launchers: [],
   notify: "claude", // "claude" (its own signals), "guess" (also a pause after output), "off"
-  netDefault: "session", // the network question's suggested answer: "session" (this conversation) or "once"
   fontSize: "13",
   listPrs: true, // the list's git badges ask GitHub (gh) for the user's pull requests
   showQuota: true, // the Claude quota (5-hour session, week) under the list
@@ -4716,19 +4715,21 @@ function drawerEl(id, tag, cls) {
   return drawer;
 }
 const netDrawerEl = () => drawerEl("netDrawer", "section", "net-drawer");
-/** Answer a network question. "everywhere" and "block" are Odesk's own: odev's shared lists, read
- * by a sandbox only when it starts, so the running ones get a grant or are refused by Odesk. */
+/** Answer a network question: "everywhere" is Odesk's own, for the conversation then for all. */
 async function netDecide(ask, decision) {
-  if (decision === "block") {
-    await call("net_answer", { session: ask.session.id, id: ask.id, decision: "deny" });
-    await call("net_deny_shared_add", { host: ask.host });
-    return loadNetBlocked();
-  }
   if (decision !== "everywhere") return call("net_answer", { session: ask.session.id, id: ask.id, decision });
   await call("net_answer", { session: ask.session.id, id: ask.id, decision: "session" });
-  await call("net_allow_shared_add", { host: ask.host });
-  await grantHostSessions(net.sessions.keys(), ask.host);
+  await netAllowEverywhere(ask.host);
+}
+/** odev's shared list is read by a sandbox only when it starts: the running ones get a grant, also
+ * those of the other windows, which this one does not know. */
+async function netAllowEverywhere(host) {
+  await call("net_allow_shared_add", { host });
   await loadNetBlocked();
+  const known = [...net.sessions.keys()];
+  await grantHostSessions(known, host);
+  await call("net_grant_others", { host, known });
+  toast(T("net.everywhere_done", { host }), false, "", null, 6000);
 }
 async function loadNetBlocked() {
   net.blocked = await invoke("net_deny_list").catch(() => []);
@@ -4768,9 +4769,7 @@ const BROWSER_OWN_HOSTS = new Set([
   "safebrowsing.googleapis.com",
   "start.fedoraproject.org",
 ]);
-/** An organisation's GitHub token is granted to one conversation at a time, never for good. */
-const netDecisions = (host) =>
-  githubOrgOf(host) ? ["once", "session", "deny"] : ["once", "session", "everywhere", "deny", "block"];
+const netDecisions = (host) => (netCanAlways(host) ? ["session", "everywhere", "deny"] : ["session", "deny"]);
 /** odev asks about `github.com/<org>` before the agent uses that organisation's GitHub token. */
 const githubOrgOf = (host) => /^github\.com\/([a-z0-9-]+)$/.exec(host)?.[1] || "";
 const netAskText = (host) =>
@@ -4823,12 +4822,9 @@ function netAskCard(key, ask) {
   card.append(netAskFrom(ask.session), el("div", "net-title", netAskText(ask.host)));
   card.append(el("div", "net-sub", T("net.where")));
   const row = el("div", "net-actions");
-  // For every conversation, now and later: apart from the answers for this one.
-  const always = el("div", "net-actions net-always");
-  const primary = state.prefs.netDefault === "once" ? "once" : "session";
   for (const decision of netDecisions(ask.host)) {
-    const btn = el("button", decision === primary ? "btn sm primary" : "btn sm", T(`net.${decision}`));
-    markAnswer(btn, decision === primary, decision === "deny");
+    const btn = el("button", decision === "session" ? "btn sm primary" : "btn sm", T(`net.${decision}`));
+    markAnswer(btn, decision === "session", decision === "deny");
     btn.title = T(`net.${decision}_tip`);
     btn.onclick = () =>
       netDecide(ask, decision)
@@ -4837,10 +4833,9 @@ function netAskCard(key, ask) {
           net.asks.delete(key);
           renderNet();
         });
-    (decision === "everywhere" || decision === "block" ? always : row).append(btn);
+    row.append(btn);
   }
   card.append(row);
-  if (always.childElementCount) card.append(always);
   // odev refuses an unanswered question after a minute: the bar runs down, resumed where it was on a redraw
   const bar = el("div", "net-timer");
   bar.style.animationDelay = `-${(Date.now() - ask.at) / 1000}s`;
@@ -5069,11 +5064,7 @@ function netRow(name, details, ...actions) {
 }
 /** Allow a refused site: in the runs that refused it, or for good, everywhere. */
 async function netAllowSite(m, always) {
-  if (always) {
-    await call("net_allow_shared_add", { host: m.site });
-    await loadNetBlocked();
-  }
-  await grantHostSessions(always ? net.sessions.keys() : m.refusedIn, m.site);
+  await (always ? netAllowEverywhere(m.site) : grantHostSessions(m.refusedIn, m.site));
 }
 /** odev matches its lists on names only: an address, or a GitHub organisation, is never allowed for good. */
 const netCanAlways = (site) => !githubOrgOf(site) && site.includes(".") && !/^[\d.]+(:\d+)?$|:.*:/.test(site);
@@ -5104,6 +5095,8 @@ function netRefusedRow(m) {
   if (stuck) return netRow(m.site, [said, stuck, folders]);
   const buttons = [netAllowButton(m, false)];
   if (netCanAlways(m.site)) buttons.push(netAllowButton(m, true));
+  // What browsers contact by themselves is refused unasked already.
+  if (netCanAlways(m.site) && !BROWSER_OWN_HOSTS.has(m.site)) buttons.push(netBlockButton(m.site));
   return netRow(m.site, [said, folders], ...buttons);
 }
 /** Refuse `patterns` for good, allowed by mistake. odev reads its blocked list when a conversation
@@ -10240,10 +10233,9 @@ function chatNetAsk(c, session, message) {
   const step = chatStep(c, "net", `🌐 ${message.host}`);
   step.querySelector("summary").dataset.ask = T("chat.waiting_short");
   step.netKey = `${session.id}:${message.id}`;
-  const primary = state.prefs.netDefault === "once" ? "once" : "session";
-  const choices = netDecisions(message.host).map((d) => [T(`net.${d}`), d, d === primary, T(`net.${d}_tip`)]);
+  const choices = netDecisions(message.host).map((d) => [T(`net.${d}`), d, d === "session", T(`net.${d}_tip`)]);
   stepButtons(c, step, `🌐 ${netAskText(message.host)}`, T("chat.net_why"), choices, (decision) => {
-    step.classList.add(decision === "deny" || decision === "block" ? "no" : "ok");
+    step.classList.add(decision === "deny" ? "no" : "ok");
     netDecide({ ...message, session }, decision).catch(() => {});
   });
   step.card?.classList.add("cv-approval-net");
@@ -20021,7 +20013,7 @@ function sharedDomainCard(list, defaults) {
   card.append(el("p", "hint", T("dom.shared_hint")));
   return card;
 }
-/** odev's ai.net_deny, filled by "Always block": shown only once it has a site. */
+/** odev's ai.net_deny, filled by "Block" in Internet access: shown only once it has a site. */
 function blockedDomainCard(hosts) {
   const card = el("div", "card dom-card");
   card.append(el("div", "f-lbl", T("dom.blocked")));
