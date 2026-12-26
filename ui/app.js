@@ -14422,6 +14422,11 @@ function rememberCli(cwd, cli) {
   const id = profileForCwd(cwd)?.id;
   if (id) state.prefs.lastCliByProfile = { ...state.prefs.lastCliByProfile, [id]: cli };
 }
+/** A conversation starts in `cwd` with `cli`: the AI offered next time. */
+function noteStart(cwd, cli) {
+  if (cli) rememberCli(cwd, cli);
+  savePrefs();
+}
 /** With one AI there is nothing to pick: odev's own default, unless the project names this very AI
  * or it is Claude with a choice of server, which has to be started as such. */
 function onlyAgent(on, project) {
@@ -14454,8 +14459,8 @@ function openWizardWith(cwd, ai) {
   wiz.draft.cli = ai;
   renderWizard();
 }
-/** Start a new conversation right away in `cwd`, with its project folders, yolo and profile's last AI;
- * or with `ai`, for this conversation only. */
+/** Start a new conversation right away in `cwd`, with its project folders, yolo and profile's last AI,
+ * or with `ai`. */
 async function quickCreateIn(cwd, ai = "") {
   if (cwd && (await workdirRisk(cwd))?.risky) return openWizardWith(cwd, ai);
   cwd = await ensureConvCwd(cwd);
@@ -14463,6 +14468,7 @@ async function quickCreateIn(cwd, ai = "") {
   if (!state.aiServers) await loadAiServers();
   const dirs = [...projectDirsFor(cwd)];
   const cli = pickQuickAgent(cwd, ai);
+  noteStart(cwd, cli);
   const yoloAllowed = (state.yoloOk && state.prefs.allowYolo) || yoloFor(cwd);
   const yolo = yoloAllowed && !!yoloFor(cwd);
   wiz.open = wiz.active = wiz.dirty = false;
@@ -14495,6 +14501,7 @@ async function quickCreate(fromSession = null, ai = "") {
   const src = s ? state.settings[s.id] || {} : state.current?.draft || {};
   const dirs = [...(src.dirs?.length ? src.dirs : projectDirsFor(cwd))];
   const cli = pickQuickAgent(cwd, ai || s?.agent || src.cli);
+  noteStart(cwd, cli);
   const yoloAllowed = (state.yoloOk && state.prefs.allowYolo) || yoloFor(cwd);
   const yolo = yoloAllowed && !!(src.yolo ?? yoloFor(cwd));
   wiz.open = wiz.active = wiz.dirty = false;
@@ -15328,7 +15335,7 @@ $("#wizNext").onclick = async () => {
   wiz.active = false;
   wiz.dirty = false;
   wiz.draft = null;
-  if (draft.cli) rememberCli(draft.cwd, draft.cli);
+  noteStart(draft.cwd, draft.cli);
   if (mode === "analyze" || mode === "scaffold") return launchWizTask(mode, draft);
   if (mode === "conv" && draft.db) auditDbChoice(draft);
   if (mode === "feed") return launchWizFeed(draft);

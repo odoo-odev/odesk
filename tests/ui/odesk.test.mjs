@@ -1393,7 +1393,7 @@ describe("choices", () => {
     assert.ok(seen[3].every((row) => row.startsWith("conv ")));
   });
 
-  test("the search starts a folder with the AI picked, for that conversation only", async () => {
+  test("the search starts a folder with the AI picked, offered first the next time", async () => {
     const seen = await odesk.run(async () => {
       const real = [launch, workdirRisk, loadAiServers];
       const started = [];
@@ -1425,6 +1425,8 @@ describe("choices", () => {
       rings.push(ringed());
       key("Enter");
       await settle();
+      open("infra");
+      rings.push(ringed());
       open("infra copilot");
       rings.push(ringed());
       key("Enter");
@@ -1442,7 +1444,7 @@ describe("choices", () => {
       return { rings, started, menu, usual, alone };
     });
     assert.deepEqual(seen, {
-      rings: ["pal-ai a-claude", "pal-ai a-copilot", "pal-ai a-agy", "pal-ai a-copilot"],
+      rings: ["pal-ai a-claude", "pal-ai a-copilot", "pal-ai a-agy", "pal-ai a-agy", "pal-ai a-copilot"],
       started: [
         ["/h/infra", "claude"],
         ["/h/infra", "agy"],
@@ -1450,7 +1452,7 @@ describe("choices", () => {
         ["/h/infra", "copilot"],
       ],
       menu: ["Claude Code", "Copilot"],
-      usual: "claude",
+      usual: "copilot",
       alone: [0, null],
     });
   });
