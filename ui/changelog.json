@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.71.5",
+    "date": "2026-12-26",
+    "items": [
+      {
+        "en": "A tidier chat: the time of an answer is now beside the assistant's icon, and the time of your own messages shows when you point at them",
+        "fr": "Un chat plus net : l'heure d'une réponse est maintenant à côté de l'icône de l'assistant, et celle de vos messages s'affiche quand vous les survolez"
+      },
+      {
+        "en": "Point at one of your messages to find a “Copy” button, which takes it as you typed it",
+        "fr": "Survolez un de vos messages pour trouver un bouton « Copier », qui le reprend tel que vous l'avez tapé"
+      }
+    ]
+  },
+  {
     "version": "0.71.4",
     "date": "2026-12-26",
     "items": [
