@@ -1661,6 +1661,11 @@ const I18N = {
     "upd.banner_item": "{name} {latest} (you have {current})",
     "upd.now": "Update now",
     "upd.later": "Later",
+    "upd.check": "Check for updates",
+    "upd.checking": "Checking…",
+    "upd.check_failed":
+      "Could not find out the latest version of Odesk. Check your internet connection, then try again.",
+    "upd.odesk_latest": "Odesk {version} is the latest version.",
     "dyk.title": "Did you know?",
     "dyk.next": "Next tip →",
     "dyk.copy": "Copy",
@@ -3821,6 +3826,11 @@ const I18N = {
     "upd.banner_item": "{name} {latest} (vous avez {current})",
     "upd.now": "Mettre à jour",
     "upd.later": "Plus tard",
+    "upd.check": "Rechercher des mises à jour",
+    "upd.checking": "Recherche en cours…",
+    "upd.check_failed":
+      "Impossible de connaître la dernière version d'Odesk. Vérifiez votre connexion Internet, puis réessayez.",
+    "upd.odesk_latest": "Odesk {version} est la dernière version.",
     "dyk.title": "Le saviez-vous ?",
     "dyk.next": "Astuce suivante →",
     "dyk.copy": "Copier",

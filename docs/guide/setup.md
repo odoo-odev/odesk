@@ -13,7 +13,8 @@
   and verifies its signature before anything else: on macOS, it replaces the app itself; on Linux, it installs the
   package with `dnf` / `apt-get` in a terminal (password asked). Restart Odesk afterwards. If GitHub does not answer, on
   Linux, the version from the package repository (dnf or apt cache) is offered as before. The Update button in the
-  header only appears after “Later”.
+  header only appears after “Later”. To look right away: Settings & help → What's new → **Check for updates**, or
+  “Check for updates” in the search (Ctrl+P).
 - **The chat view needs odev's test version** for now: turning it on (Settings → Experimental) offers to switch to `beta`
   and update.
 - **odev update channel** (`main` / `beta`) in Settings → Advanced, without editing `odev.cfg`. It also says which of odev

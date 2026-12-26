@@ -17343,15 +17343,54 @@ $("#dbgCopy").onclick = async () => {
 
 // ------------------------------------------------------------------ update banner
 // odev and Claude Code cannot update themselves inside the sandbox, and Odesk's own package is
-// upgraded by the system: say when one has a new version, at start and every 6 h. "Later" hides the banner until a newer version comes out.
-async function checkUpdates() {
-  let st;
-  try {
-    st = await invoke("update_status");
-  } catch {
-    return;
-  }
+// upgraded by the system: say when one has a new version, at start, every hour, and when asked in What's new. "Later" hides the banner until a newer version comes out.
+async function checkUpdates(force = false) {
+  const st = await invoke("update_status", { force }).catch(() => null);
+  if (!st) return;
   lastUpdates = st;
+  showUpdates(st);
+}
+const updateText = (items) =>
+  T("upd.banner", {
+    items: items
+      .map((u) => T("upd.banner_item", { name: u.name, latest: u.latest || "", current: u.current || "?" }))
+      .join(" · "),
+  });
+/** What's new → Check for updates: ask now, and answer there, a version put off with "Later" included. */
+async function checkUpdatesNow() {
+  const btn = $("#updCheck");
+  if (btn.disabled) return;
+  const out = $("#updCheckOut");
+  btn.disabled = true;
+  out.replaceChildren(T("upd.checking"));
+  const st = await invoke("update_status", { force: true }).catch(() => null);
+  btn.disabled = false;
+  if (st) {
+    lastUpdates = st;
+    showUpdates(st);
+  }
+  const items = UPDATE_TOOLS.filter(([k]) => st?.[k]?.update_available).map(([k, name]) => ({ k, name, ...st[k] }));
+  const known = !!st?.odesk?.latest;
+  const lines = [];
+  if (!known) lines.push(T("upd.check_failed"));
+  else if (!st.odesk.update_available) lines.push(T("upd.odesk_latest", { version: st.odesk.current }));
+  if (items.length) lines.push(updateText(items));
+  out.replaceChildren(...lines.map((line) => el("div", "", line)));
+  if (!items.length) return;
+  const now = el("button", "btn sm primary", T("upd.now"));
+  now.onclick = () => {
+    $("#overlay").hidden = true;
+    $("#updBanner").hidden = true;
+    runUpdateKeys(items.map((u) => u.k));
+  };
+  out.append(now);
+}
+$("#updCheck").onclick = checkUpdatesNow;
+async function openUpdateCheck() {
+  await openTab("news");
+  checkUpdatesNow();
+}
+function showUpdates(st) {
   const items = [];
   for (const [k, name] of UPDATE_TOOLS) {
     const u = st[k];
@@ -17366,9 +17405,6 @@ async function checkUpdates() {
   // after "Later" it stays the way to update.
   $("#updWrap").hidden = !!items.length || !Object.values(st).some((u) => u?.update_available);
   if (!items.length) return;
-  const text = items
-    .map((u) => T("upd.banner_item", { name: u.name, latest: u.latest, current: u.current || "?" }))
-    .join(" · ");
   const now = el("button", "btn sm primary", T("upd.now"));
   now.onclick = () => {
     bar.hidden = true;
@@ -17384,7 +17420,7 @@ async function checkUpdates() {
     bar.hidden = true;
     $("#updWrap").hidden = false;
   };
-  bar.replaceChildren(el("span", "upd-ic", "⬆"), el("span", "upd-txt", T("upd.banner", { items: text })), now, later);
+  bar.replaceChildren(el("span", "upd-ic", "⬆"), el("span", "upd-txt", updateText(items)), now, later);
 }
 
 // ------------------------------------------------------------------ folders of a project
@@ -17821,6 +17857,7 @@ function paletteCommands() {
         run: () => openProjectWindow(cwd),
       },
     { id: "win.open_pick", label: T("win.open_pick"), run: pickProjectWindow },
+    { id: "upd.check", label: T("upd.check"), run: openUpdateCheck },
   ].filter(Boolean);
 }
 
@@ -20942,7 +20979,7 @@ window.addEventListener("unhandledrejection", (e) =>
   if (PROJECT) return;
   setTimeout(runCheck, 1500);
   setTimeout(checkUpdates, 4000);
-  setInterval(checkUpdates, 6 * 3600 * 1000);
+  setInterval(checkUpdates, 3600 * 1000, true);
   if (state.prefs.notify !== "off") askNotifyPermission();
   // Start where the user left: reopen the conversations that were open at quit.
   if (reopening) reopenLast();

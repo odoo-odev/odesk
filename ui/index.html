@@ -2185,10 +2185,14 @@
           </section>
 
           <section class="pane" id="pane-news" hidden>
-            <div class="pane-head">
-              <h3 data-i18n="news.title">What's new</h3>
-              <p class="sub" data-i18n="news.sub">What changed in Odesk, release by release.</p>
+            <div class="pane-head row between">
+              <div>
+                <h3 data-i18n="news.title">What's new</h3>
+                <p class="sub" data-i18n="news.sub">What changed in Odesk, release by release.</p>
+              </div>
+              <button class="btn sm" id="updCheck" data-i18n="upd.check">Check for updates</button>
             </div>
+            <div class="hint" id="updCheckOut" aria-live="polite"></div>
             <div id="newsList"></div>
           </section>
 

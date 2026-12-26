@@ -1421,6 +1421,32 @@ describe("choices", () => {
     ]);
   });
 
+  test("What's new checks for updates when asked, one put off included", async () => {
+    const seen = await odesk.run(async () => {
+      const odesk = { current: "1.0.0", latest: "1.1.0", update_available: true };
+      const ask = async (answer) => {
+        window.answers.update_status = () => answer;
+        await openUpdateCheck();
+        await new Promise((r) => setTimeout(r, 30));
+        return [$("#updCheckOut").textContent, !!$("#updCheckOut button"), $("#updCheck").disabled];
+      };
+      state.prefs.skipUpdate = { odesk: "1.1.0" };
+      window.calls.length = 0;
+      const out = [await ask({ odesk })];
+      const forced = window.calls.find(([c]) => c === "update_status")[1].force;
+      out.push(await ask({ odesk: { ...odesk, latest: "1.0.0", update_available: false } }));
+      out.push(await ask({ odesk: { ...odesk, latest: null, update_available: false } }));
+      state.prefs.skipUpdate = {};
+      $("#overlay").hidden = true;
+      return { out, forced };
+    });
+    assert.equal(seen.forced, true);
+    assert.match(seen.out[0][0], /1\.1\.0/);
+    assert.deepEqual(seen.out[0].slice(1), [true, false]);
+    assert.deepEqual(seen.out[1], ["Odesk 1.0.0 is the latest version.", false, false]);
+    assert.match(seen.out[2][0], /internet connection/);
+  });
+
   test("the search finds a folder never worked in, and no longer offers one taken out", async () => {
     const seen = await odesk.run(async () => {
       window.answers.usable_folders = () => ["/h/old/infra", "/h/perso/SoEz"];

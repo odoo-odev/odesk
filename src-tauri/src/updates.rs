@@ -295,15 +295,16 @@ fn all_latest_known(s: &UpdateStatus) -> bool {
         .all(|u| u.current.is_none() || u.latest.is_some())
 }
 
-fn compute_updates(app: &AppHandle) -> UpdateStatus {
-    if let Some((at, status)) = CACHE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
-        let ttl = if all_latest_known(status) {
+fn compute_updates(app: &AppHandle, force: bool) -> UpdateStatus {
+    let cached = CACHE.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    if let Some((at, status)) = cached.filter(|_| !force) {
+        let ttl = if all_latest_known(&status) {
             TTL
         } else {
             OFFLINE_TTL
         };
         if at.elapsed() < ttl {
-            return status.clone();
+            return status;
         }
     }
     let copilot_latest =
@@ -347,10 +348,10 @@ fn compute_updates(app: &AppHandle) -> UpdateStatus {
 }
 
 /// Installed and latest versions of odev, Claude Code, Copilot CLI and Antigravity CLI,
-/// cached for an hour.
+/// cached for an hour; `force` asks again.
 #[tauri::command]
-pub async fn update_status(app: AppHandle) -> UpdateStatus {
-    tauri::async_runtime::spawn_blocking(move || compute_updates(&app))
+pub async fn update_status(app: AppHandle, force: Option<bool>) -> UpdateStatus {
+    tauri::async_runtime::spawn_blocking(move || compute_updates(&app, force.unwrap_or(false)))
         .await
         .unwrap_or_default()
 }
