@@ -2,6 +2,7 @@
 //! Claude Code writes each one's messages to `<session>/subagents/agent-<id>.jsonl`, beside the
 //! conversation's record, and what it was asked to do to `agent-<id>.meta.json`. Read-only, from
 //! the conversation's record folder only: the same files the list and the search already read.
+//! Those of an Antigravity conversation are read by `agy_subagents`.
 
 use serde::Serialize;
 use serde_json::Value;
@@ -17,21 +18,23 @@ const LAST_MAX: usize = 120;
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct Agent {
-    id: String,
+    pub(crate) id: String,
     /// Its kind (Explore, general-purpose…), as Claude Code names it.
-    kind: String,
+    pub(crate) kind: String,
     /// The few words the conversation gave it, else the first line of its task.
-    description: String,
+    pub(crate) description: String,
     /// The call that launched it, to find its card in the chat.
-    tool_use_id: String,
-    background: bool,
-    finished: bool,
+    pub(crate) tool_use_id: String,
+    /// Its whole task on one line, to find its card when no call is known (Antigravity).
+    pub(crate) prompt: String,
+    pub(crate) background: bool,
+    pub(crate) finished: bool,
     /// When it started and last wrote, in ms since the epoch (0 when unknown).
-    started: u64,
-    updated: u64,
+    pub(crate) started: u64,
+    pub(crate) updated: u64,
     /// The tools it used so far, and what it did or said last.
-    steps: usize,
-    last: String,
+    pub(crate) steps: usize,
+    pub(crate) last: String,
 }
 
 /// What the record of an agent says, kept while its file does not change: a conversation can
@@ -58,21 +61,24 @@ fn valid_agent_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric())
 }
 
-fn modified_ms(meta: &std::fs::Metadata) -> u64 {
+pub(crate) fn modified_ms(meta: &std::fs::Metadata) -> u64 {
     meta.modified()
         .ok()
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
         .map_or(0, |d| d.as_millis() as u64)
 }
 
-fn timestamp_ms(line: &str) -> Option<u64> {
+fn line_ms(line: &str) -> Option<u64> {
     let v: Value = serde_json::from_str(line).ok()?;
-    let ts = v.get("timestamp")?.as_str()?;
+    timestamp_ms(v.get("timestamp")?.as_str()?)
+}
+
+pub(crate) fn timestamp_ms(ts: &str) -> Option<u64> {
     let dt = chrono::DateTime::parse_from_rfc3339(ts).ok()?;
     u64::try_from(dt.timestamp_millis()).ok()
 }
 
-fn one_line(s: &str) -> String {
+pub(crate) fn one_line(s: &str) -> String {
     let flat = s.split_whitespace().collect::<Vec<_>>().join(" ");
     match flat.char_indices().nth(LAST_MAX) {
         Some((i, _)) => format!("{}…", flat[..i].trim_end()),
@@ -82,7 +88,7 @@ fn one_line(s: &str) -> String {
 
 /// Its steps, its last action and its task, from the messages of its record.
 fn scan_text(text: &str) -> (u64, usize, String, String) {
-    let started = text.lines().next().and_then(timestamp_ms).unwrap_or(0);
+    let started = text.lines().next().and_then(line_ms).unwrap_or(0);
     let mut steps = 0;
     let mut last = String::new();
     let mut prompt = String::new();
@@ -160,6 +166,7 @@ fn agent_of(dir: &Path, id: &str) -> Option<Agent> {
         kind: meta_str(&meta, "agentType"),
         description,
         tool_use_id: meta_str(&meta, "toolUseId"),
+        prompt: String::new(),
         background: meta.get("requestShape").and_then(Value::as_str) == Some("background"),
         finished: meta.get("finished").and_then(Value::as_bool) == Some(true),
         started: record.started,
@@ -189,22 +196,30 @@ fn list_in(dir: &Path) -> Vec<Agent> {
     agents
 }
 
-/// The agents the conversation `session` launched, oldest first.
+/// The agents the conversation `session` of the assistant `cli` launched, oldest first.
 #[tauri::command]
-pub async fn session_agents(session: String) -> Result<Vec<Agent>, String> {
-    tauri::async_runtime::spawn_blocking(move || Ok(list_in(&subagents_dir(&session)?)))
-        .await
-        .map_err(|e| e.to_string())?
+pub async fn session_agents(session: String, cli: String) -> Result<Vec<Agent>, String> {
+    tauri::async_runtime::spawn_blocking(move || match cli.as_str() {
+        "agy" => crate::agy_subagents::list(&session),
+        _ => Ok(list_in(&subagents_dir(&session)?)),
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// What agent `agent` of the conversation `session` was asked, did and answered, in the shape
 /// of the chat's history: its last messages, and how many older ones are left out.
 #[tauri::command]
-pub async fn agent_history(session: String, agent: String) -> Result<Value, String> {
-    if !valid_agent_id(&agent) {
-        return Err("invalid agent id".into());
-    }
+pub async fn agent_history(session: String, agent: String, cli: String) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        if cli == "agy" {
+            let all = crate::agy_subagents::history(&session, &agent)?;
+            let all = crate::chat::with_results(all.into_iter());
+            return Ok(crate::chat::history_value(all, None));
+        }
+        if !valid_agent_id(&agent) {
+            return Err("invalid agent id".into());
+        }
         let path = subagents_dir(&session)?.join(format!("agent-{agent}.jsonl"));
         let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
         let all: Vec<Message> = crate::chat::with_results(

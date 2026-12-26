@@ -7681,6 +7681,7 @@ function subagentStep(c, cls, id, name, input) {
   step.tool = name;
   step.isSubagent = true;
   step.subBase = baseLabel;
+  step.subPrompt = promptText.trim().split(/\s+/).join(" ");
   step.subSteps = subSteps;
   step.subOut = subOut;
   if (id) c.tools.set(id, step);
@@ -12121,8 +12122,8 @@ function setFilesDock(open) {
   updateFilesButton();
 }
 /* ---------------------------------------------------------------- agents
-   The helpers a Claude conversation sent to work in parallel (its subagents), read from their own
-   records (subagents.rs), whether the conversation is a chat or a terminal: a button of the header
+   The helpers a Claude or Antigravity conversation sent to work in parallel (its subagents), read from
+   their own records (subagents.rs), whether the conversation is a chat or a terminal: a button of the header
    counts those at work, its panel lists them and shows one whole (its task, its steps, its answer),
    live while it works. In a chat, each one's card in the thread opens it there too. */
 const agentsp = { session: "", list: [], reading: "", readSig: "", seq: 0, readSeq: 0, tick: 0 };
@@ -12131,13 +12132,15 @@ const agentsRead = new Map();
 /** An agent left unfinished that has written nothing for so long is no longer at work. */
 const AGENT_IDLE_MS = 10 * 60 * 1000;
 const agentsOpen = () => !$("#agentsPanel").hidden;
-/** The record of the Claude conversation shown, "" for none (a task, another agent, not started). */
+/** The assistants whose helpers can be read. */
+const AGENTS_CLIS = new Set(["claude", "agy"]);
+const agentsCli = () => chats.get(state.current?.key)?.agent || state.current?.session?.agent || "claude";
+/** The record of the conversation shown, "" for none (a task, another assistant, not started). */
 function agentsSession() {
   const cur = state.current;
-  if (!cur || cur.task) return "";
+  if (!cur || cur.task || !AGENTS_CLIS.has(agentsCli())) return "";
   const c = chats.get(cur.key);
-  if (c?.sessionId) return c.sessionId;
-  return cur.session && isClaude(cur.session) ? cur.session.id : "";
+  return c?.sessionId || c?.acp?.sessionId || cur.session?.id || "";
 }
 /** run (at work), done, or stopped (its conversation ended, or it went quiet). */
 function agentState(a) {
@@ -12161,7 +12164,7 @@ function agentWhen(a, st) {
 async function agentsRefresh() {
   const session = agentsSession();
   const seq = ++agentsp.seq;
-  const list = session ? await invoke("session_agents", { session }).catch(() => []) : [];
+  const list = session ? await invoke("session_agents", { session, cli: agentsCli() }).catch(() => []) : [];
   if (seq !== agentsp.seq) return;
   if (session !== agentsp.session) agentsp.reading = agentsRead.get(state.current?.key) || "";
   agentsp.session = session;
@@ -12278,7 +12281,9 @@ async function agentRead(id) {
   if (sig === agentsp.readSig) return;
   agentsp.readSig = sig;
   const seq = ++agentsp.readSeq;
-  const page = await invoke("agent_history", { session: agentsp.session, agent: id }).catch((e) => ({ error: e }));
+  const page = await invoke("agent_history", { session: agentsp.session, agent: id, cli: agentsCli() }).catch((e) => ({
+    error: e,
+  }));
   if (seq !== agentsp.readSeq || agentsp.reading !== id) return;
   if (page.error) {
     body.replaceChildren(el("p", "agents-empty", T("agents.read_failed", { error: String(page.error) })));
@@ -12378,13 +12383,20 @@ function agentStepDone(step, b) {
   step.classList.replace("run", b.ok ? "ok" : "err");
   if (b.output) step.append(el("pre", "", `→ ${b.output}`));
 }
+/** The card of agent `a`: by the call that launched it, else (Antigravity) by its task, one card each. */
+function agentCard(c, a) {
+  if (a.tool_use_id) return c.tools.get(a.tool_use_id);
+  if (!a.prompt) return null;
+  const cards = [...c.tools.values()].filter((s) => s.isSubagent && s.subPrompt === a.prompt);
+  return cards.find((s) => s.agentId === a.id) || cards.find((s) => !s.agentId);
+}
 /** The cards of the chat shown follow their agent: its steps, its end (one sent to the
  * background said "launched" long before), the way to open it; and the strip over the box. */
 function agentsSyncChat() {
   const c = chats.get(state.current?.key);
   if (!c) return;
   for (const a of agentsp.list) {
-    const step = a.tool_use_id && c.tools.get(a.tool_use_id);
+    const step = agentCard(c, a);
     if (!step?.isSubagent) continue;
     const st = agentState(a);
     step.agentId = a.id;
@@ -12392,6 +12404,8 @@ function agentsSyncChat() {
     step.diskSteps = a.steps;
     step.subLabel.title = a.last || "";
     subagentUpdateCount(step);
+    // Antigravity says the call is over as soon as the agent is launched.
+    if (!a.tool_use_id && st === "run" && step.classList.contains("ok")) step.classList.replace("ok", "bgrun");
     if (step.classList.contains("bgrun") && st !== "run")
       step.classList.replace("bgrun", st === "done" ? "ok" : "warn");
   }

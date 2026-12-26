@@ -114,7 +114,7 @@ fn tool_summary(input: &Value) -> String {
     one_line(preferred.or_else(any).unwrap_or_default(), TOOL_SUMMARY_MAX)
 }
 
-fn cut(s: &str) -> String {
+pub(crate) fn cut(s: &str) -> String {
     match s.char_indices().nth(STEP_TEXT_MAX) {
         Some((i, _)) => format!("{}…", &s[..i]),
         None => s.to_string(),
@@ -122,7 +122,7 @@ fn cut(s: &str) -> String {
 }
 
 /// A call's arguments with every text cut: a Write of a big file stays a page, not megabytes.
-fn cut_input(v: &Value) -> Value {
+pub(crate) fn cut_input(v: &Value) -> Value {
     match v {
         Value::String(s) => Value::String(cut(s)),
         Value::Array(a) => a.iter().map(cut_input).collect(),

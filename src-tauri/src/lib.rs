@@ -1,5 +1,6 @@
 mod agents;
 mod agents_dir;
+mod agy_subagents;
 mod ai_options;
 mod allow;
 mod attachments;

@@ -1012,6 +1012,58 @@ describe("side panels", () => {
   });
 });
 
+describe("helpers of Antigravity", () => {
+  beforeEach(withChat);
+
+  test("its cards follow the agents at work, and open them in the panel", async () => {
+    const seen = await odesk.run(async () => {
+      const asked = [];
+      const agent = (id, prompt, finished) => ({
+        ...{ id, prompt, finished, description: id, kind: "", tool_use_id: "", steps: 3, last: "List the files" },
+        ...{ started: Date.now() - 5000, updated: Date.now() },
+      });
+      let over = false;
+      window.answers.session_agents = ({ session, cli }) => {
+        asked.push([session, cli]);
+        return [agent("one", "Same task", over), agent("two", "Same task", true)];
+      };
+      const c = openChat("agy");
+      Object.assign(c, { agent: "agy", acp: { ...c.acp, sessionId: "conv-1" } });
+      state.current.session.agent = "agy";
+      state.terms.set("agy", { ...c.t, alive: true });
+      for (const id of ["t1", "t2"]) {
+        const rawInput = { TypeName: "self", Role: "Auditor", Prompt: "Same\n  task" };
+        acpToolApply(c, { toolCallId: id, title: "invoke_subagent", rawInput });
+        acpToolApply(c, { toolCallId: id, status: "completed" });
+      }
+      const read = () =>
+        $$(".cv-subagent", c.col).map((s) => [s.agentId, s.classList.contains("bgrun"), s.openBtn.hidden]);
+      await agentsRefresh();
+      const working = { cards: read(), button: !$("#agentsBtn").hidden, count: $("#agentsCount").textContent };
+      over = true;
+      await agentsRefresh();
+      const label = $(".cv-sub-label", c.col).textContent;
+      c.agent = "copilot";
+      return { asked: asked[0], working, done: read(), label, other: agentsSession() };
+    });
+    assert.deepEqual(seen.asked, ["conv-1", "agy"]);
+    assert.deepEqual(seen.working, {
+      cards: [
+        ["one", true, false],
+        ["two", false, false],
+      ],
+      button: true,
+      count: "1",
+    });
+    assert.deepEqual(
+      seen.done.map((s) => s[1]),
+      [false, false],
+    );
+    assert.match(seen.label, /3 steps/);
+    assert.equal(seen.other, "");
+  });
+});
+
 describe("folders of a new conversation", () => {
   test("one deleted is said before Start, and can be left out", async () => {
     const seen = await odesk.run(async () => {
