@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.71.4",
+    "date": "2026-12-26",
+    "items": [
+      {
+        "en": "“Always, everywhere” now also holds in the spaces that start with their own command (Sarang): a site on your list is no longer asked about in each new conversation",
+        "fr": "« Toujours, partout » vaut maintenant aussi dans les espaces qui démarrent avec leur propre commande (Sarang) : un site de votre liste n'est plus redemandé à chaque nouvelle conversation"
+      }
+    ]
+  },
+  {
     "version": "0.71.3",
     "date": "2026-12-26",
     "items": [
