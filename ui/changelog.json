@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.70.0",
+    "date": "2026-12-26",
+    "items": [
+      {
+        "en": "Updates: “Check for updates”, in What's new or in the search (Ctrl+P), tells you right away whether a newer Odesk is out; Odesk also looks by itself every hour",
+        "fr": "Mises à jour : « Rechercher des mises à jour », dans Nouveautés ou dans la recherche (Ctrl+P), vous dit tout de suite si une version plus récente d'Odesk existe ; Odesk vérifie aussi de lui-même toutes les heures"
+      },
+      {
+        "en": "Search (Ctrl+P): the folders you work in the most come first, even with a shortened name (“odesk” finds “odev-desk”), and copies of a project no longer crowd the list",
+        "fr": "Recherche (Ctrl+P) : les dossiers où vous travaillez le plus arrivent en premier, même avec un nom raccourci (« odesk » trouve « odev-desk »), et les copies d'un projet n'encombrent plus la liste"
+      }
+    ]
+  },
+  {
     "version": "0.69.0",
     "date": "2026-12-26",
     "items": [
