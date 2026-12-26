@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.71.1",
+    "date": "2026-12-26",
+    "items": [
+      {
+        "en": "Chat with Copilot, OpenCode or Antigravity: when you resume a conversation, the images you had sent are shown again if the assistant gives them back",
+        "fr": "Chat avec Copilot, OpenCode ou Antigravity : quand vous reprenez une conversation, les images envoyées réapparaissent si l'assistant les restitue"
+      }
+    ]
+  },
+  {
     "version": "0.71.0",
     "date": "2026-12-26",
     "items": [
