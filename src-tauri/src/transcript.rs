@@ -42,6 +42,8 @@ pub(crate) struct Message {
     pub(crate) blocks: Vec<Block>,
     /// The record's id: what "Go back here" names.
     pub(crate) uuid: Option<String>,
+    /// When it was written (ISO 8601), as the record says it.
+    pub(crate) at: Option<String>,
 }
 
 /// Cheap test on the raw line: can this record hold a message at all?
@@ -181,6 +183,10 @@ fn image_block(source: &Value) -> Option<Block> {
     })
 }
 
+fn written_at(record: &Value) -> Option<String> {
+    record["timestamp"].as_str().map(str::to_string)
+}
+
 fn str_of(v: &Value, key: &str) -> String {
     v.get(key)
         .and_then(Value::as_str)
@@ -219,7 +225,13 @@ fn parse(line: &str, steps: bool) -> Option<Message> {
         _ => return None,
     };
     let uuid = v.get("uuid").and_then(Value::as_str).map(str::to_string);
-    (!blocks.is_empty()).then_some(Message { user, blocks, uuid })
+    let at = written_at(&v);
+    (!blocks.is_empty()).then_some(Message {
+        user,
+        blocks,
+        uuid,
+        at,
+    })
 }
 
 /// What a command that worked on its own (`/code-review`) answered: Claude Code keeps it as the
@@ -234,6 +246,7 @@ fn command_answer(line: &str) -> Option<Message> {
         user: false,
         blocks: vec![Block::Text(text.to_string())],
         uuid: None,
+        at: written_at(&v),
     })
 }
 

@@ -6444,6 +6444,37 @@ function chatMe(c, text) {
   me.append(...chatMeText(c, text));
   return me;
 }
+/** When a message was written: the time, with the day when it is not today. */
+function whenLabel(date) {
+  const now = new Date();
+  const time = { hour: "2-digit", minute: "2-digit" };
+  if (date.toDateString() === now.toDateString()) return date.toLocaleTimeString(getLang(), time);
+  const year = date.getFullYear() === now.getFullYear() ? {} : { year: "numeric" };
+  return date.toLocaleString(getLang(), { day: "numeric", month: "short", ...year, ...time });
+}
+/** Says in `box` when it was written (`at`: a date or its text), in place of what it said before;
+ * nothing when it is not known (some agents do not tell). */
+function chatWhen(box, at) {
+  const date = new Date(at || NaN);
+  if (!box || isNaN(date)) return;
+  box.querySelector(":scope > .cv-when")?.remove();
+  const when = el("time", "cv-when", whenLabel(date));
+  when.dateTime = date.toISOString();
+  when.title = date.toLocaleString(getLang(), { dateStyle: "full", timeStyle: "short" });
+  box.append(when);
+}
+// Past midnight, "14:32" is no longer today's: the day is added.
+let whenDay = new Date().toDateString();
+setInterval(() => {
+  const day = new Date().toDateString();
+  if (day === whenDay) return;
+  whenDay = day;
+  for (const when of $$(".cv-when")) when.textContent = whenLabel(new Date(when.dateTime));
+}, 60 * 1000);
+/** The line under a message of the user: "Go back here" and when it was sent. */
+function chatMeFoot(me) {
+  return me.querySelector(":scope > .cv-me-foot") || me.appendChild(el("div", "cv-me-foot"));
+}
 /** "Go back here", on a message Claude can return to: all but the conversation's first. */
 function chatBackButton(c, me, uuid) {
   const first = c.col.querySelector(".cv-me");
@@ -6453,7 +6484,7 @@ function chatBackButton(c, me, uuid) {
   b.append(svgIcon("undo"), T("chat.back"));
   b.title = T("chat.back_tip");
   b.onclick = () => chatGoBack(c, me, uuid);
-  me.append(b);
+  chatMeFoot(me).prepend(b);
 }
 /** Claude forgets the message `uuid` and all that follows, which goes back in the box to be changed.
  * The files it changed since are put back too when it kept them and the user says so. */
@@ -7132,8 +7163,8 @@ function chatImageUrl(c, url) {
 }
 function chatThumbs(c) {
   const chips = c.files.map((name, i) => {
-    const chip = el("span", "cv-file", `📄 ${baseName(name)}`);
-    chip.title = name;
+    const chip = el("span", "cv-file");
+    chip.append(chatFileLink(c, "cv-file-open", `📄 ${baseName(name)}`, name));
     const x = el("button", "cv-file-x", "×");
     x.type = "button";
     x.title = T("chat.file_remove");
@@ -7148,9 +7179,6 @@ function chatThumbs(c) {
     ...chips,
     ...c.images.map((img, i) => {
       const box = el("span", "cv-thumb");
-      const pic = el("img");
-      pic.src = img.url;
-      pic.alt = "";
       const x = el("button", "cv-thumb-x", "×");
       x.type = "button";
       x.title = T("chat.image_remove");
@@ -7158,7 +7186,7 @@ function chatThumbs(c) {
         c.images.splice(i, 1);
         chatThumbs(c);
       };
-      box.append(pic, x);
+      box.append(picButton(img.url), x);
       return box;
     }),
   );
@@ -7298,6 +7326,26 @@ function chatWorkingLine(c) {
 function chatTail(c) {
   if (c.working) c.col.append(c.working);
 }
+/** A picture of the chat, shown large on a click. */
+function picButton(url) {
+  const b = el("button", "pic-btn");
+  b.type = "button";
+  b.title = T("chat.picture_zoom");
+  b.setAttribute("aria-label", b.title);
+  const pic = el("img");
+  pic.src = url;
+  pic.alt = "";
+  b.append(pic);
+  b.onclick = () => picZoom(url);
+  return b;
+}
+/** A picture over the whole window, fitted to it; a click on it shows it at its real size. */
+function picZoom(url) {
+  $("#picZoom").classList.remove("real");
+  $("#picZoomImg").src = url;
+  $("#picZoom").hidden = false;
+}
+$("#picZoomSize").onclick = () => $("#picZoom").classList.toggle("real");
 /** The pictures of a message, above its text; "" for one too heavy to be shown again. */
 function chatMePics(me, urls) {
   if (!urls.length) return;
@@ -7307,10 +7355,7 @@ function chatMePics(me, urls) {
       pics.append(el("span", "cv-me-nopic", `🖼 ${T("chat.picture")}`));
       continue;
     }
-    const pic = el("img");
-    pic.src = url;
-    pic.alt = "";
-    pics.append(pic);
+    pics.append(picButton(url));
   }
   me.prepend(pics);
 }
@@ -7343,16 +7388,17 @@ function chatUser(c, text, images = [], files = []) {
   chatBusy(c, true);
   const uuid = crypto.randomUUID();
   chatBackButton(c, me, uuid);
+  chatWhen(chatMeFoot(me), Date.now());
   Promise.resolve(c.proto.send(c, text, images, uuid)).catch((e) => chatAdd(c, c.col, el("div", "cv-err", String(e))));
 }
 /** The assistant's block of the current answer: avatar, steps and text. */
 function chatTurn(c) {
-  if (c.turn) return c.turn;
+  if (c.turn) return (c.spoke = c.turn);
   const turn = el("div", "cv-turn");
   const avatar = el("img", "cv-avatar");
   avatar.src = "icon.svg";
   avatar.alt = "";
-  c.turn = el("div", "cv-body");
+  c.turn = c.spoke = el("div", "cv-body");
   turn.append(avatar, c.turn);
   chatAdd(c, c.col, turn);
   chatTail(c);
@@ -8116,15 +8162,16 @@ async function chatOpenLink(c, href) {
   return chatOpenPath(c, linkPath(href));
 }
 async function chatOpenPath(c, path) {
+  // Files are named from the folder the agent really works in (shortRef), not always the conversation's.
+  const { dir } = await handDirs(c);
   const { main, roots } = await filesRoots();
-  const all = [...new Set([c.cwd, main, ...roots].filter(Boolean))].map((r) => r.replace(/\/+$/, ""));
+  const all = [...new Set([dir, c.cwd, main, ...roots].filter(Boolean))].map((r) => r.replace(/\/+$/, ""));
   const root = path.startsWith("/") ? all.find((r) => path.startsWith(`${r}/`)) : all[0];
   if (!root) return toast(T("chat.link_outside"), true);
   const relPath = path.startsWith("/") ? path.slice(root.length + 1) : path.replace(/^\.\//, "");
   const name = baseName(relPath);
   if (/\.(png|jpe?g|gif|webp|svg)$/i.test(name)) {
-    setFilesDock(true);
-    return previewWorkspaceImage({ root, relPath, name });
+    return invoke("read_file_preview", { dir: root, relPath }).then(picZoom, toastError);
   }
   openWorkspaceFileExternally({ root, relPath });
 }
@@ -8514,6 +8561,9 @@ function chatTurnDone(c, title = "") {
   chatTextEnd(c);
   chatFinishSteps(c);
   chatBusy(c, false);
+  // Only what was just said: a command answered in a card (/context) adds nothing to the thread.
+  if (c.spoke === c.turn) chatWhen(c.turn, Date.now());
+  c.spoke = null;
   if (title) c.turn?.setAttribute("title", title);
   const autoSend = c.sendNowPending || !c.manualStop;
   c.sendNowPending = false;
@@ -10046,6 +10096,7 @@ function chatDrawPast(c, messages) {
         const me = chatMe(c, text);
         chatMePics(me, pics);
         chatBackButton(c, me, msg.uuid);
+        chatWhen(chatMeFoot(me), msg.at);
         chatAdd(c, c.col, me);
       }
       continue;
@@ -10063,6 +10114,7 @@ function chatDrawPast(c, messages) {
         c.lastAnswer = b.text;
       }
     }
+    chatWhen(c.turn, msg.at);
   }
 }
 /** A thought of the record, where the model's thinking was kept (as Settings → Chat says). */

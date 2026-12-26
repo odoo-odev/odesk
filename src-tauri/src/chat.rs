@@ -600,7 +600,7 @@ fn history_json(msg: crate::transcript::Message, room: &mut usize) -> Value {
             }
         })
         .collect();
-    serde_json::json!({"user": msg.user, "blocks": blocks, "uuid": msg.uuid})
+    serde_json::json!({"user": msg.user, "blocks": blocks, "uuid": msg.uuid, "at": msg.at})
 }
 
 /// The messages of a record, what each tool gave back joined to the answer that called it:
@@ -897,6 +897,17 @@ mod tests {
         let all = with_results(lines.iter().filter_map(|l| parse_record_steps(l)));
         assert_eq!(all.len(), 3);
         assert!(matches!(&all[1].blocks[1], Block::Result { id, .. } if id == "t1"));
+    }
+
+    #[test]
+    fn history_says_when_each_message_was_written() {
+        let lines = [
+            r#"{"type":"user","timestamp":"2026-12-24T10:00:00.000Z","message":{"content":"Go"}}"#,
+            r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Done"}]}}"#,
+        ];
+        let page = history_value(crate::transcript::history(lines.into_iter()), None);
+        assert_eq!(page["messages"][0]["at"], "2026-12-24T10:00:00.000Z");
+        assert_eq!(page["messages"][1]["at"], Value::Null);
     }
 
     #[test]

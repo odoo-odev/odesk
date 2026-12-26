@@ -15,6 +15,8 @@ odev's sandbox (`odev ai --structured`). The switch is only offered with an odev
 - Your own messages show the little you mark them with: `**bold**`, `*italic*`, `` `code` ``, a block of code between
   two lines of three backticks (handy to paste an error), lines starting with `> ` as a quote, and links. Everything
   else stays exactly as typed, line breaks included.
+- Under each message, the time it was sent or answered, with the day when it is not today (the full date when you point
+  at it). Assistants that do not keep it (some of the other ones) show none for past messages.
 - **Agents in parallel**: when the AI starts helpers (sub-agents) that work at the same time, each has its card in the
   thread (instructions, steps, answer, “Open” button). The **Agents** button in the header (in terminal mode too) is the
   one place that counts those at work; its panel lists them and shows the whole work of one, live; once it is over, its
@@ -59,6 +61,9 @@ odev's sandbox (`odev ai --structured`). The switch is only offered with an odev
   into the conversation's folder, with “Undo” to take the copy back; for one dropped or picked, or a path pasted as text,
   Odesk asks first. When nothing can be pasted, Odesk says why: a selection copied from a web page may hold only a
   link to its picture (use the browser's "Copy image").
+- A click on an image, before or after it is sent, shows it large (click again for its real size, Esc to close); a click
+  on a file opens it. Both are still there when you resume the conversation: the images are kept in it (the oldest of a
+  very long one are only said to be there), the files are read where they are, so one moved or deleted no longer opens.
 - `@` suggests the conversation's files and folders as you type (↑ ↓ then Enter or Tab; choosing a folder shows its
   contents). In a sent message, a click on a mentioned file opens it.
 - Skills and commands work as in Claude Code: `/code-review` (or its other name, `/review`) answers in the conversation,

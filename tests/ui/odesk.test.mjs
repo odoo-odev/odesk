@@ -236,6 +236,68 @@ describe("chat", () => {
     assert.deepEqual(drawn, { messages: 2, shown: 1, said: 1 });
   });
 
+  test("a message says when it was written, with the day when it is not today", async () => {
+    const seen = await odesk.run(() => {
+      const c = openChat("s1");
+      const today = new Date().toISOString();
+      chatDrawPast(c, [
+        { user: true, at: "2020-03-05T10:00:00Z", blocks: [{ text: "Go" }] },
+        { user: false, at: "2020-03-05T10:01:00Z", blocks: [{ text: "Looking" }] },
+        { user: false, at: today, blocks: [{ text: "Done" }] },
+        { user: true, blocks: [{ text: "No time known" }] },
+      ]);
+      const past = $$(".cv-when", c.col).map((w) => [w.textContent, w.dateTime]);
+      c.turn = null;
+      chatUser(c, "Again");
+      chatText(c, "Yes");
+      chatTurnDone(c);
+      const answer = c.turn.querySelector(".cv-when");
+      const live = $$(".cv-when", c.col).length;
+      answer.remove();
+      chatTurnDone(c); // a command answered in a card: nothing new in the thread
+      return { past, today, live, again: $$(".cv-when", c.col).length };
+    });
+    assert.equal(seen.past.length, 2);
+    assert.match(seen.past[0][0], /2020/);
+    assert.equal(seen.past[1][1], seen.today);
+    assert.doesNotMatch(seen.past[1][0], /20\d\d/);
+    assert.deepEqual([seen.live, seen.again], [4, 3]);
+  });
+
+  test("a picture is shown large on a click, sent or about to be, and Escape closes it", async () => {
+    const seen = await odesk.run(async () => {
+      const c = openChat("s1");
+      const image = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg"/>')}`;
+      chatDrawPast(c, [{ user: true, blocks: [{ image }] }]);
+      chatImageUrl(c, image);
+      const out = [];
+      for (const pic of [$(".cv-me-pics .pic-btn", c.col), $(".pic-btn", c.thumbs)]) {
+        pic.click();
+        out.push(!$("#picZoom").hidden && $("#picZoomImg").src === image);
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        out.push($("#picZoom").hidden);
+      }
+      return out;
+    });
+    assert.deepEqual(seen, [true, true, true, true]);
+  });
+
+  test("a file joined opens from the folder the agent works in, before and after it is sent", async () => {
+    const opened = await odesk.run(async () => {
+      const c = openChat("s1");
+      window.answers.chat_cwd = () => "/h/playground";
+      chatAttach(c, ["spec.pdf"]);
+      $(".cv-file-open", c.thumbs).click();
+      chatUser(c, "Read it", [], ["spec.pdf"]);
+      $(".cv-me-files .cv-file", c.col).click();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return window.calls.filter(([cmd]) => cmd === "open_workspace_file").map(([, args]) => args);
+    });
+    const file = { dir: "/h/playground", relPath: "spec.pdf" };
+    assert.deepEqual(opened, [file, file]);
+  });
+
   test("a question left open can be answered, and nothing is sent by itself", async () => {
     const drawn = await odesk.run(() => {
       const c = openChat("s1");

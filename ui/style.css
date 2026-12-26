@@ -5197,14 +5197,34 @@ body.csd .win-resize {
   align-items: flex-start;
   cursor: pointer;
 }
-/* Go back to a message: under it, while it is pointed at. */
+/* Under a message: when it was sent and, while it is pointed at, the way back to it. */
 .cv-me {
   position: relative;
 }
-.cv-back {
+.cv-me:has(> .cv-me-foot) {
+  margin-bottom: 8px;
+}
+.cv-me-foot {
   position: absolute;
   top: 100%;
   right: 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cv-when {
+  color: var(--muted);
+  font: 11px var(--f-ui);
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* Under the answer, whatever comes in it afterwards. */
+.cv-body > .cv-when {
+  order: 1;
+  align-self: flex-start;
+}
+.cv-back {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -7962,6 +7982,7 @@ p.hint.dirs-warn {
 .cv-me > :is(.cv-me-code, .cv-me-quote):first-child {
   margin-top: 0;
 }
+.cv-me > :is(.cv-me-code, .cv-me-quote):has(+ .cv-me-foot),
 .cv-me > :is(.cv-me-code, .cv-me-quote):last-child {
   margin-bottom: 0;
 }
@@ -7970,8 +7991,45 @@ p.hint.dirs-warn {
   flex-wrap: wrap;
   gap: 6px;
 }
-.cv-me-pics:not(:last-child) {
+.cv-me-pics:not(:last-child, :has(+ .cv-me-foot)) {
   margin-bottom: 8px;
+}
+.pic-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+.pic-btn img {
+  display: block;
+}
+.pic-zoom {
+  overflow: auto;
+}
+.pic-zoom .pic-btn {
+  margin: auto;
+}
+.pic-zoom .pic-btn img {
+  max-width: calc(100vw - 48px);
+  max-height: calc(100vh - 48px);
+  border-radius: 6px;
+}
+.pic-zoom.real {
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+.pic-zoom.real .pic-btn {
+  cursor: zoom-out;
+}
+.pic-zoom.real .pic-btn img {
+  max-width: none;
+  max-height: none;
+}
+.pic-zoom .icon-btn {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  background: var(--surface);
 }
 .cv-me-pics img {
   max-width: 240px;
@@ -9572,6 +9630,13 @@ body:not(.voice-on) .cv-mic {
   border-radius: 9px;
   font-size: 12.5px;
   background: var(--bg);
+}
+.cv-file-open {
+  color: inherit;
+  text-decoration: none;
+}
+.cv-file-open:hover {
+  text-decoration: underline;
 }
 .cv-file-x {
   border: 0;
