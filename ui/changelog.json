@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.69.0",
+    "date": "2026-12-26",
+    "items": [
+      {
+        "en": "Search (Ctrl+P): type a folder's name to start a conversation there, even one you never worked in; deleted folders are no longer offered",
+        "fr": "Recherche (Ctrl+P) : tapez le nom d'un dossier pour y démarrer une conversation, même si vous n'y avez jamais travaillé ; les dossiers supprimés ne sont plus proposés"
+      },
+      {
+        "en": "An old folder clutters the suggestions? “Stop offering this folder” takes it out, without deleting anything: the ✕ of its line in the search, New conversation, or a right-click on it",
+        "fr": "Un ancien dossier encombre les suggestions ? « Ne plus proposer ce dossier » l'en retire, sans rien supprimer : le ✕ de sa ligne dans la recherche, Nouvelle conversation, ou un clic droit dessus"
+      },
+      {
+        "en": "Search (Ctrl+P): a new conversation is offered with the AI you used last",
+        "fr": "Recherche (Ctrl+P) : une nouvelle conversation est proposée avec la dernière IA utilisée"
+      }
+    ]
+  },
+  {
     "version": "0.68.12",
     "date": "2026-12-25",
     "items": [
