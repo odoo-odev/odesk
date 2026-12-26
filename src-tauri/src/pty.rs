@@ -404,7 +404,7 @@ const STOP_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
 /// Stop a terminal and every program started in it: closing it must not leave a server or a
 /// job running unseen. They are found while the shell still lives (once it is gone they belong
 /// to no one), asked to stop, then killed if still there. Off the calling thread: it runs `ps`.
-fn stop(mut pty: Pty) {
+fn stop(mut pty: Pty) -> std::thread::JoinHandle<()> {
     pty.replaced.store(true, Ordering::SeqCst);
     let root = pty.child.process_id();
     std::thread::spawn(move || {
@@ -425,7 +425,7 @@ fn stop(mut pty: Pty) {
             .filter(|p| alive.iter().any(|(pid, _, _)| pid == p))
             .collect();
         signal_all(&left, libc::SIGKILL);
-    });
+    })
 }
 
 fn signal_all(pids: &[u32], signal: libc::c_int) {
@@ -449,6 +449,12 @@ pub fn kill_owned_by(state: &PtyState, label: &str) {
             stop(pty);
         }
     }
+}
+
+/// Stop every terminal, silently, before Odesk restarts: one handle each, done once it is gone.
+pub fn stop_all(state: &PtyState) -> Vec<std::thread::JoinHandle<()>> {
+    let all: Vec<Pty> = lock(state).drain().map(|(_, pty)| pty).collect();
+    all.into_iter().map(stop).collect()
 }
 
 /// Stop terminal `id`, silently: the UI asks for it only to drop the terminal or to start it

@@ -165,6 +165,14 @@ fn stop(mut chat: Chat) {
     let _ = chat.child.wait();
 }
 
+/// Stop every chat before Odesk restarts: one handle each, done once it is gone.
+pub fn stop_all() -> Vec<std::thread::JoinHandle<()>> {
+    let all: Vec<Chat> = chats().drain().map(|(_, chat)| chat).collect();
+    all.into_iter()
+        .map(|chat| std::thread::spawn(move || stop(chat)))
+        .collect()
+}
+
 /// Start the conversation `id` as a chat in `cwd`. Returns the command line, for the record.
 #[tauri::command]
 pub fn chat_spawn(

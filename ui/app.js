@@ -15866,6 +15866,14 @@ const UPDATE_TOOLS = [
   ["odesk", "Odesk"],
 ];
 let lastUpdates = null;
+/** Restart Odesk on the version already installed. Always asks: it closes every window. */
+async function restartOdesk() {
+  if (!(await confirmAction(T("upd.restart_confirm"), T("upd.restart")))) return;
+  // The tabs open now are the ones to find again, not those left while everything stops.
+  openSetReady = false;
+  toast(T("upd.restarting"));
+  await call("odesk_restart").catch(() => {});
+}
 /** macOS: Odesk replaces its own app, no terminal; the new version starts with the next launch. */
 async function installOdesk() {
   toast(T("upd.odesk_downloading"));
@@ -15873,7 +15881,7 @@ async function installOdesk() {
     () => true,
     () => false,
   );
-  if (ok) toast(T("upd.odesk_restart"));
+  if (ok) checkUpdates(true);
 }
 async function runUpdateKeys(keys, then) {
   let valid = keys.filter((k) => UPDATES[k]);
@@ -15888,7 +15896,7 @@ async function runUpdateKeys(keys, then) {
   const cmd = await call("update_command", { keys: valid }).catch(() => null);
   // The new Odesk is installed, not running: it starts with the next launch.
   const after = () => {
-    if (valid.includes("odesk")) toast(T("upd.odesk_restart"));
+    if (valid.includes("odesk")) checkUpdates(true);
     void then?.();
   };
   if (cmd) runTask(title, cmd, after);
@@ -15908,6 +15916,7 @@ $$("#updMenu [data-upd]").forEach(
     (b.onclick = () => {
       toggleMenu(false);
       const which = b.dataset.upd;
+      if (which === "odesk" && lastUpdates?.odesk?.restart) return restartOdesk();
       if (which === "all") {
         const avail = UPDATE_TOOLS.map(([k]) => k).filter((k) => lastUpdates?.[k]?.update_available);
         return runUpdateKeys(avail.length ? avail : ["odev", "claude"]);
@@ -17510,12 +17519,14 @@ async function checkUpdatesNow() {
     showUpdates(st);
   }
   const items = UPDATE_TOOLS.filter(([k]) => st?.[k]?.update_available).map(([k, name]) => ({ k, name, ...st[k] }));
-  const known = !!st?.odesk?.latest;
+  const restart = st?.odesk?.restart;
   const lines = [];
-  if (!known) lines.push(T("upd.check_failed"));
+  if (restart) lines.push(T("upd.installed", { version: restart }));
+  else if (!st?.odesk?.latest) lines.push(T("upd.check_failed"));
   else if (!st.odesk.update_available) lines.push(T("upd.odesk_latest", { version: st.odesk.current }));
   if (items.length) lines.push(updateText(items));
   out.replaceChildren(...lines.map((line) => el("div", "", line)));
+  if (restart) out.append(restartBtn());
   if (!items.length) return;
   const now = el("button", "btn sm primary", T("upd.now"));
   now.onclick = () => {
@@ -17530,21 +17541,35 @@ async function openUpdateCheck() {
   await openTab("news");
   checkUpdatesNow();
 }
+function restartBtn() {
+  const btn = el("button", "btn sm primary", T("upd.restart"));
+  btn.onclick = restartOdesk;
+  return btn;
+}
+/** The installed version whose restart was put off with "Later": asked again at no other time. */
+let restartPutOff = "";
+/** What the update menu offers for Odesk: its new version, or the restart that puts it to use. */
+function showOdeskEntry(btn, u) {
+  btn.hidden = !u?.update_available && !u?.restart;
+  btn.querySelector("small").textContent = T(u?.restart ? "upd.odesk_restart_sub" : "upd.odesk_sub");
+}
 function showUpdates(st) {
   const items = [];
+  const restart = st.odesk?.restart !== restartPutOff && st.odesk?.restart;
   for (const [k, name] of UPDATE_TOOLS) {
     const u = st[k];
     const btn = $(`#updMenu [data-upd="${k}"]`);
     if (btn && (k === "copilot" || k === "agy")) btn.hidden = !u?.current;
-    if (btn && k === "odesk") btn.hidden = !u?.update_available;
+    if (btn && k === "odesk") showOdeskEntry(btn, u);
     if (u?.update_available && state.prefs.skipUpdate?.[k] !== u.latest) items.push({ k, name, ...u });
   }
   const bar = $("#updBanner");
-  bar.hidden = !items.length;
+  const shown = !!(items.length || restart);
+  bar.hidden = !shown;
   // The Update menu shows only when something can be updated and the banner does not already say so:
   // after "Later" it stays the way to update.
-  $("#updWrap").hidden = !!items.length || !Object.values(st).some((u) => u?.update_available);
-  if (!items.length) return;
+  $("#updWrap").hidden = shown || !Object.values(st).some((u) => u?.update_available || u?.restart);
+  if (!shown) return;
   const now = el("button", "btn sm primary", T("upd.now"));
   now.onclick = () => {
     bar.hidden = true;
@@ -17552,6 +17577,7 @@ function showUpdates(st) {
   };
   const later = el("button", "btn sm", T("upd.later"));
   later.onclick = () => {
+    if (restart) restartPutOff = restart;
     state.prefs.skipUpdate = {
       ...(state.prefs.skipUpdate || {}),
       ...Object.fromEntries(items.map((u) => [u.k, u.latest])),
@@ -17560,7 +17586,14 @@ function showUpdates(st) {
     bar.hidden = true;
     $("#updWrap").hidden = false;
   };
-  bar.replaceChildren(el("span", "upd-ic", "⬆"), el("span", "upd-txt", updateText(items)), now, later);
+  const texts = [restart && T("upd.installed", { version: restart }), items.length && updateText(items)];
+  bar.replaceChildren(
+    el("span", "upd-ic", "⬆"),
+    el("span", "upd-txt", texts.filter(Boolean).join(" ")),
+    ...(restart ? [restartBtn()] : []),
+    ...(items.length ? [now] : []),
+    later,
+  );
 }
 
 // ------------------------------------------------------------------ folders of a project

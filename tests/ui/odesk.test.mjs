@@ -1686,6 +1686,51 @@ describe("choices", () => {
     assert.match(seen.out[2][0], /internet connection/);
   });
 
+  test("an Odesk already installed asks for a restart, not for the same update again", async () => {
+    const seen = await odesk.run(async () => {
+      const wait = () => new Promise((r) => setTimeout(r, 30));
+      const bar = $("#updBanner");
+      const buttons = () => [...bar.querySelectorAll("button")].map((b) => b.textContent);
+      const restarts = () => window.calls.filter(([c]) => c === "odesk_restart").length;
+      const st = { odesk: { current: "1.0.0", latest: "1.1.0", update_available: false, restart: "1.1.0" } };
+      state.prefs.skipUpdate = {};
+      window.answers.update_status = () => st;
+      window.calls.length = 0;
+      const ready = openSetReady;
+      await checkUpdates(true);
+      const out = { text: bar.querySelector(".upd-txt").textContent, buttons: buttons() };
+      bar.querySelector("button").click();
+      askBox.cancel.click();
+      await wait();
+      out.declined = restarts();
+      bar.querySelector("button").click();
+      askBox.ok.click();
+      await wait();
+      out.accepted = restarts();
+      openSetReady = ready;
+      bar.querySelector("button:last-child").click();
+      await checkUpdates(true);
+      out.later = [bar.hidden, $("#updWrap").hidden, $('#updMenu [data-upd="odesk"]').hidden];
+      st.claude = { current: "1", latest: "2", update_available: true };
+      restartPutOff = "";
+      await checkUpdates(true);
+      out.both = buttons();
+      window.answers.update_status = () => ({});
+      await checkUpdates(true);
+      out.none = bar.hidden;
+      return out;
+    });
+    assert.deepEqual(seen, {
+      text: "Odesk 1.1.0 is installed: restart Odesk to use it.",
+      buttons: ["Restart Odesk", "Later"],
+      declined: 0,
+      accepted: 1,
+      later: [true, false, false],
+      both: ["Restart Odesk", "Update now", "Later"],
+      none: true,
+    });
+  });
+
   test("the search finds a folder never worked in, and no longer offers one taken out", async () => {
     const seen = await odesk.run(async () => {
       window.answers.usable_folders = () => ["/h/old/infra", "/h/perso/SoEz"];

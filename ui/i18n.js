@@ -473,7 +473,7 @@ const I18N = {
     "upd.odesk_sub": "new version · restart Odesk after it",
     "upd.odesk_downloading": "Downloading the new version of Odesk…",
     "upd.title_odesk": "Update: Odesk",
-    "upd.odesk_restart": "Odesk is updated: restart it to use the new version.",
+    "upd.odesk_restart_sub": "new version installed · restart Odesk to use it",
 
     // empty state
 
@@ -1660,6 +1660,11 @@ const I18N = {
     "upd.banner": "Update available: {items}",
     "upd.banner_item": "{name} {latest} (you have {current})",
     "upd.now": "Update now",
+    "upd.installed": "Odesk {version} is installed: restart Odesk to use it.",
+    "upd.restart": "Restart Odesk",
+    "upd.restarting": "Odesk is restarting…",
+    "upd.restart_confirm":
+      "Odesk closes, then opens again on the new version. Conversations and tasks still running are stopped; you can open your conversations again afterwards.",
     "upd.later": "Later",
     "upd.check": "Check for updates",
     "upd.checking": "Checking…",
@@ -2605,7 +2610,7 @@ const I18N = {
     "upd.odesk_sub": "nouvelle version · relancer Odesk ensuite",
     "upd.odesk_downloading": "Téléchargement de la nouvelle version d'Odesk…",
     "upd.title_odesk": "Mise à jour : Odesk",
-    "upd.odesk_restart": "Odesk est à jour : le relancer pour utiliser la nouvelle version.",
+    "upd.odesk_restart_sub": "nouvelle version installée · relancer Odesk pour l'utiliser",
     "sb.live": "● {n} en cours",
     "sb.live_tip": "Terminaux ouverts",
     "sb.session_tip": "Copier l'identifiant de session",
@@ -3822,6 +3827,11 @@ const I18N = {
     "upd.banner": "Mise à jour disponible : {items}",
     "upd.banner_item": "{name} {latest} (vous avez {current})",
     "upd.now": "Mettre à jour",
+    "upd.installed": "Odesk {version} est installé : relancez Odesk pour l'utiliser.",
+    "upd.restart": "Relancer Odesk",
+    "upd.restarting": "Odesk redémarre…",
+    "upd.restart_confirm":
+      "Odesk se ferme, puis se rouvre sur la nouvelle version. Les conversations et les tâches en cours sont arrêtées ; vous pourrez rouvrir vos conversations ensuite.",
     "upd.later": "Plus tard",
     "upd.check": "Rechercher des mises à jour",
     "upd.checking": "Recherche en cours…",

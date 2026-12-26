@@ -51,6 +51,8 @@ pub struct Upd {
     current: Option<String>,
     latest: Option<String>,
     update_available: bool,
+    /// Odesk only: the version already installed, used once it restarts.
+    restart: Option<String>,
 }
 
 #[derive(Serialize, Clone, Default)]
@@ -98,7 +100,7 @@ fn compare_versions(a: &str, b: &str) -> Option<Ordering> {
     }))
 }
 
-fn is_newer(latest: Option<&str>, current: Option<&str>) -> bool {
+pub(crate) fn is_newer(latest: Option<&str>, current: Option<&str>) -> bool {
     matches!(
         (latest, current),
         (Some(l), Some(c)) if compare_versions(l, c) == Some(Ordering::Greater)
@@ -243,6 +245,7 @@ fn odev_upd(current: Option<String>, repo: &Out) -> Upd {
         update_available: on_channel && (behind || is_newer(latest.as_deref(), current.as_deref())),
         current,
         latest,
+        restart: None,
     }
 }
 
@@ -253,6 +256,7 @@ fn claude_upd(current: &Out, latest: &Out) -> Upd {
         update_available: is_newer(latest.as_deref(), current.as_deref()),
         current,
         latest,
+        restart: None,
     }
 }
 
@@ -263,17 +267,19 @@ fn json_upd(current: &Out, latest: &Out) -> Upd {
         update_available: is_newer(latest.as_deref(), current.as_deref()),
         current,
         latest,
+        restart: None,
     }
 }
 
 /// `0.14.2` from dnf, `0.14.2-53` from apt (its Debian revision dropped); apt's `(none)` is none.
-fn package_version(text: &str) -> Option<String> {
+pub(crate) fn package_version(text: &str) -> Option<String> {
     let line = text.lines().map(str::trim).rfind(|l| !l.is_empty())?;
     let ver = line.split_once('-').map_or(line, |(v, _)| v);
     parse_version(ver).map(|_| ver.to_string())
 }
 
-fn odesk_upd(released: Option<String>, packaged: &Out) -> Upd {
+/// `installed`: the version put on the disk since this Odesk started, if any.
+fn odesk_upd(released: Option<String>, packaged: &Out, installed: Option<String>) -> Upd {
     let current = Some(env!("CARGO_PKG_VERSION").to_string());
     let latest = released.or_else(|| {
         packaged
@@ -281,10 +287,14 @@ fn odesk_upd(released: Option<String>, packaged: &Out) -> Upd {
             .then(|| package_version(&packaged.text))
             .flatten()
     });
+    let have = installed.as_deref().or(current.as_deref());
+    let update_available = is_newer(latest.as_deref(), have);
     Upd {
-        update_available: is_newer(latest.as_deref(), current.as_deref()),
+        update_available,
         current,
         latest,
+        // Something newer still: it is installed first, for a single restart.
+        restart: installed.filter(|_| !update_available),
     }
 }
 
@@ -313,8 +323,9 @@ fn compute_updates(app: &AppHandle, force: bool) -> UpdateStatus {
         "command -v agy >/dev/null 2>&1 && curl -fsSL -m 3 {}",
         agy_manifest_url()
     );
-    let (released, outs) = thread::scope(|s| {
+    let (released, installed, outs) = thread::scope(|s| {
         let released = s.spawn(|| crate::self_update::latest_version(app));
+        let installed = s.spawn(crate::self_update::waiting_for_restart);
         let outs = run_parallel(&[
             "odev version".into(),
             ODEV_REPO_SCRIPT.into(),
@@ -330,7 +341,11 @@ fn compute_updates(app: &AppHandle, force: bool) -> UpdateStatus {
                 "false".into()
             },
         ]);
-        (released.join().ok().flatten(), outs)
+        (
+            released.join().ok().flatten(),
+            installed.join().ok().flatten(),
+            outs,
+        )
     });
     let odev_current = outs[0]
         .ok()
@@ -341,7 +356,7 @@ fn compute_updates(app: &AppHandle, force: bool) -> UpdateStatus {
         claude: claude_upd(&outs[2], &outs[3]),
         copilot: json_upd(&outs[4], &outs[5]),
         agy: json_upd(&outs[6], &outs[7]),
-        odesk: odesk_upd(released, &outs[8]),
+        odesk: odesk_upd(released, &outs[8], installed),
     };
     *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), status.clone()));
     status
@@ -432,6 +447,25 @@ mod tests {
         assert_eq!(package_version("0.15.0-53").as_deref(), Some("0.15.0"));
         assert_eq!(package_version("(none)"), None);
         assert_eq!(package_version(""), None);
+    }
+
+    #[test]
+    fn an_installed_odesk_asks_for_a_restart_only() {
+        let none = Out {
+            code: Some(1),
+            text: String::new(),
+        };
+        let v = |s: &str| Some(s.to_string());
+        let upd = |latest, installed| odesk_upd(latest, &none, installed);
+        let new = upd(v("999.0.0"), None);
+        assert!(new.update_available && new.restart.is_none());
+        let installed = upd(v("999.0.0"), v("999.0.0"));
+        assert!(!installed.update_available);
+        assert_eq!(installed.restart, v("999.0.0"));
+        // Offline.
+        assert_eq!(upd(None, v("999.0.0")).restart, v("999.0.0"));
+        let newer_still = upd(v("999.0.1"), v("999.0.0"));
+        assert!(newer_still.update_available && newer_still.restart.is_none());
     }
 
     #[test]

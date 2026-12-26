@@ -391,6 +391,7 @@ pub fn run() {
             updates::update_status,
             updates::update_command,
             self_update::odesk_install,
+            self_update::odesk_restart,
             feeder::feeder_command,
             demo::demo_status,
             demo::demo_prepare,

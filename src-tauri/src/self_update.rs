@@ -11,14 +11,17 @@
 
 use crate::pty::shell_quote;
 use crate::system::run_with;
+use crate::updates::{is_newer, package_version};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::Duration;
-use tauri::AppHandle;
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Manager};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 const CHECK_TIMEOUT: Duration = Duration::from_secs(10);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(600);
+/// How long a restart waits for the conversations to stop: odev takes seconds to close a sandbox.
+const STOP_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Which package installed the running Odesk.
 const OWNER: &str = "if rpm -q --quiet odesk 2>/dev/null; then echo rpm; \
@@ -56,6 +59,31 @@ fn kind_of(text: &str) -> Option<Kind> {
         "deb" => Some(Kind::Deb),
         _ => None,
     }
+}
+
+/// The command giving the version installed on the disk.
+fn installed_cmd(kind: Kind, exe: &Path) -> Option<String> {
+    Some(match kind {
+        Kind::Rpm => "rpm -q --qf '%{VERSION}\\n' odesk".into(),
+        Kind::Deb => "dpkg-query -W -f='${Version}\\n' odesk".into(),
+        Kind::App => {
+            // Odesk.app/Contents/MacOS/odesk
+            let plist = exe.parent()?.parent()?.join("Info.plist");
+            format!(
+                "/usr/bin/plutil -extract CFBundleShortVersionString raw -o - {}",
+                shell_quote(&plist.to_string_lossy())
+            )
+        }
+    })
+}
+
+/// The version installed over the running one, which goes on until Odesk restarts; `None` when
+/// they are the same. Blocking.
+pub(crate) fn waiting_for_restart() -> Option<String> {
+    let cmd = installed_cmd(install_kind()?, &std::env::current_exe().ok()?)?;
+    let out = run_with(&cmd, Duration::from_secs(3));
+    let installed = out.ok().then(|| package_version(&out.text)).flatten()?;
+    is_newer(Some(&installed), Some(env!("CARGO_PKG_VERSION"))).then_some(installed)
 }
 
 /// The key of this install in `latest.json`.
@@ -98,6 +126,13 @@ async fn download(app: &AppHandle, kind: Kind) -> Result<(Update, Vec<u8>), Stri
             .map_err(|_| "GitHub did not answer: check the connection and try again.")?
             .ok_or("Odesk is already up to date.")?,
     };
+    let installed = tauri::async_runtime::spawn_blocking(waiting_for_restart)
+        .await
+        .ok()
+        .flatten();
+    if installed.is_some() && !is_newer(Some(&update.version), installed.as_deref()) {
+        return Err("The new version is already installed: restart Odesk to use it.".into());
+    }
     let mut update = update;
     // The check's short timeout is carried over to the download, which needs much longer.
     update.timeout = Some(DOWNLOAD_TIMEOUT);
@@ -173,6 +208,25 @@ pub async fn odesk_install(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Close Odesk and open it again, on the version installed meanwhile. The conversations are stopped
+/// first, or the new Odesk would find them still open elsewhere.
+#[tauri::command]
+pub async fn odesk_restart(app: AppHandle) {
+    let handle = app.clone();
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        let mut left = crate::chat::stop_all();
+        left.extend(crate::pty::stop_all(
+            &handle.state::<crate::pty::PtyState>(),
+        ));
+        let start = Instant::now();
+        while left.iter().any(|t| !t.is_finished()) && start.elapsed() < STOP_TIMEOUT {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    })
+    .await;
+    app.request_restart();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -183,6 +237,17 @@ mod tests {
         assert_eq!(kind_of("deb"), Some(Kind::Deb));
         assert_eq!(kind_of(""), None);
         assert_eq!(kind_of("odesk is not installed"), None);
+    }
+
+    #[test]
+    fn asks_for_the_version_on_the_disk() {
+        let exe = Path::new("/Applications/My Apps/Odesk.app/Contents/MacOS/odesk");
+        let mac = installed_cmd(Kind::App, exe).unwrap();
+        assert!(mac.ends_with("'/Applications/My Apps/Odesk.app/Contents/Info.plist'"));
+        let rpm = installed_cmd(Kind::Rpm, exe).unwrap();
+        assert_eq!(rpm, r"rpm -q --qf '%{VERSION}\n' odesk");
+        let deb = installed_cmd(Kind::Deb, exe).unwrap();
+        assert_eq!(deb, r"dpkg-query -W -f='${Version}\n' odesk");
     }
 
     #[test]
