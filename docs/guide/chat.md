@@ -15,8 +15,9 @@ odev's sandbox (`odev ai --structured`). The switch is only offered with an odev
 - Your own messages show the little you mark them with: `**bold**`, `*italic*`, `` `code` ``, a block of code between
   two lines of three backticks (handy to paste an error), lines starting with `> ` as a quote, and links. Everything
   else stays exactly as typed, line breaks included.
-- Under each message, the time it was sent or answered, with the day when it is not today (the full date when you point
-  at it). Assistants that do not keep it (some of the other ones) show none for past messages.
+- Beside the assistant's icon, the time of its answer; under your own messages, when you point at them, the time they were
+  sent and **Copy**, which takes the message as you typed it. The day is added when it is not today (the full date when
+  you point at the time). Assistants that do not keep it (some of the other ones) show none for past messages.
 - **Agents in parallel**: when the AI starts helpers (sub-agents) that work at the same time, each has its card in the
   thread (instructions, steps, answer, “Open” button). The **Agents** button in the header (in terminal mode too) is the
   one place that counts those at work; its panel lists them and shows the whole work of one, live; once it is over, its

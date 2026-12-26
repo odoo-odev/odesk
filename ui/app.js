@@ -6509,6 +6509,21 @@ function chatWhen(box, at) {
   when.title = date.toLocaleString(getLang(), { dateStyle: "full", timeStyle: "short" });
   box.append(when);
 }
+const turnTime = (turn) => turn.querySelector(":scope > .cv-when, :scope > .cv-steps > .cv-steps-sum > .cv-when");
+/** The time of an answer (`at`: see chatWhen), beside the avatar: see chatTurnHead. */
+function chatTurnWhen(turn, at) {
+  if (!turn || isNaN(new Date(at || NaN))) return;
+  turnTime(turn)?.remove();
+  chatWhen(turn, at);
+  chatTurnHead(turn);
+}
+/** Puts the time of an answer on its first line: before "N steps" when it starts with them, else alone. */
+function chatTurnHead(turn) {
+  const when = turnTime(turn);
+  if (!when) return;
+  const first = turn.querySelector(":scope > :not(.cv-when)");
+  (first?.classList.contains("cv-steps") ? first.querySelector(".cv-steps-sum") : turn).prepend(when);
+}
 // Past midnight, "14:32" is no longer today's: the day is added.
 let whenDay = new Date().toDateString();
 setInterval(() => {
@@ -6517,7 +6532,7 @@ setInterval(() => {
   whenDay = day;
   for (const when of $$(".cv-when")) when.textContent = whenLabel(new Date(when.dateTime));
 }, 60 * 1000);
-/** The line under a message of the user: "Go back here" and when it was sent. */
+/** The line under a message of the user: "Go back here", "Copy" and when it was sent. */
 function chatMeFoot(me) {
   return me.querySelector(":scope > .cv-me-foot") || me.appendChild(el("div", "cv-me-foot"));
 }
@@ -6531,6 +6546,15 @@ function chatBackButton(c, me, uuid) {
   b.title = T("chat.back_tip");
   b.onclick = () => chatGoBack(c, me, uuid);
   chatMeFoot(me).prepend(b);
+}
+/** "Copy", on a message of the user: `text` as it was typed. */
+function chatCopyButton(me, text) {
+  if (!text.trim()) return;
+  const b = el("button", "cv-copy");
+  b.type = "button";
+  b.append(svgIcon("copy"), T("term.copy"));
+  b.onclick = () => copyText(text, T("copy.done"));
+  chatMeFoot(me).append(b);
 }
 /** Claude forgets the message `uuid` and all that follows, which goes back in the box to be changed.
  * The files it changed since are put back too when it kept them and the user says so. */
@@ -7417,6 +7441,7 @@ function chatUser(c, text, images = [], files = []) {
   c.pendingQuestions = null;
   chatQuestionClear(c);
   const me = chatMe(c, text);
+  const typed = text;
   if (files.length) {
     const row = el("div", "cv-me-files");
     for (const name of files) row.append(chatFileLink(c, "cv-file", `📄 ${baseName(name)}`, name));
@@ -7434,6 +7459,7 @@ function chatUser(c, text, images = [], files = []) {
   chatBusy(c, true);
   const uuid = crypto.randomUUID();
   chatBackButton(c, me, uuid);
+  chatCopyButton(me, typed);
   chatWhen(chatMeFoot(me), Date.now());
   Promise.resolve(c.proto.send(c, text, images, uuid)).catch((e) => chatAdd(c, c.col, el("div", "cv-err", String(e))));
 }
@@ -7447,6 +7473,8 @@ function chatTurn(c) {
   c.turn = c.spoke = el("div", "cv-body");
   turn.append(avatar, c.turn);
   chatAdd(c, c.col, turn);
+  // From the start, or the text would move down when the answer ends, which sets the final time.
+  if (c.busy && c.col.isConnected && !c.acp?.replaying) chatTurnWhen(c.turn, Date.now());
   chatTail(c);
   return c.turn;
 }
@@ -7465,6 +7493,7 @@ function chatSteps(c) {
   c.text = null;
   if (d.since && state.prefs.chatThinking === "active") chatStepsFollow(d);
   chatAdd(c, chatTurn(c), d);
+  chatTurnHead(c.turn);
   chatTail(c);
   return d;
 }
@@ -7510,7 +7539,9 @@ function chatStepsCount(steps) {
     live && steps.now
       ? [`✶ ${steps.now}`, count]
       : [n ? `✶ ${count}` : `💭 ${T(live ? "chat.thought_now" : "chat.thought")}`, time];
-  steps.querySelector("summary").textContent = text.filter(Boolean).join(" · ");
+  const sum = steps.querySelector("summary");
+  const when = sum.querySelector(".cv-when");
+  sum.replaceChildren(...(when ? [when] : []), text.filter(Boolean).join(" · "));
   chatThoughtAlone(steps, !n);
   steps.classList.toggle("ask", !!pending);
   if (pending) steps.open = true;
@@ -8608,7 +8639,7 @@ function chatTurnDone(c, title = "") {
   chatFinishSteps(c);
   chatBusy(c, false);
   // Only what was just said: a command answered in a card (/context) adds nothing to the thread.
-  if (c.spoke === c.turn) chatWhen(c.turn, Date.now());
+  if (c.spoke === c.turn) chatTurnWhen(c.turn, Date.now());
   c.spoke = null;
   if (title) c.turn?.setAttribute("title", title);
   const autoSend = c.sendNowPending || !c.manualStop;
@@ -9675,6 +9706,7 @@ function acpPastUser(c, content) {
   else c.acp.meText += content.text;
   c.acp.me.replaceChildren(...chatMeText(c, c.acp.meText));
   chatMePics(c.acp.me, c.acp.mePics);
+  chatCopyButton(c.acp.me, c.acp.meText);
   return true;
 }
 function acpUpdate(c, u) {
@@ -10151,6 +10183,7 @@ function chatDrawPast(c, messages) {
         const me = chatMe(c, text);
         chatMePics(me, pics);
         chatBackButton(c, me, msg.uuid);
+        chatCopyButton(me, text);
         chatWhen(chatMeFoot(me), msg.at);
         chatAdd(c, c.col, me);
       }
@@ -10169,7 +10202,7 @@ function chatDrawPast(c, messages) {
         c.lastAnswer = b.text;
       }
     }
-    chatWhen(c.turn, msg.at);
+    chatTurnWhen(c.turn, msg.at);
   }
 }
 /** A thought of the record, where the model's thinking was kept (as Settings → Chat says). */
@@ -10252,6 +10285,7 @@ function chatNetSteps(c) {
   const d = chatStepsEl(c);
   d.since = 0;
   c.text.box.before(d);
+  chatTurnHead(d.parentElement);
   return d;
 }
 function chatNetEvent(c, ev) {

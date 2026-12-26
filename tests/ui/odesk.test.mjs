@@ -264,6 +264,49 @@ describe("chat", () => {
     assert.deepEqual([seen.live, seen.again], [4, 3]);
   });
 
+  test("the time of an answer stands before its steps, and a message of the user can be copied", async () => {
+    const seen = await odesk.run(async () => {
+      const c = openChat("s1");
+      const at = "2020-03-05T10:01:00Z";
+      chatDrawPast(c, [
+        { user: true, at, blocks: [{ text: "Fix **it**" }] },
+        { user: false, at, blocks: [{ tool: "Bash", id: "t1", summary: "ls" }, { text: "Done" }] },
+        { user: false, at, blocks: [{ tool: "Bash", id: "t2", summary: "ls" }] },
+        { user: true, at, blocks: [{ text: "And?" }] },
+        { user: false, at, blocks: [{ text: "Yes" }] },
+      ]);
+      const [steps, plain] = $$(".cv-body", c.col);
+      const sum = steps.querySelector(".cv-steps-sum");
+      const out = {
+        times: $$(".cv-when", steps).length,
+        before: sum.firstChild.className === "cv-when" && /1 step/.test(sum.lastChild.textContent),
+        alone: plain.firstChild.className,
+      };
+      // Live: there from the start, before the steps when they come, once only when it ends.
+      chatUser(c, "Again");
+      chatStep(c, "run", "ls");
+      const live = () => $$(".cv-when", c.turn).map((w) => w.parentElement.className);
+      out.live = live();
+      chatText(c, "Yes");
+      chatTurnDone(c);
+      out.done = live();
+      const texts = [];
+      const { copyText: real } = window;
+      window.copyText = (text) => texts.push(text);
+      for (const b of $$(".cv-copy", c.col)) b.click();
+      window.copyText = real;
+      return { ...out, texts };
+    });
+    assert.deepEqual(seen, {
+      times: 1,
+      before: true,
+      alone: "cv-when",
+      live: ["cv-steps-sum"],
+      done: ["cv-steps-sum"],
+      texts: ["Fix **it**", "And?", "Again"],
+    });
+  });
+
   test("a picture is shown large on a click, sent or about to be, and Escape closes it", async () => {
     const seen = await odesk.run(async () => {
       const c = openChat("s1");
@@ -293,7 +336,7 @@ describe("chat", () => {
       say({ type: "image", mimeType: "image/png", data: "BBBB" });
       say({ type: "image", mimeType: "text/html", data: "PGI+" });
       return {
-        messages: $$(".cv-me", c.col).map((me) => me.textContent),
+        messages: $$(".cv-me", c.col).map((me) => me.textContent.replace($(".cv-me-foot", me).textContent, "")),
         pictures: $$(".cv-me .pic-btn img", c.col).map((img) => img.src),
       };
     });

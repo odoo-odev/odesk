@@ -5197,7 +5197,7 @@ body.csd .win-resize {
   align-items: flex-start;
   cursor: pointer;
 }
-/* Under a message: when it was sent and, while it is pointed at, the way back to it. */
+/* Under a message, while it is pointed at: the way back to it, Copy and when it was sent. */
 .cv-me {
   position: relative;
 }
@@ -5207,10 +5207,18 @@ body.csd .win-resize {
 .cv-me-foot {
   position: absolute;
   top: 100%;
-  right: 4px;
+  right: 0;
   display: flex;
   align-items: center;
   gap: 6px;
+  /* Its own padding, not a gap: the pointer going down to it stays on the message. */
+  padding: 4px 8px 0;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.cv-me:hover > .cv-me-foot,
+.cv-me-foot:focus-within {
+  opacity: 1;
 }
 .cv-when {
   color: var(--muted);
@@ -5219,12 +5227,21 @@ body.csd .win-resize {
   user-select: none;
   -webkit-user-select: none;
 }
-/* Under the answer, whatever comes in it afterwards. */
+/* Beside the avatar: before "N steps" on its line, or alone on the first one. */
 .cv-body > .cv-when {
-  order: 1;
   align-self: flex-start;
+  margin-bottom: -4px;
+  padding: 2px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  opacity: 0.75;
 }
-.cv-back {
+.cv-steps-sum > .cv-when {
+  margin-right: 10px;
+  font-size: inherit;
+}
+.cv-back,
+.cv-copy {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -5235,18 +5252,14 @@ body.csd .win-resize {
   font: 12px var(--f-ui);
   white-space: nowrap;
   cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.12s;
 }
-.cv-back svg {
+.cv-back svg,
+.cv-copy svg {
   width: 13px;
   height: 13px;
 }
-.cv-me:hover .cv-back,
-.cv-back:focus-visible {
-  opacity: 1;
-}
-.cv-back:hover {
+.cv-back:hover,
+.cv-copy:hover {
   color: var(--fg);
 }
 /* project settings: its folders, then its MCP servers */
