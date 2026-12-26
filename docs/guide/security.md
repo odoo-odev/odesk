@@ -22,8 +22,10 @@
     conversation (`--net-filter`, with an odev-plugin-ai that knows it).
   - odev's questions about a site: “This conversation” (suggested) allows it until the conversation stops; “Always,
     everywhere” adds it to the shared list, for every conversation of every space, those already open included;
-    “Refuse” says no for now. A site asked about on an unusual port is
-    named with it (`example.com:8443`) and allowed for that port only. Your access to a GitHub organisation is only ever given to one conversation.
+    “Refuse” says no for now. A site asked about on an unusual port is named with it (`example.com:8443`) and allowed
+    for that port only. Your access to a GitHub organisation is only ever given to one conversation.
+  - A space started by its own command (Sarang, for example) does not read these lists: Odesk answers for you when the
+    site is on the shared list or on the space's, and asks otherwise.
   - Allowed domains per space (`ai.net_allow_<space>`), added or removed in the settings.
   - **Internet access** (the network chip at the bottom) opens on the sites the AI was refused, by you or for lack of an
     answer in time, each with “Allow”, “Always, everywhere” and “Block” (refused everywhere, without asking again). The allowed sites it reached are folded under them, sorted by

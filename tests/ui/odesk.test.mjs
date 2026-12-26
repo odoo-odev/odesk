@@ -505,6 +505,38 @@ describe("network", () => {
     });
   });
 
+  test("a listed site is allowed unasked in a sandbox that ignores the list, until it is withdrawn", async () => {
+    const seen = await odesk.run(async () => {
+      const session = { id: "n7", cwd: "/h/x", profile: "soez" };
+      const say = (message) => onNetEvent({ payload: { session, message } });
+      const later = () => new Promise((done) => setTimeout(done, 100));
+      net.asks.clear();
+      say({ type: "hello", ports: {}, allow: [], deny: [] });
+      await later();
+      window.calls.length = 0;
+      say({ type: "ask", id: "listed", host: "pypi.org", port: 443 });
+      say({ type: "ask", id: "port", host: "pypi.org", port: 8443 });
+      say({ type: "ask", id: "other", host: "example.com", port: 443 });
+      await later();
+      const asked = () => [...net.asks.values()].map((a) => a.host);
+      const first = asked();
+      net.asks.clear();
+      say({ type: "rules", allow: [], deny: [], grants: [{ host: "pypi.org", scope: "session" }] });
+      say({ type: "rules", allow: [], deny: [], grants: [] });
+      say({ type: "ask", id: "again", host: "pypi.org", port: 443 });
+      await later();
+      const second = asked();
+      const answered = window.calls.filter(([cmd]) => cmd === "net_answer").map(([, a]) => [a.id, a.decision]);
+      say({ type: "closed" });
+      return { answered, first, second };
+    });
+    assert.deepEqual(seen, {
+      answered: [["listed", "session"]],
+      first: ["pypi.org:8443", "example.com"],
+      second: ["pypi.org"],
+    });
+  });
+
   test("a refused site can be blocked from Internet access, not what browsers contact by themselves", async () => {
     const seen = await odesk.run(() => {
       const session = { id: "n4", cwd: "/h/x", profile: "" };

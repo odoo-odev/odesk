@@ -4690,7 +4690,9 @@ const net = {
   sort: "latest",
   unfolded: new Set(), // lists of the panel the user opened: what is allowed stays folded
   seq: 0,
+  checking: new Set(), // questions Odesk may answer from the user's list, not shown meanwhile
   defaults: [], // the sites odev allows out of the box
+  allowed: [], // odev's ai.net_allow and ai.net_allow_<space>, as Odesk reads them
   blocked: [], // odev's ai.net_deny: a question about one of these is refused without showing it
 };
 function netPanel() {
@@ -4725,7 +4727,7 @@ async function netDecide(ask, decision) {
  * those of the other windows, which this one does not know. */
 async function netAllowEverywhere(host) {
   await call("net_allow_shared_add", { host });
-  await loadNetBlocked();
+  await Promise.all([loadNetBlocked(), loadNetAllowed()]);
   const known = [...net.sessions.keys()];
   await grantHostSessions(known, host);
   await call("net_grant_others", { host, known });
@@ -4733,6 +4735,35 @@ async function netAllowEverywhere(host) {
 }
 async function loadNetBlocked() {
   net.blocked = await invoke("net_deny_list").catch(() => []);
+}
+async function loadNetAllowed() {
+  net.allowed = await invoke("net_allow_list").catch(() => []);
+}
+/** Whether `site` is on the list shared by every space, or on the one of this conversation's space.
+ * As in odev, never an address nor a GitHub organisation, asked about each time. */
+const netListed = (session, site) =>
+  netCanAlways(site) &&
+  net.allowed.some(
+    (list) => (!list.profile || list.profile === session.profile) && list.hosts.some((p) => netPatternMatch(site, p)),
+  );
+/** Answer for the user when the site is on their list: a space started by its own command (Sarang)
+ * has a sandbox that never reads odev's lists. Not for a site this conversation had already been
+ * allowed: asked about again, it was withdrawn ("Stop allowing"). */
+async function netAnswerListed(session, message) {
+  const had = net.sessions.get(session.id)?.had;
+  if (!had || had.has(message.host) || !netListed(session, message.host)) return false;
+  // Another window may have taken the site off the list since.
+  await loadNetAllowed();
+  if (!netListed(session, message.host)) return false;
+  had.add(message.host);
+  return invoke("net_answer", { session: session.id, id: message.id, decision: "session" }).then(
+    () => true,
+    () => false,
+  );
+}
+/** The sites a run is or was allowed, by its own lists or by an answer. */
+function netRemember(run) {
+  for (const p of [...run.allow, ...run.grants.map((g) => g.host)]) run.had.add((p || "").trim().toLowerCase());
 }
 const netBlocked = (host) => net.blocked.some((p) => netPatternMatch((host || "").toLowerCase(), p));
 /** What Chrome and Firefox contact on their own as the agent opens a page (updates, start page, usage
@@ -5325,13 +5356,26 @@ function onNetEvent({ payload: { session, message } }) {
     call("net_answer", { session: session.id, id: message.id, decision: "deny" }).catch(() => {});
     return;
   }
-  if (message.type === "ask") message.host = site;
+  if (message.type !== "ask") return netFollow(session, message);
+  message.host = site;
+  const show = () => netFollow(session, message);
+  if (!netListed(session, site)) return show();
+  // Closed or answered elsewhere while the list was read: nothing left to ask.
+  net.checking.add(`${session.id}:${message.id}`);
+  netAnswerListed(session, message).then((done) => {
+    if (net.checking.delete(`${session.id}:${message.id}`) && !done) show();
+  });
+}
+/** Show what a sandbox says: its chat, the question cards, the pill and the panel. */
+function netFollow(session, message) {
   chatOnNet(session, message);
   const key = `${session.id}:${message.id}`;
   if (message.type === "hello") {
     net.ports.set(session.id, { session, ports: message.ports || {} });
+    loadNetAllowed();
     net.sessions.set(session.id, {
       session,
+      had: new Set(),
       audit: !!message.audit,
       github: !!message.github,
       allow: message.allow || [],
@@ -5339,6 +5383,7 @@ function onNetEvent({ payload: { session, message } }) {
       grants: netGrants(message.grants),
       sites: netSitesOf(message.history),
     });
+    netRemember(net.sessions.get(session.id));
   } else if (message.type === "ports") {
     net.ports.set(session.id, { session, ports: message.ports || {} });
     refreshServices();
@@ -5351,6 +5396,7 @@ function onNetEvent({ payload: { session, message } }) {
       s.allow = message.allow || [];
       s.deny = message.deny || [];
       s.grants = netGrants(message.grants, s.grants);
+      netRemember(s);
     }
   } else if (message.type === "ask") {
     net.asks.set(key, { ...message, session, at: net.asks.get(key)?.at ?? Date.now() });
@@ -5360,10 +5406,12 @@ function onNetEvent({ payload: { session, message } }) {
     }
   } else if (message.type === "settled") {
     net.asks.delete(key);
+    net.checking.delete(key);
   } else if (message.type === "closed") {
     net.ports.delete(session.id);
     net.sessions.delete(session.id);
-    for (const k of [...net.asks.keys()]) if (k.startsWith(`${session.id}:`)) net.asks.delete(k);
+    for (const asks of [net.asks, net.checking])
+      for (const k of [...asks.keys()]) if (k.startsWith(`${session.id}:`)) asks.delete(k);
   }
   renderNet();
 }
@@ -21013,6 +21061,7 @@ window.addEventListener("unhandledrejection", (e) =>
   };
   listen("sessions-changed", refreshSoon);
   loadNetBlocked();
+  loadNetAllowed();
   invoke("net_allow_defaults")
     .then((hosts) => (net.defaults = hosts))
     .catch(() => {});
