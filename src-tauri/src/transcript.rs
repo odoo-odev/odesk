@@ -11,7 +11,7 @@ const TOOL_SUMMARY_MAX: usize = 80;
 /// live chat shows of it.
 const STEP_TEXT_MAX: usize = 4000;
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Block {
     Text(String),
     /// A picture the user sent, in base64, in the chat's history only.
@@ -36,7 +36,7 @@ pub(crate) enum Block {
     },
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Message {
     pub(crate) user: bool,
     pub(crate) blocks: Vec<Block>,
@@ -129,6 +129,27 @@ pub(crate) fn cut_input(v: &Value) -> Value {
         Value::Object(o) => o.iter().map(|(k, v)| (k.clone(), cut_input(v))).collect(),
         other => other.clone(),
     }
+}
+
+/// How many tools an agent used, and what it did or said last.
+pub(crate) fn progress(msgs: &[Message]) -> (usize, String) {
+    let mut steps = 0;
+    let mut last = String::new();
+    for block in msgs.iter().filter(|m| !m.user).flat_map(|m| &m.blocks) {
+        match block {
+            Block::Text(t) => last = crate::subagents::one_line(t),
+            Block::Tool { name, summary, .. } => {
+                steps += 1;
+                last = if summary.is_empty() {
+                    name.clone()
+                } else {
+                    summary.clone()
+                };
+            }
+            _ => {}
+        }
+    }
+    (steps, last)
 }
 
 /// The text of a tool result: a string, or text blocks (images and the like left out).

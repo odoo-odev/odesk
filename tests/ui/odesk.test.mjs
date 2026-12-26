@@ -1012,7 +1012,7 @@ describe("side panels", () => {
   });
 });
 
-describe("helpers of Antigravity", () => {
+describe("helpers of the other assistants", () => {
   beforeEach(withChat);
 
   test("its cards follow the agents at work, and open them in the panel", async () => {
@@ -1043,7 +1043,7 @@ describe("helpers of Antigravity", () => {
       over = true;
       await agentsRefresh();
       const label = $(".cv-sub-label", c.col).textContent;
-      c.agent = "copilot";
+      c.agent = "opencode";
       return { asked: asked[0], working, done: read(), label, other: agentsSession() };
     });
     assert.deepEqual(seen.asked, ["conv-1", "agy"]);
@@ -1061,6 +1061,34 @@ describe("helpers of Antigravity", () => {
     );
     assert.match(seen.label, /3 steps/);
     assert.equal(seen.other, "");
+  });
+
+  test("a helper of Copilot has its card, whatever its call is titled, tied by that call", async () => {
+    const seen = await odesk.run(async () => {
+      let finished = false;
+      const helper = { id: "c1", tool_use_id: "c1", prompt: "Find it", description: "Look", kind: "Explore", last: "" };
+      window.answers.session_agents = ({ cli }) =>
+        cli === "copilot" ? [{ ...helper, finished, steps: 2, started: 1, updated: Date.now() }] : [];
+      const c = openChat("cop");
+      Object.assign(c, { agent: "copilot", acp: { ...c.acp, sessionId: "conv-2" } });
+      state.terms.set("cop", { ...c.t, alive: true });
+      const rawInput = { agent_type: "explore", description: "Look", prompt: "Find it" };
+      acpToolApply(c, { toolCallId: "c1", title: "Look for the bug", rawInput });
+      acpToolApply(c, { toolCallId: "c1", status: "completed" });
+      const read = () => {
+        const s = $(".cv-subagent", c.col);
+        return [s?.agentId, s?.classList.contains("bgrun"), $(".cv-sub-label", s).textContent];
+      };
+      await agentsRefresh();
+      const working = read();
+      finished = true;
+      await agentsRefresh();
+      return [working, read()];
+    });
+    assert.deepEqual(seen, [
+      ["c1", true, "🤖 explore · Look (2 steps)"],
+      ["c1", false, "🤖 explore · Look (2 steps)"],
+    ]);
   });
 });
 

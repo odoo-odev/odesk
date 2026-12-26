@@ -7629,11 +7629,15 @@ const SUBAGENT_TOOLS = new Set(["Agent", "Task", "Subagent", "invoke_subagent", 
 function isSubagentTool(name, input) {
   const n = String(name || "");
   if (SUBAGENT_TOOLS.has(n) || /subagent/i.test(n)) return true;
-  return !!(input && typeof input === "object" && (input.subagent_type || input.Role || input.TypeName));
+  return !!(
+    input &&
+    typeof input === "object" &&
+    (input.subagent_type || input.Role || input.TypeName || (input.agent_type && input.prompt))
+  );
 }
 function subagentTitle(name, input) {
   const obj = input && typeof input === "object" ? input : {};
-  const role = obj.Role || obj.subagent_type || obj.TypeName || "";
+  const role = obj.Role || obj.subagent_type || obj.agent_type || obj.TypeName || "";
   const rawDesc = obj.description || (obj.Prompt || obj.prompt || "").split("\n")[0] || "";
   const desc = rawDesc.length > 72 ? `${rawDesc.slice(0, 72)}…` : rawDesc;
   const base = role && desc ? `${role} · ${desc}` : role || desc || name;
@@ -12122,7 +12126,7 @@ function setFilesDock(open) {
   updateFilesButton();
 }
 /* ---------------------------------------------------------------- agents
-   The helpers a Claude or Antigravity conversation sent to work in parallel (its subagents), read from
+   The helpers a Claude, Antigravity or Copilot conversation sent to work in parallel (its subagents), read from
    their own records (subagents.rs), whether the conversation is a chat or a terminal: a button of the header
    counts those at work, its panel lists them and shows one whole (its task, its steps, its answer),
    live while it works. In a chat, each one's card in the thread opens it there too. */
@@ -12133,7 +12137,7 @@ const agentsRead = new Map();
 const AGENT_IDLE_MS = 10 * 60 * 1000;
 const agentsOpen = () => !$("#agentsPanel").hidden;
 /** The assistants whose helpers can be read. */
-const AGENTS_CLIS = new Set(["claude", "agy"]);
+const AGENTS_CLIS = new Set(["claude", "agy", "copilot"]);
 const agentsCli = () => chats.get(state.current?.key)?.agent || state.current?.session?.agent || "claude";
 /** The record of the conversation shown, "" for none (a task, another assistant, not started). */
 function agentsSession() {
@@ -12385,7 +12389,8 @@ function agentStepDone(step, b) {
 }
 /** The card of agent `a`: by the call that launched it, else (Antigravity) by its task, one card each. */
 function agentCard(c, a) {
-  if (a.tool_use_id) return c.tools.get(a.tool_use_id);
+  const called = a.tool_use_id && c.tools.get(a.tool_use_id);
+  if (called) return called;
   if (!a.prompt) return null;
   const cards = [...c.tools.values()].filter((s) => s.isSubagent && s.subPrompt === a.prompt);
   return cards.find((s) => s.agentId === a.id) || cards.find((s) => !s.agentId);
@@ -12404,8 +12409,9 @@ function agentsSyncChat() {
     step.diskSteps = a.steps;
     step.subLabel.title = a.last || "";
     subagentUpdateCount(step);
-    // Antigravity says the call is over as soon as the agent is launched.
-    if (!a.tool_use_id && st === "run" && step.classList.contains("ok")) step.classList.replace("ok", "bgrun");
+    // Antigravity, and Copilot in the background, say the call is over as soon as the agent is launched.
+    if (agentsCli() !== "claude" && st === "run" && step.classList.contains("ok"))
+      step.classList.replace("ok", "bgrun");
     if (step.classList.contains("bgrun") && st !== "run")
       step.classList.replace("bgrun", st === "done" ? "ok" : "warn");
   }

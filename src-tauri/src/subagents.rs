@@ -2,7 +2,7 @@
 //! Claude Code writes each one's messages to `<session>/subagents/agent-<id>.jsonl`, beside the
 //! conversation's record, and what it was asked to do to `agent-<id>.meta.json`. Read-only, from
 //! the conversation's record folder only: the same files the list and the search already read.
-//! Those of an Antigravity conversation are read by `agy_subagents`.
+//! Those of the other assistants are read by `agy_subagents` and `copilot_subagents`.
 
 use serde::Serialize;
 use serde_json::Value;
@@ -201,6 +201,7 @@ fn list_in(dir: &Path) -> Vec<Agent> {
 pub async fn session_agents(session: String, cli: String) -> Result<Vec<Agent>, String> {
     tauri::async_runtime::spawn_blocking(move || match cli.as_str() {
         "agy" => crate::agy_subagents::list(&session),
+        "copilot" => crate::copilot_subagents::list(&session),
         _ => Ok(list_in(&subagents_dir(&session)?)),
     })
     .await
@@ -212,8 +213,12 @@ pub async fn session_agents(session: String, cli: String) -> Result<Vec<Agent>, 
 #[tauri::command]
 pub async fn agent_history(session: String, agent: String, cli: String) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        if cli == "agy" {
-            let all = crate::agy_subagents::history(&session, &agent)?;
+        let other = match cli.as_str() {
+            "agy" => Some(crate::agy_subagents::history(&session, &agent)?),
+            "copilot" => Some(crate::copilot_subagents::history(&session, &agent)?),
+            _ => None,
+        };
+        if let Some(all) = other {
             let all = crate::chat::with_results(all.into_iter());
             return Ok(crate::chat::history_value(all, None));
         }

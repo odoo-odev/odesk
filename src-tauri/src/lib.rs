@@ -11,6 +11,7 @@ mod chat;
 mod chat_mods;
 mod clip;
 mod config;
+mod copilot_subagents;
 mod demo;
 mod elsewhere;
 mod favicon;

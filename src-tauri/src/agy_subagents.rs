@@ -3,7 +3,7 @@
 //! file or in numbered chunks. What it was asked is in its parent's log. Read-only.
 
 use crate::subagents::{modified_ms, one_line, timestamp_ms, Agent};
-use crate::transcript::{cut, cut_input, Block, Message};
+use crate::transcript::{cut, cut_input, progress, Block, Message};
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, VecDeque};
@@ -241,27 +241,6 @@ fn messages(steps: &[Value], task: &str) -> Vec<Message> {
         }
     }
     out
-}
-
-/// How many tools it used, and what it did or said last.
-fn progress(msgs: &[Message]) -> (usize, String) {
-    let mut steps = 0;
-    let mut last = String::new();
-    for block in msgs.iter().filter(|m| !m.user).flat_map(|m| &m.blocks) {
-        match block {
-            Block::Text(t) => last = one_line(t),
-            Block::Tool { name, summary, .. } => {
-                steps += 1;
-                last = if summary.is_empty() {
-                    name.clone()
-                } else {
-                    summary.clone()
-                };
-            }
-            _ => {}
-        }
-    }
-    (steps, last)
 }
 
 // ----------------------------------------------------------- who launched what
