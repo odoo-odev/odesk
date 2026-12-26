@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.71.0",
+    "date": "2026-12-26",
+    "items": [
+      {
+        "en": "Chat: each message says when it was sent or answered, with the day when it is not today",
+        "fr": "Chat : chaque message dit quand il a été envoyé ou répondu, avec le jour si ce n'est pas aujourd'hui"
+      },
+      {
+        "en": "Chat: a click on an image, sent or about to be, shows it large; a file waiting to be sent opens on a click too",
+        "fr": "Chat : un clic sur une image, envoyée ou sur le point de l'être, l'affiche en grand ; un fichier en attente d'envoi s'ouvre aussi d'un clic"
+      },
+      {
+        "en": "Chat: a file joined to a message opens even when the assistant works in another folder than the conversation's",
+        "fr": "Chat : un fichier joint à un message s'ouvre même quand l'assistant travaille dans un autre dossier que celui de la conversation"
+      }
+    ]
+  },
+  {
     "version": "0.70.0",
     "date": "2026-12-26",
     "items": [
