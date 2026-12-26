@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.72.0",
+    "date": "2026-12-26",
+    "items": [
+      {
+        "en": "Antigravity (Gemini) and Copilot: the Agents button and its panel now show the helpers the AI sent to work in parallel, live: what each one is doing, its steps and its answer",
+        "fr": "Antigravity (Gemini) et Copilot : le bouton Agents et son panneau montrent maintenant les assistants que l'IA a lancés en parallèle, en direct : ce que chacun fait, ses étapes et sa réponse"
+      }
+    ]
+  },
+  {
     "version": "0.71.6",
     "date": "2026-12-26",
     "items": [
