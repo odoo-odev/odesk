@@ -104,6 +104,17 @@ fn rank(path: &Path, home: &Path, words: &[String]) -> Option<u8> {
     })
 }
 
+/// Whether a search looks at `entry`, a folder or a link: Some(true) for a link.
+fn looked_at(entry: &fs::DirEntry, in_home: bool) -> Option<bool> {
+    let name = entry.file_name().to_string_lossy().into_owned();
+    let asks = cfg!(target_os = "macos") && in_home && MAC_ASKS.contains(&&*name);
+    if name.starts_with('.') || asks || SKIPPED.contains(&&*name) {
+        return None;
+    }
+    let kind = entry.file_type().ok()?;
+    (kind.is_dir() || kind.is_symlink()).then_some(kind.is_symlink())
+}
+
 fn find_under(from: &[PathBuf], home: &Path, query: &str, until: Instant) -> Vec<String> {
     let query = query.to_lowercase().replace('~', "");
     let words: Vec<String> = query
@@ -129,22 +140,19 @@ fn find_under(from: &[PathBuf], home: &Path, query: &str, until: Instant) -> Vec
             continue;
         };
         for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let asks = cfg!(target_os = "macos") && dir == home && MAC_ASKS.contains(&&*name);
-            // Links are left out: they would lead round in circles.
-            if name.starts_with('.')
-                || asks
-                || SKIPPED.contains(&&*name)
-                || !entry.file_type().is_ok_and(|t| t.is_dir())
-            {
+            let Some(link) = looked_at(&entry, dir == home) else {
                 continue;
-            }
+            };
             let path = entry.path();
             if let (Some(how), Some(text)) = (rank(&path, home, &words), path.to_str()) {
+                // A link may lead to a file, or nowhere.
+                if link && !path.is_dir() {
+                    continue;
+                }
                 found.push((how, depth, text.to_string()));
             }
-            // Another disk, or an online drive mounted there, would be slow to go through.
-            if depth + 1 < DEPTH_MAX && entry.metadata().is_ok_and(|m| m.dev() == disk) {
+            // A link could lead round in circles. Another disk, or an online drive mounted there, would be slow to go through.
+            if !link && depth + 1 < DEPTH_MAX && entry.metadata().is_ok_and(|m| m.dev() == disk) {
                 queue.push_back((path, depth + 1));
             }
         }
@@ -205,6 +213,18 @@ mod tests {
         assert_eq!(t.find("clients acme"), all[1..]);
         assert_eq!(t.find("~/work/ac"), ["work/acme"]);
         assert!(t.find("  ").is_empty() && t.find("nothing").is_empty());
+    }
+
+    #[test]
+    fn a_link_to_a_folder_is_found_by_its_name_and_never_entered() {
+        let t = Tree::new("link", &["perso/SoEz/infra-docs", "old/infra"]);
+        let link = |to: &str, at: &str| std::os::unix::fs::symlink(to, t.0.join(at)).unwrap();
+        link("SoEz", "perso/infra");
+        link("..", "perso/loop");
+        link("gone", "perso/infra-gone");
+        let mut found = t.find("infra");
+        found.sort();
+        assert_eq!(found, ["old/infra", "perso/SoEz/infra-docs", "perso/infra"]);
     }
 
     #[test]

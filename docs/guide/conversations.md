@@ -40,6 +40,9 @@ closed in another, and found again as you left it, after a restart too. It start
 - The message first (the cursor is waiting there), then a row of chips for the folder, the additional folders and the
   database; each opens its panel below.
 - **Pinned folders** come first (the pin of a folder in the list, of Folder settings, or under the folder chosen here).
+- **Stop offering this folder** (under the folder chosen here, the ✕ of its line in the palette, or right-click on it in
+  the list) takes an old folder out of the suggestions. Nothing is deleted; starting a conversation there, or “Offer this
+  folder again” in the right-click menu, brings it back.
 - The folder chip offers the last ones used and those of the spaces (without `*`), even before their first conversation;
   “Browse or create…” opens another one, or creates one with the file picker's button. A deleted folder, or one the AI
   is not allowed to work in, is left out.

@@ -1393,6 +1393,40 @@ describe("choices", () => {
     assert.ok(seen[3].every((row) => row.startsWith("conv ")));
   });
 
+  test("the search finds a folder never worked in, and no longer offers one taken out", async () => {
+    const seen = await odesk.run(async () => {
+      window.answers.usable_folders = () => ["/h/old/infra", "/h/perso/SoEz"];
+      window.answers.find_folders = () => ["/h/old/infra", "/h/perso/infra"];
+      const all = ["/h/old/infra", "/h/perso/SoEz", "/h/gone/infra"].map((cwd, i) => ({
+        id: `c${i}`,
+        title: "x",
+        cwd,
+      }));
+      window.answers.list_sessions = () => ({ items: all, total: all.length });
+      const offered = () => pal.items.filter((it) => it.kind === "new" && it.words.length).map((it) => it.cwd);
+      const settle = () => new Promise((done) => setTimeout(done, 300));
+      openPalette("infra");
+      await settle();
+      const both = offered();
+      const row = pal.items.findIndex((it) => it.cwd === "/h/old/infra" && it.kind === "new");
+      $$("#palList .pal-item")[row].querySelector(".pal-new").click();
+      const cleaned = [offered(), knownFolders(), $("#palette").hidden];
+      $("#toast button").click();
+      const undone = offered();
+      hideFolder("/h/old/infra");
+      noteStart("/h/old/infra", "claude");
+      const used = isHiddenFolder("/h/old/infra");
+      closePalette();
+      return { both, cleaned, undone, used };
+    });
+    assert.deepEqual(seen, {
+      both: ["/h/old/infra", "/h/perso/infra"],
+      cleaned: [["/h/perso/infra"], ["/h/perso/SoEz"], false],
+      undone: ["/h/old/infra", "/h/perso/infra"],
+      used: false,
+    });
+  });
+
   test("the search starts a folder with the AI picked, offered first the next time", async () => {
     const seen = await odesk.run(async () => {
       const real = [launch, workdirRisk, loadAiServers];

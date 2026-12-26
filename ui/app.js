@@ -113,7 +113,29 @@ function isStandaloneCwd(cwd) {
  * conversation. Read by loadFolders, which leaves out those that can't be used. */
 function knownFolders() {
   const seen = [...state.sessions].sort((a, b) => b.mtime - a.mtime).map((s) => s.cwd);
-  return (state.folders || [...new Set(seen)]).filter((f) => f && !isStandaloneCwd(f));
+  return (state.folders || [...new Set(seen)]).filter((f) => f && !isStandaloneCwd(f) && !isHiddenFolder(f));
+}
+/** A folder the user no longer wants offered; a search in New conversation still finds it. */
+const isHiddenFolder = (f) => (state.prefs.hiddenFolders || []).includes(f);
+function setHiddenFolder(f, hidden) {
+  const others = (state.prefs.hiddenFolders || []).filter((x) => x !== f);
+  state.prefs.hiddenFolders = hidden ? [...others, f] : others;
+  savePrefs();
+}
+/** Stop offering folder `f`, then `redraw` what offered it. Nothing is deleted, and it can be undone. */
+function hideFolder(f, redraw = () => {}) {
+  setHiddenFolder(f, true);
+  const undo = el("button", "toast-copy", T("file.undo"));
+  undo.onclick = () => {
+    showFolderAgain(f);
+    redraw();
+  };
+  toast(T("folder.hidden", { name: baseName(f) }), false, "", undo, 8000);
+  redraw();
+}
+function showFolderAgain(f) {
+  setHiddenFolder(f, false);
+  toast(T("folder.shown", { name: baseName(f) }));
 }
 const isPinnedFolder = (f) => (state.prefs.pinnedFolders || []).includes(f);
 /** The folders offered: all the pinned ones first, then the most recent, `limit` in all. */
@@ -354,6 +376,7 @@ const PREF_DEFAULTS = {
   lastOpen: null,
   openIds: [], // the conversations running at quit, reopened with lastOpen at the next start
   pinnedFolders: [],
+  hiddenFolders: [], // no longer offered to start a conversation in; back once one is started there
   brand: null,
   launcher: null,
   editorCmd: "code {dir}",
@@ -2497,6 +2520,9 @@ function openFolderMenu(folder, x, y) {
     [
       [T("folder.new_here"), "", () => openWizard(folder), "plus"],
       [pinned ? T("folder.unpin") : T("folder.pin"), "", () => togglePinFolder(folder), "pin"],
+      isHiddenFolder(folder)
+        ? [T("folder.show"), "", () => showFolderAgain(folder), "eye"]
+        : [T("folder.hide"), "", () => hideFolder(folder), "close"],
       "-",
       gitCache.get(folder) && [T("git.open"), "", () => openGitPanel(folder), "branch"],
       [T("editor.open"), "", () => openInEditor(folder), "code"],
@@ -14422,9 +14448,10 @@ function rememberCli(cwd, cli) {
   const id = profileForCwd(cwd)?.id;
   if (id) state.prefs.lastCliByProfile = { ...state.prefs.lastCliByProfile, [id]: cli };
 }
-/** A conversation starts in `cwd` with `cli`: the AI offered next time. */
+/** A conversation starts in `cwd` with `cli`: the AI offered next time, in a folder offered again. */
 function noteStart(cwd, cli) {
   if (cli) rememberCli(cwd, cli);
+  if (isHiddenFolder(cwd)) setHiddenFolder(cwd, false);
   savePrefs();
 }
 /** With one AI there is nothing to pick: odev's own default, unless the project names this very AI
@@ -15105,11 +15132,22 @@ const wizFindDirs = folderFinder($("#wizFindDirs"), $("#wizOtherDirs"), () => re
 function wizCwdOffer(d) {
   if (wizFindCwd.q) return wizFindCwd.folders();
   // A space's own folders too: the one made for a client is offered before its first conversation.
-  const usable = profileFolders().filter((f) => !state.folders || state.folders.includes(f));
+  const usable = profileFolders().filter((f) => !isHiddenFolder(f) && (!state.folders || state.folders.includes(f)));
   const known = knownFolders();
   const place = (f) => (isPinnedFolder(f) ? -1 : known.includes(f) ? known.indexOf(f) : known.length);
   const offer = new Set([...recentFolders(6), ...usable, d.cwd].filter(Boolean));
   return [...offer].sort((a, b) => place(a) - place(b));
+}
+/** A button that takes the folder picked out of those offered, and leaves none picked. */
+function wizHideButton(d) {
+  const b = el("button", "choice other", T("folder.hide"));
+  b.title = T("folder.hide_tip");
+  b.onclick = () => {
+    const f = d.cwd;
+    setWizCwd(d, "");
+    hideFolder(f, () => wizVisible() && wiz.draft && renderWizard());
+  };
+  return b;
 }
 function renderWizCwd(d) {
   const box = $("#wizCwds");
@@ -15150,7 +15188,7 @@ function renderWizCwd(d) {
   const other = el("button", "choice other", T("wiz.other_folder"));
   other.onclick = () => $("#wizPickCwd").click();
   actions.append(other);
-  if (d.cwd) actions.append(pinFolderButton(d.cwd, renderWizard, "choice other"));
+  if (d.cwd) actions.append(pinFolderButton(d.cwd, renderWizard, "choice other"), wizHideButton(d));
   if (!task) {
     const drive = el("button", "choice other", T("drive.btn"));
     drive.setAttribute("aria-expanded", String(!!d.driveOpen));
@@ -17758,7 +17796,7 @@ $("#mcpSave").onclick = async () => {
 // Matching is fuzzy, as in fzf or VS Code: each word's letters in order, scored (see
 // fuzzyMatch); the words in any order; what was picked often and lately comes first. What was
 // said in the conversations is searched too, a moment later (see searchPalette).
-const pal = { all: null, items: [], sel: 0, said: [], searching: false, timer: null, ai: null };
+const pal = { all: null, items: [], sel: 0, said: [], found: [], searching: false, timer: null, ai: null };
 const PAL_SAID_MIN = 3;
 const PAL_SAID_MAX = 30;
 const PAL_MAX = 60;
@@ -17872,31 +17910,30 @@ function notePalUse(id) {
   state.prefs.palUse = use;
   savePrefs();
 }
-/** Unique known folders (open tabs, conversations, pinned) as "New conversation in …" palette entries.
- * `ais`: the AIs it can start with, when there is a choice. */
-function paletteFolders() {
-  const ais = usableAgents();
-  const seen = new Set();
-  const cwds = [
+/** The folders the palette offers, each once: those of the tabs and conversations, the pinned ones, the
+ * spaces' and those found on this computer. Not the deleted ones, nor those no longer wanted. */
+function palFolderPaths() {
+  const known = [
     ...[...state.terms.keys()].map(tabCwd),
     ...(pal.all || state.sessions).map((s) => s.cwd),
     ...(state.prefs.pinnedFolders || []),
-  ];
-  const out = [];
-  for (const cwd of cwds) {
-    if (!cwd || cwd === state.playground || seen.has(cwd)) continue;
-    seen.add(cwd);
-    out.push({
-      id: `n:${cwd}`,
-      kind: "new",
-      label: T("pal.new_in", { name: baseName(cwd) }),
-      sub: shortPath(cwd),
-      cwd,
-      ais: ais.length > 1 ? ais : null,
-      run: (ai) => quickCreateIn(cwd, ai),
-    });
-  }
-  return out;
+    ...(PROJECT ? [] : profileFolders()),
+  ].filter((f) => !state.folders || state.folders.includes(f));
+  return [...new Set([...known, ...pal.found])].filter((f) => f && !isStandaloneCwd(f) && !isHiddenFolder(f));
+}
+/** The folders of palFolderPaths as "New conversation in …" palette entries.
+ * `ais`: the AIs it can start with, when there is a choice. */
+function paletteFolders() {
+  const ais = usableAgents();
+  return palFolderPaths().map((cwd) => ({
+    id: `n:${cwd}`,
+    kind: "new",
+    label: T("pal.new_in", { name: baseName(cwd) }),
+    sub: shortPath(cwd),
+    cwd,
+    ais: ais.length > 1 ? ais : null,
+    run: (ai) => quickCreateIn(cwd, ai),
+  }));
 }
 const PAL_AI_NAMES = {
   claude: "claude",
@@ -18014,12 +18051,10 @@ function palFoldersUp(rows) {
     .slice(0, PAL_NAMED_FOLDERS);
   return [...named, ...rows.filter((it) => !named.includes(it))];
 }
+const palWords = (text) => foldChars(text).join("").split(/\s+/).filter(Boolean);
 function paletteItems(text) {
   const commandsOnly = text.startsWith(">");
-  const words = foldChars(commandsOnly ? text.slice(1) : text)
-    .join("")
-    .split(/\s+/)
-    .filter(Boolean);
+  const words = palWords(commandsOnly ? text.slice(1) : text);
   const candidates = paletteCandidates(commandsOnly);
   const asked = palAskedAi(words);
   const scored = [];
@@ -18036,25 +18071,40 @@ function paletteItems(text) {
   let convs = 0;
   return scored.filter((it) => it.kind !== "conv" || ++convs <= PAL_IDLE_CONVS).slice(0, PAL_MAX);
 }
-/** Search what was said in the conversations, once the typing pauses. */
+/** Draw the palette again with what a search brought, `add`, unless `query` is no longer the one typed. */
+function palAdd(query, add) {
+  if ($("#palette").hidden || $("#palQ").value !== query) return;
+  const picked = pal.sel && pal.items[pal.sel]?.id;
+  add();
+  renderPalette();
+  // Rows came in above the one the user had moved to: stay on it.
+  const at = picked ? pal.items.findIndex((it) => it.id === picked) : -1;
+  if (at < 0 || at === pal.sel) return;
+  pal.sel = at;
+  renderPalette();
+}
+/** The folders of this computer named by `query`, without the AI's name; a project's window keeps to its own. */
+async function palFindFolders(query) {
+  const words = palWords(query);
+  const named = palAskedAi(words)?.words.join(" ") || query;
+  const near = [effectiveProjectsDir()].filter(Boolean);
+  const found = (await invoke("find_folders", { query: named, near }).catch(() => null)) || [];
+  palAdd(query, () => (pal.found = found.filter((f) => !PROJECT || f === PROJECT || f.startsWith(`${PROJECT}/`))));
+}
+/** Search what was said in the conversations, and the folders of this computer, once the typing pauses. */
 function searchPalette() {
   clearTimeout(pal.timer);
   const query = $("#palQ").value;
   pal.said = [];
   pal.searching = !query.startsWith(">") && query.trim().length >= PAL_SAID_MIN;
-  if (!pal.searching) return;
+  if (!pal.searching) return void (pal.found = []);
   pal.timer = setTimeout(async () => {
+    palFindFolders(query);
     const hits = await invoke("search_sessions", { query, limit: 1000 }).catch(() => []);
-    if ($("#palette").hidden || $("#palQ").value !== query) return;
-    const picked = pal.sel && pal.items[pal.sel]?.id;
-    pal.said = hits;
-    pal.searching = false;
-    renderPalette();
-    // Rows came in above the one the user had moved to: stay on it.
-    const at = picked ? pal.items.findIndex((it) => it.id === picked) : -1;
-    if (at < 0 || at === pal.sel) return;
-    pal.sel = at;
-    renderPalette();
+    palAdd(query, () => {
+      pal.said = hits;
+      pal.searching = false;
+    });
   }, 200);
 }
 /** `text` in a span of class `cls`, the characters at `pos` highlighted. */
@@ -18091,6 +18141,20 @@ function palNewBtn(cwd) {
   b.onclick = (e) => {
     e.stopPropagation();
     runPaletteNew(cwd);
+  };
+  return b;
+}
+/** Takes a folder out of those offered. */
+function palHideBtn(cwd) {
+  const b = el("button", "pal-new");
+  b.type = "button";
+  b.append(svgIcon("close"));
+  b.title = `${T("folder.hide")}. ${T("folder.hide_tip")}`;
+  b.setAttribute("aria-label", T("folder.hide"));
+  b.onclick = (e) => {
+    e.stopPropagation();
+    hideFolder(cwd, () => !$("#palette").hidden && renderPalette());
+    $("#palQ").focus();
   };
   return b;
 }
@@ -18135,6 +18199,7 @@ function renderPalette() {
       if (it.mark === "done") li.append(el("span", "tab-done", "✓"));
       if (it.sub) li.append(marked("pal-s", it.sub, it.subPos));
       if (it.cwd && it.kind !== "new") li.append(palNewBtn(it.cwd));
+      if (it.kind === "new") li.append(palHideBtn(it.cwd));
       if (it.ais) li.append(palAiBtns(it));
       li.onmousemove = () => {
         if (pal.sel === i) return;
@@ -18153,9 +18218,11 @@ function openPalette(text = "") {
   $("#palQ").value = text;
   pal.sel = 0;
   pal.ai = null;
+  pal.found = [];
   searchPalette();
   renderPalette();
   $("#palQ").focus();
+  loadFolders(() => !$("#palette").hidden && renderPalette());
   invoke("list_sessions", { offset: 0, limit: 100000, query: null, under: PROJECT || null })
     .then((page) => {
       pal.all = page.items;

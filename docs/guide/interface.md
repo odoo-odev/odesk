@@ -7,7 +7,9 @@
   you choose often and recently moves up. “New conversation in …” starts with the project's AI or the space's (also via
   `+` or Shift+Enter on a tab or a conversation). With several AIs, their icons are at the end of that line, the one it
   will start ringed: click another one, press Tab to go through them, or type its name (`infra copilot`). The one
-  you used last in the space comes back next time, unless the project or the space has its own AI. From three letters on, it also searches what was said in Claude
+  you used last in the space comes back next time, unless the project or the space has its own AI. It also finds the
+  folders of your computer you never worked in, from three letters on; the ✕ of a folder's line stops offering it
+  (nothing is deleted). From three letters on, it also searches what was said in Claude
   conversations and shows the passage found.
 - **Search**: the magnifying glass at the top of the list (or Ctrl+K); Esc closes it. It searches titles, folders and
   what was said in Claude conversations: all the words, in any order, with or without accents. Copilot and the other
