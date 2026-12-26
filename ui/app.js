@@ -17921,11 +17921,31 @@ function palFolderPaths() {
   ].filter((f) => !state.folders || state.folders.includes(f));
   return [...new Set([...known, ...pal.found])].filter((f) => f && !isStandaloneCwd(f) && !isHiddenFolder(f));
 }
+/** How much each folder is worked in: its conversations, a recent one counting more (half after a month). */
+function palFolderUse() {
+  const use = new Map();
+  const now = Date.now() / 1000;
+  for (const s of pal.all || state.sessions) {
+    const months = Math.max(0, now - (s.mtime || 0)) / (30 * 86400);
+    use.set(s.cwd, (use.get(s.cwd) || 0) + 1 / (1 + months));
+  }
+  return use;
+}
 /** The folders of palFolderPaths as "New conversation in …" palette entries.
- * `ais`: the AIs it can start with, when there is a choice. */
+ * `ais`: the AIs it can start with, when there is a choice. `use`: see palFolderUse; `onDisk`: only
+ * found on this computer, never worked in. */
 function paletteFolders() {
   const ais = usableAgents();
+  const use = palFolderUse();
+  const mine = new Set([
+    ...use.keys(),
+    ...[...state.terms.keys()].map(tabCwd),
+    ...(state.prefs.pinnedFolders || []),
+    ...profileFolders(),
+  ]);
   return palFolderPaths().map((cwd) => ({
+    use: use.get(cwd) || 0,
+    onDisk: !mine.has(cwd),
     id: `n:${cwd}`,
     kind: "new",
     label: T("pal.new_in", { name: baseName(cwd) }),
@@ -18033,23 +18053,46 @@ function paletteSaid(words, candidates, named) {
 /** What is named as typed, then the conversations where it was said, then the looser matches. */
 function paletteFound(words, candidates, scored) {
   // The folders go first: what follows only keeps the top of the list.
-  const literal = palFoldersUp(scored.filter(palLiteral));
+  const folders = palNamedFolders(scored);
+  const kept = scored.filter((it) => !folders.includes(it) && !(it.onDisk && folders.length));
+  const literal = [...folders, ...kept.filter(palLiteral)];
   const said = paletteSaid(words, candidates, new Set(literal.map((it) => it.id)));
   const shown = new Set([...literal, ...said].map((it) => it.id));
-  const loose = scored.filter((it) => !shown.has(it.id));
+  const loose = kept.filter((it) => !shown.has(it.id));
   return [...literal.slice(0, PAL_MAX - said.length), ...said, ...loose].slice(0, PAL_MAX);
 }
-/** The folders named as typed come first, the one named exactly so before the others: typing a
- * folder's name is asking for it. "New conversation in " before the name costs them points, so
- * they came after every conversation titled with it. */
-function palFoldersUp(rows) {
+/** Whether `word` shortens `name`, from its start and by the starts of its words: "odesk" for "odev-desk". */
+function palShortens(word, name) {
+  const raw = [...name];
+  const chars = foldChars(name);
+  const letters = [...word];
+  const from = (at, i) => {
+    if (i === letters.length) return true;
+    for (let start = at; start < chars.length; start++) {
+      if (boundaryBonus(raw, start) < 7) continue;
+      for (let n = 1; i + n <= letters.length && chars[start + n - 1] === letters[i + n - 1]; n++)
+        if (from(start + n, i + n)) return true;
+      if (i === 0) return false;
+    }
+    return false;
+  };
+  return letters.length >= 3 && from(0, 0);
+}
+/** The folders the words name, for the top of the list: typing a folder's name is asking for it. The
+ * one named exactly so first, then the most worked in. One never worked in only comes when named
+ * exactly, or when no other answers: copies of a project would drown the real one. */
+function palNamedFolders(rows) {
   const name = (it) => foldChars(baseName(it.cwd)).join("");
-  const exact = (it) => (name(it) === it.words.join(" ") ? 0 : 1);
-  const named = rows
-    .filter((it) => it.kind === "new" && it.words.every((w) => name(it).includes(w)))
-    .sort((x, y) => exact(x) - exact(y))
+  const exact = (it) => name(it) === it.words.join(" ");
+  const named = rows.filter(
+    (it) =>
+      it.kind === "new" &&
+      it.words.every((w) => name(it).includes(w) || (!it.onDisk && palShortens(w, baseName(it.cwd)))),
+  );
+  const mine = named.filter((it) => !it.onDisk || exact(it));
+  return (mine.length ? mine : named)
+    .sort((x, y) => exact(y) - exact(x) || x.onDisk - y.onDisk || y.use - x.use)
     .slice(0, PAL_NAMED_FOLDERS);
-  return [...named, ...rows.filter((it) => !named.includes(it))];
 }
 const palWords = (text) => foldChars(text).join("").split(/\s+/).filter(Boolean);
 function paletteItems(text) {

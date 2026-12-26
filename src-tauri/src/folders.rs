@@ -104,6 +104,12 @@ fn rank(path: &Path, home: &Path, words: &[String]) -> Option<u8> {
     })
 }
 
+/// A linked git worktree: a copy of a project, whose `.git` is a file leading to the real one.
+fn is_copy(dir: &Path) -> bool {
+    let git = dir.join(".git");
+    git.is_file() && fs::read_to_string(git).is_ok_and(|t| t.contains("/worktrees/"))
+}
+
 /// Whether a search looks at `entry`, a folder or a link: Some(true) for a link.
 fn looked_at(entry: &fs::DirEntry, in_home: bool) -> Option<bool> {
     let name = entry.file_name().to_string_lossy().into_owned();
@@ -146,7 +152,7 @@ fn find_under(from: &[PathBuf], home: &Path, query: &str, until: Instant) -> Vec
             let path = entry.path();
             if let (Some(how), Some(text)) = (rank(&path, home, &words), path.to_str()) {
                 // A link may lead to a file, or nowhere.
-                if link && !path.is_dir() {
+                if (link && !path.is_dir()) || is_copy(&path) {
                     continue;
                 }
                 found.push((how, depth, text.to_string()));
@@ -225,6 +231,15 @@ mod tests {
         let mut found = t.find("infra");
         found.sort();
         assert_eq!(found, ["old/infra", "perso/SoEz/infra-docs", "perso/infra"]);
+    }
+
+    #[test]
+    fn a_copy_of_a_project_is_left_out_not_a_submodule() {
+        let t = Tree::new("copy", &["work/acme/.git", "trees/acme", "sub/acme"]);
+        let git = |at: &str, to: &str| fs::write(t.0.join(at).join(".git"), to).unwrap();
+        git("trees/acme", "gitdir: /h/work/acme/.git/worktrees/acme\n");
+        git("sub/acme", "gitdir: ../.git/modules/acme\n");
+        assert_eq!(t.find("acme"), ["sub/acme", "work/acme"]);
     }
 
     #[test]

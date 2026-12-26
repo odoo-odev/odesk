@@ -1393,6 +1393,34 @@ describe("choices", () => {
     assert.ok(seen[3].every((row) => row.startsWith("conv ")));
   });
 
+  test("the search puts the folder worked in the most first, not the copies found on the computer", async () => {
+    const seen = await odesk.run(() => {
+      const mtime = Date.now() / 1000;
+      const conv = (cwd, i) => ({ id: `${cwd}${i}`, title: "Odesk", cwd, mtime });
+      state.folders = null;
+      pal.all = [
+        conv("/tmp/odesk-chat-1", 0),
+        conv("/tmp/odesk-live-2", 0),
+        ...Array.from({ length: 5 }, (_, i) => conv("/h/odev-desk", i)),
+      ];
+      pal.found = ["/h/copies/odesk-old", "/h/copies/odev-desk", "/h/never/billing-app"];
+      const folders = (text) =>
+        paletteItems(text)
+          .filter((it) => it.kind === "new")
+          .map((it) => it.cwd);
+      const out = [folders("odesk"), folders("odev-desk").slice(0, 2), folders("billing")];
+      out.push(["odesk", "ode", "desk", "oesk", "odk"].map((w) => palShortens(w, "odev-desk")));
+      pal.found = [];
+      return out;
+    });
+    assert.deepEqual(seen, [
+      ["/h/odev-desk", "/tmp/odesk-chat-1", "/tmp/odesk-live-2"],
+      ["/h/odev-desk", "/h/copies/odev-desk"],
+      ["/h/never/billing-app"],
+      [true, true, false, false, false],
+    ]);
+  });
+
   test("the search finds a folder never worked in, and no longer offers one taken out", async () => {
     const seen = await odesk.run(async () => {
       window.answers.usable_folders = () => ["/h/old/infra", "/h/perso/SoEz"];
