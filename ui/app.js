@@ -9613,6 +9613,24 @@ function acpToolApply(c, u) {
     chatToolDone(c, u.toolCallId, u.status === "completed", acpText(u.content));
   }
 }
+/** A piece of a past message of the user, replayed by session/load: its text or a picture. False for
+ * anything else. */
+function acpPastUser(c, content) {
+  const picture = content.type === "image" && content.data && CHAT_IMAGE_TYPES.includes(content.mimeType);
+  if (!picture && content.type !== "text") return false;
+  chatTextEnd(c);
+  if (!c.acp.me) {
+    c.turn = c.steps = c.text = null;
+    c.acp.me = chatAdd(c, c.col, el("div", "cv-me", ""));
+    c.acp.meText = "";
+    c.acp.mePics = [];
+  }
+  if (picture) c.acp.mePics.push(`data:${content.mimeType};base64,${content.data}`);
+  else c.acp.meText += content.text;
+  c.acp.me.replaceChildren(...chatMeText(c, c.acp.meText));
+  chatMePics(c.acp.me, c.acp.mePics);
+  return true;
+}
 function acpUpdate(c, u) {
   const kind = u.sessionUpdate;
   if (kind === "available_commands_update" && Array.isArray(u.availableCommands)) {
@@ -9647,16 +9665,7 @@ function acpUpdate(c, u) {
       return;
     }
     chatText(c, u.content.text);
-  } else if (kind === "user_message_chunk" && c.acp.replaying && u.content?.type === "text") {
-    // A past message of the user, replayed by session/load.
-    chatTextEnd(c);
-    if (!c.acp.me) {
-      c.turn = c.steps = c.text = null;
-      c.acp.me = chatAdd(c, c.col, el("div", "cv-me", ""));
-      c.acp.meText = "";
-    }
-    c.acp.meText += u.content.text;
-    c.acp.me.replaceChildren(...chatMeText(c, c.acp.meText));
+  } else if (kind === "user_message_chunk" && c.acp.replaying && acpPastUser(c, u.content || {})) {
     return;
   } else if (kind === "tool_call" || kind === "tool_call_update") {
     acpToolApply(c, u);

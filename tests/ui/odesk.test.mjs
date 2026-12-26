@@ -283,6 +283,26 @@ describe("chat", () => {
     assert.deepEqual(seen, [true, true, true, true]);
   });
 
+  test("the pictures another assistant gives back with its history are shown, around the text", async () => {
+    const seen = await odesk.run(() => {
+      const c = openChat("s1");
+      c.acp = { replaying: true };
+      const say = (content) => acpUpdate(c, { sessionUpdate: "user_message_chunk", content });
+      say({ type: "image", mimeType: "image/png", data: "AAAA" });
+      say({ type: "text", text: "Look" });
+      say({ type: "image", mimeType: "image/png", data: "BBBB" });
+      say({ type: "image", mimeType: "text/html", data: "PGI+" });
+      return {
+        messages: $$(".cv-me", c.col).map((me) => me.textContent),
+        pictures: $$(".cv-me .pic-btn img", c.col).map((img) => img.src),
+      };
+    });
+    assert.deepEqual(seen, {
+      messages: ["Look"],
+      pictures: ["data:image/png;base64,AAAA", "data:image/png;base64,BBBB"],
+    });
+  });
+
   test("a file joined opens from the folder the agent works in, before and after it is sent", async () => {
     const opened = await odesk.run(async () => {
       const c = openChat("s1");

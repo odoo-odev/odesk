@@ -64,6 +64,7 @@ odev's sandbox (`odev ai --structured`). The switch is only offered with an odev
 - A click on an image, before or after it is sent, shows it large (click again for its real size, Esc to close); a click
   on a file opens it. Both are still there when you resume the conversation: the images are kept in it (the oldest of a
   very long one are only said to be there), the files are read where they are, so one moved or deleted no longer opens.
+  With the other assistants, it is each assistant that gives its images back, or not.
 - `@` suggests the conversation's files and folders as you type (↑ ↓ then Enter or Tab; choosing a folder shows its
   contents). In a sent message, a click on a mentioned file opens it.
 - Skills and commands work as in Claude Code: `/code-review` (or its other name, `/review`) answers in the conversation,
