@@ -479,6 +479,32 @@ describe("network", () => {
     assert.match(seen.toast, /example\.com is allowed in every conversation/);
   });
 
+  test("a site asked about on another port is shown, and allowed for good, with that port", async () => {
+    const seen = await odesk.run(async () => {
+      const session = { id: "n6", cwd: "/h/x", profile: "" };
+      const say = (message) => onNetEvent({ payload: { session, message } });
+      const title = () => $("#netPanel .net-title").textContent;
+      net.asks.clear();
+      say({ type: "hello", ports: {}, allow: ["example.com"], deny: [] });
+      say({ type: "ask", id: "web", host: "example.org", port: 443 });
+      const web = title();
+      net.asks.clear();
+      say({ type: "ask", id: "other", host: "example.com", port: 8443 });
+      const other = title();
+      window.calls.length = 0;
+      $$("#netPanel .net-actions .btn")[1].click();
+      await new Promise((done) => setTimeout(done, 100));
+      const added = window.calls.filter(([cmd]) => cmd === "net_allow_shared_add").map(([, a]) => a.host);
+      say({ type: "closed" });
+      return { web, other, added };
+    });
+    assert.deepEqual(seen, {
+      web: "The agent wants to reach example.org",
+      other: "The agent wants to reach example.com:8443",
+      added: ["example.com:8443"],
+    });
+  });
+
   test("a refused site can be blocked from Internet access, not what browsers contact by themselves", async () => {
     const seen = await odesk.run(() => {
       const session = { id: "n4", cwd: "/h/x", profile: "" };

@@ -5315,12 +5315,17 @@ function renderNet() {
 function onNetEvent({ payload: { session, message } }) {
   // A project window only hears about its own folder; the main window about every run.
   if (!inProject(session.cwd)) return;
+  // odev names the host and the port apart, and allows a host for the web's ports only: allowed
+  // without its port, the site would be asked about again and again.
+  const site = message.type === "ask" && message.port ? netSite(message) : message.host;
   // A site blocked for good while this sandbox ran: odev still asks, Odesk refuses for the user.
-  const unasked = !githubOrgOf(message.host) && (netBlocked(message.host) || BROWSER_OWN_HOSTS.has(message.host));
+  const blocked = netBlocked(message.host) || netBlocked(site);
+  const unasked = !githubOrgOf(message.host) && (blocked || BROWSER_OWN_HOSTS.has(message.host));
   if (message.type === "ask" && unasked) {
     call("net_answer", { session: session.id, id: message.id, decision: "deny" }).catch(() => {});
     return;
   }
+  if (message.type === "ask") message.host = site;
   chatOnNet(session, message);
   const key = `${session.id}:${message.id}`;
   if (message.type === "hello") {
