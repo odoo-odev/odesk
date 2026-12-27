@@ -1981,6 +1981,46 @@ describe("choices", () => {
 });
 
 describe("getting ready", () => {
+  test("the quota is the one of the model a new conversation will start with", async () => {
+    await withChat();
+    const seen = await odesk.run(async () => {
+      const limit = (group, percent) => ({ group, window: "session", percent, resets_at: "" });
+      const limits = [limit("Gemini Models", 14), limit("Claude and GPT models", 100)];
+      const list = [
+        { value: "m1", name: "Gemini Neon" },
+        { value: "m2", name: "Claude Opus" },
+      ];
+      const configOptions = [{ id: "model", category: "model", currentValue: "m1", options: list }];
+      const answers = { initialize: {}, "session/new": { sessionId: "s1", configOptions } };
+      const c = openChat("first");
+      Object.assign(c, { agent: "agy", proto: acpProto });
+      const starting = acpStart(c, {});
+      for (let i = 0; i < 50 && !c.acp.sessionId; i++) {
+        for (const [id, done] of [...c.acp.pending]) {
+          const sent = window.calls.flatMap(([, a]) => JSON.stringify(a || {}));
+          const method = sent.some((x) => x.includes("session/new")) ? "session/new" : "initialize";
+          c.acp.pending.delete(id);
+          done({ result: answers[method] });
+        }
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      await starting;
+      const names = (model, session = null) => {
+        const n = openChat("next");
+        Object.assign(n, { agent: "agy", runModel: model });
+        n.opts.model = { current: model, list: [] };
+        state.current = { key: "next", session, draft: { cwd: "/h/x", cli: "agy", model } };
+        return quotaFamily(limits).map((l) => l.group);
+      };
+      return {
+        unasked: names(""),
+        asked: names("m2"),
+        resumed: names("", { id: "next", agent: "agy" }).length,
+      };
+    });
+    assert.deepEqual(seen, { unasked: ["Gemini Models"], asked: ["Claude and GPT models"], resumed: 2 });
+  });
+
   test("the card of a resumed conversation stays in view as it grows", async () => {
     await withChat();
     const seen = await odesk.run(async () => {

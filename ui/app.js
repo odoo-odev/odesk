@@ -417,6 +417,7 @@ const PREF_DEFAULTS = {
   voiceLang: "auto", // dictation: "auto", "fr" or "en"
   chatMode: "", // permission mode last chosen in a Claude chat, set again when the next one starts
   chatRecentCmds: {}, // agent -> its "/" commands last used in a chat, latest first
+  defaultModels: {}, // agent -> the name of the model its last new chat started with, none asked
   agentChoices: {}, // agent -> the models, thinking levels and modes it last announced in a chat
   notSecrets: [], // findings of the secret scan the user said are not secrets: "rule|file|line"
   startWith: {}, // agent -> the mode last chosen in New conversation
@@ -9543,6 +9544,7 @@ async function acpStart(c, run) {
       c.acp.sessionId = session.sessionId;
     }
     acpOptions(c, session?.configOptions, session?.models, session?.modes);
+    if (!run.session) rememberDefaultModel(c);
     // The model asked in New conversation: ACP agents take it from the app, not at their start.
     const asked = c.runModel && c.opts.model.list.find((x) => x.value === c.runModel || x.label === c.runModel);
     if (asked && asked.value !== c.opts.model.current) await chatChoose(c, "model", asked.value);
@@ -15150,6 +15152,14 @@ function rememberChoices(agent, choices) {
   state.prefs.agentChoices = { ...known, [agent]: choices };
   savePrefs();
 }
+/** The model a new session of an ACP agent opens on, before the one asked is applied. */
+function rememberDefaultModel(c) {
+  const { list, current } = c.opts.model;
+  const name = list.find((x) => x.value === current)?.label || current;
+  if (!name || state.prefs.defaultModels?.[c.agent] === name) return;
+  state.prefs.defaultModels = { ...state.prefs.defaultModels, [c.agent]: name };
+  savePrefs();
+}
 const startAgentOf = (cli) => cli || usableAgents()[0] || "claude";
 /** What a new conversation starts this AI with: its default model and thinking, as one picked for a
  * hard task would else be used (and paid for) everywhere, and the mode last chosen. Claude's is
@@ -16852,11 +16862,16 @@ const quota = { cache: new Map(), asking: new Set() }; // agent → { at, limits
 const quotaAgent = () => (state.current ? agentOf(state.current.key) : "claude");
 /** The model of the conversation in front of the user, by its name, for Antigravity's families. */
 function quotaModel() {
-  const key = state.current?.key;
-  const m = chats.get(key)?.opts?.model;
-  const picked = m?.list?.find((x) => x.value === m.current);
-  return picked?.label || m?.current || chats.get(key)?.runModel || state.current?.draft?.model || "";
+  const c = chats.get(state.current?.key);
+  const model = c?.opts?.model.current || c?.runModel || state.current?.draft?.model;
+  if (!model) return quotaStartModel();
+  // Until its agent is ready, a chat has no list: the one the agent gave last time names its model.
+  const list = c?.opts?.model.list.length ? c.opts.model.list : state.prefs.agentChoices?.[quotaAgent()]?.models;
+  return list?.find((x) => x.value === model)?.label || model;
 }
+/** A new conversation getting ready, no model asked: the one its agent starts with. A resumed one
+ * may have another: not guessed. */
+const quotaStartModel = () => (state.current?.session ? "" : state.prefs.defaultModels?.[quotaAgent()] || "");
 /** "Gemini Models" → "Gemini". */
 const quotaFamilyName = (group) => group.replace(/\s*\bmodels?$/i, "").trim() || group;
 /** Limits without a family apply to every model; Claude adds the week of a model with its own (Fable),
