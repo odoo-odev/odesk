@@ -8724,6 +8724,7 @@ function chatThought(c, delta) {
     chatTextEnd(c);
     // Open while it works: not in the past the agent replays, which nothing would fold again.
     c.thought = chatThoughtBox(c, how === "open" || (how === "active" && !c.acp?.replaying));
+    c.thought.passing ??= how === "active";
     c.thought.firstChild.textContent = `💭 ${T("chat.thought_now")}`;
     chatStepsCount(c.steps);
   }
@@ -8762,12 +8763,15 @@ function chatThoughtBox(c, open) {
     box.open = !box.open;
   };
   box.append(sum, el("div", "cv-thought-text"));
+  box.addEventListener("click", () => (box.passing = false), true);
   return chatAdd(c, list, box);
 }
 function chatThoughtEnd(c) {
   if (!c.thought) return;
   c.thought.firstChild.textContent = `💭 ${T("chat.thought")}`;
-  if (c.steps?.classList.contains("follow")) c.thought.open = false;
+  // Shown while it was written, it folds back; not one clicked, nor one alone in a list kept open.
+  const kept = c.steps?.classList.contains("thought-only") && !c.steps.classList.contains("follow");
+  if (c.thought.passing && !kept) c.thought.open = false;
   c.thought = null;
 }
 /** A piece of the answer's text: a new markdown block after steps, else the current one. */
@@ -8854,6 +8858,8 @@ function chatTurnDone(c, title = "") {
   if (inBackground(c.t.key || c.key)) attention(c.t.key || c.key, c.t);
 }
 function chatStream(c, e) {
+  // Claude goes on by itself after its answer (a background task ended): at work again, until its result.
+  if (e.type === "message_start" && !c.busy) chatBusy(c, true);
   if (e.type === "content_block_delta" && e.delta.type === "text_delta") chatText(c, e.delta.text);
   else if (e.type === "content_block_delta" && e.delta.type === "thinking_delta") chatThought(c, e.delta.thinking);
   else if (e.type === "content_block_stop") {

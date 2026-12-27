@@ -1558,6 +1558,55 @@ describe("thinking", () => {
     assert.deepEqual(seen, [true, true]);
   });
 
+  test("thoughts fold back when Claude goes on by itself, or after a click in the steps", async () => {
+    await withChat();
+    const seen = await odesk.run(async () => {
+      state.prefs.chatThinking = "active";
+      const c = openChat("goes-on");
+      const event = (event) => claudeLine(c, { type: "stream_event", event });
+      const delta = (d) => event({ type: "content_block_delta", delta: d });
+      const think = () => {
+        delta({ type: "thinking_delta", thinking: "I look at it." });
+        event({ type: "content_block_stop" });
+      };
+      const open = (cls) => [...c.col.querySelectorAll(cls)].map((d) => d.open);
+      chatUser(c, "go");
+      delta({ type: "text_delta", text: "I wait for the checks." });
+      claudeLine(c, { type: "result", num_turns: 1 });
+      const out = { rest: c.busy };
+      // A background task ended: no message of the user.
+      event({ type: "message_start" });
+      out.again = c.busy;
+      think();
+      chatToolStep(c, "a", "look");
+      think();
+      delta({ type: "text_delta", text: "The checks passed." });
+      out.answered = [open(".cv-steps"), open(".cv-thought")];
+      claudeLine(c, { type: "result", num_turns: 1 });
+      out.done = c.busy;
+
+      chatUser(c, "go");
+      chatToolStep(c, "b", "look");
+      c.steps.querySelector(".cv-steps-list").click();
+      think();
+      chatToolStep(c, "d", "look");
+      delta({ type: "thinking_delta", thinking: "I look again." });
+      c.thought.lastChild.click();
+      event({ type: "content_block_stop" });
+      out.clicked = [open(".cv-steps").at(-1), open(".cv-thought").slice(-2)];
+      chatBusy(c, false);
+      state.prefs.chatThinking = "folded";
+      return out;
+    });
+    assert.deepEqual(seen, {
+      rest: false,
+      again: true,
+      answered: [[false], [false, false]],
+      done: false,
+      clicked: [true, [false, true]],
+    });
+  });
+
   test("the thread follows a thought as it is written", async () => {
     await withChat();
     const seen = await odesk.run(async () => {
