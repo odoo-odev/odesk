@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.73.0",
+    "date": "2026-12-27",
+    "items": [
+      {
+        "en": "Helpers working in parallel: a line over the message box says how many are done and which ones are awaited, and each card says its state and the time it took",
+        "fr": "Assistants en parallèle : une ligne au-dessus de la zone de message dit combien ont terminé et lesquels sont attendus, et chaque carte affiche son état et le temps passé"
+      },
+      {
+        "en": "Right-click on selected text, in a chat or a terminal: open the link, write to the e-mail address, open the file or show it in its folder",
+        "fr": "Clic droit sur un texte sélectionné, dans une discussion ou un terminal : ouvrir le lien, écrire à l'adresse e-mail, ouvrir le fichier ou le montrer dans son dossier"
+      }
+    ]
+  },
+  {
     "version": "0.72.3",
     "date": "2026-12-27",
     "items": [
