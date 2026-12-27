@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.72.1",
+    "date": "2026-12-27",
+    "items": [
+      {
+        "en": "Antigravity (Gemini): conversations opened without sending anything no longer pile up as “(untitled)” at the end of the list; a new one appears at its place with its first message",
+        "fr": "Antigravity (Gemini) : les conversations ouvertes sans rien envoyer ne s'accumulent plus en « (untitled) » à la fin de la liste ; une nouvelle apparaît à sa place dès son premier message"
+      },
+      {
+        "en": "Antigravity (Gemini): reading a file or running a command whose name contains “subagent” no longer shows as an empty helper card in the chat",
+        "fr": "Antigravity (Gemini) : lire un fichier ou lancer une commande dont le nom contient « subagent » ne s'affiche plus comme une carte d'assistant vide dans la discussion"
+      }
+    ]
+  },
+  {
     "version": "0.72.0",
     "date": "2026-12-26",
     "items": [
