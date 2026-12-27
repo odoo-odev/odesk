@@ -11851,20 +11851,23 @@ function hideBp() {
   });
 }
 const toggleBp = () => (bpOpen() ? hideBp() : showBp());
-/** The status bar's word on the last command: running, failed (until looked at), or done. */
+/** The status bar's word on the last command: running, failed (until looked at), or done; null: nothing new. */
 function setSbOut(s) {
   const b = $("#sbOut");
   clearTimeout(bp.sbTimer);
-  b.hidden = !s;
+  // Said, or seen: the button stays, for how the last ones went to be found again.
+  b.hidden = !bp.jobs.length;
+  b.classList.toggle("err", s?.state === "ko");
+  b.title = T("run.jobs_tip");
+  b.textContent = T("run.jobs");
   if (!s) return;
   const next = s.state === "run" ? bp.jobs.filter((j) => j.state === "wait").length : 0;
   b.textContent = `${s.state === "run" ? "⟳" : s.state === "ok" ? "✓" : "✗"} ${s.label}${next ? ` · ${T("run.more", { n: next })}` : ""}`;
-  b.classList.toggle("err", s.state === "ko");
-  b.title = `${s.cwd ? `${shortPath(s.cwd)}\n` : ""}${T("sb.run_tip")}`;
-  if (s.state === "ok") bp.sbTimer = setTimeout(() => (b.hidden = true), 5000);
+  if (s.cwd) b.title = `${shortPath(s.cwd)}\n${b.title}`;
+  if (s.state === "ok") bp.sbTimer = setTimeout(() => setSbOut(null), 5000);
 }
 const JOBS_KEPT = 5;
-/** A command of the Output panel, listed under What is running from the moment it is asked for: they
+/** A command of the Output panel, listed in the Commands window from the moment it is asked for: they
  * run one after the other. The last ones ended stay listed, to see how they went. */
 function addJob(job) {
   bp.jobs.push(job);
@@ -18871,10 +18874,10 @@ $("#palette").onclick = (e) => e.target.id === "palette" && closePalette();
 // ------------------------------------------------------------------ status bar items
 // Right-click on the status bar: tick the items it shows.
 const SB_ITEMS = [
-  ["sbLive", "sb.item_live"],
   ["sbSession", "sb.item_session"],
   ["sbActivity", "sb.item_activity"],
   ["sbOut", "sb.item_out"],
+  ["sbTerms", "run.terms"],
   ["sbServices", "sb.item_services"],
   ["sbHooks", "sb.item_hooks"],
   ["sbCheck", "sb.item_check"],
@@ -19436,21 +19439,18 @@ function positionDrawerAbove(drawer, anchor) {
 }
 
 // ------------------------------------------------------------------ what is running
-// One window for the status bar's three counts (conversations, commands, terminals): each entry says
-// where it runs and how it goes, and a click shows it. `anchor`: the button it was opened from.
+// A small window over each of two status bar buttons: the commands Odesk runs (commit, push…), or the
+// terminals. Each entry says where it runs and how it goes, and a click shows it. The conversations are
+// not there: their tabs and the list already say it. `anchor`: the button the window was opened from.
 const runningp = { anchor: null, drawn: "", timer: 0 };
 const RUNNING_EVERY_MS = 1000;
-const runningPills = () => ["sbLive", "sbOut", "sbTerms"].map((id) => $(`#${id}`));
+const runningPills = () => ["sbOut", "sbTerms"].map((id) => $(`#${id}`));
 const JOB_STATES = {
   wait: ["wait", "run.queued"],
   run: ["on", "run.since"],
   ok: ["ok", "run.done"],
   ko: ["ko", "run.failed"],
 };
-function runningConv([key, t]) {
-  const [look, word] = t.waiting ? ["ask", "conv.waiting"] : t.working ? ["on", "run.working"] : ["", "run.idle"];
-  return { name: titleOf(key), where: tabCwd(key), look, state: T(word), go: () => openTabKey(key) };
-}
 function runningJob(job) {
   const [look, word] = job.asks ? ["ask", "conv.waiting"] : JOB_STATES[job.state];
   const go = () => showBp("out").term.focus();
@@ -19460,12 +19460,10 @@ function runningTerm(t) {
   const go = () => showBp(t.key).term.focus();
   return { name: t.name, where: t.cwd, look: t.busy ? "on" : "", state: T(t.busy ? "run.busy" : "run.idle"), go };
 }
-const runningGroups = () =>
-  [
-    ["run.convs", [...state.terms].filter(([, t]) => t.alive).map(runningConv)],
-    ["run.jobs", bp.jobs.map(runningJob)],
-    ["run.terms", bp.terms.filter((t) => t.alive).map(runningTerm)],
-  ].filter(([, rows]) => rows.length);
+const runningList = () =>
+  runningp.anchor.id === "sbOut"
+    ? { title: "run.jobs", rows: bp.jobs.map(runningJob) }
+    : { title: "run.terms", rows: bp.terms.filter((t) => t.alive).map(runningTerm) };
 function runningRow(row) {
   const b = el("button", "run-row");
   b.type = "button";
@@ -19484,19 +19482,19 @@ function renderRunning() {
   const drawer = drawerEl("runningDrawer", "aside", "svc-drawer");
   drawer.hidden = !runningp.anchor;
   if (drawer.hidden) return;
-  const groups = runningGroups();
-  const drawn = JSON.stringify(groups);
+  const { title, rows } = runningList();
+  const drawn = JSON.stringify([title, rows]);
   if (drawn === runningp.drawn) return;
   runningp.drawn = drawn;
   const head = el("div", "svc-drawer-head");
   const close = el("button", "net-close", "×");
   close.setAttribute("aria-label", T("run.close"));
   close.onclick = closeRunning;
-  head.append(el("strong", "", T("run.title")), close);
+  head.append(el("strong", "", T(title)), close);
   const list = el("div", "svc-drawer-list");
-  for (const [title, rows] of groups) list.append(el("div", "run-group", T(title)), ...rows.map(runningRow));
-  if (!groups.length) list.append(el("div", "run-where", T("run.none")));
-  drawer.setAttribute("aria-label", T("run.title"));
+  list.append(...rows.map(runningRow));
+  if (!rows.length) list.append(el("div", "run-where", T("run.none")));
+  drawer.setAttribute("aria-label", T(title));
   drawer.replaceChildren(head, list);
   positionDrawerAbove(drawer, runningp.anchor);
 }
@@ -19850,9 +19848,6 @@ setInterval(() => {
 
 let statusKey = null;
 function updateStatusbar() {
-  const live = [...state.terms.values()].filter((t) => t.alive).length;
-  $("#sbLive").textContent = T("sb.live", { n: live });
-  $("#sbLive").className = `sb${live ? " ok" : ""}`;
   const s = state.current?.session;
   $("#sbSession").hidden = !s;
   if (s) $("#sbSession").textContent = s.id;

@@ -29,4 +29,4 @@
 - **The bottom panel**: a terminal (Ctrl+Alt+T, its “+”, or Run in a terminal) opens in the folder of the open
   conversation, in a chat too. Closing a terminal stops everything running in it (asks first if a command is running).
   **⌨ N terminals · N running**, at the bottom of the window, counts them even when the panel is hidden; a click
-  lists them with everything else that is running.
+  lists them.

@@ -6640,15 +6640,7 @@ body.resizing-v .bp-body {
   gap: 6px;
   flex: 0 0 auto;
 }
-/* What is running: conversations, commands and terminals, an entry each. */
-.run-group {
-  color: var(--muted);
-  font-size: 0.74rem;
-  font-weight: 600;
-}
-.run-group:not(:first-child) {
-  margin-top: 6px;
-}
+/* The Commands and Terminals windows of the status bar: an entry each. */
 .run-row {
   display: flex;
   align-items: center;

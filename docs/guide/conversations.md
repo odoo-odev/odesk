@@ -15,10 +15,9 @@
   **tokens** (Claude, added up from its transcript and those of the agents it launched, read-only) with an estimated
   cost “≈”. A click opens a small window: what the AI wrote, what was new, what it only read again at each step (left
   out of the status bar), by model, with the estimate of each part. The price table is set in Settings → Advanced.
-- **What is running**: on the right of the status bar, a click on “● N running”, on the command under way (“⟳ git push”)
-  or on the terminals opens the same small window: the open conversations (at work, waiting for you), the commands
-  Odesk runs for you (push, commit…) and the terminals. Commands run one after the other: those waiting their turn are
-  listed, and the last ones ended with how they went. A click on an entry shows it.
+- **Commands**: on the right of the status bar, the command Odesk runs for you (“⟳ git push”), with how many wait. A click
+  lists them, commits and pushes included: they run one after the other, those waiting their turn, then the last ones
+  ended with how they went. The button stays there after they end. The terminals have their own button beside it.
 - **The launch command**: next to the folder, a button named after the program that started the conversation (`odev ai`,
   `sarang`…) shows the full command as in a terminal (`cd` into the folder, then one option per line), with “Copy” to
   paste it as is.

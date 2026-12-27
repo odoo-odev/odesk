@@ -2449,12 +2449,19 @@ describe("what is running", () => {
       await end(0);
       await end(1);
       out.later = rows();
-      // The same window from the other counts, closed by a second click.
-      $("#sbLive").click();
-      out.same = rows().length;
-      $("#sbLive").click();
+      // The terminals have their own window, with nothing of the commands; a second click closes it.
+      bp.terms.push({ key: "x", name: "shell", cwd: "/w/t", alive: true });
+      renderSbTerms();
+      $("#sbTerms").click();
+      out.terms = rows();
+      $("#sbTerms").click();
+      bp.terms.pop();
       out.closed = $("#runningDrawer").hidden;
-      $("#sbLive").click();
+      await end(0);
+      // Said and seen, the last commands can still be found.
+      setSbOut(null);
+      out.after = [$("#sbOut").hidden, $("#sbOut").textContent];
+      $("#sbOut").click();
       $("#runningDrawer .run-row").click();
       out.shown = [$("#runningDrawer").hidden, bpOpen(), bp.tab];
       return out;
@@ -2471,8 +2478,9 @@ describe("what is running", () => {
         ["/w/b", "run-state ko"],
         ["/w/c", "run-state on"],
       ],
-      same: 3,
+      terms: [["/w/t", "run-state "]],
       closed: true,
+      after: [false, "Commands"],
       shown: [true, true, "out"],
     });
   });
