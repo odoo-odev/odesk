@@ -1074,6 +1074,45 @@ describe("helpers of the other assistants", () => {
     assert.equal(seen.other, "");
   });
 
+  test("a line over the message box says how many are done and who is awaited, until all are", async () => {
+    const seen = await odesk.run(async () => {
+      const now = Date.now();
+      const agent = (id, finished, started, updated) => ({
+        ...{ id, finished, started, updated, prompt: `Task ${id}`, description: id, kind: "", tool_use_id: "" },
+        ...{ steps: 2, last: "" },
+      });
+      // "old" was over before the others were sent: not one of them.
+      const old = agent("old", true, now - 900000, now - 800000);
+      let list = [old, agent("apps", true, now - 300000, now - 60000), agent("Chores", false, now - 299000, now)];
+      window.answers.session_agents = () => list;
+      const c = openChat("agy");
+      Object.assign(c, { agent: "agy", acp: { ...c.acp, sessionId: "conv-1" } });
+      state.terms.set("agy", { ...c.t, alive: true });
+      for (const id of ["apps", "Chores"]) {
+        acpToolApply(c, { toolCallId: id, title: "invoke_subagent", rawInput: { Role: id, Prompt: `Task ${id}` } });
+        acpToolApply(c, { toolCallId: id, status: "completed" });
+      }
+      const states = () => $$(".cv-sub-state", c.col).map((s) => s.textContent);
+      await agentsRefresh();
+      const bar = c.agentsBar;
+      const working = { hidden: bar.hidden, text: bar.textContent, states: states() };
+      bar.click();
+      const opened = agentsOpen();
+      setAgentsDock(false);
+      list = list.map((a) => ({ ...a, finished: true }));
+      await agentsRefresh();
+      return { working, opened, over: bar.hidden, states: states() };
+    });
+    assert.deepEqual(seen.working, {
+      hidden: false,
+      text: "🤖 1/2 done · waiting for Chores",
+      states: ["Done · took 4 min", "At work · for 5 min"],
+    });
+    assert.equal(seen.opened, true);
+    assert.equal(seen.over, true);
+    assert.deepEqual(seen.states, ["Done · took 4 min", "Done · took 5 min"]);
+  });
+
   test("a file or a command that only names a subagent is a plain step", async () => {
     const seen = await odesk.run(() => {
       const c = openChat("agy");

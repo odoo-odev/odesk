@@ -19,8 +19,9 @@ odev's sandbox (`odev ai --structured`). The switch is only offered with an odev
   sent and **Copy**, which takes the message as you typed it. The day is added when it is not today (the full date when
   you point at the time). Assistants that do not keep it (some of the other ones) show none for past messages.
 - **Agents in parallel**: when the AI starts helpers (sub-agents) that work at the same time, each has its card in the
-  thread (instructions, steps, answer, “Open” button). The **Agents** button in the header (in terminal mode too) is the
-  one place that counts those at work; its panel lists them and shows the whole work of one, live; once it is over, its
+  thread (instructions, steps, answer, “Open” button). Its dot goes from blue to green once it is done, with the time it took. While some are at work, a line over the message
+  box says how many are done and which ones are awaited; a click opens the panel. The **Agents** button in the header (in
+  terminal mode too) counts them too; its panel lists them and shows the whole work of one, live; once it is over, its
   answer is in view and its task and steps are folded above. It works with Claude, Antigravity (Gemini) and Copilot:
   Odesk reads what they write of each agent, without changing anything.
 - **Go back here** (Claude), under one of your messages when you point at it: the AI forgets that message and all that

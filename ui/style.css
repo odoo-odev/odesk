@@ -8459,6 +8459,39 @@ p.hint.dirs-warn {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.cv-sub-state {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+.cv-agents-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 5px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--muted);
+  font: 12.5px var(--f-ui);
+  text-align: left;
+  cursor: pointer;
+}
+.cv-agents-bar[hidden] {
+  display: none;
+}
+.cv-agents-bar:hover {
+  border-color: var(--action);
+  color: var(--fg);
+}
+.cv-agents-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .cv-sub-open {
   flex: none;
   font-size: 12px;
@@ -8475,6 +8508,7 @@ p.hint.dirs-warn {
 }
 .cv-step.bgrun > summary::before,
 .agent-row.run .agent-dot,
+.cv-agents-bar .agent-dot,
 .agent-read-info.run .agent-dot {
   background: var(--action);
   animation: cv-pulse 1s ease-in-out infinite alternate;

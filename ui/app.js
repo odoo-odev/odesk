@@ -7287,9 +7287,10 @@ function chatPanel(key, t, cwd) {
   c.infoPop = el("div", "cv-info-pop");
   c.infoPop.hidden = true;
   c.qBox = el("div", "cv-qbox");
+  c.agentsBar = agentsBar();
   c.note = chatNote(c);
   modsFrame(c);
-  foot.append(c.infoPop, c.cmdMenu, c.qBox, c.mods.band, c.mods.statusRow, chatComposer(c), c.note);
+  foot.append(c.infoPop, c.cmdMenu, c.qBox, c.mods.band, c.mods.statusRow, c.agentsBar, chatComposer(c), c.note);
   const main = el("div", "cv-main");
   main.append(log, foot);
   root.append(main, c.mods.side);
@@ -7683,7 +7684,8 @@ function subagentStep(c, cls, id, name, input) {
     e.stopPropagation();
     if (step.agentId) agentOpen(step.agentId);
   };
-  step.querySelector(":scope > summary").replaceChildren(label, open);
+  step.subState = el("span", "cv-sub-state");
+  step.querySelector(":scope > summary").replaceChildren(label, step.subState, open);
   step.subLabel = label;
   step.openBtn = open;
   chatAdd(c, chatTurn(c), step);
@@ -12403,11 +12405,39 @@ function agentCard(c, a) {
   const cards = [...c.tools.values()].filter((s) => s.isSubagent && s.subPrompt === a.prompt);
   return cards.find((s) => s.agentId === a.id) || cards.find((s) => !s.agentId);
 }
+/** Over the message box while agents are at work: how many are done, which ones are awaited. */
+function agentsBar() {
+  const bar = el("button", "cv-agents-bar");
+  bar.type = "button";
+  bar.hidden = true;
+  bar.title = T("agents.bar_tip");
+  bar.onclick = () => {
+    agentsBackToList();
+    setAgentsDock(true);
+  };
+  return bar;
+}
+const AGENTS_BAR_NAMES = 2;
+function agentsBarDraw(c) {
+  const awaited = agentsp.list.filter((a) => agentState(a) === "run");
+  c.agentsBar.hidden = !awaited.length;
+  if (!awaited.length) return;
+  // Those that worked beside them: the ones over before the first of these started are another batch.
+  const since = Math.min(...awaited.map((a) => a.started));
+  const batch = agentsp.list.filter((a) => awaited.includes(a) || a.updated >= since);
+  const done = batch.filter((a) => a.finished).length;
+  const names = awaited.slice(0, AGENTS_BAR_NAMES).map((a) => a.description || a.kind || a.id);
+  const more = awaited.length - names.length;
+  const who = names.join(", ") + (more ? ` ${T("agents.bar_more", { n: more })}` : "");
+  const text = T("agents.bar", { done, total: batch.length, names: who });
+  c.agentsBar.replaceChildren(el("span", "agent-dot"), el("span", "cv-agents-text", `🤖 ${text}`));
+}
 /** The cards of the chat shown follow their agent: its steps, its end (one sent to the
  * background said "launched" long before), the way to open it; and the strip over the box. */
 function agentsSyncChat() {
   const c = chats.get(state.current?.key);
   if (!c) return;
+  agentsBarDraw(c);
   for (const a of agentsp.list) {
     const step = agentCard(c, a);
     if (!step?.isSubagent) continue;
@@ -12416,6 +12446,7 @@ function agentsSyncChat() {
     step.openBtn.hidden = false;
     step.diskSteps = a.steps;
     step.subLabel.title = a.last || "";
+    step.subState.textContent = [T(`agents.state_${st}`), agentWhen(a, st)].filter(Boolean).join(" · ");
     subagentUpdateCount(step);
     // Antigravity, and Copilot in the background, say the call is over as soon as the agent is launched.
     if (agentsCli() !== "claude" && st === "run" && step.classList.contains("ok"))
