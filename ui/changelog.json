@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.75.2",
+    "date": "2026-12-27",
+    "items": [
+      {
+        "en": "Chat: when the AI goes on by itself after its answer, its thoughts fold back once written, and the conversation shows it is at work again",
+        "fr": "Chat : quand l'IA reprend d'elle-même après sa réponse, ses réflexions se replient une fois écrites, et la conversation montre qu'elle travaille à nouveau"
+      },
+      {
+        "en": "Chat: a click in the list of steps no longer leaves all the thoughts that follow open",
+        "fr": "Chat : un clic dans la liste des étapes ne laisse plus ouvertes toutes les réflexions suivantes"
+      }
+    ]
+  },
+  {
     "version": "0.75.1",
     "date": "2026-12-27",
     "items": [
