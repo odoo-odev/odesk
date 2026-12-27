@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.74.2",
+    "date": "2026-12-27",
+    "items": [
+      {
+        "en": "Folders: one added while the conversation is still starting is now opened to the AI (it was shown in the list, but the AI did not get it)",
+        "fr": "Dossiers : un dossier ajouté pendant que la conversation démarre est maintenant ouvert à l'IA (il apparaissait dans la liste, mais l'IA ne le recevait pas)"
+      },
+      {
+        "en": "“Command used to start this conversation” shows the start under way, no longer the one before",
+        "fr": "« Commande utilisée pour démarrer cette conversation » montre le démarrage en cours, et non plus le précédent"
+      }
+    ]
+  },
+  {
     "version": "0.74.1",
     "date": "2026-12-27",
     "items": [
