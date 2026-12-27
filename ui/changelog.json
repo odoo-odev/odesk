@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.74.0",
+    "date": "2026-12-27",
+    "items": [
+      {
+        "en": "Status bar: a click on “running”, on the command under way or on the terminals opens the same window, with everything in progress: conversations, commands (those waiting their turn too) and terminals",
+        "fr": "Barre du bas : un clic sur « en cours », sur la commande lancée ou sur les terminaux ouvre la même fenêtre, avec tout ce qui est en cours : conversations, commandes (y compris celles qui attendent leur tour) et terminaux"
+      }
+    ]
+  },
+  {
     "version": "0.73.1",
     "date": "2026-12-27",
     "items": [
