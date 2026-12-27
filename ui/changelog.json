@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.74.1",
+    "date": "2026-12-27",
+    "items": [
+      {
+        "en": "Search: the conversations with the word you typed come before those where it is only part of another one (“HBO” no longer gets lost among the “dashboards”)",
+        "fr": "Recherche : les conversations qui contiennent le mot tapé passent avant celles où il n'est qu'un morceau d'un autre (« HBO » ne se perd plus parmi les « dashboards »)"
+      },
+      {
+        "en": "Search: what was said with Antigravity and Copilot is searched too, not only with Claude",
+        "fr": "Recherche : ce qui a été dit avec Antigravity et Copilot est cherché aussi, plus seulement avec Claude"
+      },
+      {
+        "en": "Search (Ctrl+P): each conversation says how long ago it was last used",
+        "fr": "Recherche (Ctrl+P) : chaque conversation indique depuis quand elle n'a plus servi"
+      }
+    ]
+  },
+  {
     "version": "0.74.0",
     "date": "2026-12-27",
     "items": [
