@@ -17,6 +17,9 @@
 - **Services**: the chip at the bottom of the window lists the servers started in all open conversations (an Odoo
   started in one stays visible from the others, with the name of its database if its command gives it), with their icon
   and the name of their conversation (or of the bottom panel's terminal): a click on that name takes you there.
+- **Right-click on selected text**, in a chat or a terminal: a web link opens in the browser, an e-mail address starts a
+  message in your mail app, a file or a folder that exists shows in its folder (a file of the conversation's folders can
+  also be opened). Copy and Run in a terminal are still there.
 - **Run in a terminal** (right-click on selected text): after confirmation (the command is shown in full, Enter
   confirms), it runs on the computer, with your rights and outside the conversation's sandbox (a `git push` the agent
   cannot do, for example), in the bottom panel's terminal already open in that folder if it is waiting for a command,

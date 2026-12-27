@@ -394,6 +394,64 @@ pub fn reveal_path(path: String) -> Result<(), String> {
     spawn("xdg-open", &[dir.as_os_str()])
 }
 
+/// A file or folder named in a text, and whether it is a folder.
+#[derive(serde::Serialize, Debug, PartialEq)]
+pub struct Located {
+    path: String,
+    folder: bool,
+}
+
+/// The file or folder a selected text names: a full path, one from the home folder (`~/`), or one
+/// from the first of `dirs` that has it. Only says whether it is there, nothing is read.
+#[tauri::command]
+pub async fn locate_path(path: String, dirs: Vec<String>) -> Option<Located> {
+    tauri::async_runtime::spawn_blocking(move || locate(&path, &dirs, dirs::home_dir().as_deref()))
+        .await
+        .ok()
+        .flatten()
+}
+
+fn locate(path: &str, dirs: &[String], home: Option<&Path>) -> Option<Located> {
+    if path.is_empty() {
+        return None;
+    }
+    let candidates: Vec<std::path::PathBuf> = match path.strip_prefix("~/") {
+        Some(rest) => vec![home?.join(rest)],
+        None if path.starts_with('/') => vec![path.into()],
+        None => dirs.iter().map(|d| Path::new(d).join(path)).collect(),
+    };
+    let found = candidates.into_iter().find(|p| p.exists())?;
+    Some(Located {
+        folder: found.is_dir(),
+        // Without the "./" it may be written with.
+        path: found
+            .components()
+            .collect::<std::path::PathBuf>()
+            .to_str()?
+            .to_string(),
+    })
+}
+
+/// A plain address: nothing that would add a subject, a text or a file to the message.
+fn is_mail_address(s: &str) -> bool {
+    let word = |s: &str, extra: &str| {
+        !s.is_empty()
+            && s.chars()
+                .all(|c| c.is_ascii_alphanumeric() || extra.contains(c))
+    };
+    s.split_once('@')
+        .is_some_and(|(name, host)| word(name, "._%+-") && word(host, ".-") && host.contains('.'))
+}
+
+/// A new message to `address`, in the user's mail app.
+#[tauri::command]
+pub fn open_mail(address: String) -> Result<(), String> {
+    if !is_mail_address(&address) {
+        return Err(format!("Not an e-mail address: {address}"));
+    }
+    open_url_with(format!("mailto:{address}"), None)
+}
+
 fn split_browser_cmd(raw: &str) -> Vec<String> {
     let mut parts = Vec::new();
     let mut cur = String::new();
@@ -2021,6 +2079,45 @@ mod tests {
             text: "no version here\n".into(),
         };
         assert_eq!(plain.version_line(), "no version here");
+    }
+
+    #[test]
+    fn locates_what_a_text_names() {
+        let root = std::env::temp_dir().join(format!("odev-desk-locate-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("b/src")).unwrap();
+        std::fs::write(root.join("b/src/app.js"), "").unwrap();
+        let at = |p: &str| root.join(p).to_string_lossy().into_owned();
+        let dirs = [at("a"), at("b")];
+        let file = |p: &str| {
+            Some(Located {
+                path: at(p),
+                folder: false,
+            })
+        };
+        assert_eq!(locate("./src/app.js", &dirs, None), file("b/src/app.js"));
+        assert_eq!(locate(&at("b/src/app.js"), &[], None), file("b/src/app.js"));
+        assert_eq!(
+            locate("~/src/app.js", &[], Some(&root.join("b"))),
+            file("b/src/app.js")
+        );
+        assert!(locate("src", &dirs, None).is_some_and(|l| l.folder));
+        assert_eq!(locate("src/none.js", &dirs, None), None);
+        assert_eq!(locate("", &dirs, None), None);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_mail_address_brings_nothing_else() {
+        assert!(is_mail_address("jane.doe+x@mail.example.com"));
+        for bad in [
+            "jane",
+            "@example.com",
+            "a@localhost",
+            "a@example.com?attach=/etc/passwd",
+            "a@b@example.com",
+        ] {
+            assert!(!is_mail_address(bad), "{bad}");
+        }
     }
 
     #[test]

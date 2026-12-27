@@ -4004,14 +4004,16 @@ async function ensureTerm(key, onExit) {
     true,
   );
   // The webview's own menu copies the page's selection, and xterm's is not one: nothing was copied.
-  box.addEventListener("contextmenu", (e) => {
+  box.addEventListener("contextmenu", async (e) => {
     if (inChat(e)) return;
     e.preventDefault();
     e.stopPropagation();
     const sel = term.getSelection() || box.rightSel;
+    const link = linkEntries(box.hoverLink);
+    const picked = link.length || !sel ? link : await pickedEntries(sel, null);
     showMenu(
       [
-        ...linkEntries(box.hoverLink),
+        ...picked,
         sel && [T("term.copy"), "", () => copyText(sel, T("copy.done")), "copy"],
         sel && [T("term.run"), "", () => runSelection(sel), "play"],
         [T("term.paste"), "", paste, "paste"],
@@ -7279,7 +7281,7 @@ function chatPanel(key, t, cwd) {
   const c = { key, id: safeKey(key), t, cwd, root, log, turn: null, steps: null, text: null, tools: new Map() };
   c.col = el("div", "cv-col");
   log.append(c.col);
-  log.addEventListener("contextmenu", chatContextMenu);
+  log.addEventListener("contextmenu", (e) => chatContextMenu(c, e));
   chatKeepEnd(c);
   const foot = el("div", "cv-foot");
   c.cmdMenu = el("div", "cv-slash-pop");
@@ -8252,11 +8254,15 @@ async function chatOpenLink(c, href) {
   if (!href || href.startsWith("#") || /^(?!file:)[a-z][a-z0-9+-]*:(?!\d)/i.test(href)) return;
   return chatOpenPath(c, linkPath(href));
 }
-async function chatOpenPath(c, path) {
-  // Files are named from the folder the agent really works in (shortRef), not always the conversation's.
+/** The folders of the conversation, the one its agent really works in first: files are named from
+ * it (shortRef), not always from the conversation's. */
+async function openRoots(c) {
   const { dir } = await handDirs(c);
   const { main, roots } = await filesRoots();
-  const all = [...new Set([dir, c.cwd, main, ...roots].filter(Boolean))].map((r) => r.replace(/\/+$/, ""));
+  return [...new Set([dir, c?.cwd, main, ...roots].filter(Boolean))].map((r) => r.replace(/\/+$/, ""));
+}
+async function chatOpenPath(c, path) {
+  const all = await openRoots(c);
   const root = path.startsWith("/") ? all.find((r) => path.startsWith(`${r}/`)) : all[0];
   if (!root) return toast(T("chat.link_outside"), true);
   const relPath = path.startsWith("/") ? path.slice(root.length + 1) : path.replace(/^\.\//, "");
@@ -8509,18 +8515,63 @@ function chatDoubleClick(log) {
 function mayBeCommand(sel, target) {
   return !!target.closest("pre") || !sel.trim().includes("\n");
 }
+/** What a selection names, out of the quotes, brackets or full stop around it: { url }, { mail } or
+ * { path } (which may not exist); null for any other text. */
+function pickedTarget(sel) {
+  const text = sel
+    .trim()
+    .replace(/^[<("'`[]+|[>)"'`\],;.!?:]+$/g, "")
+    .replace(/^mailto:/i, "");
+  if (!text || text.length > 2000 || text.includes("\n")) return null;
+  if (/^https?:\/\/\S+$/i.test(text)) return { url: text };
+  if (/^www\.\S+\.\S+$/i.test(text)) return { url: `https://${text}` };
+  if (/^[\w.%+-]+@[a-z\d-]+(\.[a-z\d-]+)+$/i.test(text)) return { mail: text };
+  // A name with spaces only when it is a full path; else one word with a folder or an extension.
+  return /^(~?\/|file:\/\/)/i.test(text) || /^\S*[./]\S*$/.test(text) ? { path: linkPath(text) } : null;
+}
+/** A slow disk must not keep the menu from opening. */
+const PATH_LOOK_MS = 500;
+/** The menu's first entries for a selection that is a link, an address or a file there is. `c`: the
+ * chat it is in, if any; `cwd`: the folder of the terminal it is in. */
+async function pickedEntries(sel, c = null, cwd = "") {
+  const target = pickedTarget(sel);
+  if (!target) return [];
+  if (target.url) return [...linkOpens(target.url), "-"];
+  if (target.mail) {
+    const write = () => invoke("open_mail", { address: target.mail }).catch((err) => toastError(err));
+    return [[T("mail.write"), "", write, "external"], "-"];
+  }
+  const late = new Promise((done) => setTimeout(done, PATH_LOOK_MS, []));
+  return Promise.race([pathEntries(target.path, c, cwd).catch(() => []), late]);
+}
+async function pathEntries(path, c, cwd) {
+  const roots = await openRoots(c);
+  const found = await invoke("locate_path", { path, dirs: [cwd, ...roots].filter(Boolean) });
+  if (!found) return [];
+  if (found.folder) return [[T("reveal.folder"), "", () => openFolder(found.path), "folder"], "-"];
+  // As for a link of an answer: a file is opened in the conversation's folders only.
+  const inside = roots.some((r) => found.path.startsWith(`${r}/`));
+  return [
+    inside && [T("files.open"), "", () => chatOpenPath(c, found.path), "file"],
+    [T("reveal.file"), "", () => revealPath(found.path), "folder"],
+    "-",
+  ];
+}
 /** Right-click on the chat: what the terminal's menu offers for a selection. */
-function chatContextMenu(e) {
+async function chatContextMenu(c, e) {
   const sel = window.getSelection()?.toString() || "";
   if (!sel.trim() || e.target.closest("textarea, input")) return;
   const md = selectionMarkdown();
+  const command = mayBeCommand(sel, e.target);
   e.preventDefault();
   e.stopPropagation();
+  const picked = await pickedEntries(sel, c);
   showMenu(
     [
+      ...picked,
       [T("term.copy"), "", () => copyText(sel, T("copy.done")), "copy"],
       md && [T("chat.copy_md"), "", () => copyText(md, T("chat.copied_md")), "hash"],
-      mayBeCommand(sel, e.target) && [T("term.run"), "", () => runSelection(sel), "play"],
+      command && [T("term.run"), "", () => runSelection(sel), "play"],
     ],
     null,
     e.clientX,
@@ -11533,13 +11584,16 @@ function bpTerminal(key) {
   }
   box.hidden = true;
   new ResizeObserver(() => !box.hidden && fit.fit()).observe(box);
-  box.addEventListener("contextmenu", (e) => {
+  box.addEventListener("contextmenu", async (e) => {
     e.preventDefault();
     e.stopPropagation();
     const sel = term.getSelection() || box.rightSel;
+    const link = linkEntries(box.hoverLink);
+    const picked =
+      link.length || !sel ? link : await pickedEntries(sel, null, bp.terms.find((x) => x.key === key)?.cwd);
     showMenu(
       [
-        ...linkEntries(box.hoverLink),
+        ...picked,
         sel && [T("term.copy"), "", () => copyText(sel, T("copy.done")), "copy"],
         sel && [T("term.run"), "", () => runSelection(sel), "play"],
         // The menu took the focus: back to the terminal, or Enter would go nowhere until a click.
@@ -18911,6 +18965,10 @@ function openUrl(url, cwd = currentCwd(), browser = browserForUrl(url, cwd)) {
  */
 function linkEntries(uri) {
   if (!uri || !/^https?:\/\//i.test(uri)) return [];
+  return [...linkOpens(uri), [T("link.copy"), "", () => copyText(uri), "copy"], "-"];
+}
+/** The browsers a web link can open in. */
+function linkOpens(uri) {
   const cwd = currentCwd();
   const usual = browserForCwd(cwd);
   // A test browser left empty, or set to the usual one, is no second choice.
@@ -18919,12 +18977,11 @@ function linkEntries(uri) {
   const open = (browser) => () => openUrl(uri, cwd, browser).catch((err) => toastError(err));
   const everyday = [T("link.open_everyday"), "", open(usual), "window"];
   const test = [T("link.open_test"), "", open(dev), "window"];
-  const opens = !two
+  return !two
     ? [[T("link.open"), "", open(browserForUrl(uri, cwd)), "window"]]
     : isDevUrl(uri)
       ? [test, everyday]
       : [everyday, test];
-  return [...opens, [T("link.copy"), "", () => copyText(uri), "copy"], "-"];
 }
 
 const servicesState = {

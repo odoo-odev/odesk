@@ -540,6 +540,7 @@ const I18N = {
     "link.open_everyday": "Open in the usual browser",
     "link.open_test": "Open in the test browser",
     "link.copy": "Copy link",
+    "mail.write": "Write to this address",
     "term.paste": "Paste",
     "term.copy_refused": "The AI tried to copy text on its own: not copied. Select the text yourself to copy it.",
     "term.run": "Run in a terminal",
@@ -2674,6 +2675,7 @@ const I18N = {
     "link.open_everyday": "Ouvrir dans le navigateur habituel",
     "link.open_test": "Ouvrir dans le navigateur de test",
     "link.copy": "Copier le lien",
+    "mail.write": "Écrire à cette adresse",
     "term.paste": "Coller",
     "term.copy_refused":
       "L'IA a voulu copier du texte d'elle-même : rien n'a été copié. Sélectionnez le texte vous-même pour le copier.",

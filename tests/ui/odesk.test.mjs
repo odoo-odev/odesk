@@ -1741,6 +1741,59 @@ describe("markdown", () => {
   });
 });
 
+describe("right-click on a selection", () => {
+  test("a link, an address, a file or a folder brings what can be done with it", async () => {
+    await withChat();
+    const seen = await odesk.run(async () => {
+      const files = { "/h/x/src/app.js": false, "/h/x/docs/": true, "/etc/hosts": false };
+      window.answers.chat_cwd = () => "/h/x";
+      window.answers.locate_path = ({ path, dirs }) => {
+        const at = [path, ...dirs.map((d) => `${d}/${path}`)].find((p) => p in files);
+        return at ? { path: at, folder: files[at] } : null;
+      };
+      const c = openChat("menu");
+      const line = chatAdd(c, c.col, el("p", ""));
+      const menu = async (text) => {
+        line.textContent = text;
+        getSelection().selectAllChildren(line);
+        const at = { bubbles: true, cancelable: true, clientX: 50, clientY: 50 };
+        line.dispatchEvent(new MouseEvent("contextmenu", at));
+        for (let i = 0; i < 50 && $("#convMenu").hidden; i++) await new Promise((done) => setTimeout(done, 20));
+        return $$("#convMenu button");
+      };
+      const out = {};
+      const texts = {
+        link: "(https://example.com/a).",
+        mail: "jane@example.com",
+        file: "`src/app.js:12`",
+        folder: "/h/x/docs/",
+        outside: "/etc/hosts",
+        gone: "src/gone.js",
+        words: "a few words",
+      };
+      for (const [name, text] of Object.entries(texts)) {
+        const buttons = await menu(text);
+        const names = buttons.map((b) => b.textContent.trim());
+        out[name] = names.slice(0, names.indexOf("Copy"));
+        if (name === "mail") buttons[0].click();
+        closeMenus();
+      }
+      out.sent = window.calls.find(([cmd]) => cmd === "open_mail")?.[1];
+      return out;
+    });
+    assert.deepEqual(seen, {
+      link: ["Open link"],
+      mail: ["Write to this address"],
+      file: ["Open file", "Open file location"],
+      folder: ["Open folder location"],
+      outside: ["Open file location"],
+      gone: [],
+      words: [],
+      sent: { address: "jane@example.com" },
+    });
+  });
+});
+
 describe("choices", () => {
   test("the chat view offers the test version of odev when it is missing, and does nothing on No", async () => {
     const seen = await odesk.run(async () => {

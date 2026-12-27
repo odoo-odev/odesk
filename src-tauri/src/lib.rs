@@ -350,6 +350,8 @@ pub fn run() {
             git::hooks::git_hooks_status,
             git::hooks::git_hooks_install,
             system::open_url,
+            system::open_mail,
+            system::locate_path,
             browsers::installed_browsers,
             bookmarklet::open_bookmarklet_page,
             system::copy_text,
