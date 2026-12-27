@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.72.2",
+    "date": "2026-12-27",
+    "items": [
+      {
+        "en": "Antigravity: while a new conversation gets ready, the usage under the list is already the one of the model it will start with (Gemini, for example), not every model's",
+        "fr": "Antigravity : pendant qu'une nouvelle conversation se prépare, l'utilisation affichée sous la liste est déjà celle du modèle qu'elle va utiliser (Gemini, par exemple), pas celle de tous les modèles"
+      }
+    ]
+  },
+  {
     "version": "0.72.1",
     "date": "2026-12-27",
     "items": [
