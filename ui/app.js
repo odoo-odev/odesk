@@ -11572,7 +11572,7 @@ const termDir = () => curCwd() || chats.get(state.current?.key)?.cwd || PROJECT 
 // The exit status a command run in Output prints as it ends.
 // eslint-disable-next-line no-control-regex
 const EXIT_OSC = /\x1b\]7770;(\d+)\x07/g;
-const bp = { tab: "out", out: null, terms: [], run: null, queue: Promise.resolve(), seq: 0, sbTimer: null };
+const bp = { tab: "out", out: null, terms: [], jobs: [], run: null, queue: Promise.resolve(), seq: 0, sbTimer: null };
 const bpOpen = () => !$("#bpanel").hidden;
 const BP_H = 220;
 function applyBpHeight() {
@@ -11706,12 +11706,22 @@ function setSbOut(s) {
   clearTimeout(bp.sbTimer);
   b.hidden = !s;
   if (!s) return;
-  b.textContent = `${s.state === "run" ? "⟳" : s.state === "ok" ? "✓" : "✗"} ${s.label}`;
+  const next = s.state === "run" ? bp.jobs.filter((j) => j.state === "wait").length : 0;
+  b.textContent = `${s.state === "run" ? "⟳" : s.state === "ok" ? "✓" : "✗"} ${s.label}${next ? ` · ${T("run.more", { n: next })}` : ""}`;
   b.classList.toggle("err", s.state === "ko");
-  b.title = `${s.cwd ? `${shortPath(s.cwd)}\n` : ""}${T("sb.out_tip")}`;
+  b.title = `${s.cwd ? `${shortPath(s.cwd)}\n` : ""}${T("sb.run_tip")}`;
   if (s.state === "ok") bp.sbTimer = setTimeout(() => (b.hidden = true), 5000);
 }
-$("#sbOut").onclick = () => showBp("out").term.focus();
+const JOBS_KEPT = 5;
+/** A command of the Output panel, listed under What is running from the moment it is asked for: they
+ * run one after the other. The last ones ended stay listed, to see how they went. */
+function addJob(job) {
+  bp.jobs.push(job);
+  const ended = bp.jobs.filter((j) => j.state === "ok" || j.state === "ko");
+  const old = new Set(ended.slice(0, -JOBS_KEPT));
+  bp.jobs = bp.jobs.filter((j) => !old.has(j));
+  return job;
+}
 
 /**
  * Run `script` (sh) in `cwd`, in the Output terminal, after the commands before it. Resolves to
@@ -11722,6 +11732,9 @@ $("#sbOut").onclick = () => showBp("out").term.focus();
  * not on a progress line (`Compressing objects:  50% (14/28)`) or a hook still at work. */
 const asksAnswer = (output) => /[:?]\s*$/.test(output.split(/[\r\n]/).pop());
 function runOut({ title, label, script, cwd }) {
+  const entry = addJob({ label, cwd, state: "wait", at: new Date() });
+  const now = bp.jobs.find((j) => j.state === "run");
+  if (now) setSbOut(now);
   const job = bp.queue.then(
     () =>
       new Promise((resolve) => {
@@ -11733,7 +11746,8 @@ function runOut({ title, label, script, cwd }) {
           let quiet;
           const un = [];
           bp.run = { id };
-          setSbOut({ state: "run", label, cwd });
+          Object.assign(entry, { state: "run", at: new Date() });
+          setSbOut(entry);
           renderBpTabs();
           const finish = (ok, extra = "") => {
             clearTimeout(quiet);
@@ -11744,7 +11758,8 @@ function runOut({ title, label, script, cwd }) {
             term.write(ok ? `\x1b[32m✓ ${T("git.done")}\x1b[0m\r\n` : `\x1b[31m✗ ${T("git.failed")}\x1b[0m\r\n`);
             bp.run = null;
             renderBpTabs();
-            setSbOut({ state: ok ? "ok" : "ko", label, cwd });
+            Object.assign(entry, { state: ok ? "ok" : "ko", at: new Date(), asks: false });
+            setSbOut(entry);
             // A failure is shown, not just said.
             if (!ok) showBp("out");
             else if (bpOpen() && bp.tab === "out") setSbOut(null);
@@ -11758,8 +11773,11 @@ function runOut({ title, label, script, cwd }) {
               output += e.payload;
               // Nothing more for a while after a question (a passphrase, a host key): show it.
               clearTimeout(quiet);
+              entry.asks = false;
               quiet = setTimeout(() => {
-                if (bp.run?.id === id && asksAnswer(output)) showBp("out").term.focus();
+                if (bp.run?.id !== id || !asksAnswer(output)) return;
+                entry.asks = true;
+                showBp("out").term.focus();
               }, 1500);
             }),
           );
@@ -11796,7 +11814,7 @@ function outBlock({ command, cwd, ok, output }) {
   if (ok === true) term.write(`\x1b[32m✓ ${T("git.done")}\x1b[0m\r\n`);
   if (ok === false) {
     term.write(`\x1b[31m✗ ${T("git.failed")}\x1b[0m\r\n`);
-    setSbOut({ state: "ko", label: command || "", cwd });
+    setSbOut(addJob({ state: "ko", label: command || "", cwd, at: new Date() }));
   }
 }
 
@@ -11923,11 +11941,6 @@ function renderSbTerms() {
   b.textContent = `⌨ ${tn("sb.terms", n)}${busy ? ` · ${tn("sb.terms_busy", busy)}` : ""}`;
   b.classList.toggle("busy", !!busy);
 }
-$("#sbTerms").onclick = () => {
-  if (bpOpen() && bp.tab !== "out") return hideBp();
-  const t = bp.terms.find((x) => x.busy) || bp.terms.at(-1);
-  if (t) showBp(t.key).term.focus();
-};
 function closeBpTerm(key) {
   const t = bp.terms.find((x) => x.key === key);
   if (!t) return;
@@ -16074,6 +16087,7 @@ document.addEventListener("click", (e) => {
     renderServicesDrawer();
     renderServicesPill();
   }
+  if (!clickedInside(e, $("#runningDrawer"), ...runningPills())) closeRunning();
   if (secrets.open && !clickedInside(e, $("#secretsDrawer"), $("#sbSecrets"))) {
     secrets.open = false;
     renderSecretsDrawer();
@@ -17383,6 +17397,7 @@ document.addEventListener("keydown", (e) => {
       renderServicesDrawer();
       renderServicesPill();
     }
+    closeRunning();
     if ($("#gitPanel").classList.contains("diff-max") && !e.target.closest?.(".xterm")) {
       $("#gitPanel").classList.remove("diff-max");
       applyGitWidth();
@@ -19222,6 +19237,89 @@ function positionDrawerAbove(drawer, anchor) {
   drawer.style.bottom = `${Math.round(bottom)}px`;
 }
 
+// ------------------------------------------------------------------ what is running
+// One window for the status bar's three counts (conversations, commands, terminals): each entry says
+// where it runs and how it goes, and a click shows it. `anchor`: the button it was opened from.
+const runningp = { anchor: null, drawn: "", timer: 0 };
+const RUNNING_EVERY_MS = 1000;
+const runningPills = () => ["sbLive", "sbOut", "sbTerms"].map((id) => $(`#${id}`));
+const JOB_STATES = {
+  wait: ["wait", "run.queued"],
+  run: ["on", "run.since"],
+  ok: ["ok", "run.done"],
+  ko: ["ko", "run.failed"],
+};
+function runningConv([key, t]) {
+  const [look, word] = t.waiting ? ["ask", "conv.waiting"] : t.working ? ["on", "run.working"] : ["", "run.idle"];
+  return { name: titleOf(key), where: tabCwd(key), look, state: T(word), go: () => openTabKey(key) };
+}
+function runningJob(job) {
+  const [look, word] = job.asks ? ["ask", "conv.waiting"] : JOB_STATES[job.state];
+  const go = () => showBp("out").term.focus();
+  return { name: job.label, where: job.cwd, look, state: T(word, { when: whenLabel(job.at) }), go };
+}
+function runningTerm(t) {
+  const go = () => showBp(t.key).term.focus();
+  return { name: t.name, where: t.cwd, look: t.busy ? "on" : "", state: T(t.busy ? "run.busy" : "run.idle"), go };
+}
+const runningGroups = () =>
+  [
+    ["run.convs", [...state.terms].filter(([, t]) => t.alive).map(runningConv)],
+    ["run.jobs", bp.jobs.map(runningJob)],
+    ["run.terms", bp.terms.filter((t) => t.alive).map(runningTerm)],
+  ].filter(([, rows]) => rows.length);
+function runningRow(row) {
+  const b = el("button", "run-row");
+  b.type = "button";
+  b.title = row.where || "";
+  const text = el("span", "run-text");
+  text.append(el("span", "run-name", row.name), el("span", "run-where", shortPath(row.where || "")));
+  b.append(el("span", `run-dot ${row.look}`), text, el("span", `run-state ${row.look}`, row.state));
+  b.onclick = () => {
+    closeRunning();
+    row.go();
+  };
+  return b;
+}
+/** Drawn again only when something changed: the entry under the pointer or the focus stays. */
+function renderRunning() {
+  const drawer = drawerEl("runningDrawer", "aside", "svc-drawer");
+  drawer.hidden = !runningp.anchor;
+  if (drawer.hidden) return;
+  const groups = runningGroups();
+  const drawn = JSON.stringify(groups);
+  if (drawn === runningp.drawn) return;
+  runningp.drawn = drawn;
+  const head = el("div", "svc-drawer-head");
+  const close = el("button", "net-close", "×");
+  close.setAttribute("aria-label", T("run.close"));
+  close.onclick = closeRunning;
+  head.append(el("strong", "", T("run.title")), close);
+  const list = el("div", "svc-drawer-list");
+  for (const [title, rows] of groups) list.append(el("div", "run-group", T(title)), ...rows.map(runningRow));
+  if (!groups.length) list.append(el("div", "run-where", T("run.none")));
+  drawer.setAttribute("aria-label", T("run.title"));
+  drawer.replaceChildren(head, list);
+  positionDrawerAbove(drawer, runningp.anchor);
+}
+function closeRunning() {
+  if (!runningp.anchor) return;
+  clearInterval(runningp.timer);
+  runningp.anchor.setAttribute("aria-expanded", "false");
+  runningp.anchor = null;
+  renderRunning();
+}
+function toggleRunning(anchor) {
+  const same = runningp.anchor === anchor;
+  closeRunning();
+  if (same) return;
+  closeStatusDrawers("running");
+  Object.assign(runningp, { anchor, drawn: "", timer: setInterval(renderRunning, RUNNING_EVERY_MS) });
+  anchor.setAttribute("aria-expanded", "true");
+  renderRunning();
+}
+for (const pill of runningPills()) pill.onclick = () => toggleRunning(pill);
+
 // ------------------------------------------------------------------ secret scan (odev ai-scan)
 const SECRETS_CACHE_MS = 120000;
 const secrets = {
@@ -19526,6 +19624,7 @@ function closeStatusDrawers(except = "") {
     renderServicesPill();
     renderServicesDrawer();
   }
+  if (except !== "running") closeRunning();
   if (except !== "secrets" && secrets.open) {
     secrets.open = false;
     renderSecretsDrawer();
@@ -19540,6 +19639,7 @@ window.addEventListener("resize", () => {
   if (hooksState.open) positionDrawerAbove($("#hooksDrawer"), $("#sbHooks"));
   if (servicesState.open) positionDrawerAbove($("#servicesDrawer"), $("#sbServices"));
   if (net.drawerOpen) positionDrawerAbove($("#netDrawer"), $("#sbNet"));
+  if (runningp.anchor) positionDrawerAbove($("#runningDrawer"), runningp.anchor);
   if (secrets.open) positionDrawerAbove($("#secretsDrawer"), $("#sbSecrets"));
 });
 
@@ -19769,12 +19869,6 @@ $("#priceSave").onclick = async () => {
 
 $("#sbCheck").onclick = () => openTab("system");
 $("#sbKeys").onclick = () => openTab("keys");
-$("#sbLive").onclick = () => {
-  const live = [...state.terms.entries()].find(([, t]) => t.alive);
-  if (!live) return;
-  const s = state.sessions.find((x) => x.id === live[0]);
-  if (s) openSession(s);
-};
 
 // ------------------------------------------------------------------ markdown editor
 // Toast UI Editor, in WYSIWYG or source mode (the switch is at its bottom right; the last mode used

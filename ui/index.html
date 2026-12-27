@@ -1043,10 +1043,35 @@
         </div>
         <span class="sb-gap"></span>
         <div class="sb-side" role="group" aria-label="All of Odesk" data-i18n-aria="sb.side_all">
-          <button class="sb" id="sbLive" title="Open terminals" data-i18n-title="sb.live_tip">● 0 running</button>
+          <button
+            class="sb"
+            id="sbLive"
+            aria-haspopup="true"
+            aria-expanded="false"
+            title="See what is running"
+            data-i18n-title="sb.run_tip"
+          >
+            ● 0 running
+          </button>
           <button class="sb" id="sbServices" hidden title="Running services" data-i18n-title="svc.pill_tip"></button>
-          <button class="sb" id="sbOut" hidden title="Output (Ctrl+J)" data-i18n-title="sb.out_tip"></button>
-          <button class="sb" id="sbTerms" hidden title="Terminals of the bottom panel" data-i18n-title="sb.terms_tip"></button>
+          <button
+            class="sb"
+            id="sbOut"
+            hidden
+            aria-haspopup="true"
+            aria-expanded="false"
+            title="See what is running"
+            data-i18n-title="sb.run_tip"
+          ></button>
+          <button
+            class="sb"
+            id="sbTerms"
+            hidden
+            aria-haspopup="true"
+            aria-expanded="false"
+            title="See what is running"
+            data-i18n-title="sb.run_tip"
+          ></button>
           <button class="sb" id="sbCheck" title="Configuration check" data-i18n-title="sb.check_tip" data-i18n="sb.checking">
             … checking
           </button>

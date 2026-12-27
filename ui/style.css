@@ -6632,6 +6632,81 @@ body.resizing-v .bp-body {
   gap: 6px;
   flex: 0 0 auto;
 }
+/* What is running: conversations, commands and terminals, an entry each. */
+.run-group {
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+.run-group:not(:first-child) {
+  margin-top: 6px;
+}
+.run-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.run-row:hover {
+  border-color: var(--accent);
+}
+.run-text {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.run-name,
+.run-where {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.run-name {
+  font-weight: 600;
+}
+.run-where,
+.run-state {
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+.run-state {
+  flex: 0 0 auto;
+}
+.run-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex: 0 0 auto;
+}
+.run-dot.on {
+  background: var(--ok);
+}
+.run-dot.wait {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--muted);
+}
+.run-dot.ask {
+  background: var(--warn);
+}
+.run-dot.ko {
+  background: var(--danger);
+}
+.run-state.ask {
+  color: var(--warn);
+}
+.run-state.ko {
+  color: var(--danger);
+}
 .svc-foot {
   display: flex;
   align-items: center;

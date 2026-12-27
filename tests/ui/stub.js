@@ -30,9 +30,15 @@
       get: (target, k) => (k === "then" ? undefined : k === "label" ? "main" : any()),
       apply: () => Promise.resolve(null),
     });
+  // What the page listens to, by name: a test sends an event with `heard.get(name)({ payload })`.
+  const heard = (window.heard = new Map());
+  const listen = async (name, fn) => {
+    heard.set(name, fn);
+    return () => heard.get(name) === fn && heard.delete(name);
+  };
   const api = {
     core: { invoke, convertFileSrc: (path) => path, Channel: class {} },
-    event: { listen: async () => () => {}, emit: async () => {} },
+    event: { listen, emit: async () => {} },
     path: { homeDir: async () => "/h" },
     window: { getCurrentWindow: () => any() },
   };

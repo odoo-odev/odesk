@@ -2105,6 +2105,59 @@ describe("choices", () => {
   });
 });
 
+describe("what is running", () => {
+  test("pushes asked for together are all listed, then how each one went", async () => {
+    const seen = await odesk.run(async () => {
+      const settle = () => new Promise((done) => setTimeout(done, 50));
+      const rows = () =>
+        $$("#runningDrawer .run-row").map((r) => [$(".run-where", r).textContent, r.lastChild.className]);
+      const end = async (code) => {
+        const { id } = bp.run;
+        window.heard.get(`pty-data-${id}`)({ payload: `\x1b]7770;${code}\x07` });
+        window.heard.get(`pty-exit-${id}`)({});
+        await settle();
+        renderRunning();
+      };
+      const push = (cwd) => runOut({ title: "push", label: "git push", script: "x", cwd });
+      push("/w/a");
+      push("/w/b");
+      push("/w/c");
+      await settle();
+      const out = { pill: $("#sbOut").textContent };
+      $("#sbOut").click();
+      out.start = rows();
+      await end(0);
+      await end(1);
+      out.later = rows();
+      // The same window from the other counts, closed by a second click.
+      $("#sbLive").click();
+      out.same = rows().length;
+      $("#sbLive").click();
+      out.closed = $("#runningDrawer").hidden;
+      $("#sbLive").click();
+      $("#runningDrawer .run-row").click();
+      out.shown = [$("#runningDrawer").hidden, bpOpen(), bp.tab];
+      return out;
+    });
+    assert.deepEqual(seen, {
+      pill: "⟳ git push · 2 waiting",
+      start: [
+        ["/w/a", "run-state on"],
+        ["/w/b", "run-state wait"],
+        ["/w/c", "run-state wait"],
+      ],
+      later: [
+        ["/w/a", "run-state ok"],
+        ["/w/b", "run-state ko"],
+        ["/w/c", "run-state on"],
+      ],
+      same: 3,
+      closed: true,
+      shown: [true, true, "out"],
+    });
+  });
+});
+
 describe("writing a long message", () => {
   test("the end of the thread stays in view as the box grows and shrinks, not when reading higher up", async () => {
     await withChat();
