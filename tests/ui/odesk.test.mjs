@@ -2105,6 +2105,49 @@ describe("choices", () => {
   });
 });
 
+describe("writing a long message", () => {
+  test("the end of the thread stays in view as the box grows and shrinks, not when reading higher up", async () => {
+    await withChat();
+    const seen = await odesk.run(async () => {
+      // Time for the scroll events, then for what follows the sizes.
+      const settle = () => new Promise((done) => setTimeout(done, 80));
+      const gap = (c) => Math.round(c.log.scrollHeight - c.log.scrollTop - c.log.clientHeight);
+      const c = openChat("long");
+      for (let i = 0; i < 60; i++) chatAdd(c, c.col, el("p", "", `line ${i}`));
+      await settle();
+      const type = async (lines, chat = c) => {
+        chat.input.value = Array(lines).fill("text").join("\n");
+        chat.input.dispatchEvent(new Event("input", { bubbles: true }));
+        await settle();
+        return gap(chat);
+      };
+      const gaps = [];
+      for (const lines of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 4, 1]) gaps.push(await type(lines));
+      const tall = c.input.offsetHeight;
+      c.log.scrollTop = 200;
+      await settle();
+      await type(8);
+      const out = { gaps, grew: c.input.offsetHeight > tall, top: c.log.scrollTop };
+      // Held under the user's message: a short answer keeps its end in view, a long one its start.
+      const held = async (name, over) => {
+        const d = openChat(name);
+        for (let i = 0; i < 40; i++) chatAdd(d, d.col, el("p", "", `line ${i}`));
+        d.hold = chatAdd(d, d.col, el("div", "cv-me", "question"));
+        while (d.log.scrollHeight - d.log.clientHeight < chatHoldTop(d) + over)
+          chatAdd(d, d.col, el("p", "", "answer"));
+        await settle();
+        const start = d.log.scrollTop;
+        await type(8, d);
+        return [gap(d), d.log.scrollTop - start];
+      };
+      out.short = (await held("short", -20))[0];
+      out.start = (await held("start", 400))[1];
+      return out;
+    });
+    assert.deepEqual(seen, { gaps: Array(12).fill(0), grew: true, top: 200, short: 0, start: 0 });
+  });
+});
+
 describe("getting ready", () => {
   test("the quota is the one of the model a new conversation will start with", async () => {
     await withChat();

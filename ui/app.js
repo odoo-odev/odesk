@@ -7111,8 +7111,13 @@ async function chatChoose(c, kind, value) {
   chatChips(c);
 }
 function chatGrow(input) {
+  // Measured folded to one line, in a box that keeps its height: the thread above would get the
+  // room for an instant, scroll, and take that for its reader going up.
+  const box = input.parentElement;
+  if (box) box.style.minHeight = `${box.offsetHeight}px`;
   input.style.height = "";
   input.style.height = `${Math.min(input.scrollHeight, 200)}px`;
+  if (box) box.style.minHeight = "";
 }
 // What Claude reads inline; its API refuses an image over 5 MB.
 const CHAT_IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
@@ -7314,7 +7319,14 @@ function chatKeepEnd(c) {
   c.log.addEventListener("scroll", () => c.log.clientHeight && (c.atEnd = chatNearBottom(c)), { passive: true });
   // Follow viewport resizes (composer growing) and <details> expanding, without layout thrash per token.
   const stick = () => c.atEnd && c.log.clientHeight && chatStick(c);
-  c.sizes = new ResizeObserver(stick);
+  let height = 0;
+  c.sizes = new ResizeObserver(() => {
+    const before = height;
+    height = c.log.clientHeight;
+    // The answer is over and its end was in view: it stays so, nothing holds the thread at its start.
+    if (!c.busy && before && height !== before && c.log.scrollHeight - c.log.scrollTop - before < 80) c.hold = null;
+    stick();
+  });
   c.sizes.observe(c.log);
   // What grows in place, under no chatAdd: a line shown again, a title over a thought.
   c.sizes.observe(c.col);
