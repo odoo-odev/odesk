@@ -3,6 +3,7 @@
 [← Odesk](../../README.md)
 
 - **The list**: Claude, Copilot, Antigravity and OpenCode conversations, read from their local folders.
+  One opened without sending anything is not listed: it appears with its first message.
 - **The tabs**: grouped by space or by folder, outlined or joined as in Chrome (Settings → Interface). The AI's icon
   breathes while the terminal is working; a folded group shows its number of tabs in a badge.
 - **New conversation with another AI** (right-click or ⋮ on a conversation, right-click on its tab): a new one in the

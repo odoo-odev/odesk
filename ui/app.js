@@ -1617,7 +1617,7 @@ function renderConv(s, showPath) {
     });
   } else li.append(convTitle(s, live));
   const m = el("span", "m");
-  const when = el("span", "when", rel(s.mtime));
+  const when = el("span", "when", s.mtime ? rel(s.mtime) : "");
   const p = convPath(s, showPath);
   if (s.snippet && state.query) li.append(el("span", "snip", s.snippet));
   m.append(when, p);

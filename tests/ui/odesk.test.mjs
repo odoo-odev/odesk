@@ -827,6 +827,17 @@ describe("closing a conversation", () => {
 });
 
 describe("a new conversation's place in the list", () => {
+  test("a conversation without a date shows none, not the days since 1970", async () => {
+    const seen = await odesk.run(() => {
+      const row = (id, mtime) => ({ id, agent: "agy", cwd: "/h/x", mtime, title: id });
+      state.sessions = [row("dated", Date.now() / 1000 - 7200), row("undated", 0)];
+      renderList();
+      const when = (id) => $(`#convs .conv[data-id="${id}"] .when`).textContent;
+      return { dated: when("dated") !== "", undated: when("undated") };
+    });
+    assert.deepEqual(seen, { dated: true, undated: "" });
+  });
+
   test("a chat takes the conversation Claude names, not another one written meanwhile in its folder", async () => {
     await withChat();
     const seen = await odesk.run(() => {

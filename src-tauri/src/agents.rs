@@ -53,21 +53,7 @@ fn session_log_in(home: &Path, agent: &str, id: &str) -> Option<PathBuf> {
         return None;
     }
     match agent {
-        "agy" => {
-            let logs = home
-                .join(".gemini")
-                .join("antigravity-cli")
-                .join("brain")
-                .join(id)
-                .join(".system_generated")
-                .join("logs");
-            [
-                logs.join("transcript.jsonl"),
-                logs.join("transcript_full.jsonl"),
-            ]
-            .into_iter()
-            .find(|p| p.is_file())
-        }
+        "agy" => agy_log(&home.join(".gemini").join("antigravity-cli"), id),
         "copilot" => {
             let path = home
                 .join(".copilot")
@@ -78,6 +64,19 @@ fn session_log_in(home: &Path, agent: &str, id: &str) -> Option<PathBuf> {
         }
         _ => None,
     }
+}
+
+/// The log of Antigravity's conversation `id`, `root` being its data folder.
+fn agy_log(root: &Path, id: &str) -> Option<PathBuf> {
+    let logs = root
+        .join("brain")
+        .join(id)
+        .join(".system_generated")
+        .join("logs");
+    ["transcript.jsonl", "transcript_full.jsonl"]
+        .into_iter()
+        .map(|name| logs.join(name))
+        .find(|p| p.is_file())
 }
 
 /// Name of the folder Claude Code keeps the sessions of `cwd` in, so that the other
@@ -299,6 +298,29 @@ type DbStamp = (Option<SystemTime>, Option<SystemTime>, u64);
 static AGY: Mutex<Option<(DbStamp, Vec<Session>)>> = Mutex::new(None);
 
 fn agy_sessions(db: &Path) -> Vec<Session> {
+    let root = db.parent().unwrap_or(db);
+    agy_rows(db)
+        .into_iter()
+        .filter_map(|s| dated_agy(root, s))
+        .collect()
+}
+
+/// Antigravity saves a conversation as soon as it is opened, dated year 1 until its first
+/// message. One without a date takes its log's; with no log nor title either, nothing was ever
+/// said in it: left out, as Claude's are until their first message.
+fn dated_agy(root: &Path, mut s: Session) -> Option<Session> {
+    if s.mtime == 0 {
+        let log = agy_log(root, &s.id).and_then(|p| fs::metadata(p).ok());
+        match log.filter(|m| m.len() > 0).and_then(|m| m.modified().ok()) {
+            Some(modified) => s.mtime = secs(modified),
+            None if s.ai_title.is_none() => return None,
+            None => {}
+        }
+    }
+    Some(s)
+}
+
+fn agy_rows(db: &Path) -> Vec<Session> {
     let Ok(meta) = fs::metadata(db) else {
         return Vec::new();
     };
@@ -535,6 +557,36 @@ mod tests {
         assert_eq!(rows[1].cwd, None);
         assert!(agy_sessions(Path::new("/nonexistent/agy.db")).is_empty());
         let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn leaves_out_agy_conversations_nothing_was_said_in() {
+        let root = std::env::temp_dir().join(format!("odev-desk-agy-blank-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        for (id, log) in [("said", "{}\n"), ("empty-log", "")] {
+            let logs = root
+                .join("brain")
+                .join(id)
+                .join(".system_generated")
+                .join("logs");
+            fs::create_dir_all(&logs).unwrap();
+            fs::write(logs.join("transcript.jsonl"), log).unwrap();
+        }
+        let row = |id: &str, title: Option<&str>, date: &str| {
+            let mut s = session("agy", id.into(), title.map(Into::into), Some("/r".into()));
+            s.mtime = agy_secs(date).unwrap_or(0);
+            dated_agy(&root, s).map(|s| s.mtime)
+        };
+        let unset = "0001-01-01 00:00:00+00:00";
+        assert_eq!(row("blank", None, unset), None);
+        assert_eq!(row("empty-log", None, unset), None);
+        assert!(row("said", None, unset).is_some_and(|t| t > 0));
+        assert_eq!(row("titled", Some("Kept"), unset), Some(0));
+        assert_eq!(
+            row("dated", None, "2026-11-30 17:21:57+00:00"),
+            Some(1_796_059_317)
+        );
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
