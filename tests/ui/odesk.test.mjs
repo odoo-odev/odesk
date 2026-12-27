@@ -1304,6 +1304,107 @@ describe("chat, your way", () => {
   });
 });
 
+describe("secrets", () => {
+  const PASSWORD = "xK9#mQ2$vL7pTz";
+
+  const open = async () => {
+    await odesk.load();
+    await withChat();
+    await odesk.run(async () => {
+      window.wait = (ms = 80) => new Promise((r) => setTimeout(r, ms));
+      window.pasteAt = (target, text) => {
+        // Firefox empties the clipboardData of a paste made by a script: a plain event carries it.
+        const getData = (type) => (type === "text/plain" ? text : "");
+        const e = new Event("paste", { bubbles: true, cancelable: true });
+        e.clipboardData = { files: [], types: ["text/plain"], getData };
+        target.dispatchEvent(e);
+        return e.defaultPrevented;
+      };
+      window.typed = (id) =>
+        window.calls
+          .filter(([cmd, a]) => cmd === "pty_write" && a.id === id)
+          .map(([, a]) => a.data)
+          .join("");
+      const t = await ensureTerm("talk", () => {});
+      state.current = {
+        key: "talk",
+        session: { id: "talk", agent: "claude", cwd: "/h/x" },
+        draft: { cwd: "/h/x", dirs: [] },
+      };
+      window.talk = t;
+      t.key = "talk";
+      window.chatOn = () => {
+        const c = chatPanel("talk", t, "/h/x");
+        chatSetup(c, "talk", state.current);
+        chats.set("talk", c);
+        if (!c.root.isConnected) t.el.append(c.root);
+        t.term.focus = () => c.input.focus();
+        window.gone = [];
+        c.proto = {
+          ...c.proto,
+          send: async (_, text) => void window.gone.push(text),
+          stop: () => window.gone.push("STOP"),
+        };
+        return (window.c = c);
+      };
+    });
+  };
+
+  test("a paste in the bottom panel's terminal stays there, never in the chat", async () => {
+    await open();
+    const seen = await odesk.run(async (secret) => {
+      const c = chatOn();
+      await openBpTerm("/h/x");
+      await wait();
+      const shell = bp.terms[0];
+      const out = {};
+      pasteAt(shell.term.textarea, secret);
+      await wait();
+      out.shell = [typed(shell.key), c.input.value];
+      // Its tab clicked: the cursor is in the terminal, not nowhere.
+      c.input.focus();
+      $("#bpTabs .bp-tab.on").click();
+      out.tab = document.activeElement === shell.term.textarea;
+      // The focus lost (a redraw): the paste is still for the panel, the last place used.
+      // Headless, the window never has the focus, so no focusin: a click says where the user is.
+      shell.term.textarea.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      document.activeElement.blur();
+      pasteAt(document.body, "again");
+      await wait();
+      out.lost = [typed(shell.key), c.input.value, document.activeElement === shell.term.textarea];
+      // The output shown by itself (a command failed): the cursor does not go to the chat.
+      showBp("out");
+      out.output = document.activeElement === bp.out.term.textarea;
+      // Back in the window, and the conversation drawn again.
+      document.activeElement.blur();
+      focusOnReturn();
+      showTerm(state.current);
+      await wait(200);
+      out.back = document.activeElement === bp.out.term.textarea;
+      return out;
+    }, PASSWORD);
+    assert.deepEqual(seen.shell, [PASSWORD, ""]);
+    assert.equal(seen.tab, true);
+    assert.deepEqual(seen.lost, [`${PASSWORD}again`, "", true]);
+    assert.equal(seen.output, true);
+    assert.equal(seen.back, true);
+  });
+
+  test("the chat still takes a paste made over its own hidden terminal", async () => {
+    await open();
+    const seen = await odesk.run(async () => {
+      const c = chatOn();
+      pasteAt(window.talk.term.textarea, "one ");
+      $("#bpanel").hidden = true;
+      document.activeElement.blur();
+      pasteAt(document.body, "two");
+      await wait();
+      return [c.input.value, typed("talk")];
+    });
+    assert.deepEqual(seen, ["one two", ""]);
+  });
+});
+
 describe("thinking", () => {
   test("steps that came while another tab was shown are followed to the latest once back", async () => {
     await withChat();

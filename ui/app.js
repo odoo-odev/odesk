@@ -3518,6 +3518,8 @@ function syncHeader(cur) {
 
 /** Show the terminal of `cur` alone, each hidden one keeping where it was scrolled to. */
 function showTerm(cur) {
+  // The same one drawn again: the cursor stays in the bottom panel if the user is there.
+  const stay = state.terms.get(cur.key)?.el.hidden === false && !!bpInUse();
   for (const [k, t] of state.terms) {
     if (!t.el.hidden && k !== cur.key) {
       t.scrollLine = t.term.scrollAnchor().line;
@@ -3535,7 +3537,7 @@ function showTerm(cur) {
   }
   acknowledgeTerm(t, cur.key);
   if (!translucent()) setGpu(t.term, true);
-  requestAnimationFrame(() => focusTerm(t));
+  requestAnimationFrame(() => focusTerm(t, stay));
 }
 
 /** Dismiss the desktop notification still shown for tab `key` (and its pre-adoption key, if any). */
@@ -3554,14 +3556,14 @@ function acknowledgeTerm(t, key = "") {
   updateStatusbar();
 }
 
-function focusTerm(t) {
+function focusTerm(t, stay = false) {
   // Restore scroll before fit(): WebKitGTK resets viewportY to 0 while hidden, so fitting first
   // would snapshot savedLine = 0 and schedule a rAF that scrolls the terminal back to the top.
   if (t.scrollLine == null) t.term.scrollToBottom();
   else t.term.scrollToLine(Math.min(t.scrollLine, t.term.buffer.active.baseY));
   t.fit.fit();
   t.term.refresh(0, t.term.rows - 1);
-  focusKeepScroll(t.term);
+  if (!stay) focusKeepScroll(t.term);
 }
 /** xterm's focus() lets WebKitGTK scroll the viewport to its top, where the helper textarea sits:
  * a terminal read higher up (a selection, say) jumped away from what the user was looking at. */
@@ -3885,7 +3887,21 @@ function createTerminal(parent) {
   // WebKitGTK can drop focus from xterm's hidden textarea on paste (e.g. context menu):
   // restore focus right away so the first Enter is never swallowed.
   // Capture: xterm's textarea stops the paste event from reaching its parent.
-  box.addEventListener("paste", () => requestAnimationFrame(() => term.focus()), true);
+  // Not over a question just opened about that paste, nor from a field of the chat drawn over it.
+  const back = () => requestAnimationFrame(() => overlayOpen() || term.focus());
+  box.addEventListener("paste", (e) => inChat(e) || back(), true);
+  // xterm sends a typed Ctrl+V as ^V: nothing is pasted in a shell, and Claude Code only looks for
+  // an image then ("No image found in the clipboard"). Kept from xterm's textarea but not prevented,
+  // the key becomes the webview's own paste, which xterm reads. Not readClip: on GNOME, wl-paste
+  // opens a window to read the clipboard, which takes the keyboard focus away from Odesk until a click.
+  box.addEventListener(
+    "keydown",
+    (e) => {
+      if (inChat(e) || !e.ctrlKey || e.shiftKey || e.altKey || e.metaKey || e.key.toLowerCase() !== "v") return;
+      e.stopPropagation();
+    },
+    true,
+  );
   return { term, fit, box };
 }
 
@@ -3965,30 +3981,19 @@ async function ensureTerm(key, onExit) {
   };
   // A copied image file comes as its path, which the agent cannot open: Odesk puts the image
   // itself on the clipboard (clip_image_file) and hands it over as Ctrl+V.
-  const pasteText = (text) =>
-    IMAGE_PATH.test(text.trim())
+  const pasteText = async (text) => {
+    return IMAGE_PATH.test(text.trim())
       ? invoke("clip_image_file", { text })
           .catch(() => false)
           .then((done) => (done ? sendImageKey() : term.paste(text)))
       : term.paste(text);
+  };
   const paste = () =>
     readClip().then((clip) => {
-      if (clip.image) sendImageKey();
-      else if (clip.text) pasteText(clip.text);
       term.focus();
+      if (clip.image) sendImageKey();
+      else if (clip.text) return pasteText(clip.text);
     });
-  // xterm sends a typed Ctrl+V as ^V, and Claude Code only looks for an image then ("No image
-  // found in the clipboard"). Kept from xterm's textarea but not prevented, the key becomes the
-  // webview's own paste, which xterm reads. Not readClip: on GNOME, wl-paste opens a window to
-  // read the clipboard, which takes the keyboard focus away from Odesk until a click.
-  box.addEventListener(
-    "keydown",
-    (e) => {
-      if (inChat(e) || !e.ctrlKey || e.shiftKey || e.altKey || e.metaKey || e.key.toLowerCase() !== "v") return;
-      e.stopPropagation();
-    },
-    true,
-  );
   // Capture: xterm's textarea stops the paste event from reaching its parent. With no text,
   // xterm would still send an empty bracketed paste, which Claude Code also takes as "read
   // the clipboard's image": kept from xterm, or the image is pasted twice.
@@ -7224,15 +7229,23 @@ function pastedPaths(data) {
   if (!lines.length || !lines.every(isPath)) return [];
   return lines.map((l) => (l.startsWith("file://") ? decodeURIComponent(l.slice(7)) : l));
 }
-/** Ctrl+V with the chat on screen but its box not focused (the hidden terminal had the focus): the
- * paste goes to the box. Other fields (settings, search) keep theirs. */
+/** Ctrl+V with the chat on screen but its box not focused (its own terminal, hidden under it, had the
+ * focus): the paste goes to the box. Any other field or terminal keeps its own: what is pasted in a
+ * shell may be a password, and must never land in a message to the AI. */
 document.addEventListener(
   "paste",
   (e) => {
     const c = chats.get(state.current?.key);
-    if (!c || c.ended || !c.root.isConnected || e.target === c.input) return;
     const field = e.target.closest?.("input, textarea, [contenteditable]");
-    if (field && !field.closest(".xterm")) return;
+    if (field && !(field.closest(".xterm") && c?.t.el.contains(field))) return;
+    const shell = !field && bpInUse();
+    if (shell) {
+      e.preventDefault();
+      e.stopPropagation();
+      shell.term.paste(e.clipboardData?.getData("text/plain") || "");
+      return shell.term.focus();
+    }
+    if (!c || c.ended || !c.root.isConnected || overlayOpen()) return;
     e.stopPropagation(); // before xterm's own handler, which would send it to a terminal not running
     chatPaste(c, e, true);
   },
@@ -9992,6 +10005,7 @@ function chatClickFocus(c, e) {
 /** To the box of the chat on screen, unless the user is typing elsewhere (a search, Settings). */
 function chatFocus(c) {
   const at = document.activeElement;
+  if (bpInUse()) return;
   if (state.current?.key === c.key && (at === document.body || c.t.el.contains(at))) c.input.focus();
 }
 /** What was written and not sent in `old`, the panel `c` replaces: back in the box, to be sent or not. */
@@ -11604,6 +11618,20 @@ const termDir = () => curCwd() || chats.get(state.current?.key)?.cwd || PROJECT 
 const EXIT_OSC = /\x1b\]7770;(\d+)\x07/g;
 const bp = { tab: "out", out: null, terms: [], jobs: [], run: null, queue: Promise.resolve(), seq: 0, sbTimer: null };
 const bpOpen = () => !$("#bpanel").hidden;
+/** What was last clicked or given the focus: tells where the user was once the focus is nowhere (its
+ * button redrawn, its terminal hidden). */
+let lastUsed = null;
+for (const type of ["focusin", "pointerdown"]) document.addEventListener(type, (e) => (lastUsed = e.target), true);
+/** The bottom panel's terminal on screen when the user is in that panel, else null: what they type or
+ * paste next is for it, never for the conversation above. */
+function bpInUse() {
+  if (!bpOpen()) return null;
+  const at = document.activeElement;
+  // .bp-tab: a tab clicked is redrawn, the one clicked no longer in the page.
+  const used = at && at !== document.body ? at : lastUsed;
+  if (!used?.closest?.("#bpanel, .bp-tab")) return null;
+  return [bp.out, ...bp.terms].find((t) => t?.key === bp.tab) || null;
+}
 const BP_H = 220;
 function applyBpHeight() {
   const h = Math.min(window.innerHeight - 220, Math.max(90, state.prefs.bpHeight || BP_H));
@@ -11695,7 +11723,7 @@ function renderBpTabs() {
         b.append(c);
         b.onauxclick = (e) => e.button === 1 && askCloseBpTerm(x.key);
       }
-      b.onclick = () => showBp(x.key);
+      b.onclick = () => showBp(x.key).term.focus();
       return b;
     }),
   );
@@ -11706,6 +11734,7 @@ function renderBpTabs() {
 function showBp(tab = bp.tab) {
   if (tab === "out" || !bp.terms.some((t) => t.key === tab)) tab = "out";
   if (tab === "out") outTerm();
+  const inUse = bpInUse();
   bp.tab = tab;
   applyBpHeight();
   $("#bpanel").hidden = false;
@@ -11715,6 +11744,8 @@ function showBp(tab = bp.tab) {
   // Failed or done: the status bar has said it, the panel now shows it.
   if (tab === "out" && !bp.run) setSbOut(null);
   const cur = all.find((t) => t.key === tab);
+  // The terminal typed in is now hidden, its focus lost: the one shown takes it.
+  if (inUse) cur?.term.focus();
   requestAnimationFrame(() => cur?.fit.fit());
   return cur;
 }
@@ -11974,6 +12005,7 @@ function renderSbTerms() {
 function closeBpTerm(key) {
   const t = bp.terms.find((x) => x.key === key);
   if (!t) return;
+  const inUse = bpInUse();
   t.un.forEach((u) => u());
   invoke("pty_kill", { id: key }).catch(() => {});
   setGpu(t.term, false);
@@ -11983,8 +12015,10 @@ function closeBpTerm(key) {
   bpWatchBusy();
   // The last shell closed: the panel goes too, rather than stay open on the output.
   if (!bp.terms.length) hideBp();
-  else if (bp.tab === key) showBp(bp.terms.at(-1).key);
-  else renderBpTabs();
+  else if (bp.tab === key) {
+    const next = showBp(bp.terms.at(-1).key);
+    if (inUse) next.term.focus();
+  } else renderBpTabs();
 }
 $("#bpNew").onclick = () => openBpTerm(termDir());
 $("#bpHide").onclick = hideBp;
@@ -17354,14 +17388,18 @@ function comboText(combo) {
   parts.push(KEY_NAMES[rest] || (rest.length === 1 ? rest.toUpperCase() : rest[0].toUpperCase() + rest.slice(1)));
   return parts.join("+");
 }
+/** The cursor back where the user was: the bottom panel's terminal, else the open conversation. */
+function focusLastTerm() {
+  const t = bpInUse() || state.terms.get(state.current?.key);
+  if (t) focusKeepScroll(t.term);
+}
 /** Back to the open conversation's terminal when the focus is nowhere (a palette, a menu or a
  * dialog just closed): typing and the terminal's shortcuts reach it again without a click. */
 function refocusTerm() {
   requestAnimationFrame(() => {
     const a = document.activeElement;
     if ((a && a !== document.body) || !$("#palette").hidden || $$(".overlay").some((o) => !o.hidden)) return;
-    const t = state.terms.get(state.current?.key);
-    if (t) focusKeepScroll(t.term);
+    focusLastTerm();
   });
 }
 /** Back in the window: the cursor goes to the open conversation, wherever a click had left it (a row,
@@ -17376,8 +17414,7 @@ function focusOnReturn() {
     const a = document.activeElement;
     if (pressed || wizVisible() || !getSelection().isCollapsed || overlayOpen()) return;
     if (a?.closest("input, textarea, select, [contenteditable], .menu, .overlay, [tabindex='-1']")) return;
-    const t = state.terms.get(state.current?.key);
-    if (t) focusKeepScroll(t.term);
+    focusLastTerm();
   }, 100);
 }
 /** For xterm's attachCustomKeyEventHandler: false keeps an app shortcut from reaching the shell. */
@@ -18188,7 +18225,7 @@ $("#mcpSave").onclick = async () => {
 // Matching is fuzzy, as in fzf or VS Code: each word's letters in order, scored (see
 // fuzzyMatch); the words in any order; what was picked often and lately comes first. What was
 // said in the conversations is searched too, a moment later (see searchPalette).
-const pal = { all: null, items: [], sel: 0, said: [], found: [], searching: false, timer: null, ai: null };
+const pal = { all: null, items: [], sel: 0, said: [], found: [], searching: false, timer: null, ai: null, from: null };
 const PAL_SAID_MIN = 3;
 const PAL_SAID_MAX = 30;
 const PAL_MAX = 60;
@@ -18680,6 +18717,7 @@ function renderPalette() {
   $("#palList .pal-item[aria-selected='true']")?.scrollIntoView({ block: "nearest" });
 }
 function openPalette(text = "") {
+  pal.from ||= bpInUse(); // closed, it gives the cursor back to the bottom panel's terminal
   closeMenus();
   $("#palette").hidden = false;
   $("#palQ").value = text;
@@ -18699,7 +18737,9 @@ function openPalette(text = "") {
 }
 function closePalette() {
   $("#palette").hidden = true;
-  refocusTerm();
+  if (pal.from) pal.from.term.focus();
+  else refocusTerm();
+  pal.from = null;
 }
 function runPalette(i) {
   const it = pal.items[i];

@@ -9,6 +9,8 @@
 - **Pasting an image** (Ctrl+V or right-click → Paste): a screenshot, or an image copied in Files or the image viewer,
   reaches the agent as an image and not as a path it cannot open (Linux). The AI never reads the clipboard itself: Odesk
   hands it the image you paste, and nothing else (needs an odev-plugin-ai that knows `--clipboard`).
+- **Pasting text** goes where the cursor is: in the bottom panel's terminal, it never lands in the conversation above.
+  Ctrl+V works there too.
 - **Links** (Ctrl+click, listening services) open in the browser picked among those of the computer (Settings → Conversations; a space
   can have its own); those to
   this computer (`localhost`, an Odoo started by the AI…) can go to another one, the **Browser for test links** (a
