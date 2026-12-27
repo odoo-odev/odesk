@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.73.1",
+    "date": "2026-12-27",
+    "items": [
+      {
+        "en": "Chat: the end of the conversation stays in view while the message you write gets longer",
+        "fr": "Discussion : la fin de la conversation reste visible quand le message que vous écrivez s'allonge"
+      }
+    ]
+  },
+  {
     "version": "0.73.0",
     "date": "2026-12-27",
     "items": [
