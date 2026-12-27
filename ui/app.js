@@ -7504,14 +7504,19 @@ function chatStepsFollow(steps) {
   steps.classList.add("follow");
   const list = steps.querySelector(".cv-steps-list");
   list.addEventListener("click", () => steps.classList.remove("follow"), { once: true });
-  steps.watch = new MutationObserver(() => {
+  const toEnd = () => {
     if (steps.classList.contains("follow")) list.scrollTop = list.scrollHeight;
-  });
+  };
+  steps.watch = new MutationObserver(toEnd);
   steps.watch.observe(list, { childList: true, subtree: true, characterData: true });
+  // In a hidden tab the list cannot scroll: to its end once shown, not at the next step.
+  steps.shown = new ResizeObserver(toEnd);
+  steps.shown.observe(list);
 }
 /** The answer comes: the steps followed fold back, unless the user reads them or must answer one. */
 function chatStepsUnfollow(steps) {
   steps?.watch?.disconnect();
+  steps?.shown?.disconnect();
   if (!steps?.classList.contains("follow")) return;
   steps.classList.remove("follow");
   if (!steps.querySelector(".cv-step.ask")) steps.open = false;

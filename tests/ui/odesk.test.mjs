@@ -1266,6 +1266,39 @@ describe("chat, your way", () => {
 });
 
 describe("thinking", () => {
+  test("steps that came while another tab was shown are followed to the latest once back", async () => {
+    await withChat();
+    const seen = await odesk.run(async () => {
+      const frame = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      state.prefs.chatThinking = "active";
+      const c = openChat("steps");
+      chatBusy(c, true);
+      const show = async (on) => {
+        c.root.style.display = on ? "" : "none";
+        await frame();
+      };
+      const add = (n) => {
+        for (let i = 0; i < n; i++) chatToolStep(c, `t${c.tools.size}`, `step ${i}`);
+      };
+      // At its end, to a rounded pixel.
+      const atEnd = () => {
+        const list = c.steps.querySelector(".cv-steps-list");
+        return list.scrollTop > 0 && list.scrollHeight - list.scrollTop - list.clientHeight < 2;
+      };
+      const out = [];
+      for (const n of [30, 5]) {
+        await show(false);
+        add(n);
+        await frame(); // written while hidden, not as it shows again
+        await show(true);
+        out.push(atEnd());
+      }
+      chatBusy(c, false);
+      return out;
+    });
+    assert.deepEqual(seen, [true, true]);
+  });
+
   test("the thread follows a thought as it is written", async () => {
     await withChat();
     const seen = await odesk.run(async () => {
