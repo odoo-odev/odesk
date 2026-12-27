@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.75.1",
+    "date": "2026-12-27",
+    "items": [
+      {
+        "en": "Bottom bar: Commands (commit, push…) and Terminals each open their own list, instead of the same window twice. The conversations are no longer in it, their tabs already show which ones are running",
+        "fr": "Barre du bas : Commandes (commit, push…) et Terminaux ouvrent chacun leur liste, au lieu de deux fois la même fenêtre. Les conversations n'y sont plus : leurs onglets montrent déjà celles qui sont en cours"
+      },
+      {
+        "en": "The Commands button stays once a commit or a push is over, to see how it went",
+        "fr": "Le bouton Commandes reste après la fin d'un commit ou d'un push, pour voir comment il s'est passé"
+      }
+    ]
+  },
+  {
     "version": "0.75.0",
     "date": "2026-12-27",
     "items": [
