@@ -1074,6 +1074,23 @@ describe("helpers of the other assistants", () => {
     assert.equal(seen.other, "");
   });
 
+  test("a file or a command that only names a subagent is a plain step", async () => {
+    const seen = await odesk.run(() => {
+      const c = openChat("agy");
+      const calls = [
+        ["File ../backend/core/subagent.py", { AbsolutePath: "/h/x/backend/core/subagent.py" }],
+        ['git grep -n "subagent_llm_model" backend/', { CommandLine: 'git grep -n "subagent_llm_model" backend/' }],
+        ["invoke_subagent", { Prompt: "Look" }],
+      ];
+      calls.forEach(([title, rawInput], i) => {
+        acpToolApply(c, { toolCallId: `t${i}`, title, rawInput });
+        acpToolApply(c, { toolCallId: `t${i}`, status: "completed" });
+      });
+      return calls.map((_, i) => !!c.tools.get(`t${i}`).isSubagent);
+    });
+    assert.deepEqual(seen, [false, false, true]);
+  });
+
   test("a helper of Copilot has its card, whatever its call is titled, tied by that call", async () => {
     const seen = await odesk.run(async () => {
       let finished = false;

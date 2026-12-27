@@ -7628,7 +7628,8 @@ const DIFF_OPEN_MAX = 30;
 const SUBAGENT_TOOLS = new Set(["Agent", "Task", "Subagent", "invoke_subagent", "subagent", "task"]);
 function isSubagentTool(name, input) {
   const n = String(name || "");
-  if (SUBAGENT_TOOLS.has(n) || /subagent/i.test(n)) return true;
+  // A tool's name, one word: Antigravity titles its other calls with their file or command, which may say "subagent".
+  if (SUBAGENT_TOOLS.has(n) || /^[\w-]*subagent$/i.test(n)) return true;
   return !!(
     input &&
     typeof input === "object" &&
