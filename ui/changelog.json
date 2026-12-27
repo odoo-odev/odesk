@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.75.0",
+    "date": "2026-12-27",
+    "items": [
+      {
+        "en": "Pasting in the bottom panel's terminal now stays in that terminal: with a chat open, the text went into the message to the AI instead, a password included",
+        "fr": "Coller dans le terminal du bas reste maintenant dans ce terminal : avec un chat ouvert, le texte partait dans le message à l'IA, mot de passe compris"
+      },
+      {
+        "en": "The cursor stays in the bottom terminal when you come back to the window, click its tab or close the search; Ctrl+V pastes there too",
+        "fr": "Le curseur reste dans le terminal du bas quand vous revenez dans la fenêtre, cliquez sur son onglet ou fermez la recherche ; Ctrl+V y colle aussi"
+      },
+      {
+        "en": "Odesk asks before a message or a paste that seems to hold a password or a key goes to the AI (can be turned off in Settings → Advanced)",
+        "fr": "Odesk demande confirmation avant qu'un message ou un collage qui semble contenir un mot de passe ou une clé parte à l'IA (se désactive dans Réglages → Avancé)"
+      }
+    ]
+  },
+  {
     "version": "0.74.2",
     "date": "2026-12-27",
     "items": [
