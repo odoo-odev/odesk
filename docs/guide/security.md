@@ -16,6 +16,13 @@
     local and ignored files in git folders, or off.
   - Odesk never adds `--allow-secrets`: `odev ai` runs its own scan again and may ask again in the terminal. Without
     gitleaks or with an odev that is too old, the status bar says so without an error.
+- **A password or a key in a message**: before a message, or what you paste in a conversation's terminal, goes to the AI,
+  Odesk looks for a known key (GitHub, Anthropic, AWS…), a private key, `password = …`, a link with a password in it, or
+  a word pasted alone that looks made by a password manager. If there is one, it asks: “Don't send” is the default.
+  - Checked in the window itself, at once; nothing is sent or written anywhere. Only the first three characters are shown.
+  - A simple password (`summer`, a few plain words) cannot be told from ordinary text. Attached files and answers typed
+    in the AI's own questions are not checked.
+  - Turned off in Settings → Advanced → Secret scanning.
 - **Sandbox network**: a network filter, on by default (Linux only).
   - Set in Settings → Allowed domains (`ai.net_filter` in `odev.cfg`: Off, Watch only or On; turning it off asks for
     confirmation, every change is logged), or for a single conversation with the **Network filter** box of New

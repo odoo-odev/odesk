@@ -1305,6 +1305,8 @@ describe("chat, your way", () => {
 });
 
 describe("secrets", () => {
+  // Made up, and put together here: a scanner would take them for real ones.
+  const KEY = `ghp_${"aB3dE6gH9".repeat(4)}`;
   const PASSWORD = "xK9#mQ2$vL7pTz";
 
   const open = async () => {
@@ -1402,6 +1404,123 @@ describe("secrets", () => {
       return [c.input.value, typed("talk")];
     });
     assert.deepEqual(seen, ["one two", ""]);
+  });
+
+  test("a message with a secret waits for a yes, and does not stop an answer started meanwhile", async () => {
+    await open();
+    const seen = await odesk.run(
+      async (key, password) => {
+        const c = chatOn();
+        const out = {};
+        const send = async (text) => {
+          c.input.value = text;
+          c.input.form.requestSubmit();
+          await wait();
+          return !askBox.modal.hidden;
+        };
+        out.asked = [await send(`use ${key} please`), [...window.gone]];
+        out.said = askBox.text.textContent;
+        askBox.cancel.click();
+        await wait();
+        out.refused = [c.input.value.length > 0, [...window.gone]];
+        await send(`use ${key} please`);
+        askBox.ok.click();
+        await wait();
+        out.sent = [c.input.value, window.gone.length];
+        chatBusy(c, false);
+        // Pasted alone, then sent in a sentence.
+        pasteAt(c.input, password); // only noted: the box takes the text by itself
+        out.word = await send(`it is ${password} ok`);
+        chatBusy(c, true);
+        askBox.ok.click();
+        await wait();
+        out.busy = [c.queued.length, window.gone.includes("STOP")];
+        c.queued = [];
+        chatBusy(c, false);
+        state.prefs.secretGuard = false;
+        out.off = await send(`use ${key} please`);
+        return out;
+      },
+      KEY,
+      PASSWORD,
+    );
+    assert.deepEqual(seen.asked, [true, []]);
+    assert.match(seen.said, /GitHub/);
+    assert.ok(!seen.said.includes(KEY));
+    assert.deepEqual(seen.refused, [true, []]);
+    assert.deepEqual(seen.sent, ["", 1]);
+    assert.equal(seen.word, true);
+    assert.deepEqual(seen.busy, [1, false]);
+    assert.equal(seen.off, false);
+  });
+
+  test("a secret pasted in a conversation's terminal waits for a yes", async () => {
+    await open();
+    const seen = await odesk.run(async (password) => {
+      const { term } = window.talk;
+      const prevented = pasteAt(term.textarea, password);
+      await wait();
+      const asked = [prevented, !askBox.modal.hidden, typed("talk"), document.activeElement === askBox.cancel];
+      askBox.cancel.click();
+      await wait();
+      const refused = typed("talk");
+      pasteAt(term.textarea, password);
+      await wait();
+      askBox.ok.click();
+      await wait();
+      const accepted = typed("talk");
+      pasteAt(term.textarea, " plain words");
+      return { asked, refused, accepted, plain: typed("talk") };
+    }, PASSWORD);
+    assert.deepEqual(seen.asked, [true, true, "", true]);
+    assert.equal(seen.refused, "");
+    assert.equal(seen.accepted, PASSWORD);
+    assert.equal(seen.plain, `${PASSWORD} plain words`);
+  });
+
+  test("everyday texts are not taken for secrets, and a long one is read at once", async () => {
+    await open();
+    const seen = await odesk.run((key) => {
+      const plain = [
+        "https://github.com/odoo/odoo/pull/123456#discussion_r1234567890",
+        "/home/me/Project2/File.py",
+        "Jane.Doe42@example.com",
+        "b7cf7141c0ffee1234567890abcdef1234567890",
+        "550e8400-e29b-41d4-a716-446655440000",
+        "SaleOrderLineReport2026",
+        "OPW-4512345",
+        "17.0-Fix-invoice-Report",
+        "password = fields.Char('Password2')",
+        "token = response2.json()['access1']",
+        "max_tokens: 4096",
+        "the password: ask Marc",
+        "secret: ${SECRET_2_NAME}",
+      ];
+      const secret = [
+        "postgres://odoo:s3cretpw@db/prod",
+        "DB_PASSWORD=azerty1234",
+        "mot de passe : Azerty123!",
+        `{"api_key": "${"abcd1234".repeat(2)}"}`,
+        "-----BEGIN OPENSSH PRIVATE KEY-----",
+        key,
+        "Zk3Rt8QwP1xLm5Vb9Ns2",
+      ];
+      const times = ["a", "a.b-", "password", "eyJ-", "password = ", "Ab1", "x://a:"].map((bit) => {
+        const text = bit.repeat(1_000_000 / bit.length);
+        const from = performance.now();
+        findSecrets(text);
+        return Math.round(performance.now() - from);
+      });
+      return {
+        plain: plain.filter((x) => findSecrets(x, true).length),
+        missed: secret.filter((x) => !findSecrets(x, true).length),
+        slowest: Math.max(...times),
+        times,
+      };
+    }, KEY);
+    assert.deepEqual(seen.plain, []);
+    assert.deepEqual(seen.missed, []);
+    assert.ok(seen.slowest < 1000, `1 MB read in ${seen.times} ms`);
   });
 });
 

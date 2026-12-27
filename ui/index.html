@@ -2144,6 +2144,21 @@
 
               <div class="card adv-card">
                 <h4 class="adv-card-title" data-i18n="adv.scope_secrets">Secret scanning (gitleaks)</h4>
+                <div class="field">
+                  <div>
+                    <div class="f-lbl" data-i18n="adv.secret_guard">Ask before sending a password or a key to the AI</div>
+                    <div class="f-sub" data-i18n="adv.secret_guard_sub">
+                      Your messages and what you paste in a conversation are checked on this computer, instantly.
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    class="switch"
+                    data-pref-bool="secretGuard"
+                    aria-label="Ask before sending a password or a key to the AI"
+                    data-i18n-aria="adv.secret_guard"
+                  />
+                </div>
                 <label class="f-lbl" for="scanMode" data-i18n="adv.scan_mode">What to scan</label>
                 <select class="input" id="scanMode">
                   <option value="default" data-i18n="adv.scan_mode_default">Full scan (fast on Odoo repositories)</option>

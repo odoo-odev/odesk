@@ -382,6 +382,7 @@ const PREF_DEFAULTS = {
   editorCmd: "code {dir}",
   folderCmd: "", // empty: the system's file manager
   scanCmd: "", // empty: odev ai-scan --format json {dirs}
+  secretGuard: true, // asks before a message or a paste that looks like it holds a password or a key goes to the AI
   scanMode: "default", // "default" (fast on Odoo repos), "uncommitted" (git: local/ignored only), "off"
   browser: "", // empty: the system's default browser
   browserDev: "", // for links to services on this computer (localhost); empty: same as browser
@@ -3982,6 +3983,9 @@ async function ensureTerm(key, onExit) {
   // A copied image file comes as its path, which the agent cannot open: Odesk puts the image
   // itself on the clipboard (clip_image_file) and hands it over as Ctrl+V.
   const pasteText = async (text) => {
+    // What is pasted here goes to the AI, but in the terminal of a command (a fix, an update).
+    const found = state.tasks.some((x) => x.key === key) ? [] : findSecrets(text, true);
+    if (found.length && !(await secretMayGo(found, "paste"))) return;
     return IMAGE_PATH.test(text.trim())
       ? invoke("clip_image_file", { text })
           .catch(() => false)
@@ -4001,8 +4005,9 @@ async function ensureTerm(key, onExit) {
     "paste",
     (e) => {
       const text = e.clipboardData?.getData("text/plain");
-      if (inChat(e) || (text && !IMAGE_PATH.test(text.trim()))) return;
+      if (inChat(e) || (text && !IMAGE_PATH.test(text.trim()) && !findSecrets(text, true).length)) return;
       e.stopPropagation();
+      if (text) e.preventDefault(); // else typed in xterm's textarea while the question is open
       if (text) pasteText(text);
       else sendImageKey();
     },
@@ -5504,6 +5509,88 @@ function chatAdd(c, parent, node) {
   if (stick) chatStick(c);
   return node;
 }
+/* ---- A password or a key about to go to the AI: asked first. Looked for here, in the text alone: at once,
+ * nothing runs and nothing leaves the window. Whole folders are gitleaks' work (secretsGate). */
+const SECRET_KEYS = [
+  ["GitHub", /\b(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{60})/g],
+  ["GitLab", /\bglpat-[\w-]{20}/g],
+  ["Anthropic", /\bsk-ant-[\w-]{20}/g],
+  ["OpenAI", /\bsk-(?!ant-)(?:[a-z]+-)?[A-Za-z0-9_]{20}/g],
+  ["Google", /\bAIza[\w-]{35}/g],
+  ["AWS", /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g],
+  ["Slack", /\bxox[abeoprs]-[\w-]{10}/g],
+  ["Stripe", /\b[sr]k_live_[A-Za-z0-9]{16}/g],
+  ["JWT", /(?<![\w-])eyJ[\w-]{10,2000}\.eyJ[\w-]{10}/g],
+];
+const SECRET_PRIVATE = /-----BEGIN [A-Z ]{0,40}PRIVATE KEY/g;
+// https://user:password@host, then `password = "…"`: a value with letters and digits, not a call.
+const SECRET_IN_URL = /\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s:/@]{1,100}:([^\s@/]{3,200})@/gi;
+const SECRET_NAMED =
+  /(?:password|passwd|pwd|passphrase|mot de passe|mdp|secret|token|api[_-]?key)["'`]?\s{0,3}[:=]\s{0,3}["'`]?((?=[^\s\d]{0,200}\d)(?=[^\sa-z]{0,200}[a-z])(?:[^\s"'`(),;<>{}$]|\$(?!\{)){8,200})(?=[\s"'`,;]|$)/gi;
+/** Whether a word pasted alone looks made by a password manager: characters of every kind, mixed. */
+function looksLikePassword(word) {
+  if (!/^\S{10,128}$/.test(word) || !/[a-z]/.test(word) || !/[A-Z]/.test(word) || !/\d/.test(word)) return false;
+  // A link, a path, an e-mail address, a call or an assignment.
+  if (/^(?:[a-z][\w+.-]*:\/\/|[/~.]|[\w.+-]+@[\w-]+\.\w)|\w\(.*\)|\w=\w|->|=>/i.test(word)) return false;
+  if (/[^\w\-./:]/.test(word)) return true;
+  // Letters and digits only: a name keeps its words together (SaleOrderLine2), a password does not.
+  const kinds = word.replace(/[a-z]/g, "a").replace(/[A-Z]/g, "A").replace(/\d/g, "0");
+  const turns = [...kinds].filter((k, i) => i && k !== kinds[i - 1]).length;
+  return !/[./:]/.test(word) && word.length >= 14 && turns / (word.length - 1) >= 0.42;
+}
+/** Words pasted that look like a password, to know them again in the message: in memory only. */
+const pastedWords = new Set();
+function notePasted(text) {
+  const word = (text || "").trim();
+  if (!state.prefs.secretGuard || !looksLikePassword(word)) return;
+  pastedWords.add(word);
+  if (pastedWords.size > 20) pastedWords.delete(pastedWords.values().next().value);
+}
+/** What looks like a secret in `text`: [{ label, value }]. `alone`: the text is itself a paste. */
+function findSecrets(text, alone = false) {
+  if (!state.prefs.secretGuard || !text) return [];
+  const found = [];
+  const add = (label, value) => found.some((f) => f.value.includes(value)) || found.push({ label, value });
+  for (const [name, shape] of SECRET_KEYS)
+    for (const [value] of text.matchAll(shape)) add(T("secret.key", { name }), value);
+  for (const [value] of text.matchAll(SECRET_PRIVATE)) add(T("secret.private"), value);
+  for (const shape of [SECRET_IN_URL, SECRET_NAMED])
+    for (const [, value] of text.matchAll(shape)) add(T("secret.password"), value);
+  const word = text.trim();
+  if (alone && looksLikePassword(word)) add(T("secret.password"), word);
+  for (const pasted of pastedWords) if (text.includes(pasted)) add(T("secret.password"), pasted);
+  return found;
+}
+/** Asks whether the secrets `found` may go to the AI, naming each by its first characters only.
+ * `what`: "send" (a message) or "paste" (in a conversation's terminal). */
+function secretMayGo(found, what) {
+  const names = [
+    ...new Set(found.map((f) => (/^-----/.test(f.value) ? f.label : `${f.label} (${f.value.slice(0, 3)}…)`))),
+  ];
+  const more = names.length > 5 ? ["…"] : [];
+  return askUser(T(`secret.${what}_ask`, { found: [...names.slice(0, 5), ...more].join(", ") }), {
+    title: T("secret.title"),
+    ok: T(`secret.${what}_ok`),
+    cancel: T(`secret.${what}_cancel`),
+    note: T("secret.note"),
+  });
+}
+/** True when the message written waits for the user's word on a secret in it; it goes once accepted. */
+function chatHoldSecret(c) {
+  const text = c.input.value;
+  const accepted = c.secretOk === text;
+  c.secretOk = null;
+  const found = accepted ? [] : findSecrets(text);
+  if (!found.length) return false;
+  void secretMayGo(found, "send").then((yes) => {
+    if (!yes || c.ended || c.input.value !== text) return;
+    c.secretOk = text;
+    // The AI may have started or ended an answer meanwhile: Send would then stop it.
+    if (c.busy) chatQueueAdd(c);
+    else c.input.form.requestSubmit();
+  });
+  return true;
+}
 function chatComposer(c) {
   const box = el("form", "cv-composer");
   const input = el("textarea", "cv-input");
@@ -5547,6 +5634,7 @@ function chatComposer(c) {
     chatSlashClose(c);
     const text = input.value.trim();
     if (!text && !c.images.length && !c.files.length) return;
+    if (chatHoldSecret(c)) return;
     if (chatTrySlash(c, text, c.images, c.files)) {
       input.value = "";
       input.style.height = "";
@@ -5995,6 +6083,7 @@ function chatQueueAdd(c) {
   chatSlashClose(c);
   const text = c.input.value.trim();
   if (!text && !c.images.length && !c.files.length) return;
+  if (chatHoldSecret(c)) return;
   // Local slash popovers (/usage, /model…) still run right away even while busy, not before the
   // agent is there: they wait for it, as the messages do.
   if (!c.preparing && !c.images.length && !c.files.length && text.startsWith("/")) {
@@ -7157,6 +7246,7 @@ function chatPaste(c, e, elsewhere = false) {
   // Files from the file manager: WebKitGTK names the type text/uri-list but hands it over empty
   // (or as nameless Files), and would type the bare path instead. Odesk reads the paths itself.
   const text = data?.getData("text/plain") || "";
+  notePasted(text);
   const hidden =
     data?.types?.includes("Files") || (data?.types?.includes("text/uri-list") && !data.getData("text/uri-list"));
   if (!images.length && !paths.length && hidden) {
@@ -15712,6 +15802,9 @@ $("#wizNext").onclick = async () => {
   await voiceSettle(wizVoice);
   if (!draft || wiz.draft !== draft) return; // closed, or started by a first click, in the meantime
   if (await wizBlocked(draft)) return;
+  const found = findSecrets(draft.prompt);
+  if (found.length && !(await secretMayGo(found, "send"))) return;
+  if (wiz.draft !== draft) return;
   if (wiz.mode !== "feed" && !(await settleAiServer({ draft }, isTaskMode()))) return;
   const mode = wiz.mode;
   if (mode === "conv" && !draft.cwd) {
@@ -15986,8 +16079,12 @@ $("#wizPrompt").addEventListener("paste", async (e) => {
     return renderWizFiles();
   }
   const text = cd?.getData("text/plain") || "";
+  notePasted(text);
   if (text.length < LONG_PASTE) return;
   e.preventDefault();
+  // A file of its own, not looked at again when the conversation starts.
+  const found = findSecrets(text);
+  if (found.length && !(await secretMayGo(found, "paste"))) return;
   const n = wiz.draft.files.filter((f) => f.data && f.text).length;
   const base = T("wiz.pasted_name");
   const name = n ? base.replace(/\.md$/, `-${n + 1}.md`) : base;
