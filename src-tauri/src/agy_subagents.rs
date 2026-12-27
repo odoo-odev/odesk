@@ -78,31 +78,40 @@ struct Log {
 
 static LOGS: Mutex<Option<HashMap<PathBuf, Arc<Log>>>> = Mutex::new(None);
 
-fn read_log(root: &Path, id: &str) -> Arc<Log> {
-    let files = log_files(root, id);
-    let stamp: Vec<(u64, u64)> = files
+/// Size and time of each file.
+fn stamp_of(files: &[PathBuf]) -> Vec<(u64, u64)> {
+    files
         .iter()
         .filter_map(|p| std::fs::metadata(p).ok())
         .map(|m| (m.len(), modified_ms(&m)))
-        .collect();
-    let key = root.join(id);
-    let mut guard = LOGS.lock().unwrap_or_else(|e| e.into_inner());
-    let logs = guard.get_or_insert_with(HashMap::new);
-    if let Some(log) = logs.get(&key).filter(|l| l.stamp == stamp) {
-        return log.clone();
-    }
+        .collect()
+}
+
+fn read_steps(files: &[PathBuf]) -> Vec<Value> {
     let mut raw = Vec::new();
-    for path in &files {
+    for path in files {
         // The whole file starts on a line of its own, whatever the last chunk ended with.
         if path.parent().is_some_and(|d| d.ends_with("logs")) {
             raw.push(b'\n');
         }
         raw.extend(std::fs::read(path).unwrap_or_default());
     }
+    parse_steps(&raw)
+}
+
+fn read_log(root: &Path, id: &str) -> Arc<Log> {
+    let files = log_files(root, id);
+    let stamp = stamp_of(&files);
+    let key = root.join(id);
+    let mut guard = LOGS.lock().unwrap_or_else(|e| e.into_inner());
+    let logs = guard.get_or_insert_with(HashMap::new);
+    if let Some(log) = logs.get(&key).filter(|l| l.stamp == stamp) {
+        return log.clone();
+    }
     let log = Arc::new(Log {
         updated: stamp.iter().map(|s| s.1).max().unwrap_or(0),
         stamp,
-        steps: parse_steps(&raw),
+        steps: read_steps(&files),
     });
     logs.insert(key, log.clone());
     log
@@ -241,6 +250,42 @@ fn messages(steps: &[Value], task: &str) -> Vec<Message> {
         }
     }
     out
+}
+
+/// What the user and the assistant said in a conversation, for the search. The user's words are
+/// followed by notes for the model, left out.
+fn said_in(root: &Path, id: &str) -> Vec<String> {
+    let words = |step: &Value| {
+        let content = text(step, "content");
+        let said = match text(step, "source") {
+            "SYSTEM" => return None,
+            "MODEL" if text(step, "type") != "PLANNER_RESPONSE" => return None,
+            "MODEL" => content,
+            _ => content
+                .split_once("<USER_REQUEST>")
+                .and_then(|(_, rest)| rest.split_once("</USER_REQUEST>"))
+                .map_or(content, |(request, _)| request),
+        };
+        Some(said.trim().to_string()).filter(|s| !s.is_empty())
+    };
+    read_steps(&log_files(root, id))
+        .iter()
+        .filter_map(words)
+        .collect()
+}
+
+pub(crate) fn said(id: &str) -> Vec<String> {
+    root()
+        .filter(|_| valid_id(id))
+        .map_or_else(Vec::new, |r| said_in(&r, id))
+}
+
+/// When the log of `id` last changed (ms) and its size; `None` without one.
+pub(crate) fn log_stamp(id: &str) -> Option<(u64, u64)> {
+    let root = root().filter(|_| valid_id(id))?;
+    let stamp = stamp_of(&log_files(&root, id));
+    let changed = stamp.iter().map(|s| s.1).max()?;
+    Some((changed, stamp.iter().map(|s| s.0).sum()))
 }
 
 // ----------------------------------------------------------- who launched what
@@ -479,6 +524,27 @@ mod tests {
         assert!(list_in(Path::new("/nonexistent"), "top")
             .unwrap()
             .is_empty());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn what_was_said_leaves_out_the_tools_and_the_notes_for_the_model() {
+        let root = store("said");
+        let steps = [
+            json!({"step_index": 0, "source": "USER_EXPLICIT", "type": "USER_INPUT",
+                "content": "<USER_REQUEST>\nHBO or Amazon?\n</USER_REQUEST>\n<ADDITIONAL_METADATA>x</ADDITIONAL_METADATA>"}),
+            json!({"step_index": 1, "source": "SYSTEM", "type": "SYSTEM_MESSAGE", "content": "note"}),
+            json!({"step_index": 2, "source": "MODEL", "type": "GENERIC", "content": "a file"}),
+            json!({"step_index": 3, "source": "MODEL", "type": "PLANNER_RESPONSE", "thinking": "Hm", "content": "HBO."}),
+            json!({"step_index": 4, "source": "USER_EXPLICIT", "type": "USER_INPUT", "content": "thanks"}),
+        ];
+        let log = steps.map(|s| s.to_string()).join("\n");
+        write(&root, "films", "transcript.jsonl", &log);
+        assert_eq!(
+            said_in(&root, "films"),
+            ["HBO or Amazon?", "HBO.", "thanks"]
+        );
+        assert!(said_in(&root, "nobody").is_empty());
         std::fs::remove_dir_all(&root).unwrap();
     }
 

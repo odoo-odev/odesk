@@ -1998,6 +1998,39 @@ describe("choices", () => {
     });
   });
 
+  test("the search puts the word typed before its letters inside another, and says how old each one is", async () => {
+    const seen = await odesk.run(async () => {
+      const now = Date.now() / 1000;
+      const all = [
+        { id: "title", title: "Fix the dashboard", cwd: "/h/a", mtime: now - 3600 * 2 },
+        { id: "inside", title: "Backups", cwd: "/h/a", mtime: now - 60 * 5 },
+        { id: "films", title: "What to watch", cwd: "/h/a", agent: "agy", mtime: now - 86400 * 4 },
+      ];
+      window.answers.list_sessions = () => ({ items: all, total: all.length });
+      window.answers.search_sessions = () => [
+        { id: "films", hits: 1, starts: 1, phrase: true, snippet: "HBO or Amazon?" },
+        { id: "inside", hits: 9, starts: 0, phrase: true, snippet: "a dashboard" },
+      ];
+      openPalette("hbo");
+      await new Promise((done) => setTimeout(done, 300));
+      const rows = $$("#palList .pal-item").map((li) => [
+        li.querySelector(".pal-l").textContent,
+        li.querySelector(".pal-when")?.textContent,
+      ]);
+      const fits = $$("#palList .pal-item").every((li) => li.scrollWidth <= li.clientWidth);
+      closePalette();
+      return { rows: rows.slice(0, 3), fits };
+    });
+    assert.deepEqual(seen, {
+      rows: [
+        ["What to watch", "4 d"],
+        ["Fix the dashboard", "2 h"],
+        ["Backups", "5 min"],
+      ],
+      fits: true,
+    });
+  });
+
   test("the search starts a folder with the AI picked, offered first the next time", async () => {
     const seen = await odesk.run(async () => {
       const real = [launch, workdirRisk, loadAiServers];

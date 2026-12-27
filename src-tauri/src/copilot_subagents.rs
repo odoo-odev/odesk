@@ -260,6 +260,22 @@ impl Log {
     }
 }
 
+/// What the user or the assistant said in this line of a log, for the search: not its agents'
+/// words, nor the copies kept to resume from.
+pub(crate) fn said(line: &str) -> Option<String> {
+    if !line.contains("user.message") && !line.contains("assistant.message") {
+        return None;
+    }
+    let event: Value = serde_json::from_str(line).ok()?;
+    let data = &event["data"];
+    let own = text(&event, "agentId").is_empty() && text(data, "parentToolCallId").is_empty();
+    let spoken = matches!(text(&event, "type"), "user.message" | "assistant.message");
+    if !own || !spoken || event["checkpoint"] == true {
+        return None;
+    }
+    Some(text(data, "content").trim().to_string()).filter(|s| !s.is_empty())
+}
+
 fn message(user: bool, blocks: Vec<Block>, at: Option<&str>) -> Message {
     Message {
         user,
@@ -344,6 +360,24 @@ mod tests {
             ),
         ]
         .concat()
+    }
+
+    #[test]
+    fn what_was_said_leaves_out_its_agents() {
+        let line = |v: Value| said(&v.to_string());
+        let asked = json!({"type": "user.message", "data": {"content": " HBO? "}});
+        assert_eq!(line(asked).as_deref(), Some("HBO?"));
+        let answer = json!({"type": "assistant.message", "data": {"content": "Yes"}});
+        assert_eq!(line(answer).as_deref(), Some("Yes"));
+        for other in [
+            json!({"type": "assistant.message", "agentId": "a", "data": {"content": "x"}}),
+            json!({"type": "assistant.message", "data": {"content": "x", "parentToolCallId": "c"}}),
+            json!({"type": "assistant.message", "checkpoint": true, "data": {"content": "x"}}),
+            json!({"type": "assistant.message", "data": {"content": ""}}),
+            json!({"type": "tool.execution.complete", "data": {"content": "user.message"}}),
+        ] {
+            assert_eq!(line(other), None);
+        }
     }
 
     #[test]

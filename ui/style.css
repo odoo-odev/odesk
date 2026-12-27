@@ -5576,6 +5576,14 @@ body.csd .win-resize {
   color: var(--muted);
   font-size: 0.78rem;
 }
+.pal-when {
+  flex: none;
+  min-width: 44px;
+  text-align: right;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
 /* found by what was said in it: the passage has its own line, under the title */
 .pal-item.said {
   flex-wrap: wrap;

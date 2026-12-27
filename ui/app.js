@@ -18347,6 +18347,7 @@ function palAiOf(it) {
 function paletteCandidates(commandsOnly) {
   const out = [];
   if (!commandsOnly) {
+    const used = new Map((pal.all || state.sessions).map((s) => [s.id, s.mtime]));
     for (const key of state.terms.keys()) {
       const t = state.terms.get(key);
       const mark = !t.alive ? "done" : t.waiting ? "bell" : "";
@@ -18363,6 +18364,7 @@ function paletteCandidates(commandsOnly) {
         mark,
         sub: shortPath(cwd),
         cwd,
+        mtime: used.get(key),
         run: () => openTabKey(key),
       });
     }
@@ -18376,6 +18378,7 @@ function paletteCandidates(commandsOnly) {
           label: s.title,
           sub: shortPath(s.cwd),
           cwd: s.cwd,
+          mtime: s.mtime,
           run: () => openSession(s),
         });
     out.push(...paletteFolders());
@@ -18388,6 +18391,16 @@ function paletteCandidates(commandsOnly) {
 function palLiteral(item) {
   const text = foldChars(`${item.label}\n${item.sub || ""}`).join("");
   return item.words.every((w) => text.includes(w));
+}
+/** Whether each word starts a word of the item: "hbo" in "HBO Max", not in "dashboard". */
+function palStartsWords(item) {
+  const text = foldChars(`${item.label}\n${item.sub || ""}`).join("");
+  const starts = (w) =>
+    text
+      .split(w)
+      .slice(0, -1)
+      .some((before) => !/[\p{L}\p{N}]$/u.test(before));
+  return item.words.every(starts);
 }
 /** The characters of `text` where one of the words is. */
 function wordPositions(words, text) {
@@ -18408,12 +18421,14 @@ function paletteSaid(words, candidates, named) {
     .map((h) => ({
       ...byId.get(`s:${h.id}`),
       said: true,
+      starts: h.starts > 0,
       sub: h.snippet,
       pos: null,
       subPos: wordPositions(words, h.snippet),
     }));
 }
-/** What is named as typed, then the conversations where it was said, then the looser matches. */
+/** What is named as typed, then the conversations where it was said, then the looser matches. In the
+ * first two, the words typed come before their letters inside another one ("hbo" in "dashboard"). */
 function paletteFound(words, candidates, scored) {
   // The folders go first: what follows only keeps the top of the list.
   const folders = palNamedFolders(scored);
@@ -18422,7 +18437,15 @@ function paletteFound(words, candidates, scored) {
   const said = paletteSaid(words, candidates, new Set(literal.map((it) => it.id)));
   const shown = new Set([...literal, ...said].map((it) => it.id));
   const loose = kept.filter((it) => !shown.has(it.id));
-  return [...literal.slice(0, PAL_MAX - said.length), ...said, ...loose].slice(0, PAL_MAX);
+  const named = literal.slice(0, PAL_MAX - said.length);
+  const first = new Set(named.filter((it) => folders.includes(it) || palStartsWords(it)));
+  return [
+    ...first,
+    ...said.filter((it) => it.starts),
+    ...named.filter((it) => !first.has(it)),
+    ...said.filter((it) => !it.starts),
+    ...loose,
+  ].slice(0, PAL_MAX);
 }
 /** Whether `word` shortens `name`, from its start and by the starts of its words: "odesk" for "odev-desk". */
 function palShortens(word, name) {
@@ -18589,6 +18612,13 @@ function palNextAi(it, step) {
   const at = it.ais.indexOf(palAiOf(it)) + step;
   pal.ai = { id: it.id, cli: it.ais[(at + it.ais.length) % it.ais.length] };
 }
+/** How long ago a conversation was last used, its date on hover. */
+function palWhen(mtime) {
+  const when = el("span", "pal-when", rel(mtime));
+  when.title = T("sb.activity_tip", { date: new Date(mtime * 1000).toLocaleString(getLang()) });
+  return when;
+}
+
 function renderPalette() {
   pal.items = paletteItems($("#palQ").value);
   pal.sel = Math.min(pal.sel, Math.max(0, pal.items.length - 1));
@@ -18604,6 +18634,7 @@ function renderPalette() {
       if (it.mark === "bell") li.append(icon("bell", "tab-bell"));
       if (it.mark === "done") li.append(el("span", "tab-done", "✓"));
       if (it.sub) li.append(marked("pal-s", it.sub, it.subPos));
+      if (it.mtime) li.append(palWhen(it.mtime));
       if (it.cwd && it.kind !== "new") li.append(palNewBtn(it.cwd));
       if (it.kind === "new") li.append(palHideBtn(it.cwd));
       if (it.ais) li.append(palAiBtns(it));

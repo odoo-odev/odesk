@@ -10,11 +10,12 @@
   you used last in the space comes back next time, unless the project or the space has its own AI. The folders named
   come first, the most worked in before the others, also by a short form (`odesk` finds `odev-desk`). From three letters
   on, one you never worked in is found too, when you type its exact name or nothing else matches; the ✕ of a folder's line stops offering it
-  (nothing is deleted). From three letters on, it also searches what was said in Claude
-  conversations and shows the passage found.
+  (nothing is deleted). From three letters on, it also searches what was said in Claude,
+  Copilot and Antigravity conversations and shows the passage found: those with the word itself first, then those where
+  it is only part of another one (`hbo` in “dashboard”). Each conversation says how long ago it was last used.
 - **Search**: the magnifying glass at the top of the list (or Ctrl+K); Esc closes it. It searches titles, folders and
-  what was said in Claude conversations: all the words, in any order, with or without accents. Copilot and the other
-  AIs: title and folder only.
+  what was said in Claude, Copilot and Antigravity conversations: all the words, in any order, with or without accents.
+  OpenCode: title and folder only.
 - **Search in the settings**: the field at the top left of Settings finds a setting by its name, description or choices,
   whatever the accents and capitals; a click opens it and highlights it.
 - **History** (Settings → History): what Odesk ran for you and what was allowed or sent out, day by day, by kind.

@@ -3,9 +3,11 @@
 //! The text of each session file (user and assistant messages only) is extracted once
 //! and kept in memory with the size it had: when a session grows, only the appended
 //! lines are read. Lines that cannot hold message text are skipped before parsing.
+//! Claude's, Copilot's and Antigravity's conversations; OpenCode's are only found by title.
 
-use crate::sessions::{scan, session_path, session_title, SessionFile};
+use crate::sessions::{scan, session_path, session_title};
 use crate::transcript::{may_hold_text, parse_record, to_markdown, Block};
+use crate::{agents, agy_subagents, copilot_subagents};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
@@ -28,7 +30,69 @@ pub struct Hit {
     hits: usize,
     /// The words are there as typed, one after the other.
     phrase: bool,
+    /// How many times the words start a word, for the least found of them: "hbo" in "HBO Max",
+    /// not in "dashboard".
+    starts: usize,
     snippet: String,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Format {
+    Claude,
+    Copilot,
+    Agy,
+}
+
+/// A conversation to search. `path` is its file, or for Antigravity, which may keep several, a
+/// name for them. It is read again when `mtime` or `size` change.
+struct Source {
+    id: String,
+    path: PathBuf,
+    mtime: u64,
+    size: u64,
+    format: Format,
+    /// When it was last used, in seconds.
+    used: u64,
+}
+
+fn other_source(s: crate::sessions::Session) -> Option<Source> {
+    let (path, mtime, size, format) = match s.agent.as_str() {
+        "copilot" => {
+            let path = agents::session_log("copilot", &s.id)?;
+            (path, s.mtime, s.size, Format::Copilot)
+        }
+        "agy" => {
+            let (mtime, size) = agy_subagents::log_stamp(&s.id)?;
+            (Path::new("agy").join(&s.id), mtime, size, Format::Agy)
+        }
+        _ => return None,
+    };
+    Some(Source {
+        id: s.id,
+        path,
+        mtime,
+        size,
+        format,
+        used: s.mtime,
+    })
+}
+
+/// Every conversation whose text can be read, newest first.
+fn sources() -> Vec<Source> {
+    let mut all: Vec<Source> = scan()
+        .into_iter()
+        .map(|f| Source {
+            id: id_of(&f.path),
+            path: f.path,
+            mtime: f.mtime,
+            size: f.size,
+            format: Format::Claude,
+            used: f.mtime,
+        })
+        .collect();
+    all.extend(agents::sessions().into_iter().filter_map(other_source));
+    all.sort_by_key(|s| std::cmp::Reverse(s.used));
+    all
 }
 
 /// Searchable text of a file up to `offset` (end of the last complete line read).
@@ -102,6 +166,11 @@ fn unfolded_offset(text: &str, at: usize) -> usize {
     text.len()
 }
 
+/// Whether what is at byte `at` starts a word.
+fn starts_word(folded: &str, at: usize) -> bool {
+    !folded[..at].ends_with(char::is_alphanumeric)
+}
+
 /// What is searched: the words, all wanted, in any order.
 struct Query {
     words: Vec<String>,
@@ -119,14 +188,15 @@ impl Query {
 
     /// Of `word`'s places in `folded`, the one with the most of the other words close by.
     fn best_passage(&self, folded: &str, word: &str) -> usize {
-        let mut best = (0, 0);
+        let mut best = ((0, false), 0);
         for (at, _) in folded.match_indices(word).take(PASSAGES_MAX) {
             let start = folded.floor_char_boundary(at.saturating_sub(SNIPPET_BEFORE));
             let end = folded.floor_char_boundary(at + SNIPPET - SNIPPET_BEFORE);
             let near = &folded[start..end];
             let found = self.words.iter().filter(|w| near.contains(*w)).count();
-            if found > best.0 {
-                best = (found, at);
+            let rank = (found, starts_word(folded, at));
+            if rank > best.0 {
+                best = (rank, at);
             }
         }
         best.1
@@ -135,7 +205,7 @@ impl Query {
 
 /// Read the complete lines after `ex.offset`. A last line still being written is
 /// left for the next pass.
-fn extract_from(path: &Path, ex: &mut Extract) {
+fn extract_from(path: &Path, format: Format, ex: &mut Extract) {
     let Ok(mut f) = File::open(path) else { return };
     if f.seek(SeekFrom::Start(ex.offset)).is_err() {
         return;
@@ -152,6 +222,12 @@ fn extract_from(path: &Path, ex: &mut Extract) {
         let Ok(line) = std::str::from_utf8(&buf) else {
             continue;
         };
+        if format == Format::Copilot {
+            if let Some(said) = copilot_subagents::said(line) {
+                ex.push(&said);
+            }
+            continue;
+        }
         if !may_hold_text(line) {
             continue;
         }
@@ -164,26 +240,32 @@ fn extract_from(path: &Path, ex: &mut Extract) {
 }
 
 /// Up to date text of `file`, starting from what the cache had.
-fn refresh(file: &SessionFile, cached: Option<&Extract>) -> Extract {
+fn refresh(file: &Source, cached: Option<&Extract>) -> Extract {
     let mut ex = match cached {
         Some(c) if c.mtime == file.mtime && c.size == file.size => return c.clone(),
-        Some(c) if c.size < file.size => c.clone(),
+        Some(c) if c.size < file.size && file.format != Format::Agy => c.clone(),
         _ => Extract::default(),
     };
-    extract_from(&file.path, &mut ex);
+    if file.format == Format::Agy {
+        for said in agy_subagents::said(&file.id) {
+            ex.push(&said);
+        }
+    } else {
+        extract_from(&file.path, file.format, &mut ex);
+    }
     ex.mtime = file.mtime;
     ex.size = file.size;
     ex
 }
 
-fn is_fresh(file: &SessionFile, cache: &HashMap<PathBuf, Extract>) -> bool {
+fn is_fresh(file: &Source, cache: &HashMap<PathBuf, Extract>) -> bool {
     cache
         .get(&file.path)
         .is_some_and(|c| c.mtime == file.mtime && c.size == file.size)
 }
 
 /// Bring the stale files up to date, spread over a few threads.
-fn refresh_all(stale: Vec<(&SessionFile, Option<Extract>)>) -> Vec<(PathBuf, Extract)> {
+fn refresh_all(stale: Vec<(&Source, Option<Extract>)>) -> Vec<(PathBuf, Extract)> {
     let workers = thread::available_parallelism().map_or(4, |n| n.get().min(8));
     let chunk = stale.len().div_ceil(workers).max(1);
     thread::scope(|s| {
@@ -233,30 +315,40 @@ fn snippet(text: &str, at: usize) -> String {
 
 /// The words typed one after the other count first, else the rarest word tells how much
 /// the conversation is about them ("de" is everywhere).
-fn hit_in(path: &Path, ex: &Extract, query: &Query) -> Option<Hit> {
+fn hit_in(id: &str, ex: &Extract, query: &Query) -> Option<Hit> {
     let mut rarest: Option<(usize, &str)> = None;
+    let mut starts = usize::MAX;
     for word in &query.words {
-        let n = ex.folded.matches(word).count();
+        let (mut n, mut at_start) = (0, 0);
+        for (at, _) in ex.folded.match_indices(word) {
+            n += 1;
+            at_start += usize::from(starts_word(&ex.folded, at));
+        }
         if n == 0 {
             return None;
         }
+        starts = starts.min(at_start);
         if rarest.is_none_or(|(least, _)| n < least) {
             rarest = Some((n, word));
         }
     }
     let (hits, word) = rarest?;
-    let phrase = ex.folded.find(&query.phrase);
+    let places = || ex.folded.match_indices(&query.phrase).map(|(at, _)| at);
+    let phrase = places()
+        .find(|at| starts_word(&ex.folded, *at))
+        .or_else(|| places().next());
     let at = phrase.unwrap_or_else(|| query.best_passage(&ex.folded, word));
     Some(Hit {
-        id: id_of(path),
+        id: id.to_string(),
         hits,
         phrase: phrase.is_some(),
+        starts,
         snippet: snippet(&ex.text, unfolded_offset(&ex.text, at)),
     })
 }
 
 /// Refresh the cache and return the hits, in the order of `files` (newest first).
-fn search_files(files: &[SessionFile], query: &Query) -> Vec<Hit> {
+fn search_files(files: &[Source], query: &Query) -> Vec<Hit> {
     let mut guard = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     let cache = guard.get_or_insert_with(HashMap::new);
     let live: HashSet<&PathBuf> = files.iter().map(|f| &f.path).collect();
@@ -268,10 +360,11 @@ fn search_files(files: &[SessionFile], query: &Query) -> Vec<Hit> {
         .map(|f| (f, cache.get(&f.path).cloned()))
         .collect();
     let mut used: usize = cache.values().map(Extract::bytes).sum();
+    let ids: HashMap<&PathBuf, &str> = files.iter().map(|f| (&f.path, f.id.as_str())).collect();
     let mut hits = Vec::new();
     let mut refreshed = HashSet::new();
     for (path, ex) in refresh_all(stale) {
-        hits.extend(hit_in(&path, &ex, query));
+        hits.extend(ids.get(&path).and_then(|id| hit_in(id, &ex, query)));
         refreshed.insert(path.clone());
         used = used.saturating_sub(cache.get(&path).map_or(0, Extract::bytes));
         if used + ex.bytes() <= CACHE_MAX_BYTES {
@@ -283,30 +376,31 @@ fn search_files(files: &[SessionFile], query: &Query) -> Vec<Hit> {
     }
     for f in files.iter().filter(|f| !refreshed.contains(&f.path)) {
         if let Some(ex) = cache.get(&f.path) {
-            hits.extend(hit_in(&f.path, ex, query));
+            hits.extend(hit_in(&f.id, ex, query));
         }
     }
     hits
 }
 
 /// Sessions whose messages contain every word of `query` (whatever the case, the accents
-/// and the order): the words as typed first, then most hits, then most recently used. Queries shorter than two characters find nothing.
+/// and the order): the words as typed first, then those
+/// at the start of a word, then most hits, then most recently used. Queries shorter than two characters find nothing.
 #[tauri::command]
 pub async fn search_sessions(query: String, limit: usize) -> Vec<Hit> {
     let Some(query) = Query::new(&query) else {
         return vec![];
     };
     tauri::async_runtime::spawn_blocking(move || {
-        let files = scan();
+        let files = sources();
         let order: HashMap<String, usize> = files
             .iter()
             .enumerate()
-            .map(|(i, f)| (id_of(&f.path), i))
+            .map(|(i, f)| (f.id.clone(), i))
             .collect();
         let mut hits = search_files(&files, &query);
         hits.sort_by_key(|h| {
             (
-                std::cmp::Reverse((h.phrase, h.hits)),
+                std::cmp::Reverse((h.phrase, h.starts, h.hits)),
                 order.get(&h.id).copied(),
             )
         });
@@ -364,7 +458,7 @@ mod tests {
     fn search(text: &str, query: &str) -> Option<Hit> {
         let mut ex = Extract::default();
         ex.push(text);
-        hit_in(Path::new("/x/abc.jsonl"), &ex, &Query::new(query)?)
+        hit_in("abc", &ex, &Query::new(query)?)
     }
 
     #[test]
@@ -402,6 +496,21 @@ mod tests {
     }
 
     #[test]
+    fn a_word_counts_more_than_letters_inside_another() {
+        let text = format!("dashboard {} neighbour, HBO Max", "é ".repeat(200));
+        let hit = search(&text, "hbo").unwrap();
+        assert_eq!((hit.hits, hit.starts), (3, 1));
+        assert!(hit.snippet.contains("HBO Max"), "{}", hit.snippet);
+        assert_eq!(search("a dashboard", "hbo").unwrap().starts, 0);
+        assert_eq!(
+            search("HBO, l'HBO, dashboard", "board hbo").unwrap().starts,
+            0
+        );
+        let apart = search(&format!("{text} on Amazon"), "amazon hbo").unwrap();
+        assert!(!apart.phrase && apart.starts == 1);
+    }
+
+    #[test]
     fn snippet_around_hit() {
         let text = format!("{}needle\n  in   the {}", "a".repeat(100), "b".repeat(200));
         let at = text.find("needle").unwrap();
@@ -417,7 +526,7 @@ mod tests {
         let mut ex = Extract::default();
         ex.push("Odoo and ODOO");
         ex.push("odoo");
-        let hit = |q| hit_in(Path::new("/x/abc.jsonl"), &ex, &Query::new(q).unwrap());
+        let hit = |q| hit_in("abc", &ex, &Query::new(q).unwrap());
         let found = hit("odoo").unwrap();
         assert_eq!((found.id.as_str(), found.hits), ("abc", 3));
         assert_eq!(hit("odoo and").unwrap().hits, 1);
