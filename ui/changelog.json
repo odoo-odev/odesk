@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.72.3",
+    "date": "2026-12-27",
+    "items": [
+      {
+        "en": "Chat: when the steps are shown while the AI works, coming back from another tab shows the latest one, not the first ones",
+        "fr": "Discussion : quand les étapes sont affichées pendant que l'IA travaille, revenir d'un autre onglet montre la dernière, pas les premières"
+      }
+    ]
+  },
+  {
     "version": "0.72.2",
     "date": "2026-12-27",
     "items": [
