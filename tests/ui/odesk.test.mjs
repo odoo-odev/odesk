@@ -1998,6 +1998,73 @@ describe("choices", () => {
     });
   });
 
+  test("a folder added while the conversation starts is given to it, and the command shown is that start's", async () => {
+    const seen = await odesk.run(async () => {
+      const until = async (ok) => {
+        for (let i = 0; i < 100 && !ok(); i++) await new Promise((done) => setTimeout(done, 20));
+        return !!ok();
+      };
+      const spawned = () => window.calls.filter(([cmd]) => cmd === "chat_spawn").map(([, a]) => a.args);
+      const given = (args) => args?.[args.indexOf("-d") + 1];
+      const shown = () => (state.terms.get("films")?.launchCmd || "").match(/-d (\S+)/)?.[1] || "";
+      window.answers.chat_spawn = ({ args }) => `/h/x $ odev ${args.join(" ")}`;
+      state.prefs.scanMode = "off";
+      state.prefs.chatView = true;
+      const session = { id: "films", agent: "agy", title: "Films", cwd: "/h/x" };
+      state.sessions = [session];
+      window.answers.list_sessions = () => ({ items: [session], total: 1 });
+      state.current = {
+        key: "films",
+        session,
+        task: null,
+        draft: { ...settingsFor("films"), dirs: ["/h/a"], cwd: "/h/x" },
+      };
+      const before = spawned().length;
+      const nth = (n) => spawned()[before + n];
+      void launch();
+      // The agent never answers: it is still starting when the folder is added.
+      const first = await until(() => nth(0) && shown());
+      const out = [first, given(nth(0)), shown()];
+      void applyConvDirs(["/h/a", "/h/rgpd"]);
+      const second = await until(() => nth(1) && shown().includes("rgpd"));
+      out.push(second, given(nth(1)), shown(), spawned().length - before);
+      return out;
+    });
+    assert.deepEqual(seen, [true, "/h/a", "/h/a", true, "/h/a,/h/rgpd", "/h/a,/h/rgpd", 2]);
+  });
+
+  test("a folder added while the others are being checked is the only start's", async () => {
+    const seen = await odesk.run(async () => {
+      const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+      const given = () =>
+        window.calls.filter(([cmd]) => cmd === "chat_spawn").map(([, a]) => a.args[a.args.indexOf("-d") + 1]);
+      window.answers.chat_spawn = ({ args }) => `/h/x $ odev ${args.join(" ")}`;
+      state.prefs.scanMode = "off";
+      state.prefs.chatView = true;
+      let checked;
+      window.answers.clip_folder = () => new Promise((done) => (checked = () => done(null)));
+      const session = { id: "films", agent: "agy", title: "Films", cwd: "/h/x" };
+      state.sessions = [session];
+      window.answers.list_sessions = () => ({ items: [session], total: 1 });
+      state.current = {
+        key: "films",
+        session,
+        task: null,
+        draft: { ...settingsFor("films"), dirs: ["/h/a"], cwd: "/h/x" },
+      };
+      void launch();
+      for (let i = 0; i < 100 && !checked; i++) await wait(20);
+      void applyConvDirs(["/h/a", "/h/rgpd"]);
+      await wait(50);
+      delete window.answers.clip_folder;
+      checked();
+      for (let i = 0; i < 100 && !given().length; i++) await wait(20);
+      await wait(100);
+      return given();
+    });
+    assert.deepEqual(seen, ["/h/a,/h/rgpd"]);
+  });
+
   test("the search puts the word typed before its letters inside another, and says how old each one is", async () => {
     const seen = await odesk.run(async () => {
       const now = Date.now() / 1000;

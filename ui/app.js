@@ -4114,17 +4114,19 @@ async function ensureTerm(key, onExit) {
  * not run either: its tab waits to be clicked, which starts it (see showCurrent), so that opening
  * Odesk does not boot a dozen agents at once.
  */
-const launching = new Set();
+const launching = new Map(); // conversation → settled once its start is over
 async function launch(cur = state.current, background = false) {
   const key = cur.key;
   // One start at a time per conversation: opening a deferred tab both wakes it (showCurrent) and
   // starts it (showSession), which scanned and spawned it twice.
   if (launching.has(key)) return;
-  launching.add(key);
+  let over;
+  launching.set(key, new Promise((done) => (over = done)));
   try {
     await launchOnce(cur, background);
   } finally {
     launching.delete(key);
+    over();
   }
 }
 /** Start the agent of `cur`: as a chat, with odev ai in its terminal, or with the folder's own
@@ -4225,13 +4227,14 @@ async function spawnPrepared(key, cur, t) {
   // Where a pasted image reaches the agent, which cannot read the clipboard (see clip.rs).
   run.clipDir = t.clipDir = await invoke("clip_folder", { key: safeKey(key) }).catch(() => null);
   const scannedDirs = await prepareScan(key, cur, run, t, [cwd, ...dirs]);
-  if (scannedDirs === null) return;
+  if (scannedDirs === null || t.superseded) return;
   t.term.write(`\x1b[90m${T("term.starting")}\x1b[0m\r\n`);
   const server = otherAiServer(key);
   if (server) t.term.write(`\x1b[90m${T("aisrv.now", { server: aiServerText(server) })}\x1b[0m\r\n`);
   chatSpacing(key);
   // The built-in odev ai launch, or the user's own command for this folder (Settings → Advanced).
   const line = await startAgent(key, cur, run, t, cwd, scannedDirs);
+  if (t.superseded) return;
   t.launchCmd = line;
   t.alive = !t.exited;
   syncConvBar();
@@ -4278,6 +4281,8 @@ async function launchOnce(cur, background) {
     return;
   }
   t.starting = true;
+  t.launchCmd = ""; // the last start's, which may have had other folders
+  syncConvBar();
   updateStatus();
   renderTabs();
   try {
@@ -4621,6 +4626,8 @@ async function relaunch() {
   if (!cur) return;
   if (cur.task) return runTask(cur.task.title, cur.task.command, cur.task.after, cur.task.cwd, { key: cur.key });
   const t = state.terms.get(cur.key);
+  const under = t && launching.get(cur.key);
+  if (under) dropStart(cur.key, t);
   if (t?.respawnKey) {
     // Started as a new conversation: from now on resume it under its real session id.
     t.unlisten.forEach((u) => u());
@@ -4633,7 +4640,21 @@ async function relaunch() {
     await stopAgent(cur.key, cur.key);
     t.alive = false;
   }
-  await launch();
+  if (under) {
+    // Its agent may have come up between the two.
+    chatDropPending(chats.get(cur.key));
+    await under;
+    t.superseded = false;
+    // Closed meanwhile.
+    if (!t.respawnKey && state.terms.get(cur.key) !== t) return;
+  }
+  await launch(state.current?.key === cur.key ? state.current : cur);
+}
+/** The start of `key` under way is of no use any more (its folders changed, say): it stops where it is. */
+function dropStart(key, t) {
+  t.superseded = true;
+  secrets.pending.get(key)?.done(false);
+  chatDropPending(chats.get(key));
 }
 $("#relaunch").onclick = relaunch;
 /** Restart conversation `s` from its tab or its row in the list, bringing it to the front first. */
@@ -10107,12 +10128,17 @@ async function chatStart(key, t, run, cwd, scannedDirs) {
   t.unlisten.push(...c.unlisten);
   if (c.early) await c.replayed;
   else if (run.session) await c.proto.replay?.(c, run.session.id);
+  if (t.superseded) return "";
   c.early = false;
   chatStarting(c);
   const line = await chatSpawn(c, quiet, agent, cwd, force, scannedDirs).catch((e) => {
     chatStartGone(c);
     throw e;
   });
+  if (!t.superseded) {
+    t.launchCmd = line;
+    syncConvBar();
+  }
   // The sandbox is already running while the agent finishes its handshake (ACP initialize / new
   // session): early network events and approvals belong to this chat right away.
   t.alive = !t.exited;
@@ -10121,6 +10147,7 @@ async function chatStart(key, t, run, cwd, scannedDirs) {
   if (c.odevPrompt) chatUser(c, c.odevPrompt);
   if (prompt) chatUser(c, prompt);
   await started;
+  if (t.superseded) return "";
   chatPrepared(c);
   setTimeout(() => chatFocus(c), 0);
   return line;
@@ -10321,13 +10348,16 @@ function chatFailedWhy(c, code) {
     requestAnimationFrame(toBottom);
   }
 }
+/** What was asked of an agent now gone gets no answer. */
+function chatDropPending(c) {
+  if (!c?.acp?.pending?.size) return;
+  for (const done of c.acp.pending.values()) done({ error: { message: T("chat.ended") } });
+  c.acp.pending.clear();
+}
 function chatEnded(c, code) {
   c.ended = true;
   c.t.starting = false;
-  if (c.acp?.pending?.size) {
-    for (const done of c.acp.pending.values()) done({ error: { message: T("chat.ended") } });
-    c.acp.pending.clear();
-  }
+  chatDropPending(c);
   chatStartGone(c);
   chatBusy(c, false);
   modsGone(c);
@@ -14071,7 +14101,7 @@ async function applyConvDirs(dirs) {
     await call("set_conv_settings", { id: cur.session.id, settings: s });
     state.settings[cur.session.id] = s;
     await relaunch();
-  } else if (state.terms.get(cur.key)?.alive) {
+  } else if (state.terms.get(cur.key)?.alive || launching.has(cur.key)) {
     await relaunch();
   } else {
     await launch();
