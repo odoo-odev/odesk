@@ -13,8 +13,8 @@ use std::path::Path;
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Instant;
 
-/// Entries looked at for the files never sent: enough for any folder small enough to sync.
-const MAX_WALK: usize = 5000;
+/// Entries looked at for the files never sent: only there to end a walk gone wrong.
+const MAX_WALK: usize = 200_000;
 
 /// A video or a recording that is only on Drive.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -287,6 +287,7 @@ mod tests {
             remote_state: state.clone(),
             local_state: Some(state),
             conflicts: BTreeMap::new(),
+            trail: Vec::new(),
         }
     }
 

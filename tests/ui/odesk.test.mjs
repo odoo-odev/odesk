@@ -416,6 +416,49 @@ describe("chat", () => {
   });
 });
 
+describe("Google Drive", () => {
+  test("only a project's folder can be used, and its whole trail is sent", async () => {
+    const seen = await odesk.run(async () => {
+      const places = [
+        { id: "qs", name: "Quickstart", depth: 1 },
+        { id: "mmc", name: "MMC", depth: 2 },
+      ];
+      const below = { qs: ["acme"], mmc: ["team"], team: ["client"] };
+      answers.gdrive_status = () => ({ rcloneAvailable: true, install: null, remotes: ["gd"], places });
+      answers.gdrive_list_folders = ({ trail }) => (below[trail.at(-1)] || []).map((id) => ({ id, name: id }));
+      answers.gdrive_link_workspace = () => Promise.reject("drive-not-allowed");
+      const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
+      const usable = () => !$("#wizDriveUse").hidden;
+      const open = async () => ($("#wizDriveList button").click(), await wait());
+      openWizard("/h/x");
+      wiz.draft.driveOpen = true;
+      await refreshWizDriveStatus(true);
+      await wait();
+      const tabs = $$("#wizDriveScope button").map((b) => b.textContent);
+      const quickstart = [usable()];
+      await open();
+      quickstart.push(usable());
+      $$("#wizDriveScope button")[1].click();
+      await wait();
+      const mmc = [usable()];
+      await open();
+      mmc.push(usable());
+      await open();
+      mmc.push(usable());
+      $("#wizDriveUse").click();
+      await wait();
+      const { trail } = window.calls.findLast(([cmd]) => cmd === "gdrive_link_workspace")[1];
+      const refused = $("#wizDriveStatus").textContent === T("drive.not_allowed");
+      return { tabs, quickstart, mmc, trail, refused };
+    });
+    assert.deepEqual(seen.tabs, ["Quickstart", "MMC"]);
+    assert.deepEqual(seen.quickstart, [false, true]);
+    assert.deepEqual(seen.mmc, [false, false, true]);
+    assert.deepEqual(seen.trail, ["mmc", "team", "client"]);
+    assert.ok(seen.refused);
+  });
+});
+
 describe("new conversation", () => {
   test("model, thinking and mode share one chip: the settings stay on one line", async () => {
     const seen = await odesk.run(async () => {

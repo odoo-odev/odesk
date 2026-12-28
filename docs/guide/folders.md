@@ -46,11 +46,18 @@ most important one among its contents; the tooltip explains it):
 | greyed, no badge  | never sent (ignored by git, or excluded from the sync: passwords, keys…)       |
 | no badge          | not followed, or not known yet (Google Drive not looked at, no server for git) |
 
-**Google Drive**: a folder can be linked to a Drive folder (by pasting its link or browsing My Drive / Shared drives /
-Shared with me) and synced from the Files panel: **⇄ Sync**, or fetch only / send only in the ⋮ menu next to it, which
-also stops syncing the folder (no file is deleted). A whole Drive or shared drive cannot be linked: open the project's
-folder first. A large folder (more than 200 files or 250 MB) can be: Odesk says how much there is and asks first. Two
-Drive folders of the same name each get their own folder here (“Documents”, “Documents 2”).
+**Google Drive**: a folder can be linked to the Drive folder of a project and synced from the Files panel: **⇄ Sync**, or
+fetch only / send only in the ⋮ menu next to it, which also stops syncing the folder (no file is deleted). So that the AI
+never gets the files of other clients, only two places can be used, browsed or by pasting a folder's link:
+
+- **Quickstart**: any folder inside it;
+- **MMC**: from the second level down (a folder inside one of its folders).
+
+Anything else is refused, and Odesk checks it again at each sync: a folder linked before this rule, or moved elsewhere
+since, keeps its files here but is no longer synced. A pasted link is looked for in the first two levels of each place;
+open a deeper folder from the list. Shortcuts found in a Drive folder are left out, as they lead elsewhere. There is no
+limit of size or number of files. Two Drive folders of the same name each get their own folder here (“Documents”,
+“Documents 2”).
 **Ctrl+Shift+D** opens the panel and starts the sync. The first time, the Google
 Drive panel guides you: it installs the program it needs (`rclone`), then opens Google's page in your browser to connect
 your account, with **Cancel** to give up. More accounts are added in Settings → Conversations.

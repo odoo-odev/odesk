@@ -6,6 +6,7 @@
 //! Push / Sync commands on the host.
 
 pub(crate) mod check;
+mod scope;
 
 use crate::config::{desk_dir, write_private};
 use crate::workdir;
@@ -49,9 +50,6 @@ const MEDIA: &[&str] = &[
     "mp4", "m4v", "mov", "avi", "mkv", "webm", "wmv", "flv", "mpg", "mpeg", "3gp", "m2ts", "ogv",
     "mp3", "wav", "m4a", "aac", "flac", "ogg", "oga", "opus", "wma", "aiff", "amr",
 ];
-/// Past either, the user is asked first: nobody knows how much is a lot for their project.
-const MANY_FILES: u64 = 200;
-const MANY_BYTES: u64 = 250 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -73,6 +71,10 @@ pub struct DriveLink {
     /// beside it, and neither is sent until the user deletes that copy (theirs then wins).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub conflicts: BTreeMap<String, DriveConflict>,
+    /// The ids from the place it is in (see [`scope`]) down to the folder. Empty for a link made
+    /// by an older version, until its next sync.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trail: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -101,6 +103,8 @@ pub struct DriveStatus {
     /// The command that installs rclone, when it is missing and Odesk knows how.
     pub install: Option<String>,
     pub remotes: Vec<String>,
+    /// The only folders of Drive that can be browsed.
+    pub places: &'static [scope::Place],
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -115,43 +119,8 @@ pub struct DriveFolder {
 pub struct DriveLinkResult {
     pub path: String,
     pub link: DriveLink,
-}
-
-/// What a Drive folder holds: what comes here, and the videos and recordings that stay there.
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DriveSize {
-    files: u64,
-    bytes: u64,
-    media: u64,
-}
-
-impl DriveSize {
-    fn of(files: &Files) -> Self {
-        let mut size = DriveSize::default();
-        for (path, e) in files {
-            if is_media(path) {
-                size.media += 1;
-            } else {
-                size.files += 1;
-                size.bytes += e.size;
-            }
-        }
-        size
-    }
-
-    fn is_a_lot(&self) -> bool {
-        self.files > MANY_FILES || self.bytes > MANY_BYTES
-    }
-}
-
-/// The answer to a link: made (`done`), or not yet because the folder is large and the user has
-/// not agreed to it.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DriveLinkAnswer {
-    done: Option<DriveLinkResult>,
-    size: DriveSize,
+    /// Videos and recordings left on Drive.
+    pub media: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -564,7 +533,12 @@ fn copy_name(path: &str, label: &str, taken: impl Fn(&str) -> bool) -> String {
 }
 
 fn drive_args(link: &DriveLink) -> Vec<String> {
-    vec!["--drive-root-folder-id".into(), link.folder_id.clone()]
+    vec![
+        "--drive-root-folder-id".into(),
+        link.folder_id.clone(),
+        // A shortcut brings in a file or a folder of anywhere else on Drive.
+        "--drive-skip-shortcuts".into(),
+    ]
 }
 
 fn exclude_args() -> Vec<String> {
@@ -602,6 +576,7 @@ fn drive_status() -> DriveStatus {
             .filter(|(_, kind)| kind == "drive")
             .map(|(name, _)| name)
             .collect(),
+        places: scope::PLACES,
     }
 }
 
@@ -721,55 +696,25 @@ pub fn gdrive_connect_cancel() {
     SIGN_IN_STOP.store(true, Ordering::Relaxed);
 }
 
-#[derive(Deserialize)]
-struct RcloneEntry {
-    #[serde(rename = "ID", alias = "id", default)]
-    id: String,
-    #[serde(rename = "Name", alias = "name", default)]
-    name: String,
-}
-
+/// The folders in the last one of `trail`, which starts at a place.
 #[tauri::command]
 pub async fn gdrive_list_folders(
     remote: String,
-    scope: Option<String>,
-    parent_id: Option<String>,
+    trail: Vec<String>,
 ) -> Result<Vec<DriveFolder>, String> {
+    let remote = checked_remote(&remote)?;
+    let parent = trail
+        .first()
+        .and_then(|id| scope::place(id))
+        .and(trail.last())
+        .cloned()
+        .ok_or(scope::NOT_ALLOWED)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let remote_spec = format!("{}:", checked_remote(&remote)?);
-        let pid = parent_id
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string);
-        let scope = scope.as_deref().unwrap_or("my_drive");
-        let args = if pid.is_none() && scope == "shared_drives" {
-            vec!["backend".into(), "drives".into(), remote_spec]
-        } else {
-            let mut a = vec![
-                "lsjson".into(),
-                "--dirs-only".into(),
-                "--no-modtime".into(),
-                "--no-mimetype".into(),
-                remote_spec,
-            ];
-            if let Some(id) = pid {
-                a.push("--drive-root-folder-id".into());
-                a.push(id);
-            } else if scope == "shared_with_me" {
-                a.push("--drive-shared-with-me".into());
-            }
-            a
-        };
-        let raw = run_rclone(&args)?;
-        let entries: Vec<RcloneEntry> =
-            serde_json::from_str(&raw).map_err(|e| format!("Invalid rclone output: {e}"))?;
-        let mut folders: Vec<DriveFolder> = entries
+        let mut folders: Vec<DriveFolder> = scope::folders_below(&remote, &parent, 1)?
             .into_iter()
-            .filter(|e| !e.id.is_empty() && !e.name.is_empty())
-            .map(|e| DriveFolder {
-                id: e.id,
-                name: e.name,
+            .map(|d| DriveFolder {
+                id: d.id,
+                name: d.path,
             })
             .collect();
         folders.sort_by_key(|a| a.name.to_lowercase());
@@ -809,8 +754,9 @@ fn workspace_for(
     Err(format!("Too many folders are already named “{name}”."))
 }
 
-/// Bring the Drive folder of `link`, holding `remote` when it was listed `at`, in a folder of its own, and keep the link. One already here is
-/// only brought up to date: what was changed in it stays.
+/// Bring the Drive folder of `link`, holding `remote` when it was listed `at`, in a folder of its
+/// own, and keep the link. One already here is only brought up to date: what was changed in it
+/// stays.
 fn link_now(
     projects_dir: Option<String>,
     mut link: DriveLink,
@@ -820,9 +766,11 @@ fn link_now(
 ) -> Result<DriveLinkResult, String> {
     let mut links = load_links();
     let path = workspace_for(projects_dir, &link.name, &link.folder_id, &links)?;
-    if let Some(known) = links.remove(&path) {
+    let media = remote.keys().filter(|p| is_media(p)).count();
+    if let Some(mut known) = links.remove(&path) {
+        known.trail = link.trail;
         let link = sync_now(&path, known, Way::Pull, label)?.link;
-        return Ok(DriveLinkResult { path, link });
+        return Ok(DriveLinkResult { path, link, media });
     }
     // Kept before the files arrive: if that stops halfway, the same folder is completed next time.
     links.insert(path.clone(), link.clone());
@@ -840,56 +788,46 @@ fn link_now(
     let mut links = load_links();
     links.insert(path.clone(), link.clone());
     save_links(&links)?;
-    Ok(DriveLinkResult { path, link })
+    Ok(DriveLinkResult { path, link, media })
 }
 
-/// Link a Drive folder to a local one. A large folder is only brought here once `accepted`.
+/// Link a Drive folder to a local one: the last of `trail`, opened from the list, or the one whose
+/// link was pasted (`folder_input`), which is looked for.
 #[tauri::command]
 pub async fn gdrive_link_workspace(
     projects_dir: Option<String>,
     remote: String,
     folder_input: String,
+    trail: Vec<String>,
     name: Option<String>,
     label: Option<String>,
-    accepted: bool,
-) -> Result<DriveLinkAnswer, String> {
+) -> Result<DriveLinkResult, String> {
     let folder_id = extract_folder_id(&folder_input)
         .ok_or("Enter a valid Google Drive folder URL or folder ID.")?;
-    if is_drive_root(&folder_id) {
-        return Err("This link is a whole Drive, with everything in it. Open the project's folder in Google Drive and paste its link instead.".into());
+    if is_drive_root(&folder_id) || scope::place(&folder_id).is_some() {
+        return Err(scope::NOT_ALLOWED.into());
     }
-    let ws_name = name
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
-        .unwrap_or_else(|| format!("drive-{}", &folder_id[..folder_id.len().min(8)]));
+    let name = given(&name).map(str::to_string);
     let remote = checked_remote(&remote)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let link = DriveLink {
+        let mut link = DriveLink {
             url: format!("https://drive.google.com/drive/folders/{folder_id}"),
             remote,
+            name: format!("drive-{}", &folder_id[..folder_id.len().min(8)]),
             folder_id,
-            name: ws_name,
             last_sync: now_secs(),
             remote_state: BTreeMap::new(),
             local_state: None,
             conflicts: BTreeMap::new(),
+            trail,
         };
+        let found = scope::authorize(&mut link)?;
+        if let Some(name) = name.or(found) {
+            link.name = name;
+        }
         let at = Instant::now();
         let files = remote_files(&link)?;
-        let size = DriveSize::of(&files);
-        let done = match size.is_a_lot() && !accepted {
-            true => None,
-            false => Some(link_now(
-                projects_dir,
-                link,
-                at,
-                &files,
-                &copy_label(label),
-            )?),
-        };
-        Ok(DriveLinkAnswer { done, size })
+        link_now(projects_dir, link, at, &files, &copy_label(label))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1106,6 +1044,16 @@ fn linked(dir: String) -> Result<(String, DriveLink), String> {
     link_of(dir).ok_or_else(|| "This workspace is not linked to Google Drive.".into())
 }
 
+/// `link`, once Drive confirmed its folder is still one Odesk may use.
+fn authorized(dir: &str, mut link: DriveLink) -> Result<DriveLink, String> {
+    if scope::authorize(&mut link)?.is_some() {
+        let mut links = load_links();
+        links.insert(dir.to_string(), link.clone());
+        save_links(&links)?;
+    }
+    Ok(link)
+}
+
 /// A file small enough to show, holding text.
 fn readable_text(path: &Path) -> bool {
     const MAX_TEXT: u64 = 2 * 1024 * 1024;
@@ -1219,9 +1167,12 @@ pub async fn gdrive_sync(
     let (canonical, link) = linked(dir)?;
     let way = Way::parse(&mode)?;
     let label = copy_label(label);
-    tauri::async_runtime::spawn_blocking(move || sync_now(&canonical, link, way, &label))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        let link = authorized(&canonical, link)?;
+        sync_now(&canonical, link, way, &label)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Bring one video or recording that is only on Drive. A file already here is never replaced.
@@ -1233,6 +1184,7 @@ pub async fn gdrive_fetch(dir: String, path: String) -> Result<(), String> {
         return Err("Invalid file name".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
+        let link = authorized(&canonical, link)?;
         let head = vec![
             "copy".into(),
             format!("{}:", link.remote),
@@ -1337,7 +1289,7 @@ mod tests {
             .collect()
     }
 
-    fn link(state: &[(&str, &str)], last_sync: u64) -> DriveLink {
+    pub(super) fn link(state: &[(&str, &str)], last_sync: u64) -> DriveLink {
         let state: BTreeMap<String, String> = state
             .iter()
             .map(|(p, s)| (p.to_string(), s.to_string()))
@@ -1351,6 +1303,7 @@ mod tests {
             remote_state: state.clone(),
             local_state: Some(state),
             conflicts: BTreeMap::new(),
+            trail: Vec::new(),
         }
     }
 
@@ -1378,24 +1331,6 @@ mod tests {
     }
 
     #[test]
-    fn a_large_folder_is_asked_about() {
-        let sized = |n: usize, size: u64| -> Files {
-            (0..n)
-                .map(|i| {
-                    let e = Entry {
-                        size,
-                        ..entry(Some("x"), 0)
-                    };
-                    (format!("{i}.pdf"), e)
-                })
-                .collect()
-        };
-        assert!(!DriveSize::of(&sized(200, 1024)).is_a_lot());
-        assert!(DriveSize::of(&sized(201, 0)).is_a_lot());
-        assert!(DriveSize::of(&sized(2, 200 * 1024 * 1024)).is_a_lot());
-    }
-
-    #[test]
     fn videos_and_recordings_stay_on_drive_until_asked_for() {
         // "seen.mp4" was here and was deleted, "kept.mp3" is here, "gone.mov" was deleted on Drive.
         let base = [("seen.mp4", "s"), ("kept.mp3", "k"), ("gone.mov", "g")];
@@ -1416,8 +1351,6 @@ mod tests {
         let got = plan(&l, Way::Both, &local, &remote);
         assert_eq!(got.upload, names(&["kept.mp3", "mine.wav"]));
         assert_eq!(got.delete_here, names(&["gone.mov"]));
-        let size = DriveSize::of(&remote);
-        assert_eq!((size.files, size.media), (1, 3));
         assert!(!is_media("mp4") && !is_media("notes.mp4.txt") && !is_media("module.mts"));
     }
 
