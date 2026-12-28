@@ -2,7 +2,7 @@
 //! Checked against Drive itself when a folder is linked and again before its files move, so that
 //! neither a pasted link nor a folder moved elsewhere brings other clients' files to the AI.
 
-use super::{run_rclone, DriveLink};
+use super::{run_rclone, DriveFolder, DriveLink};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -77,6 +77,25 @@ pub fn folders_below(remote: &str, parent: &str, depth: usize) -> Result<Vec<Dir
         serde_json::from_str(&raw).map_err(|e| format!("Invalid rclone output: {e}"))?;
     dirs.retain(|d| !d.id.is_empty() && !d.path.is_empty());
     Ok(dirs)
+}
+
+/// For each of `dirs`, the folders from the top down to it.
+pub fn ways_to(dirs: &[Dir]) -> Vec<Vec<DriveFolder>> {
+    let ids: HashMap<&str, &str> = dirs.iter().map(|d| (&*d.path, &*d.id)).collect();
+    let folder = |path: &str, id: &str| DriveFolder {
+        id: id.to_string(),
+        name: path.rsplit('/').next().unwrap_or_default().to_string(),
+    };
+    dirs.iter()
+        .filter_map(|d| {
+            let above = d.path.match_indices('/').map(|(end, _)| &d.path[..end]);
+            let mut way: Vec<DriveFolder> = above
+                .map(|path| ids.get(path).map(|id| folder(path, id)))
+                .collect::<Option<_>>()?;
+            way.push(folder(&d.path, &d.id));
+            Some(way)
+        })
+        .collect()
 }
 
 type List<'a> = &'a dyn Fn(&str, usize) -> Result<Vec<Dir>, String>;
@@ -210,6 +229,17 @@ mod tests {
         assert_eq!(trail, [MMC, "team", "client"]);
         assert_eq!(ask("acme", &[]).0, Ok(Some("ACME".into())));
         assert_eq!(ask("notes", &[]).1, ["root", "notes"]);
+    }
+
+    #[test]
+    fn a_search_knows_the_way_to_each_folder() {
+        let ways: Vec<Vec<(String, String)>> = ways_to(&drive(MMC, 2).unwrap())
+            .into_iter()
+            .map(|way| way.into_iter().map(|f| (f.name, f.id)).collect())
+            .collect();
+        let team = ("Team".to_string(), "team".to_string());
+        let client = ("Client".to_string(), "client".to_string());
+        assert_eq!(ways, [vec![team.clone()], vec![team, client]]);
     }
 
     #[test]

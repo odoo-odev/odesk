@@ -424,6 +424,7 @@ pub fn run() {
             gdrive::gdrive_connect,
             gdrive::gdrive_connect_cancel,
             gdrive::gdrive_list_folders,
+            gdrive::gdrive_project_folders,
             gdrive::gdrive_link_workspace,
             gdrive::gdrive_get_link,
             gdrive::gdrive_unlink,

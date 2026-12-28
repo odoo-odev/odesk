@@ -13040,7 +13040,7 @@ function dockResize(e) {
 $("#filesResizer").addEventListener("pointerdown", dockResize);
 
 // ------------------------------------------------------------------ Google Drive workspace sync
-const gdrive = { status: null, busy: false, place: "", crumbs: [], folders: [], seq: 0, where: "" };
+const gdrive = { status: null, busy: false, place: "", crumbs: [], folders: [], seq: 0, where: "", index: null };
 /** The only folders of Drive that can be browsed, and the one shown: its sub-folders are the projects. */
 const drivePlaces = () => gdrive.status?.places || [];
 const drivePlace = () => drivePlaces().find((p) => p.id === gdrive.place) || drivePlaces()[0];
@@ -13069,6 +13069,7 @@ async function refreshWizDriveStatus(autoBrowse = false) {
     install: null,
     remotes: [],
   }));
+  gdrive.index = null;
   renderWizDrivePanel();
   if (autoBrowse && gdrive.status?.remotes?.length) browseDriveFolder([]);
 }
@@ -13111,7 +13112,8 @@ function renderDriveUse() {
   const tooHigh = gdrive.crumbs.length < drivePlace().depth;
   const pasted = isDriveUrlInput(link);
   const use = $("#wizDriveUse");
-  use.hidden = !pasted && (!cur || tooHigh);
+  // Nor the folder opened before a search, while the search shows others.
+  use.hidden = !pasted && (!cur || tooHigh || !!driveQuery());
   $("#wizDriveHint").hidden = !use.hidden;
   if (use.hidden) return;
   use.textContent = pasted ? T("drive.use_link") : T("drive.use_current", { name: cur.name });
@@ -13133,26 +13135,87 @@ function renderDriveBrowser() {
   });
   renderDriveUse();
   const ul = $("#wizDriveList");
-  const q = ($("#wizDriveFilter").value || "").trim().toLowerCase();
-  const shown =
-    q && !isDriveUrlInput(q) ? gdrive.folders.filter((f) => f.name.toLowerCase().includes(q)) : gdrive.folders;
-  if (!shown.length) {
+  const q = driveQuery();
+  crumbs.hidden = !!q;
+  if (q) return renderDriveSearch(q);
+  if (!gdrive.folders.length) {
     // Not a dead end: a folder without sub-folders is often the very one to use.
-    const usable = !$("#wizDriveUse").hidden && !q;
+    const usable = !$("#wizDriveUse").hidden;
     ul.replaceChildren(el("li", "drive-empty", T(usable ? "drive.no_folders_use" : "drive.no_folders")));
     return;
   }
   ul.replaceChildren(
-    ...shown.map((f) => {
-      const li = el("li", "drive-item");
-      const open = el("button", "file-main");
-      open.type = "button";
-      open.append(icon("folder"), el("span", "file-name", f.name), icon("chevron-right"));
-      open.onclick = () => browseDriveFolder([...gdrive.crumbs, f]);
-      li.append(open);
-      return li;
-    }),
+    ...gdrive.folders.map((f) => driveRow(f.name, "", () => browseDriveFolder([...gdrive.crumbs, f]))),
   );
+}
+function driveRow(name, where, onclick) {
+  const li = el("li", "drive-item");
+  const open = el("button", "file-main");
+  open.type = "button";
+  open.append(icon("folder"), el("span", "file-name", name));
+  if (where) open.append(el("span", "hint", where));
+  open.append(icon("chevron-right"));
+  open.onclick = onclick;
+  li.append(open);
+  return li;
+}
+/** What is searched, "" when nothing is or when a link was pasted. */
+function driveQuery() {
+  const typed = $("#wizDriveFilter").value.trim();
+  return isDriveUrlInput(typed) ? "" : foldText(typed);
+}
+/** The project folders of every place, asked at the first search and kept while the panel is open.
+ * Each place answers at its own pace: what is known shows at once. */
+function driveSearchIndex() {
+  const remote = activeDriveRemote();
+  if (gdrive.index?.remote === remote) return gdrive.index.places;
+  const places = drivePlaces().map((place) => ({ place, ways: null, error: "" }));
+  gdrive.index = { remote, places };
+  places.forEach(async (p) => {
+    try {
+      p.ways = await invoke("gdrive_project_folders", { remote, place: p.place.id });
+    } catch (e) {
+      Object.assign(p, { ways: [], error: driveError(e) });
+    }
+    if (gdrive.index?.places === places && driveQuery()) renderDriveBrowser();
+  });
+  return places;
+}
+/** The folders whose name holds `q`: those of the folder opened, then of every place; the names
+ * starting with it first. */
+function driveMatches(q, index) {
+  const here = gdrive.folders.map((f) => ({ place: drivePlace(), way: [...gdrive.crumbs, f] }));
+  const all = [...here, ...index.flatMap((p) => (p.ways || []).map((way) => ({ place: p.place, way })))];
+  const seen = new Set();
+  const found = all.filter(({ way }) => {
+    const { id, name } = way.at(-1);
+    return foldText(name).includes(q) && !seen.has(id) && seen.add(id);
+  });
+  const later = ({ way }) => Number(!foldText(way.at(-1).name).startsWith(q));
+  return found.sort((a, b) => later(a) - later(b));
+}
+const DRIVE_MATCHES = 100;
+function renderDriveSearch(q) {
+  const index = driveSearchIndex();
+  const found = driveMatches(q, index);
+  const rows = found.slice(0, DRIVE_MATCHES).map(({ place, way }) => {
+    const where = [drivePlaceName(place), ...way.slice(0, -1).map((f) => f.name)].join(" › ");
+    return driveRow(way.at(-1).name, where, () => {
+      gdrive.place = place.id;
+      $("#wizDriveFilter").value = "";
+      renderWizDrivePanel();
+      browseDriveFolder(way);
+    });
+  });
+  const names = (list) => list.map((p) => drivePlaceName(p.place)).join(", ");
+  const note = (text) => rows.push(el("li", "drive-empty", text));
+  const waiting = index.filter((p) => !p.ways);
+  const failed = index.filter((p) => p.error);
+  if (found.length > DRIVE_MATCHES) note(T("drive.search_more", { n: DRIVE_MATCHES }));
+  if (waiting.length) note(T("drive.searching", { places: names(waiting) }));
+  if (failed.length) note(T("drive.search_failed", { places: names(failed) }));
+  if (!rows.length) note(T("drive.no_folders"));
+  $("#wizDriveList").replaceChildren(...rows);
 }
 /** A size for people: "850 KB", "1.2 GB". */
 function sizeText(bytes) {

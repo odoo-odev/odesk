@@ -724,6 +724,23 @@ pub async fn gdrive_list_folders(
     .map_err(|e| e.to_string())?
 }
 
+/// Every folder of a place down to its projects, to search them by name: for each, the folders to
+/// open to reach it, itself last.
+#[tauri::command]
+pub async fn gdrive_project_folders(
+    remote: String,
+    place: String,
+) -> Result<Vec<Vec<DriveFolder>>, String> {
+    let remote = checked_remote(&remote)?;
+    let place = scope::place(&place).ok_or(scope::NOT_ALLOWED)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let dirs = scope::folders_below(&remote, place.id, place.depth)?;
+        Ok(scope::ways_to(&dirs))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 fn is_empty_dir(path: &str) -> bool {
     fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_none())
 }

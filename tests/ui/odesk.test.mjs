@@ -460,6 +460,57 @@ describe("Google Drive", () => {
   });
 });
 
+describe("Google Drive search", () => {
+  test("a name is searched in every place, and its folder opens where it is", async () => {
+    const seen = await odesk.run(async () => {
+      const places = [
+        { id: "qs", name: "Quickstart", depth: 1 },
+        { id: "mmc", name: "MMC", depth: 2 },
+        { id: "root", name: "My Drive", depth: 1 },
+      ];
+      const f = (name) => ({ id: name, name });
+      let answerMmc;
+      const ways = {
+        qs: [[f("Big Café")], [f("Other")]],
+        mmc: new Promise((resolve) => (answerMmc = () => resolve([[f("Team")], [f("Team"), f("Cafeteria")]]))),
+      };
+      answers.gdrive_status = () => ({ rcloneAvailable: true, install: null, remotes: ["gd"], places });
+      answers.gdrive_list_folders = () => [];
+      answers.gdrive_project_folders = ({ place }) => ways[place] || Promise.reject("404");
+      const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
+      const rows = () => $$("#wizDriveList li").map((li) => li.textContent);
+      const type = (text) => {
+        $("#wizDriveFilter").value = text;
+        $("#wizDriveFilter").dispatchEvent(new Event("input"));
+      };
+      openWizard("/h/x");
+      wiz.draft.driveOpen = true;
+      await refreshWizDriveStatus(true);
+      await wait();
+      type("c");
+      type("cafe");
+      await wait();
+      const early = rows();
+      answerMmc();
+      await wait();
+      const all = rows();
+      $("#wizDriveList button").click();
+      await wait();
+      const { trail } = window.calls.findLast(([cmd]) => cmd === "gdrive_list_folders")[1];
+      const asked = window.calls.filter(([cmd]) => cmd === "gdrive_project_folders").length;
+      const use = $("#wizDriveUse");
+      return { early, all, trail, asked, filter: $("#wizDriveFilter").value, use: !use.hidden && use.textContent };
+    });
+    const failed = "My Drive could not be searched with this Google account.";
+    assert.deepEqual(seen.early, ["Big CaféQuickstart", "Still searching in MMC…", failed]);
+    assert.deepEqual(seen.all, ["CafeteriaMMC › Team", "Big CaféQuickstart", failed]);
+    assert.deepEqual(seen.trail, ["mmc", "Team", "Cafeteria"]);
+    assert.equal(seen.asked, 3);
+    assert.equal(seen.filter, "");
+    assert.equal(seen.use, "Use “Cafeteria”");
+  });
+});
+
 describe("new conversation", () => {
   test("model, thinking and mode share one chip: the settings stay on one line", async () => {
     const seen = await odesk.run(async () => {

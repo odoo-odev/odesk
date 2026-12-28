@@ -54,6 +54,9 @@ never gets the files of other clients, only three places can be used, browsed or
 - **MMC**: from the second level down (a folder inside one of its folders);
 - **My Drive**: any folder inside it. “Shared with me” is not offered: anyone can put a folder there.
 
+The search field looks for a project by name in the three places at once (the first two levels for MMC, the first for the
+others), and in the folder opened; the first search can take a moment.
+
 Anything else is refused, and Odesk checks it again at each sync: a folder linked before this rule, or moved elsewhere
 since, keeps its files here but is no longer synced. A pasted link is looked for in the first two levels of each place;
 open a deeper folder from the list. Shortcuts found in a Drive folder are left out, as they lead elsewhere. There is no
