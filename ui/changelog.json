@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.75.3",
+    "date": "2026-12-28",
+    "items": [
+      {
+        "en": "Google Drive: only a project's folder inside Quickstart or MMC can be used, so that the AI never sees other clients' files. A folder linked from elsewhere keeps its files here but is no longer synced",
+        "fr": "Google Drive : seul le dossier d'un projet, dans Quickstart ou MMC, peut être utilisé, pour que l'IA ne voie jamais les fichiers d'autres clients. Un dossier lié venant d'ailleurs garde ses fichiers ici mais n'est plus synchronisé"
+      },
+      {
+        "en": "Google Drive: no more limit on the size or the number of files of a folder",
+        "fr": "Google Drive : plus de limite de taille ni de nombre de fichiers pour un dossier"
+      },
+      {
+        "en": "Google Drive: shortcuts found in a folder are left out, as they lead to other places",
+        "fr": "Google Drive : les raccourcis présents dans un dossier sont laissés de côté, car ils mènent ailleurs"
+      }
+    ]
+  },
+  {
     "version": "0.75.2",
     "date": "2026-12-27",
     "items": [
