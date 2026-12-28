@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.76.0",
+    "date": "2026-12-28",
+    "items": [
+      {
+        "en": "Google Drive: the search field finds a project by name in Quickstart, MMC and My Drive at once, and says where it is",
+        "fr": "Google Drive : le champ de recherche trouve un projet par son nom dans Quickstart, MMC et Mon Drive à la fois, et dit où il se trouve"
+      }
+    ]
+  },
+  {
     "version": "0.75.4",
     "date": "2026-12-28",
     "items": [
