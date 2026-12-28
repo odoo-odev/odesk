@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.75.4",
+    "date": "2026-12-28",
+    "items": [
+      {
+        "en": "Google Drive: the folders of My Drive can be used too, next to those of Quickstart and MMC",
+        "fr": "Google Drive : les dossiers de Mon Drive peuvent aussi être utilisés, à côté de ceux de Quickstart et MMC"
+      }
+    ]
+  },
+  {
     "version": "0.75.3",
     "date": "2026-12-28",
     "items": [
