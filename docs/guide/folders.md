@@ -48,10 +48,11 @@ most important one among its contents; the tooltip explains it):
 
 **Google Drive**: a folder can be linked to the Drive folder of a project and synced from the Files panel: **⇄ Sync**, or
 fetch only / send only in the ⋮ menu next to it, which also stops syncing the folder (no file is deleted). So that the AI
-never gets the files of other clients, only two places can be used, browsed or by pasting a folder's link:
+never gets the files of other clients, only three places can be used, browsed or by pasting a folder's link:
 
 - **Quickstart**: any folder inside it;
-- **MMC**: from the second level down (a folder inside one of its folders).
+- **MMC**: from the second level down (a folder inside one of its folders);
+- **My Drive**: any folder inside it. “Shared with me” is not offered: anyone can put a folder there.
 
 Anything else is refused, and Odesk checks it again at each sync: a folder linked before this rule, or moved elsewhere
 since, keeps its files here but is no longer synced. A pasted link is looked for in the first two levels of each place;

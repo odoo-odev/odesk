@@ -13044,6 +13044,7 @@ const gdrive = { status: null, busy: false, place: "", crumbs: [], folders: [], 
 /** The only folders of Drive that can be browsed, and the one shown: its sub-folders are the projects. */
 const drivePlaces = () => gdrive.status?.places || [];
 const drivePlace = () => drivePlaces().find((p) => p.id === gdrive.place) || drivePlaces()[0];
+const drivePlaceName = (p) => (p.id === "root" ? T("drive.my_drive") : p.name);
 const driveTrail = (crumbs) => [drivePlace().id, ...crumbs.map((c) => c.id)];
 const driveError = (e) => (String(e) === "drive-not-allowed" ? T("drive.not_allowed") : String(e));
 function setWizDriveStatus(msg, { isErr = false, busy = false } = {}) {
@@ -13088,7 +13089,7 @@ function renderWizDrivePanel() {
   if (!hasRemotes) return;
   $("#wizDriveScope").replaceChildren(
     ...drivePlaces().map((p) => {
-      const b = el("button", "", p.name);
+      const b = el("button", "", drivePlaceName(p));
       b.type = "button";
       b.setAttribute("role", "radio");
       b.setAttribute("aria-checked", String(p === drivePlace()));
@@ -13119,7 +13120,7 @@ function renderDriveUse() {
 function renderDriveBrowser() {
   const crumbs = $("#wizDriveCrumbs");
   crumbs.replaceChildren();
-  const root = el("button", "crumb", drivePlace().name);
+  const root = el("button", "crumb", drivePlaceName(drivePlace()));
   root.type = "button";
   root.onclick = () => browseDriveFolder([]);
   crumbs.append(root);
@@ -13232,7 +13233,7 @@ async function browseDriveFolder(nextCrumbs) {
     $("#wizDriveUse").hidden = true;
     const error = nextCrumbs.length
       ? driveError(e)
-      : T("drive.no_access", { name: drivePlace().name, error: String(e) });
+      : T("drive.no_access", { name: drivePlaceName(drivePlace()), error: String(e) });
     setWizDriveStatus(error, { isErr: true });
   } finally {
     if (seq === gdrive.seq) setDriveBusy(false);

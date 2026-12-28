@@ -26,6 +26,12 @@ pub const PLACES: &[Place] = &[
         name: "MMC",
         depth: 2,
     },
+    // Google's own name for the top of the account's Drive.
+    Place {
+        id: "root",
+        name: "My Drive",
+        depth: 1,
+    },
 ];
 
 /// What the interface turns into a sentence in the user's language.
@@ -160,6 +166,7 @@ mod tests {
                 ("Team/Client", "client"),
                 ("Team/Client/Specs", "specs"),
             ],
+            "root" => &[("Notes", "notes")],
             "acme" => &[("Docs", "docs")],
             "team" => &[("Client", "client"), ("Client/Specs", "specs")],
             "client" => &[("Specs", "specs")],
@@ -202,6 +209,7 @@ mod tests {
         assert_eq!(said, Ok(Some("Client".into())));
         assert_eq!(trail, [MMC, "team", "client"]);
         assert_eq!(ask("acme", &[]).0, Ok(Some("ACME".into())));
+        assert_eq!(ask("notes", &[]).1, ["root", "notes"]);
     }
 
     #[test]
@@ -212,6 +220,7 @@ mod tests {
             // The places themselves, and what holds several clients.
             (QS, vec![QS]),
             (MMC, vec![MMC]),
+            ("root", vec!["root"]),
             ("team", vec![MMC, "team"]),
             ("team", vec![]),
             // Trails that lie.

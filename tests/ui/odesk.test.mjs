@@ -422,6 +422,7 @@ describe("Google Drive", () => {
       const places = [
         { id: "qs", name: "Quickstart", depth: 1 },
         { id: "mmc", name: "MMC", depth: 2 },
+        { id: "root", name: "My Drive", depth: 1 },
       ];
       const below = { qs: ["acme"], mmc: ["team"], team: ["client"] };
       answers.gdrive_status = () => ({ rcloneAvailable: true, install: null, remotes: ["gd"], places });
@@ -451,7 +452,7 @@ describe("Google Drive", () => {
       const refused = $("#wizDriveStatus").textContent === T("drive.not_allowed");
       return { tabs, quickstart, mmc, trail, refused };
     });
-    assert.deepEqual(seen.tabs, ["Quickstart", "MMC"]);
+    assert.deepEqual(seen.tabs, ["Quickstart", "MMC", "My Drive"]);
     assert.deepEqual(seen.quickstart, [false, true]);
     assert.deepEqual(seen.mmc, [false, false, true]);
     assert.deepEqual(seen.trail, ["mmc", "team", "client"]);

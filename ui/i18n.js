@@ -823,7 +823,8 @@ const I18N = {
     "drive.look_failed": "Could not check Google Drive",
     "drive.btn": "Google Drive…",
     "drive.badge": "Google Drive",
-    "drive.setup_text": "Connect your Google account once, to bring the project folders of Quickstart and MMC here:",
+    "drive.setup_text":
+      "Connect your Google account once, to bring the project folders of Quickstart, MMC or My Drive here:",
     "drive.step_open": "Click “Connect Google Drive”: your browser opens on Google's page.",
     "drive.step_accept": "Choose your account, then allow “rclone”, the program that copies the files.",
     "drive.step_back": "Come back here: your folders are listed.",
@@ -857,8 +858,9 @@ const I18N = {
     "drive.filter_ph": "Filter folders or paste a Google Drive URL…",
     "drive.no_folders": "No folder found.",
     "drive.no_folders_use": "No sub-folder in here. You can use this one.",
+    "drive.my_drive": "My Drive",
     "drive.not_allowed":
-      "For safety, only a project's folder inside Quickstart or MMC can be used, so that the AI never sees other clients' files. Open the project's folder from the list. If this folder was used before, its files stay on this computer but are no longer synced.",
+      "For safety, only a project's folder inside Quickstart, MMC or My Drive can be used, so that the AI never sees other clients' files. Open the project's folder from the list. If this folder was used before, its files stay on this computer but are no longer synced.",
     "drive.no_access":
       "“{name}” could not be opened with this Google account. Check your connection, or ask for access to this folder. ({error})",
     "drive.loading": "Loading Drive folders…",
@@ -2978,7 +2980,7 @@ const I18N = {
     "drive.btn": "Google Drive…",
     "drive.badge": "Google Drive",
     "drive.setup_text":
-      "Connectez une fois votre compte Google, pour récupérer ici les dossiers de projet de Quickstart et MMC :",
+      "Connectez une fois votre compte Google, pour récupérer ici les dossiers de projet de Quickstart, MMC ou Mon Drive :",
     "drive.step_open": "Cliquez sur « Connecter Google Drive » : votre navigateur s'ouvre sur la page de Google.",
     "drive.step_accept": "Choisissez votre compte, puis autorisez « rclone », le programme qui copie les fichiers.",
     "drive.step_back": "Revenez ici : vos dossiers s'affichent.",
@@ -3013,8 +3015,9 @@ const I18N = {
     "drive.filter_ph": "Filtrer les dossiers ou coller une URL Google Drive…",
     "drive.no_folders": "Aucun dossier trouvé.",
     "drive.no_folders_use": "Pas de sous-dossier ici. Vous pouvez utiliser celui-ci.",
+    "drive.my_drive": "Mon Drive",
     "drive.not_allowed":
-      "Par sécurité, seul le dossier d'un projet, dans Quickstart ou MMC, peut être utilisé : l'IA ne voit ainsi jamais les fichiers d'autres clients. Ouvrez le dossier du projet depuis la liste. Si ce dossier servait déjà, ses fichiers restent sur cet ordinateur mais ne sont plus synchronisés.",
+      "Par sécurité, seul le dossier d'un projet, dans Quickstart, MMC ou Mon Drive, peut être utilisé : l'IA ne voit ainsi jamais les fichiers d'autres clients. Ouvrez le dossier du projet depuis la liste. Si ce dossier servait déjà, ses fichiers restent sur cet ordinateur mais ne sont plus synchronisés.",
     "drive.no_access":
       "« {name} » n'a pas pu être ouvert avec ce compte Google. Vérifiez votre connexion, ou demandez l'accès à ce dossier. ({error})",
     "drive.loading": "Chargement des dossiers Drive…",
