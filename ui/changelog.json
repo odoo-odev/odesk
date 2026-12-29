@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.76.1",
+    "date": "2026-12-29",
+    "items": [
+      {
+        "en": "Closing a conversation now shows the nearest running one, on its right first; a greyed one is no longer opened and started by itself",
+        "fr": "Fermer une conversation affiche maintenant la plus proche en cours, à droite d'abord ; une conversation grisée n'est plus ouverte et démarrée toute seule"
+      }
+    ]
+  },
+  {
     "version": "0.76.0",
     "date": "2026-12-28",
     "items": [
