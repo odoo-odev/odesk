@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.77.3",
+    "date": "2026-12-29",
+    "items": [
+      {
+        "en": "Questions from the assistant: once answered, they no longer come back at the end of its next answer",
+        "fr": "Questions de l'assistant : une fois que vous y avez répondu, elles ne reviennent plus à la fin de sa réponse suivante"
+      }
+    ]
+  },
+  {
     "version": "0.77.2",
     "date": "2026-12-29",
     "items": [
