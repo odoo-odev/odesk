@@ -888,6 +888,49 @@ describe("closing a conversation", () => {
     assert.deepEqual(seen, { opened: true, closed: true, early: [true, 0], then: 1, left: 0 });
   });
 
+  test("the running tab nearest on the right comes next, never a greyed one: showing it would start it", async () => {
+    await withChat();
+    const seen = await odesk.run(() => {
+      state.prefs.tabGroup = "folder";
+      const tabs = (list) => {
+        state.terms.clear();
+        chats.clear();
+        state.sessions = list.map(([id, cwd]) => ({ id, agent: "claude", cwd, title: id, mtime: 1 }));
+        for (const [id, , how] of list)
+          state.terms.set(id, { ...openChat(id).t, alive: how === "on", deferred: how === "grey" });
+        chats.clear();
+      };
+      const next = (key, ...list) => (tabs(list), neighborKey(key));
+      const [a, b] = ["/h/a", "/h/b"];
+      const out = {
+        right: next("x", ["l", a, "on"], ["x", a, "on"], ["r", a, "on"], ["r2", a, "on"]),
+        skipsGrey: next("x", ["l", a, "on"], ["g", a, "grey"], ["x", a, "on"], ["g2", a, "grey"]),
+        ownGroup: next("x", ["l", a, "on"], ["x", a, "on"], ["r", b, "on"]),
+        otherGroup: next("x", ["g", a, "grey"], ["x", a, "on"], ["r", b, "on"]),
+        ended: next("x", ["e", a, "ended"], ["g", a, "grey"], ["x", a, "on"]),
+        wizard: next(null, ["l", a, "on"], ["r", a, "on"], ["g", a, "grey"]),
+      };
+      // Only greyed tabs left: New conversation, and the greyed one is not started.
+      tabs([
+        ["g", a, "grey"],
+        ["x", a, "on"],
+      ]);
+      state.current = { key: "x", session: state.sessions[1], task: null, draft: { dirs: [], cwd: a } };
+      leaveClosed("x", neighborKey("x"));
+      out.alone = [state.current, state.terms.get("g").deferred];
+      return out;
+    });
+    assert.deepEqual(seen, {
+      right: "r",
+      skipsGrey: "l",
+      ownGroup: "l",
+      otherGroup: "r",
+      ended: "e",
+      wizard: "r",
+      alone: [null, true],
+    });
+  });
+
   test("the close-tab shortcut closes New conversation when another tab is open, even remapped to Ctrl+X", async () => {
     await withChat();
     const seen = await odesk.run(() => {

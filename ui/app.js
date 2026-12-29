@@ -4423,13 +4423,25 @@ function clearCurrent() {
   renderTabs();
 }
 /** Quit a running conversation (as /exit would): its terminal closes; clicking it resumes it. */
-/** The tab to show once `key` closes: the one before it, or the one after for the first. */
+/**
+ * The tab to show once `key` closes: the nearest running one, on its right first (the tabs opened
+ * last), in its own group before the others; else an ended one. Never one reopened at start and
+ * still greyed: showing it would start it.
+ */
 function neighborKey(key) {
   const keys = tabOrder();
-  const i = keys.indexOf(key);
-  return i < 0 ? null : (keys[i - 1] ?? keys[i + 1] ?? null);
+  const at = keys.indexOf(key);
+  const i = at < 0 ? keys.length : at;
+  const group = tabGroups().find((g) => g.keys.includes(key))?.keys || [];
+  const near = [...keys.slice(i + 1), ...keys.slice(0, i).reverse()];
+  const usable = near.filter((k) => !state.terms.get(k).deferred);
+  const running = usable.filter((k) => {
+    const t = state.terms.get(k);
+    return t.alive || t.starting || chats.get(k)?.boot;
+  });
+  return running.find((k) => group.includes(k)) ?? running[0] ?? usable[0] ?? null;
 }
-/** After closing the current tab, show the previous one instead of an empty screen. */
+/** After closing the current tab, show `next`; without one, New conversation. */
 function leaveClosed(key, next) {
   if (state.current?.key !== key) return;
   if (!next || !state.terms.has(next)) return clearCurrent();
@@ -14946,7 +14958,7 @@ function closeWizard() {
     showCurrent();
     renderTabs();
   } else if (state.terms.size > 0) {
-    openTabKey(tabOrder().at(-1));
+    openTabKey(neighborKey(null) ?? tabOrder().at(-1));
   } else {
     initWizDraft();
     renderWizard();

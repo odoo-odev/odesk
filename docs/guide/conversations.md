@@ -6,6 +6,7 @@
   One opened without sending anything is not listed: it appears with its first message.
 - **The tabs**: grouped by space or by folder, outlined or joined as in Chrome (Settings → Interface). The AI's icon
   breathes while the terminal is working; a folded group shows its number of tabs in a badge.
+  Closing a tab shows the nearest running one, on its right first; a greyed tab only starts when you click it.
 - **New conversation with another AI** (right-click or ⋮ on a conversation, right-click on its tab): a new one in the
   same folder, with the AI you pick. It starts empty: nothing of the first one is sent to the other AI.
 - **Delete** (right-click or ⋮ on a conversation): takes it off the list after confirmation, whatever its AI; “Undo”
