@@ -414,6 +414,51 @@ describe("chat", () => {
     });
   });
 
+  test("questions already answered do not come back when their step is updated or sent again", async () => {
+    const seen = await odesk.run(() => {
+      const questions = [{ question: "Which one?", options: ["First", "Second"] }];
+      const tool = (c, toolCallId, status, asked = questions) =>
+        acpUpdate(c, {
+          sessionUpdate: "tool_call_update",
+          toolCallId,
+          title: "ask_question",
+          status,
+          rawInput: { questions: asked },
+        });
+      const turn = (c, ...steps) => {
+        for (const step of steps) tool(c, ...step);
+        chatText(c, "Done.");
+        chatTurnDone(c);
+        return c.qBox.childElementCount;
+      };
+      const start = (key) => {
+        const c = openChat(key);
+        c.acp = {};
+        chatUser(c, "go");
+        return c;
+      };
+      const out = {};
+      const c = start("q-again");
+      out.asked = turn(c, ["a", "in_progress"], ["a", "completed"]);
+      c.qBox.querySelector(".cv-q-opt").click();
+      c.qBox.querySelector(".cv-q-send").click();
+      out.updated = turn(c, ["a", "completed"]);
+      chatUser(c, "go on");
+      out.sentAgain = turn(c, ["b", "completed"]);
+      chatUser(c, "go on");
+      out.other = turn(c, ["c", "completed", [{ question: "Where?", options: ["Here", "There"] }]]);
+      // Answered by typing: the old step stays silent, the same question asked anew is shown.
+      const d = start("q-typed");
+      turn(d, ["a", "completed"]);
+      chatUser(d, "The first");
+      out.typed = turn(d, ["a", "completed"]);
+      chatUser(d, "Ask me again");
+      out.anew = turn(d, ["b", "completed"]);
+      return out;
+    });
+    assert.deepEqual(seen, { asked: 1, updated: 0, sentAgain: 0, other: 1, typed: 0, anew: 1 });
+  });
+
   test("an answer cannot hide the command Odesk asks about, nor run a script", async () => {
     const seen = await odesk.run(() => {
       const c = openChat("s1");

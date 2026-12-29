@@ -8376,6 +8376,7 @@ function chatFormatAnswers(questions, list) {
   if (questions.length === 1) return list[0]?.answer || "";
   return list.map((x) => `${x.index + 1}. ${x.question}\n→ ${x.answer}`).join("\n\n");
 }
+const chatQuestionKey = (qs) => JSON.stringify(qs.map((q) => [q.question, q.options.map((o) => o.rawLabel)]));
 function chatMaybeQuestions(c) {
   const written = parseMarkdownQuestions(c.lastAnswer?.src);
   const qs = c.pendingQuestions?.length ? c.pendingQuestions : written;
@@ -8383,6 +8384,7 @@ function chatMaybeQuestions(c) {
   if (!qs.length) return;
   chatQuestionShow(c, qs, {
     onSubmit: ({ list }) => {
+      (c.qDone ||= new Set()).add(chatQuestionKey(qs));
       const text = chatFormatAnswers(qs, list);
       if (text) chatUser(c, text);
     },
@@ -9973,12 +9975,17 @@ function acpPlan(c, entries) {
     .querySelector(".cv-plan-list")
     .replaceChildren(...entries.map((e) => el("li", `cv-plan-item ${e.status || "pending"}`, e.content || "")));
 }
+/** The questions of a step, for the card at the end of the turn. Not those of an earlier turn, whose
+ * step the agent updates once more, nor those its card already answered, sent again. */
+function acpQuestions(c, step, asked) {
+  if (c.acp?.replaying || !Array.isArray(asked) || !asked.length || !c.turn?.contains(step)) return;
+  const questions = normalizeQuestions(asked);
+  if (!c.qDone?.has(chatQuestionKey(questions))) c.pendingQuestions = questions;
+}
 /** Apply live updates to an existing or newly arrived ACP tool call (title, input, diffs, status). */
 function acpToolApply(c, u) {
   const step = acpTool(c, u);
-  if (!c.acp?.replaying && Array.isArray(u.rawInput?.questions) && u.rawInput.questions.length) {
-    c.pendingQuestions = normalizeQuestions(u.rawInput.questions);
-  }
+  acpQuestions(c, step, u.rawInput?.questions);
   const title = u.title === "ask_question" ? T("chat.step_question") : u.title;
   if (title && !step.isSubagent && !step.hasDiff) step.querySelector(":scope > summary").textContent = title;
   if (u.rawInput && !step.isSubagent && !step.hasDiff && !step.querySelector(":scope > pre")) {
