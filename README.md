@@ -72,6 +72,7 @@ project's conventions are in `AGENTS.md` (imported by `CLAUDE.md`).
 In CI (`.github/workflows/build.yml`, GitHub Actions), each push to `main` checks the code (`checks.yml`) and builds the
 .rpm and the .deb (x86_64 and arm64) and a universal .dmg. When the version in `tauri.conf.json` has no release yet,
 they become the release `v<version>`, with `latest.json` (`scripts/updater-manifest.mjs`), which Odesk's update reads.
+When GitHub has no Mac free, `.github/workflows/retry.yml` asks again, up to three attempts in all.
 Each file is signed with the key in the `TAURI_SIGNING_PRIVATE_KEY` secret (its public key is in `tauri.conf.json`,
 `plugins.updater`): without that secret, nothing is published. Changing the key would prevent the Odesks already
 installed from updating: keep it somewhere safe. Only the release job reads it, in the `release` environment of the
