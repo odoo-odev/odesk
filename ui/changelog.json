@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.77.2",
+    "date": "2026-12-29",
+    "items": [
+      {
+        "en": "Questions from the assistant: with Antigravity, they no longer appear twice, in the text and in the card; the text comes back once you have answered",
+        "fr": "Questions de l'assistant : avec Antigravity, elles n'apparaissent plus en double, dans le texte et dans la carte ; le texte revient une fois que vous avez répondu"
+      }
+    ]
+  },
+  {
     "version": "0.77.1",
     "date": "2026-12-29",
     "items": [
