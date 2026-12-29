@@ -30,3 +30,4 @@
   conversation, in a chat too. Closing a terminal stops everything running in it (asks first if a command is running).
   **⌨ N terminals · N running**, at the bottom of the window, counts them even when the panel is hidden; a click
   lists them.
+  The **–** at its top right minimizes it: the terminals stay open. The ✕ of a tab closes that terminal.

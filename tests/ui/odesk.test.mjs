@@ -916,6 +916,20 @@ describe("where a conversation was left", () => {
   });
 });
 
+describe("the bottom panel", () => {
+  test("its button says it minimizes, and leaves the terminals open", async () => {
+    const seen = await odesk.run(() => {
+      const button = $("#bpHide");
+      bp.terms = [{ key: "sh1" }];
+      $("#bpanel").hidden = false;
+      button.click();
+      return [button.title, button.getAttribute("aria-label"), $("#bpanel").hidden, bp.terms.length];
+    });
+    const label = "Minimize: the terminals stay open (Ctrl+J)";
+    assert.deepEqual(seen, [label, label, true, 1]);
+  });
+});
+
 describe("closing a conversation", () => {
   test("it goes at once, its agent stopped behind; opened again meanwhile, it waits for that", async () => {
     const seen = await odesk.run(async () => {
