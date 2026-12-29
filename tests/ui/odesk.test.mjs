@@ -374,6 +374,46 @@ describe("chat", () => {
     assert.equal(drawn.sent, 0);
   });
 
+  test("questions written in an answer are only in their card while it is open", async () => {
+    const seen = await odesk.run(() => {
+      const ask = (key, text, asked) => {
+        const c = openChat(key);
+        chatUser(c, "go");
+        chatText(c, text);
+        c.pendingQuestions = asked && normalizeQuestions(asked);
+        chatTurnDone(c);
+        return c;
+      };
+      const text =
+        "Four points:\n\nWhich one?\n\n- [1] (Recommended) First\n- [2] Second\n\nWhere?\n\n- [1] Here\n- [2] There";
+      const shown = (c) => {
+        const box = [...c.col.querySelectorAll(".cv-text")].pop();
+        return [box.hidden, ...["Four", "Which", "First", "Where", "There"].filter((w) => box.textContent.includes(w))];
+      };
+      const out = {};
+      const c = ask("q-both", text);
+      out.open = [c.qBox.childElementCount, ...shown(c)];
+      c.qCancel();
+      out.dismissed = [c.qBox.childElementCount, ...shown(c)];
+      out.alone = shown(ask("q-alone", "Which one?\n\n- [1] First\n- [2] Second"));
+      // Asked by the tool too: only what the card shows leaves the text.
+      out.tool = shown(ask("q-tool", text, [{ question: "Which one?", options: ["First", "Second"] }]));
+      const d = ask("q-sent", text);
+      d.qBox.querySelector(".cv-q-opt").click();
+      chatUser(d, "Something else");
+      out.answered = shown(d);
+      return out;
+    });
+    const all = ["Four", "Which", "First", "Where", "There"];
+    assert.deepEqual(seen, {
+      open: [1, false, "Four"],
+      dismissed: [0, false, ...all],
+      alone: [true],
+      tool: [false, "Four", "Where", "There"],
+      answered: [false, ...all],
+    });
+  });
+
   test("an answer cannot hide the command Odesk asks about, nor run a script", async () => {
     const seen = await odesk.run(() => {
       const c = openChat("s1");

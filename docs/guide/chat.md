@@ -91,7 +91,8 @@ odev's sandbox (`odev ai --structured`). The switch is only offered with an odev
   tokens. The pencil, or ↑ in the empty box, takes a waiting message back to change it.
 - A multiple-choice question from the assistant becomes a card where you click your choices (or write in “Other…”), sent
   in one click. When there are several, **Next** goes to the next unanswered question; sending is only offered once all
-  are answered.
+  are answered. Questions the assistant wrote in its answer leave the text while the card is open, and come back once it
+  is closed.
 
 **Permissions**: the assistant's requests (a command, a file, a site not on the space's list) wait on a line at the top
 of the message box, with Allow / Refuse (for a site: This conversation / Always, everywhere / Refuse), and Switch to auto

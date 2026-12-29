@@ -6756,7 +6756,7 @@ async function chatGoBack(c, me, uuid) {
     while (me.nextSibling) me.nextSibling.remove();
     me.remove();
     c.turn = c.steps = c.text = c.plan = null;
-    c.lastAnswer = "";
+    c.lastAnswer = null;
     if (!c.input.value.trim()) chatType(c, text);
     c.input.focus();
     toast(T(how === "files" ? "chat.back_done_files" : "chat.back_done"));
@@ -6880,7 +6880,7 @@ async function chatClear(c) {
   c.turn = c.steps = c.text = c.thought = c.more = c.past = c.plan = null;
   c.acpUsage = null;
   c.queued = [];
-  c.lastAnswer = "";
+  c.lastAnswer = null;
   c.pendingQuestions = null;
   chatQuestionClear(c);
   chatQueueDraw(c);
@@ -7643,7 +7643,7 @@ function chatUser(c, text, images = [], files = []) {
     if (!text && !files.length) return;
   }
   c.turn = c.steps = c.text = c.plan = null;
-  c.lastAnswer = "";
+  c.lastAnswer = null;
   c.pendingQuestions = null;
   chatQuestionClear(c);
   const me = chatMe(c, text);
@@ -8101,6 +8101,7 @@ function parseMarkdownQuestions(src) {
   const out = [];
   let inFence = false;
   let prompt = "";
+  let from = 0;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (/^\s*```/.test(line)) {
@@ -8115,13 +8116,17 @@ function parseMarkdownQuestions(src) {
       if (opts.length >= 2) {
         const parsed = opts.map(parseQuestionOption);
         const recCount = parsed.filter((o) => o.recommended).length;
-        out.push({ header: "", question: prompt, multi: recCount > 1 || Q_MULTI_RE.test(prompt), options: parsed });
+        const multi = recCount > 1 || Q_MULTI_RE.test(prompt);
+        out.push({ header: "", question: prompt, multi, options: parsed, lines: [from, next] });
       }
       prompt = "";
       i = next - 1;
       continue;
     }
-    if (line.trim() && !/^\s*[-*]\s+/.test(line)) prompt = cleanQuestionPrompt(line);
+    if (line.trim() && !/^\s*[-*]\s+/.test(line)) {
+      prompt = cleanQuestionPrompt(line);
+      from = i;
+    }
   }
   return out;
 }
@@ -8137,6 +8142,25 @@ function chatInlineNode(text) {
 function chatQuestionClear(c) {
   if (c.qBox) c.qBox.replaceChildren();
   c.qCancel = null;
+  const piece = c.qAsked;
+  c.qAsked = null;
+  if (!piece) return;
+  piece.box.hidden = false;
+  chatRender(c, piece, true);
+}
+/** An agent that writes its questions in its answer (Antigravity): those of the card leave the text
+ * while it is open, not to be read twice; chatQuestionClear puts them back, as the record has them. */
+function chatQuestionHide(c, piece, written, shown) {
+  const asked = new Set(shown.map((q) => cleanQuestionPrompt(q.question)));
+  const twice = written.filter((q) => asked.has(q.question));
+  if (!twice.length) return;
+  const lines = piece.src.split(/\r?\n/);
+  const rest = lines.filter((_, i) => !twice.some(({ lines: [from, to] }) => i >= from && i < to)).join("\n");
+  const stick = chatNearBottom(c);
+  c.qAsked = piece;
+  piece.box.hidden = !rest.trim();
+  chatDrawMd(piece, rest);
+  if (stick) chatStick(c);
 }
 const chatQuestionAnswered = (st) => st.picked.size > 0 || !!st.other.trim();
 function chatQuestionAnswer(q, st, raw) {
@@ -8353,7 +8377,8 @@ function chatFormatAnswers(questions, list) {
   return list.map((x) => `${x.index + 1}. ${x.question}\n→ ${x.answer}`).join("\n\n");
 }
 function chatMaybeQuestions(c) {
-  const qs = c.pendingQuestions?.length ? c.pendingQuestions : parseMarkdownQuestions(c.lastAnswer);
+  const written = parseMarkdownQuestions(c.lastAnswer?.src);
+  const qs = c.pendingQuestions?.length ? c.pendingQuestions : written;
   c.pendingQuestions = null;
   if (!qs.length) return;
   chatQuestionShow(c, qs, {
@@ -8362,6 +8387,7 @@ function chatMaybeQuestions(c) {
       if (text) chatUser(c, text);
     },
   });
+  if (c.lastAnswer) chatQuestionHide(c, c.lastAnswer, written, qs);
 }
 function chatPermission(c, id, name, input) {
   const tool = [...c.tools.entries()].reverse().find(([, s]) => s.classList.contains("run"))?.[1];
@@ -8854,7 +8880,7 @@ function chatText(c, delta) {
 }
 function chatTextEnd(c) {
   if (!c.text) return;
-  c.lastAnswer = c.text.src;
+  c.lastAnswer = c.text;
   chatRender(c, c.text, true);
   c.text = null;
 }
@@ -10460,7 +10486,7 @@ function chatDrawPast(c, messages) {
       const pics = msg.blocks.filter((b) => b.image !== undefined).map((b) => b.image);
       if (text || pics.length) {
         c.turn = c.steps = c.text = null;
-        c.lastAnswer = "";
+        c.lastAnswer = null;
         const me = chatMe(c, text);
         chatMePics(me, pics);
         chatBackButton(c, me, msg.uuid);
@@ -10480,7 +10506,7 @@ function chatDrawPast(c, messages) {
         piece.src = b.text;
         chatAdd(c, chatTurn(c), piece.box);
         chatDrawMd(piece, b.text);
-        c.lastAnswer = b.text;
+        c.lastAnswer = piece;
       }
     }
     chatTurnWhen(c.turn, msg.at);
