@@ -280,6 +280,21 @@ pub(crate) fn said(id: &str) -> Vec<String> {
         .map_or_else(Vec::new, |r| said_in(&r, id))
 }
 
+/// The assistant's last words in a log, and when it said them.
+fn last_answer_in(steps: &[Value]) -> Option<(String, Option<String>)> {
+    steps.iter().rev().find_map(|step| {
+        let content = text(step, "content").trim();
+        let answer = text(step, "source") == "MODEL" && text(step, "type") == "PLANNER_RESPONSE";
+        let at = step["created_at"].as_str().map(str::to_string);
+        (answer && !content.is_empty()).then(|| (content.to_string(), at))
+    })
+}
+
+pub(crate) fn last_answer(id: &str) -> Option<(String, Option<String>)> {
+    let root = root().filter(|_| valid_id(id))?;
+    last_answer_in(&read_steps(&log_files(&root, id)))
+}
+
 /// When the log of `id` last changed (ms) and its size; `None` without one.
 pub(crate) fn log_stamp(id: &str) -> Option<(u64, u64)> {
     let root = root().filter(|_| valid_id(id))?;
@@ -453,6 +468,21 @@ pub(crate) fn history(parent: &str, agent: &str) -> Result<Vec<Message>, String>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_last_answer_is_the_models_last_words() {
+        let step = |source: &str, kind: &str, content: &str| serde_json::json!({"source": source, "type": kind, "content": content, "created_at": "T"});
+        let steps = [
+            step("MODEL", "PLANNER_RESPONSE", "first"),
+            step("MODEL", "PLANNER_RESPONSE", " second "),
+            step("MODEL", "PLANNER_RESPONSE", ""),
+            step("MODEL", "RUN_COMMAND", "output"),
+            step("USER_EXPLICIT", "USER_INPUT", "thanks"),
+        ];
+        let (said, at) = last_answer_in(&steps).unwrap();
+        assert_eq!((said.as_str(), at.as_deref()), ("second", Some("T")));
+        assert_eq!(last_answer_in(&steps[3..]), None);
+    }
 
     const CHILD: &str = "51dfa067-02fd";
 

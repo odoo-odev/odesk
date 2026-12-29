@@ -31,6 +31,7 @@ mod profiles;
 mod projects;
 mod pty;
 mod quota;
+mod recap;
 mod search;
 mod secrets;
 mod self_update;
@@ -279,6 +280,7 @@ pub fn run() {
             sessions::rename_session,
             sessions::delete_session,
             sessions::restore_session,
+            recap::session_recap,
             search::search_sessions,
             search::export_session,
             search::save_markdown,

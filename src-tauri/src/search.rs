@@ -1,6 +1,6 @@
 //! Full-text search in what was said in the sessions, and their Markdown export.
 //!
-//! The text of each session file (user and assistant messages only) is extracted once
+//! The text of each session file (user and assistant messages, and Claude's recaps) is extracted once
 //! and kept in memory with the size it had: when a session grows, only the appended
 //! lines are read. Lines that cannot hold message text are skipped before parsing.
 //! Claude's, Copilot's and Antigravity's conversations; OpenCode's are only found by title.
@@ -226,6 +226,10 @@ fn extract_from(path: &Path, format: Format, ex: &mut Extract) {
             if let Some(said) = copilot_subagents::said(line) {
                 ex.push(&said);
             }
+            continue;
+        }
+        if let Some((recap, _)) = crate::recap::away_summary(line) {
+            ex.push(&recap);
             continue;
         }
         if !may_hold_text(line) {

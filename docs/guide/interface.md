@@ -15,7 +15,7 @@
   it is only part of another one (`hbo` in “dashboard”). Each conversation says how long ago it was last used.
 - **Search**: the magnifying glass at the top of the list (or Ctrl+K); Esc closes it. It searches titles, folders and
   what was said in Claude, Copilot and Antigravity conversations: all the words, in any order, with or without accents.
-  OpenCode: title and folder only.
+  Claude's recaps are searched too. OpenCode: title and folder only.
 - **Search in the settings**: the field at the top left of Settings finds a setting by its name, description or choices,
   whatever the accents and capitals; a click opens it and highlights it.
 - **History** (Settings → History): what Odesk ran for you and what was allowed or sent out, day by day, by kind.

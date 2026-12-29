@@ -81,7 +81,7 @@ fn visible_text(text: &str, user: bool) -> Option<Block> {
     Some(Block::Text(text.to_string()))
 }
 
-fn one_line(s: &str, max: usize) -> String {
+pub(crate) fn one_line(s: &str, max: usize) -> String {
     let flat = s.split_whitespace().collect::<Vec<_>>().join(" ");
     if flat.chars().count() <= max {
         return flat;

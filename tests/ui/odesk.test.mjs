@@ -861,6 +861,61 @@ describe("settings", () => {
   });
 });
 
+describe("where a conversation was left", () => {
+  test("its tooltip says it, read once; the recap is above it until something is said or it is closed", async () => {
+    await withChat();
+    const seen = await odesk.run(async () => {
+      const wait = () => new Promise((done) => setTimeout(done, 50));
+      const at = new Date(Date.now() - 7200e3).toISOString();
+      const said = {
+        c1: { kind: "recap", text: "Tabs fixed. Next: push.", at },
+        c2: { kind: "last", text: "Done.", at },
+      };
+      answers.session_recap = ({ id }) => said[id];
+      const row = (id) => ({ id, agent: "claude", cwd: "/h/x", title: id, mtime: 1 });
+      state.sessions = [row("c1"), row("c2")];
+      const asked = () => window.calls.filter(([cmd]) => cmd === "session_recap").length;
+      window.calls.length = 0;
+      const hover = async (id) => {
+        const li = renderConv(sessionOf(id));
+        li.dispatchEvent(new Event("pointerenter"));
+        await wait();
+        return li.title.split("\n\n")[1];
+      };
+      const out = { tips: [await hover("c1"), await hover("c2"), await hover("c1")], asked: asked() };
+      const bar = async (id) => {
+        state.current = { key: id, session: sessionOf(id), draft: { cwd: "/h/x", dirs: [] } };
+        wiz.active = false;
+        await syncRecapBar();
+        return $("#recapBar").hidden ? "" : $("#recapBar p").textContent;
+      };
+      out.recap = await bar("c1");
+      out.last = await bar("c2");
+      // Something was said since: the file changed, and its recap no longer counts.
+      state.sessions = [{ ...row("c1"), mtime: 2 }, row("c2")];
+      said.c1 = { kind: "last", text: "More.", at };
+      out.said = await bar("c1");
+      state.sessions = [{ ...row("c1"), mtime: 3 }, row("c2")];
+      said.c1 = { kind: "recap", text: "Pushed.", at };
+      out.again = await bar("c1");
+      $("#recapBar button").click();
+      await wait();
+      out.closed = [$("#recapBar").hidden, await bar("c1")];
+      return out;
+    });
+    const label = "Where you left off · 2 h";
+    assert.deepEqual(seen, {
+      tips: [`${label}\nTabs fixed. Next: push.`, "Last answer · 2 h\nDone.", `${label}\nTabs fixed. Next: push.`],
+      asked: 2,
+      recap: `${label} — Tabs fixed. Next: push.`,
+      last: "",
+      said: "",
+      again: `${label} — Pushed.`,
+      closed: [true, ""],
+    });
+  });
+});
+
 describe("closing a conversation", () => {
   test("it goes at once, its agent stopped behind; opened again meanwhile, it waits for that", async () => {
     const seen = await odesk.run(async () => {

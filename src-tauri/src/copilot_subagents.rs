@@ -260,9 +260,21 @@ impl Log {
     }
 }
 
-/// What the user or the assistant said in this line of a log, for the search: not its agents'
-/// words, nor the copies kept to resume from.
+/// What the user or the assistant said in a line of a log.
+pub(crate) struct Spoken {
+    pub(crate) user: bool,
+    pub(crate) text: String,
+    pub(crate) at: Option<String>,
+}
+
+/// What this line of a log says, for the search.
 pub(crate) fn said(line: &str) -> Option<String> {
+    spoken(line).map(|s| s.text)
+}
+
+/// What the user or the assistant said in this line of a log: not its agents' words, nor the
+/// copies kept to resume from.
+pub(crate) fn spoken(line: &str) -> Option<Spoken> {
     if !line.contains("user.message") && !line.contains("assistant.message") {
         return None;
     }
@@ -273,7 +285,12 @@ pub(crate) fn said(line: &str) -> Option<String> {
     if !own || !spoken || event["checkpoint"] == true {
         return None;
     }
-    Some(text(data, "content").trim().to_string()).filter(|s| !s.is_empty())
+    let content = text(data, "content").trim();
+    (!content.is_empty()).then(|| Spoken {
+        user: text(&event, "type") == "user.message",
+        text: content.to_string(),
+        at: event["timestamp"].as_str().map(str::to_string),
+    })
 }
 
 fn message(user: bool, blocks: Vec<Block>, at: Option<&str>) -> Message {

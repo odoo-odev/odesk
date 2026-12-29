@@ -1587,6 +1587,58 @@ function convPath(s, showPath) {
   p.classList.toggle("full", state.prefs.path === "full");
   return p;
 }
+// ------------------------------------------------------------------ where a conversation was left
+/** What the backend found for each conversation: { mtime, value }, read again once it changed. */
+const recaps = new Map();
+/** The recaps closed by hand in the bar, by conversation and time. */
+const recapsClosed = new Set();
+const recapId = (s, r) => `${s.id} ${r.at}`;
+const knownRecap = (s) => (recaps.get(s.id)?.mtime === s.mtime ? recaps.get(s.id) : null);
+async function recapOf(s) {
+  const known = knownRecap(s);
+  if (known) return known.value;
+  const value = await invoke("session_recap", { agent: s.agent || "claude", id: s.id }).catch(() => null);
+  recaps.set(s.id, { mtime: s.mtime, value });
+  return value;
+}
+/** "Where you left off · 2 h ago", or "Last answer" when the AI wrote no recap. */
+function recapLabel(s, r) {
+  const at = Date.parse(r.at) / 1000 || s.mtime;
+  return `${T(r.kind === "recap" ? "recap.left_off" : "recap.last_answer")}${at ? ` · ${rel(at)}` : ""}`;
+}
+/** Adds to the tooltip of a row or a tab where its conversation was left, read when the pointer
+ * comes: a greyed tab says it without being started. */
+function addRecapTip(node, s) {
+  const tip = node.title;
+  const show = () => {
+    const r = knownRecap(s)?.value;
+    if (r) node.title = `${tip}\n\n${recapLabel(s, r)}\n${r.text}`;
+  };
+  show();
+  node.addEventListener("pointerenter", () => recapOf(s).then(show));
+}
+/** Above the open conversation, the AI's recap, until something new is said. The last answer is
+ * not repeated there: it is on screen. */
+async function syncRecapBar() {
+  const key = state.current?.key;
+  const s = key && !wiz.active ? sessionOf(key) : null;
+  const r = s && (await recapOf(s));
+  if (state.current?.key !== key) return;
+  const box = $("#recapBar");
+  box.hidden = !s || wiz.active || r?.kind !== "recap" || recapsClosed.has(recapId(s, r));
+  if (box.hidden) return box.replaceChildren();
+  const text = el("p");
+  text.append(el("b", "", recapLabel(s, r)), ` — ${r.text}`);
+  const x = el("button", "", "✕");
+  x.type = "button";
+  x.title = T("recap.close");
+  x.setAttribute("aria-label", T("recap.close"));
+  x.onclick = () => {
+    recapsClosed.add(recapId(s, r));
+    void syncRecapBar();
+  };
+  box.replaceChildren(text, x);
+}
 function renderConv(s, showPath) {
   const li = el("li", "conv");
   li.role = "option";
@@ -1656,6 +1708,7 @@ function renderConv(s, showPath) {
   };
 
   li.title = `${s.title}${s.custom_title && s.ai_title ? `\n${T("conv.claude_title", { title: s.ai_title })}` : ""}\n${s.cwd || ""}`;
+  addRecapTip(li, s);
   // No double-click to rename here: its first click would already open the conversation.
   li.onclick = () => openSession(s);
   li.onkeydown = (e) => {
@@ -1994,6 +2047,7 @@ function tabEl(key, group) {
   tab.onclick = () => openTabKey(key);
   tab.onauxclick = (e) => e.button === 1 && closeTabKey(key);
   tab.onkeydown = (e) => e.key === "Enter" && openTabKey(key);
+  if (s) addRecapTip(tab, s);
   if (s && isClaude(s)) tab.ondblclick = () => (openTabKey(key), startHeaderRename());
   if (s) {
     tab.oncontextmenu = (e) => {
@@ -17001,6 +17055,7 @@ function syncConvBar() {
   }
   bar.hidden = !inBar || !state.current || wiz.active;
   if (bar.hidden) $("#convCmdBox").hidden = true;
+  void syncRecapBar();
 }
 /** The command line a terminal was started with, apart from the folder it ran in: the backend
  * returns them as "folder $ command". */
