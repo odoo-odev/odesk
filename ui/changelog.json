@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.77.0",
+    "date": "2026-12-29",
+    "items": [
+      {
+        "en": "Rest the pointer on a conversation or a tab to read where you left off: Claude's own recap, or else the start of the last answer (Claude, Copilot, Antigravity). The recap also shows above the conversation, and the search looks in it",
+        "fr": "Laissez le pointeur sur une conversation ou un onglet pour lire où vous en étiez : le résumé écrit par Claude, sinon le début de la dernière réponse (Claude, Copilot, Antigravity). Le résumé s'affiche aussi au-dessus de la conversation, et la recherche le parcourt"
+      }
+    ]
+  },
+  {
     "version": "0.76.1",
     "date": "2026-12-29",
     "items": [
