@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.77.1",
+    "date": "2026-12-29",
+    "items": [
+      {
+        "en": "Terminals at the bottom: the button at the top right of the panel now says what it does, minimize; the terminals stay open",
+        "fr": "Terminaux du bas : le bouton en haut à droite du panneau dit maintenant ce qu'il fait, réduire ; les terminaux restent ouverts"
+      }
+    ]
+  },
+  {
     "version": "0.77.0",
     "date": "2026-12-29",
     "items": [
