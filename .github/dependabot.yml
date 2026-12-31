@@ -12,7 +12,11 @@ updates:
     commit-message:
       prefix: "[IMP] deps"
     groups:
+      # The terminal and its add-ons only work at matching versions: together, major ones included.
+      xterm:
+        patterns: ["@xterm/*"]
       npm:
+        exclude-patterns: ["@xterm/*"]
         update-types: [minor, patch]
     # From 0.7 on it finds more (complexity, cycles between the Rust modules) than the code passes:
     # updated by hand, with the refactoring it asks for. In the group, it failed every other update.
