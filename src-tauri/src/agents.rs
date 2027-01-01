@@ -66,6 +66,50 @@ fn session_log_in(home: &Path, agent: &str, id: &str) -> Option<PathBuf> {
     }
 }
 
+/// The folder an agent keeps the documents of one conversation in, outside the conversation's own.
+#[derive(serde::Serialize, Debug, PartialEq)]
+pub struct AgentDocuments {
+    dir: String,
+    /// Names of the documents, the latest written first.
+    files: Vec<String>,
+}
+
+/// The documents Antigravity wrote for the conversation `id` (its "artifacts"): its reports and
+/// plans go there unless it is asked otherwise. None for an agent that has no such folder.
+#[tauri::command(async)]
+pub fn agent_documents(agent: String, id: String) -> Option<AgentDocuments> {
+    agent_documents_in(&dirs::home_dir()?, &agent, &id)
+}
+
+fn agent_documents_in(home: &Path, agent: &str, id: &str) -> Option<AgentDocuments> {
+    if agent != "agy" || !crate::agy_subagents::valid_id(id) {
+        return None;
+    }
+    let dir = home
+        .join(".gemini")
+        .join("antigravity-cli")
+        .join("brain")
+        .join(id);
+    let mut files: Vec<(SystemTime, String)> = fs::read_dir(&dir)
+        .ok()?
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().into_string().ok()?;
+            // Beside each document, Antigravity's own notes and past versions of it.
+            let own = name.starts_with('.')
+                || name.ends_with(".metadata.json")
+                || name.contains(".resolved");
+            let meta = e.metadata().ok().filter(|m| m.is_file() && !own)?;
+            Some((meta.modified().unwrap_or(UNIX_EPOCH), name))
+        })
+        .collect();
+    files.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    Some(AgentDocuments {
+        dir: dir.to_string_lossy().into_owned(),
+        files: files.into_iter().map(|(_, name)| name).collect(),
+    })
+}
+
 /// The log of Antigravity's conversation `id`, `root` being its data folder.
 fn agy_log(root: &Path, id: &str) -> Option<PathBuf> {
     let logs = root
@@ -632,6 +676,31 @@ mod tests {
         assert_eq!(s.cwd.as_deref(), Some("/r"));
         assert_eq!(s.mtime, 1_796_059_317);
         assert!(opencode_json_session(r#"{"id":"sub","parentID":"ses_1"}"#).is_none());
+    }
+
+    #[test]
+    fn lists_the_documents_of_one_antigravity_conversation() {
+        let home = std::env::temp_dir().join(format!("odev-desk-docs-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&home);
+        let dir = home.join(".gemini/antigravity-cli/brain/conv-1");
+        fs::create_dir_all(dir.join(".system_generated")).unwrap();
+        for (name, at) in [
+            ("old.md", 1),
+            ("new.md", 2),
+            ("new.md.metadata.json", 3),
+            ("new.md.resolved.0", 3),
+        ] {
+            let file = fs::File::create(dir.join(name)).unwrap();
+            file.set_modified(UNIX_EPOCH + Duration::from_secs(at))
+                .unwrap();
+        }
+        let docs = agent_documents_in(&home, "agy", "conv-1").unwrap();
+        assert_eq!(docs.files, ["new.md", "old.md"]);
+        assert_eq!(docs.dir, dir.to_string_lossy());
+        assert_eq!(agent_documents_in(&home, "agy", "conv-2"), None);
+        assert_eq!(agent_documents_in(&home, "agy", ".."), None);
+        assert_eq!(agent_documents_in(&home, "claude", "conv-1"), None);
+        let _ = fs::remove_dir_all(&home);
     }
 
     #[test]

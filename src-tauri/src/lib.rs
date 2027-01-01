@@ -317,6 +317,7 @@ pub fn run() {
             git::git_repos_in,
             git::git_refused,
             git::git_status,
+            agents::agent_documents,
             agents::installed_agents,
             gates::yolo_authorized,
             gates::bookmarklet_authorized,

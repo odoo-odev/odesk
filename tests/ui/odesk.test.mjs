@@ -361,6 +361,31 @@ describe("chat", () => {
     assert.deepEqual(opened, [file, file]);
   });
 
+  test("the documents Antigravity keeps in its own folder open from a link and from /artifact, no other file there", async () => {
+    const seen = await odesk.run(async () => {
+      const dir = "/h/.gemini/antigravity-cli/brain/conv-1";
+      const c = openChat("s1");
+      c.agent = "agy";
+      c.acp = { sessionId: "conv-1" };
+      window.answers.agent_documents = ({ id }) => id === "conv-1" && { dir, files: ["plan.md", "old.md"] };
+      const opened = () => window.calls.filter(([cmd]) => cmd === "open_workspace_file").map(([, args]) => args);
+      await chatOpenLink(c, `file://${dir}/plan.md`);
+      await chatOpenLink(c, "/h/.gemini/antigravity-cli/brain/conv-2/plan.md");
+      const links = opened();
+      c.input.value = "/artifact";
+      chatSlashSync(c);
+      chatSlashPick(c, c.cmdItems[0], true);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const listed = c.cmdItems.map((x) => x.label);
+      chatSlashPick(c, c.cmdItems[1], true);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return { links, listed, last: opened().at(-1), dir };
+    });
+    assert.deepEqual(seen.links, [{ dir: seen.dir, relPath: "plan.md" }]);
+    assert.deepEqual(seen.listed, ["plan.md", "old.md"]);
+    assert.deepEqual(seen.last, { dir: seen.dir, relPath: "old.md" });
+  });
+
   test("a question left open can be answered, and nothing is sent by itself", async () => {
     const drawn = await odesk.run(() => {
       const c = openChat("s1");

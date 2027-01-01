@@ -37,7 +37,7 @@ odev's sandbox (`odev ai --structured`). The switch is only offered with an odev
 - A Claude conversation already open elsewhere (a terminal, another app) is not started a second time: it is followed
   live, read-only, and “Continue here” appears once it is closed there.
 - A link to a file in an answer opens it as from the Files panel (an image in Odesk), only within the conversation's
-  folders. A command block has Copy and Run in a terminal buttons (asks first; also by right-clicking a selected
+  folders, or the folder where Antigravity (Gemini) keeps the documents it wrote for this conversation. A command block has Copy and Run in a terminal buttons (asks first; also by right-clicking a selected
   command). Right-clicking selected text also offers **Copy as Markdown**, which keeps titles, lists, bold, tables and
   code.
 - A double-click selects the whole of what it is on: a code block, a piece of code, an e-mail or a web address, or
@@ -75,6 +75,7 @@ odev's sandbox (`odev ai --structured`). The switch is only offered with an odev
   the agent. Informational answers appear in a card you can close, without cluttering the thread; `/context` and
   `/usage` answer right away, even while the assistant is working. The menu starts with the commands you used last with
   this assistant, then Odesk's, then the assistant's in alphabetical order; type a few letters to narrow it down.
+- `/artifact` (Antigravity) opens the documents the assistant wrote in this conversation: a list when there are several.
 - `/terminal` opens the conversation in its terminal view, the assistant's own screen, for the commands an assistant
   only has there (its settings screens, for instance). Restart the conversation to come back to the chat. A command
   typed by hand that the assistant does not offer in the chat is not sent as a message: Odesk says so and offers the

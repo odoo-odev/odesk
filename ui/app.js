@@ -6354,6 +6354,8 @@ function chatBuiltinCmds(c) {
       run: () => openBpTerm(termDir(), LOGIN_COMMAND[c.agent]),
     });
   }
+  if (c.agent === "agy")
+    list.push({ name: "artifact", desc: T("chat.cmd_artifact"), run: () => void chatArtifacts(c) });
   list.push(
     { name: "clear", desc: T("chat.cmd_clear"), run: () => void chatClear(c) },
     { name: "new", desc: T("chat.cmd_new"), run: () => openWizard(c.cwd) },
@@ -8566,9 +8568,29 @@ async function openRoots(c) {
   const { main, roots } = await filesRoots();
   return [...new Set([dir, c?.cwd, main, ...roots].filter(Boolean))].map((r) => r.replace(/\/+$/, ""));
 }
+/** The folder Antigravity writes this conversation's documents in, out of the conversation's own:
+ * { dir, files }, or null (another agent, nothing written yet). */
+async function agentDocuments(c) {
+  const id = c.acp?.sessionId || c.sessionId;
+  return c.agent === "agy" && id ? invoke("agent_documents", { agent: c.agent, id }).catch(() => null) : null;
+}
+/** /artifact: the documents Antigravity wrote, as its terminal screen lists them; the only one is opened. */
+async function chatArtifacts(c) {
+  const docs = await agentDocuments(c);
+  if (!docs?.files.length) return toast(T("chat.artifact_none"));
+  const open = (name) => chatOpenPath(c, `${docs.dir}/${name}`);
+  if (docs.files.length === 1) return open(docs.files[0]);
+  c.cmdIdx = 0;
+  chatSlashDraw(
+    c,
+    docs.files.map((name) => ({ label: name, run: () => void open(name) })),
+  );
+}
 async function chatOpenPath(c, path) {
   const all = await openRoots(c);
-  const root = path.startsWith("/") ? all.find((r) => path.startsWith(`${r}/`)) : all[0];
+  const within = (r) => r && path.startsWith(`${r}/`);
+  let root = path.startsWith("/") ? all.find(within) : all[0];
+  if (!root) root = [(await agentDocuments(c))?.dir].find(within);
   if (!root) return toast(T("chat.link_outside"), true);
   const relPath = path.startsWith("/") ? path.slice(root.length + 1) : path.replace(/^\.\//, "");
   const name = baseName(relPath);
