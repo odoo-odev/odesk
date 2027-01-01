@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.79.0",
+    "date": "2027-01-01",
+    "items": [
+      {
+        "en": "Point at a link in an answer to see where it really goes, even when the answer says something else",
+        "fr": "Passez la souris sur un lien d'une réponse pour voir où il mène vraiment, même si la réponse dit autre chose"
+      },
+      {
+        "en": "Gemini: the documents it writes for you open from their link, and /artifact lists them",
+        "fr": "Gemini : les documents qu'il écrit pour vous s'ouvrent depuis leur lien, et /artifact en donne la liste"
+      },
+      {
+        "en": "Links to files in another working copy of your project now open, and when Odesk refuses a file it says which one",
+        "fr": "Les liens vers les fichiers d'une autre copie de travail de votre projet s'ouvrent, et quand Odesk refuse un fichier, il dit lequel"
+      }
+    ]
+  },
+  {
     "version": "0.78.0",
     "date": "2027-01-01",
     "items": [
