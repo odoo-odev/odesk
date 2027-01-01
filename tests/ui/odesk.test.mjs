@@ -3039,7 +3039,13 @@ describe("conversations at a glance", () => {
       const now = Date.now();
       const agent = { id: "a", prompt: "p", description: "a", kind: "", tool_use_id: "", steps: 1, last: "" };
       window.answers.session_agents = ({ session }) =>
-        session === "rec-read" ? [] : [{ ...agent, finished, started: now, updated: now }];
+        session === "rec-read"
+          ? []
+          : [
+              { ...agent, finished: true, started: now - 9000, updated: now - 8000 }, // sent before the others
+              { ...agent, finished: true, started: now, updated: now },
+              { ...agent, finished, started: now, updated: now },
+            ];
       const chat = (key) => {
         const c = openChat(key);
         c.sessionId = `rec-${key}`;
@@ -3071,7 +3077,7 @@ describe("conversations at a glance", () => {
       current: "shown",
       work: ["work", "", "work"],
       pill: "2 at work",
-      states: ["1 agent at work", "1 agent at work"],
+      states: ["1 agent at work, 1 done", "1 agent at work, 1 done"],
       over: ["done", "", ""],
     });
   });

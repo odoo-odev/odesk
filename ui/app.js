@@ -12634,10 +12634,26 @@ function helpersRecord(key) {
   const session = c?.sessionId || c?.acp?.sessionId || s?.id;
   return session && AGENTS_CLIS.has(cli) ? { session, cli } : null;
 }
+/** The agents at work among `list`, with those sent beside them: how many they are, how many are over. */
+function agentsBatch(list, t) {
+  const awaited = list.filter((a) => agentState(a, t) === "run");
+  // The ones over before the first of these started are another batch.
+  const since = Math.min(...awaited.map((a) => a.started));
+  const batch = list.filter((a) => awaited.includes(a) || a.updated >= since);
+  return { awaited, total: batch.length, done: batch.filter((a) => a.finished).length };
+}
+/** "2 agents at work, 1 done", "" with none at work. */
+function helpersText(t) {
+  if (!t.helpers) return "";
+  const done = t.helpersDone ? tn("run.helpers_done", t.helpersDone) : "";
+  return [tn("run.helpers", t.helpers), done].filter(Boolean).join(", ");
+}
 /** How many agents of the conversation in `t` are at work: it is too, even once its answer is over. */
 function helpersCount(t, list) {
   if (!t) return;
-  t.helpers = list.filter((a) => agentState(a, t) === "run").length;
+  const { awaited, done } = agentsBatch(list, t);
+  t.helpers = awaited.length;
+  t.helpersDone = done;
   renderSbConvs();
 }
 /** Counts them again for the conversation `key`, without showing them. */
@@ -12925,17 +12941,13 @@ function agentsBar() {
 }
 const AGENTS_BAR_NAMES = 2;
 function agentsBarDraw(c) {
-  const awaited = agentsp.list.filter((a) => agentState(a) === "run");
+  const { awaited, total, done } = agentsBatch(agentsp.list);
   c.agentsBar.hidden = !awaited.length;
   if (!awaited.length) return;
-  // Those that worked beside them: the ones over before the first of these started are another batch.
-  const since = Math.min(...awaited.map((a) => a.started));
-  const batch = agentsp.list.filter((a) => awaited.includes(a) || a.updated >= since);
-  const done = batch.filter((a) => a.finished).length;
   const names = awaited.slice(0, AGENTS_BAR_NAMES).map((a) => a.description || a.kind || a.id);
   const more = awaited.length - names.length;
   const who = names.join(", ") + (more ? ` ${T("agents.bar_more", { n: more })}` : "");
-  const text = T("agents.bar", { done, total: batch.length, names: who });
+  const text = T("agents.bar", { done, total, names: who });
   c.agentsBar.replaceChildren(el("span", "agent-dot"), icon("bot"), el("span", "cv-agents-text", text));
 }
 /** The cards of the chat shown follow their agent: its steps, its end (one sent to the
@@ -19851,9 +19863,11 @@ function convGroup(key, t) {
 function convState(group, c, t) {
   if (group === "done") return c.doneAt ? T("run.done", { when: whenLabel(new Date(c.doneAt)) }) : T("run.convs_done");
   if (group === "ask") return T("conv.waiting");
-  if (t.helpers && !(c ? c.busy : t.working)) return tn("run.helpers", t.helpers);
-  if (!c) return T("conv.working");
-  return [chatDoing(c), c.progress].filter(Boolean).join(" · ");
+  // The agents first: what the conversation itself is doing may be long, and is cut at its end.
+  const agents = helpersText(t);
+  if (agents && !(c ? c.busy : t.working)) return agents;
+  if (!c) return [agents, T("conv.working")].filter(Boolean).join(" · ");
+  return [agents, chatDoing(c), c.progress].filter(Boolean).join(" · ");
 }
 function runningConvs() {
   const open = [...state.terms].map(([key, t]) => ({ key, group: convGroup(key, t) }));
