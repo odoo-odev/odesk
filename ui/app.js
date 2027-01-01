@@ -5749,6 +5749,7 @@ function chatComposer(c) {
     }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
+      if (chatQueueEnter(c, e)) return;
       if (c.busy) chatQueueAdd(c);
       else box.requestSubmit();
     }
@@ -6140,10 +6141,20 @@ function voiceBar(c, run) {
   bar.replaceChildren(...parts);
 }
 /* ---- Stacked follow-up messages queued while the agent is busy, with Send now / Edit / Remove. */
+const chatHasDraft = (c) => !!(c.input?.value.trim() || c.images?.length || c.files?.length);
 function chatQueueSyncBtn(c) {
   if (!c.queueBtn) return;
-  const hasDraft = !!(c.input?.value.trim() || c.images?.length || c.files?.length);
-  c.queueBtn.hidden = !c.busy || !hasDraft;
+  c.queueBtn.hidden = !c.busy || !chatHasDraft(c);
+}
+/** An Enter this soon after the one that queued a message is a double press, not a wish to stop the answer. */
+const QUEUE_ENTER_MS = 500;
+/** Enter in the empty box sends what waits, as "Send now" does. True when the key is dealt with: nothing
+ * goes on a double press or a held key, nor over a question of the agent, which it would dismiss. */
+function chatQueueEnter(c, e) {
+  if (!c.queued.length || chatHasDraft(c)) return false;
+  const early = e.repeat || Date.now() - c.queuedAt < QUEUE_ENTER_MS;
+  if (!early && !c.waiting && !c.preparing && !c.sendNowPending) chatQueueSendSoon(c);
+  return true;
 }
 function chatQueueAdd(c) {
   chatSlashClose(c);
@@ -6167,6 +6178,7 @@ function chatQueueAdd(c) {
   }
   if (voice.c === c) voiceStop();
   c.queued.push({ text, images: c.images.splice(0), files: c.files.splice(0) });
+  c.queuedAt = Date.now();
   chatThumbs(c);
   c.input.value = "";
   c.input.style.height = "";
@@ -6191,6 +6203,7 @@ function chatQueueHead(c) {
     const all = el("button", "cv-btn", T("chat.queue_all_now"));
     all.type = "button";
     all.title = T("chat.queue_all_now_tip");
+    all.append(el("kbd", "", T("chat.queue_key")));
     all.onclick = () => chatQueueSendSoon(c);
     head.append(all);
   }
@@ -6198,6 +6211,8 @@ function chatQueueHead(c) {
 }
 function chatQueueDraw(c) {
   if (!c.queueBox) return;
+  // The key is shown on the button that does the same: the first message's, or the one for them all.
+  const together = chatQueueBatch(c).length > 1;
   c.queueBox.replaceChildren(
     ...chatQueueHead(c),
     ...c.queued.map((item, idx) => {
@@ -6210,6 +6225,7 @@ function chatQueueDraw(c) {
       const now = el("button", "cv-btn primary", T("chat.queue_send_now"));
       now.type = "button";
       now.title = T("chat.queue_send_now_tip");
+      if (!idx && !together) now.append(el("kbd", "", T("chat.queue_key")));
       now.onclick = () => chatQueueSendNow(c, idx);
       const edit = el("button", "cv-btn cv-queue-ic");
       edit.append(icon("pencil"));

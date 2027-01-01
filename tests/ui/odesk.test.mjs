@@ -2827,6 +2827,51 @@ describe("what is running", () => {
   });
 });
 
+describe("conversations at a glance", () => {
+  test("Enter in the empty box sends what waits, not on a double press nor over a question", async () => {
+    await withChat();
+    const seen = await odesk.run(() => {
+      const c = openChat("queue");
+      let stops = 0;
+      c.proto = { ...c.proto, stop: () => stops++ };
+      const enter = (more = {}) => {
+        c.input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...more }));
+        return stops;
+      };
+      const keys = () => c.queueBox.querySelectorAll("kbd").length;
+      chatBusy(c, true);
+      const out = { nothing: enter() };
+      c.input.value = "and the tests";
+      out.queued = [enter(), c.queued.length, keys()];
+      out.twice = enter();
+      c.queuedAt -= 1000;
+      out.held = enter({ repeat: true });
+      c.waiting = true;
+      out.asked = enter();
+      c.waiting = false;
+      c.input.value = "one more";
+      out.draft = [enter(), c.queued.length, keys()];
+      c.queuedAt -= 1000;
+      out.sent = [enter(), c.sendNowPending];
+      out.again = enter();
+      c.queued = [];
+      c.sendNowPending = false;
+      chatBusy(c, false);
+      return out;
+    });
+    assert.deepEqual(seen, {
+      nothing: 0,
+      queued: [0, 1, 1],
+      twice: 0,
+      held: 0,
+      asked: 0,
+      draft: [0, 2, 1],
+      sent: [1, true],
+      again: 1,
+    });
+  });
+});
+
 describe("writing a long message", () => {
   test("the end of the thread stays in view as the box grows and shrinks, not when reading higher up", async () => {
     await withChat();

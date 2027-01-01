@@ -8747,6 +8747,13 @@ p.hint.dirs-warn {
   align-items: center;
   gap: 4px;
 }
+.cv-queue .cv-btn kbd {
+  margin-left: 6px;
+  border: 0;
+  background: none;
+  color: inherit;
+  opacity: 0.75;
+}
 .cv-queue-item .cv-btn {
   height: 28px;
   padding: 0 10px;

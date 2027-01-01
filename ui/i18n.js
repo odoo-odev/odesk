@@ -1386,10 +1386,13 @@ const I18N = {
     "chat.cleared": "Conversation cleared",
     "chat.queue_tip": "Queue message to send next (Enter)",
     "chat.queue_send_now": "Send now",
-    "chat.queue_send_now_tip": "Stop the current answer and send this message right away",
+    "chat.queue_key": "Enter",
+    "chat.queue_send_now_tip":
+      "Stop the current answer and send this message right away (Enter in the empty message box sends what waits)",
     "chat.queue_together": "{n} messages waiting, sent together",
     "chat.queue_all_now": "Send them now",
-    "chat.queue_all_now_tip": "Stop the current answer and send these messages together right away",
+    "chat.queue_all_now_tip":
+      "Stop the current answer and send these messages together right away (or Enter in the empty message box)",
     "chat.queue_edit": "Edit",
     "chat.queue_edit_last": "Edit (or ↑ in the empty message box)",
     "chat.queue_remove": "Remove from queue",
@@ -3569,10 +3572,13 @@ const I18N = {
     "chat.cleared": "Conversation effacée",
     "chat.queue_tip": "Mettre en file d'attente pour la suite (Entrée)",
     "chat.queue_send_now": "Envoyer maintenant",
-    "chat.queue_send_now_tip": "Arrêter la réponse en cours et envoyer ce message tout de suite",
+    "chat.queue_key": "Entrée",
+    "chat.queue_send_now_tip":
+      "Arrêter la réponse en cours et envoyer ce message tout de suite (Entrée dans la zone de message vide envoie ce qui attend)",
     "chat.queue_together": "{n} messages en attente, envoyés ensemble",
     "chat.queue_all_now": "Les envoyer maintenant",
-    "chat.queue_all_now_tip": "Arrêter la réponse en cours et envoyer ces messages ensemble tout de suite",
+    "chat.queue_all_now_tip":
+      "Arrêter la réponse en cours et envoyer ces messages ensemble tout de suite (ou Entrée dans la zone de message vide)",
     "chat.queue_edit": "Modifier",
     "chat.queue_edit_last": "Modifier (ou ↑ dans la zone de message vide)",
     "chat.queue_remove": "Retirer de la file",
