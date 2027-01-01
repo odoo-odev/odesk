@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.79.3",
+    "date": "2027-01-01",
+    "items": [
+      {
+        "en": "The list of conversations at the bottom says how many agents are at work and how many are done",
+        "fr": "La liste des conversations en bas dit combien d'agents travaillent et combien ont terminé"
+      },
+      {
+        "en": "The dot of an open conversation is green only while it works, orange when it waits for you or is not read yet, grey otherwise",
+        "fr": "Le point d'une conversation ouverte n'est vert que si elle travaille, orange si elle vous attend ou n'est pas encore lue, gris sinon"
+      },
+      {
+        "en": "Closing a conversation whose agents still work in the background asks first",
+        "fr": "Fermer une conversation dont des agents travaillent encore en arrière-plan demande d'abord confirmation"
+      }
+    ]
+  },
+  {
     "version": "0.79.2",
     "date": "2027-01-01",
     "items": [
