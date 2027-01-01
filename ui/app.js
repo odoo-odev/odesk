@@ -1555,6 +1555,21 @@ function moreRow(key, limit, rest) {
   return li;
 }
 
+/** The dot of an open conversation: green at work, orange when it waits for you or is done and not read,
+ * grey when it is only open. */
+function liveLook(key) {
+  const group = convGroup(key, state.terms.get(key) || {});
+  return { work: "", ask: "waiting", done: "waiting" }[group] ?? "idle";
+}
+function fillLiveDot(dot) {
+  const key = dot.dataset.live;
+  const t = state.terms.get(key) || {};
+  const words = { work: "conv.working", ask: "conv.waiting", done: "run.convs_done" };
+  const look = `live-dot ${liveLook(key)}`.trim();
+  const title = [T(words[convGroup(key, t)] || "conv.open"), helpersText(t)].filter(Boolean).join(" · ");
+  if (dot.className !== look) dot.className = look;
+  if (dot.title !== title) dot.title = title;
+}
 /** A row's title: the AI's icon (breathing while it works), then the title or the folder. */
 function convTitle(s, live) {
   const t = el("span", "t");
@@ -1563,9 +1578,9 @@ function convTitle(s, live) {
   ag.title = AGENT_LABEL[agent] || agent;
   ag.setAttribute("aria-label", ag.title);
   if (live) {
-    const waiting = state.terms.get(s.id)?.waiting;
-    const dot = el("span", waiting ? "live-dot waiting" : "live-dot");
-    dot.title = waiting ? T("conv.waiting") : T("conv.working");
+    const dot = el("span");
+    dot.dataset.live = s.id;
+    fillLiveDot(dot);
     ag.append(dot);
   }
   const byFolder = state.prefs.label === "folder" && s.cwd;
@@ -18905,7 +18920,7 @@ function paletteCandidates(commandsOnly) {
         icon: ic.name,
         agent: ic.cls.match(/\ba-\S+/)?.[0] || "",
         live: t.alive,
-        waiting: t.waiting,
+        look: liveLook(key),
         label: tabTitle(key),
         mark,
         sub: shortPath(cwd),
@@ -19104,7 +19119,7 @@ function palIcon(it) {
     const accent = profileForCwd(it.cwd)?.accent;
     if (accent) ic.style.color = accent;
   }
-  if (it.kind === "tab" && it.live) ic.append(el("span", `live-dot${it.waiting ? " waiting" : ""}`));
+  if (it.kind === "tab" && it.live) ic.append(el("span", `live-dot ${it.look}`));
   return ic;
 }
 function palNewBtn(cwd) {
@@ -19887,6 +19902,8 @@ function runningConvs() {
 }
 /** The status bar's button for the conversations: how many wait for you, are done, are at work. */
 function renderSbConvs() {
+  // The list's dots say the same thing, without drawing the list again.
+  for (const dot of $$("#convs [data-live]")) fillLiveDot(dot);
   const b = $("#sbConvs");
   const groups = [...state.terms].map(([key, t]) => convGroup(key, t));
   const count = (id) => groups.filter((g) => g === id).length;

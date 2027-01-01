@@ -3540,6 +3540,10 @@ body.condensed .group {
   background: var(--warn);
   animation: pulse 1.2s ease-in-out infinite;
 }
+.conv .t .ag .live-dot.idle,
+.pal-ic .live-dot.idle {
+  background: var(--muted);
+}
 .conv[aria-selected="true"] .t .ag .live-dot {
   box-shadow: 0 0 0 1.5px var(--accent-soft);
 }

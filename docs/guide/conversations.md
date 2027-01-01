@@ -25,6 +25,8 @@
   conversation whose agents still work in the background counts as at work, even after its answer,
   and says how many of them work and how many are done. The
   button is only there when there is something to say; right-click the bar to hide it.
+- **The dot of an open conversation**, in the list: green while it works (its agents included), orange when it waits for
+  you or is done but not read yet, grey when it is only open. Hover it to read which.
 - **Commands**: on the right of the status bar, the command Odesk runs for you (“⟳ git push”), with how many wait. A click
   lists them, commits and pushes included: they run one after the other, those waiting their turn, then the last ones
   ended with how they went. The button stays there after they end. The terminals have their own button beside it.

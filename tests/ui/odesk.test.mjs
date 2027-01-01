@@ -3083,6 +3083,48 @@ describe("conversations at a glance", () => {
   });
 });
 
+describe("the dot of an open conversation", () => {
+  test("says whether it works, waits or is only open, and follows it", async () => {
+    await withChat();
+    const seen = await odesk.run(() => {
+      const c = openChat("dot");
+      state.terms.set("dot", Object.assign(c.t, { alive: true }));
+      const ul = $("#convs");
+      ul.replaceChildren(convTitle({ id: "dot", title: "Dot", agent: "claude" }, true));
+      const dot = $(".live-dot", ul);
+      const read = () => [dot.className, dot.title];
+      const out = [read()];
+      chatBusy(c, true);
+      out.push(read());
+      chatBusy(c, false);
+      Object.assign(c.t, { helpers: 2, helpersDone: 1 });
+      renderSbConvs();
+      out.push(read());
+      Object.assign(c.t, { helpers: 0, waiting: true });
+      renderSbConvs();
+      out.push(read());
+      ul.replaceChildren(el("li", "conv"));
+      ul.firstChild.append(convTitle({ id: "dot", title: "Dot", agent: "claude" }, true));
+      const shown = $(".live-dot", ul);
+      const colours = ["live-dot", "live-dot waiting", "live-dot idle"].map((cls) => {
+        shown.className = cls;
+        return getComputedStyle(shown).backgroundColor;
+      });
+      state.terms.clear();
+      return { out, colours: new Set(colours).size };
+    });
+    assert.deepEqual(seen, {
+      out: [
+        ["live-dot idle", "Open, nothing under way"],
+        ["live-dot", "Running"],
+        ["live-dot", "Running · 2 agents at work, 1 done"],
+        ["live-dot waiting", "Done, not read yet"],
+      ],
+      colours: 3,
+    });
+  });
+});
+
 describe("the tasks Claude gives itself", () => {
   test("are listed and counted for the message under way, not shown as steps", async () => {
     await withChat();
