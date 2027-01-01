@@ -2950,6 +2950,78 @@ describe("conversations at a glance", () => {
   });
 });
 
+describe("the tasks Claude gives itself", () => {
+  test("are listed and counted for the message under way, not shown as steps", async () => {
+    await withChat();
+    const seen = await odesk.run(() => {
+      const c = openChat("tasks");
+      let last = 0;
+      const call = (name, input, content, is_error = false) => {
+        const id = `t${++last}`;
+        claudeLine(c, { type: "assistant", message: { content: [{ type: "tool_use", id, name, input }] } });
+        claudeLine(c, {
+          type: "user",
+          message: { content: [{ type: "tool_result", tool_use_id: id, content, is_error }] },
+        });
+      };
+      const create = (n, subject) => call("TaskCreate", { subject }, `Task #${n} created successfully: ${subject}`);
+      const update = (taskId, status) => call("TaskUpdate", { taskId, status }, `Updated task #${taskId} status`);
+      const list = () => [c.progress, ...$$(".cv-plan-item", c.plan).map((x) => `${x.classList[1]} ${x.textContent}`)];
+      c.proto = { ...c.proto, send: async () => {} };
+      chatUser(c, "go");
+      chatBusy(c, true);
+      create(1, "Read");
+      create(2, "Write");
+      create(3, "Test");
+      update("1", "completed");
+      update("2", "in_progress");
+      const out = { first: list(), steps: $$(".cv-step", c.col).length, icon: !!$(".cv-plan summary svg", c.col) };
+      call("TaskUpdate", { taskId: "2", status: "completed" }, "No such task", true);
+      update("3", "deleted");
+      out.refused = list();
+      chatBusy(c, false);
+      // The next message: what was done before it is not its progress.
+      chatUser(c, "go on");
+      chatBusy(c, true);
+      out.fresh = c.progress;
+      update("2", "completed");
+      out.next = list();
+      out.blocks = $$(".cv-plan", c.col).length;
+      chatBusy(c, false);
+      return out;
+    });
+    assert.deepEqual(seen, {
+      first: ["1/3", "completed Read", "in_progress Write", "pending Test"],
+      steps: 0,
+      icon: true,
+      refused: ["1/2", "completed Read", "in_progress Write"],
+      fresh: "",
+      next: ["1/1", "completed Write"],
+      blocks: 2,
+    });
+  });
+
+  test("come back with a conversation opened again", async () => {
+    await withChat();
+    const seen = await odesk.run(() => {
+      const c = openChat("past");
+      chatDrawPast(c, [
+        { user: true, blocks: [{ text: "go" }] },
+        {
+          blocks: [
+            { tool: "TaskCreate", id: "a", input: { subject: "Read" }, summary: "" },
+            { result: "a", ok: true, output: "Task #1 created successfully: Read" },
+            { tool: "TaskUpdate", id: "b", input: { taskId: "1", status: "completed" }, summary: "" },
+            { result: "b", ok: true, output: "Updated task #1 status" },
+          ],
+        },
+      ]);
+      return [$$(".cv-plan-item.completed", c.col).map((x) => x.textContent), $$(".cv-step", c.col).length];
+    });
+    assert.deepEqual(seen, [["Read"], 0]);
+  });
+});
+
 describe("writing a long message", () => {
   test("the end of the thread stays in view as the box grows and shrinks, not when reading higher up", async () => {
     await withChat();

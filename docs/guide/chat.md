@@ -89,6 +89,8 @@ odev's sandbox (`odev ai --structured`). The switch is only offered with an odev
 - A message sent while the assistant is working waits in a queue above the box: sent by itself afterwards, or right away
   with **Send now**, or Enter in the empty box. Several waiting messages go together, as one: the assistant answers them at once, which uses fewer
   tokens. The pencil, or ↑ in the empty box, takes a waiting message back to change it.
+- **Its list of tasks**: on longer work, the assistant may write down its steps. They show in the conversation, ticked off
+  as it goes, and the count (“3/5”) shows in the list of conversations at the bottom right. For Claude, this needs an up-to-date odev.
 - A multiple-choice question from the assistant becomes a card where you click your choices (or write in “Other…”), sent
   in one click. When there are several, **Next** goes to the next unanswered question; sending is only offered once all
   are answered. Questions the assistant wrote in its answer leave the text while the card is open, and come back once it

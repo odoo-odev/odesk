@@ -6898,6 +6898,7 @@ async function chatClear(c) {
   const keep = c.logBox;
   c.col.replaceChildren(...(keep ? [keep] : []));
   c.turn = c.steps = c.text = c.thought = c.more = c.past = c.plan = null;
+  c.tasks.clear();
   c.acpUsage = null;
   c.queued = [];
   c.lastAnswer = null;
@@ -7494,6 +7495,7 @@ function chatPanel(key, t, cwd) {
   const root = el("div", "cv");
   const log = el("div", "cv-log");
   const c = { key, id: safeKey(key), t, cwd, root, log, turn: null, steps: null, text: null, tools: new Map() };
+  Object.assign(c, { tasks: new Map(), taskCalls: new Map() });
   c.col = el("div", "cv-col");
   log.append(c.col);
   log.addEventListener("contextmenu", (e) => chatContextMenu(c, e));
@@ -7663,7 +7665,8 @@ function chatUser(c, text, images = [], files = []) {
     images = [];
     if (!text && !files.length) return;
   }
-  c.turn = c.steps = c.text = c.plan = null;
+  c.turn = c.steps = c.text = null;
+  chatTasksTurn(c);
   c.lastAnswer = null;
   c.pendingQuestions = null;
   chatQuestionClear(c);
@@ -7999,8 +8002,56 @@ function stepFor(c, cls, id, name, input) {
   if (EDIT_TOOLS.has(name) && step.querySelectorAll(".cv-diff-hunk > div").length <= DIFF_OPEN_MAX) step.open = true;
   return step;
 }
+/** Claude keeps its list of tasks with tools of its own: shown as the plan of the other agents, not as
+ * steps. A task is numbered by the answer to its call, so each call is applied once answered. */
+const TASK_TOOLS = new Set(["TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite"]);
+function chatTaskCall(c, id, name, input) {
+  if (!TASK_TOOLS.has(name) || !id || !input) return false;
+  c.taskCalls.set(id, { name, input });
+  return true;
+}
+function chatTaskDone(c, id, ok, output) {
+  const call = c.taskCalls.get(id);
+  if (!call) return false;
+  c.taskCalls.delete(id);
+  if (ok && chatTaskApply(c, call, output || "")) chatTasksDraw(c);
+  return true;
+}
+/** Whether the call changed the list. */
+function chatTaskApply(c, { name, input }, output) {
+  if (name === "TodoWrite" && Array.isArray(input.todos)) {
+    c.tasks = new Map(input.todos.map((t, i) => [String(i), { content: t.content, status: t.status }]));
+    return true;
+  }
+  if (name === "TaskCreate") {
+    const made = /#(\S+) created/.exec(output);
+    if (made) c.tasks.set(made[1], { content: input.subject, status: "pending" });
+    return !!made;
+  }
+  const key = String(input.taskId);
+  const task = c.tasks.get(key);
+  if (name !== "TaskUpdate" || !task) return false;
+  if (input.status === "deleted") return c.tasks.delete(key);
+  task.status = input.status || task.status;
+  task.content = input.subject || task.content;
+  return true;
+}
+/** The tasks of this message: those done before it are no progress of its own. */
+function chatTasksDraw(c) {
+  const entries = [...c.tasks.values()].filter((t) => !t.before);
+  if (entries.length) return acpPlan(c, entries);
+  c.plan?.remove();
+  c.plan = null;
+  c.progress = "";
+}
+/** A new message: its list starts without what is already done. */
+function chatTasksTurn(c) {
+  c.plan = null;
+  for (const task of c.tasks.values()) task.before = task.status === "completed";
+}
 function chatTool(c, block) {
   chatTextEnd(c);
+  if (chatTaskCall(c, block.id, block.name, block.input)) return;
   stepFor(c, "run", block.id, block.name, block.input);
 }
 /** The text of a tool's result: a string, or text blocks (pictures and the like left out, as in the record). */
@@ -8919,6 +8970,7 @@ function chatToolStep(c, id, label, detail) {
 }
 /** The step `id` is over: `ok` or failed, with what it gave back (cut). */
 function chatToolDone(c, id, ok, output) {
+  if (chatTaskDone(c, id, ok, output)) return;
   const step = c.tools.get(id);
   if (!step) return;
   if (step.isSubagent && /Async agent launched/i.test(output || "")) {
@@ -10498,8 +10550,12 @@ async function chatOlder(c) {
   past.loading = false;
   if (!page?.messages?.length) return;
   const live = { col: c.col, turn: c.turn, steps: c.steps, text: c.text, working: c.working, lastAnswer: c.lastAnswer };
+  // Its tasks are the earlier ones: they are drawn there, and the list of now stays as it is.
+  const { tasks, taskCalls, plan, progress } = c;
+  Object.assign(live, { tasks, taskCalls, plan, progress });
   const col = el("div");
   Object.assign(c, { col, turn: null, steps: null, text: null, working: null });
+  Object.assign(c, { tasks: new Map(), taskCalls: new Map(), plan: null });
   try {
     chatDrawPast(c, page.messages);
   } finally {
@@ -10521,6 +10577,7 @@ function chatDrawPast(c, messages) {
       const pics = msg.blocks.filter((b) => b.image !== undefined).map((b) => b.image);
       if (text || pics.length) {
         c.turn = c.steps = c.text = null;
+        chatTasksTurn(c);
         c.lastAnswer = null;
         const me = chatMe(c, text);
         chatMePics(me, pics);
@@ -10556,6 +10613,7 @@ function chatPastThought(c, text) {
 }
 /** A step of the record, drawn as it was live when its arguments were kept. */
 function chatPastStep(c, b) {
+  if (chatTaskCall(c, b.id, b.tool, b.input)) return null;
   if (b.input && stepLabel(b.tool, b.input) !== b.tool) return stepFor(c, "ok", b.id, b.tool, b.input);
   const step = chatStep(c, "ok", historyLabel(b.tool, b.summary), b.summary);
   if (b.id) c.tools.set(b.id, step);
