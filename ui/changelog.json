@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.79.1",
+    "date": "2027-01-01",
+    "items": [
+      {
+        "en": "Ctrl+W also closes the New conversation tab when the other open tabs are greyed out",
+        "fr": "Ctrl+W ferme aussi l'onglet Nouvelle conversation quand les autres onglets ouverts sont grisés"
+      }
+    ]
+  },
+  {
     "version": "0.79.0",
     "date": "2027-01-01",
     "items": [
