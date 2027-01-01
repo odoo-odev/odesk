@@ -1781,12 +1781,14 @@ function openTabKey(key) {
     : { key, session: null, task: null, draft: p?.draft || { dirs: [], model: "", cwd: "" } };
   showCurrent();
 }
-/** Whether tab `key` may be stopped: asks when its agent is working or its task still runs. */
+/** Whether tab `key` may be stopped: asks when its agent, or those it sent, is working or its task still runs. */
 async function mayStop(key) {
   const t = state.terms.get(key);
   const task = state.tasks.some((x) => x.key === key);
-  if (!t?.alive || t.run?.done || !(t.working || task)) return true;
-  return askUser(T(task ? "conv.busy_task" : "conv.busy_text"), {
+  if (!t?.alive || t.run?.done || !(t.working || t.helpers || task)) return true;
+  const helpersOnly = t.helpers && !t.working && !task;
+  const text = helpersOnly ? tn("conv.busy_helpers", t.helpers) : T(task ? "conv.busy_task" : "conv.busy_text");
+  return askUser(text, {
     title: T("conv.busy_title"),
     ok: T("conv.busy_ok"),
     cancel: T("conv.busy_cancel"),

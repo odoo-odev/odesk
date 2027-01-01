@@ -23,7 +23,7 @@
 - **Conversations at a glance**: on the right of the status bar, how many of the open conversations wait for you, are
   done but not read yet, or are at work. A click lists them, with what each one is doing; click one to open it. A
   conversation whose agents still work in the background counts as at work, even after its answer,
-  and says how many of them work and how many are done. The
+  and says how many of them work and how many are done; closing it asks first. The
   button is only there when there is something to say; right-click the bar to hide it.
 - **The dot of an open conversation**, in the list: green while it works (its agents included), orange when it waits for
   you or is done but not read yet, grey when it is only open. Hover it to read which.

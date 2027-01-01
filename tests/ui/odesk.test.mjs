@@ -3083,6 +3083,30 @@ describe("conversations at a glance", () => {
   });
 });
 
+describe("closing while agents work", () => {
+  test("asks first, and not once they are done", async () => {
+    await withChat();
+    const seen = await odesk.run(async () => {
+      const c = openChat("helped");
+      state.terms.set("helped", Object.assign(c.t, { alive: true, helpers: 2 }));
+      const asked = [];
+      const real = askUser;
+      askUser = async (text) => !asked.push(text);
+      const kept = await mayStop("helped");
+      c.t.helpers = 0;
+      const free = await mayStop("helped");
+      askUser = real;
+      state.terms.clear();
+      return { asked, kept, free };
+    });
+    assert.deepEqual(seen, {
+      asked: ["2 agents still work in the background. Closing this conversation stops them."],
+      kept: false,
+      free: true,
+    });
+  });
+});
+
 describe("the dot of an open conversation", () => {
   test("says whether it works, waits or is only open, and follows it", async () => {
     await withChat();
