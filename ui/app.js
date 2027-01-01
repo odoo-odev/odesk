@@ -18685,6 +18685,30 @@ function paletteFolders() {
     run: (ai) => quickCreateIn(cwd, ai),
   }));
 }
+/** First while nothing is typed: a new conversation like the one shown, as Ctrl+Alt+N starts it. Another
+ * AI can be picked for it, as on a folder. */
+function paletteSame() {
+  const key = state.current?.key;
+  if (!key || wiz.active || state.current.task) return [];
+  const cwd = tabCwd(key) || currentCwd() || "";
+  const own = pickQuickAgent(cwd, agentOf(key));
+  const ais = usableAgents();
+  const named = own || (ais.length === 1 ? ais[0] : ""); // the only one is left to odev to start
+  const where = cwd && !isStandaloneCwd(cwd) ? [shortPath(cwd)] : [];
+  return [
+    {
+      id: "same",
+      kind: "new",
+      same: true,
+      label: T("pal.same"),
+      sub: [...where, AGENT_LABEL[named], T("pal.same_model")].filter(Boolean).join(" · "),
+      cwd,
+      ai: own,
+      ais: ais.length > 1 ? ais : null,
+      run: (ai) => quickCreate(null, ai === own ? "" : ai),
+    },
+  ];
+}
 const PAL_AI_NAMES = {
   claude: "claude",
   copilot: "copilot",
@@ -18865,7 +18889,8 @@ function paletteItems(text) {
   if (words.length) return paletteFound(words, candidates, scored);
   // ...and only the latest conversations, so that the folders and commands still show below.
   let convs = 0;
-  return scored.filter((it) => it.kind !== "conv" || ++convs <= PAL_IDLE_CONVS).slice(0, PAL_MAX);
+  const idle = scored.filter((it) => it.kind !== "conv" || ++convs <= PAL_IDLE_CONVS);
+  return [...(commandsOnly ? [] : paletteSame()), ...idle].slice(0, PAL_MAX);
 }
 /** Draw the palette again with what a search brought, `add`, unless `query` is no longer the one typed. */
 function palAdd(query, add) {
@@ -18962,12 +18987,14 @@ function palAiBtns(it) {
     const b = el("button", `pal-ai a-${a}`);
     b.type = "button";
     b.append(svgIcon(a));
-    b.title = T("pal.new_with", { name: baseName(it.cwd), agent: AGENT_LABEL[a] });
+    b.title = T(it.same ? "pal.same_with" : "pal.new_with", { name: baseName(it.cwd), agent: AGENT_LABEL[a] });
     b.setAttribute("aria-label", b.title);
     b.setAttribute("aria-pressed", String(a === now));
     b.onclick = (e) => {
       e.stopPropagation();
-      runPaletteNew(it.cwd, a);
+      if (!it.same) return runPaletteNew(it.cwd, a);
+      closePalette();
+      it.run(a);
     };
     box.append(b);
   }
@@ -19003,7 +19030,7 @@ function renderPalette() {
       if (it.sub) li.append(marked("pal-s", it.sub, it.subPos));
       if (it.mtime) li.append(palWhen(it.mtime));
       if (it.cwd && it.kind !== "new") li.append(palNewBtn(it.cwd));
-      if (it.kind === "new") li.append(palHideBtn(it.cwd));
+      if (it.kind === "new" && !it.same) li.append(palHideBtn(it.cwd));
       if (it.ais) li.append(palAiBtns(it));
       li.onmousemove = () => {
         if (pal.sel === i) return;
@@ -19062,7 +19089,7 @@ $("#palQ").onkeydown = (e) => {
   if (e.key === "Tab" && it?.ais) palNextAi(it, e.shiftKey ? -1 : 1);
   else if (e.key === "ArrowDown" && n) pal.sel = (pal.sel + 1) % n;
   else if (e.key === "ArrowUp" && n) pal.sel = (pal.sel - 1 + n) % n;
-  else if (e.key === "Enter" && e.shiftKey && it?.cwd) return runPaletteNew(it.cwd, palAiOf(it));
+  else if (e.key === "Enter" && e.shiftKey && it?.cwd && !it.same) return runPaletteNew(it.cwd, palAiOf(it));
   else if (e.key === "Enter") return runPalette(pal.sel);
   else if (e.key === "Escape") return closePalette();
   else return;

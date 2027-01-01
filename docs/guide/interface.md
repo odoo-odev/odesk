@@ -4,7 +4,8 @@
 
 - **Palette** (Ctrl+P, Ctrl+Shift+P in the terminal): tabs, conversations, folders and commands in one fuzzy search as
   in VS Code (`lvpl` finds “Leave Plan”, words in any order, accents ignored); `>` at the start for commands only; what
-  you choose often and recently moves up. “New conversation in …” starts with the project's AI or the space's (also via
+  you choose often and recently moves up. While nothing is typed, the first line starts a **new conversation like the
+  one shown**: same folder, AI and mode, with the usual model (Ctrl+P then Enter). “New conversation in …” starts with the project's AI or the space's (also via
   `+` or Shift+Enter on a tab or a conversation). With several AIs, their icons are at the end of that line, the one it
   will start ringed: click another one, press Tab to go through them, or type its name (`infra copilot`). The one
   you used last in the space comes back next time, unless the project or the space has its own AI. The folders named

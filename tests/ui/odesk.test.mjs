@@ -2870,6 +2870,30 @@ describe("conversations at a glance", () => {
       again: 1,
     });
   });
+
+  test("the search first offers a conversation like the one shown, only while nothing is typed", async () => {
+    const seen = await odesk.run(() => {
+      const first = (text) => paletteItems(text)[0]?.id;
+      state.installedAgents = ["claude"];
+      state.current = { key: "k", session: { id: "k", agent: "claude", cwd: "/h/x" }, draft: { cwd: "/h/x" } };
+      wiz.active = false;
+      const out = [first(""), first(">") === "same", paletteItems("new").some((it) => it.same)];
+      openPalette();
+      out.push($("#palList .pal-item .pal-l").textContent, $("#palList .pal-item .pal-s").textContent);
+      closePalette();
+      state.current = null;
+      out.push(first("") === "same");
+      return out;
+    });
+    assert.deepEqual(seen, [
+      "same",
+      false,
+      false,
+      "New conversation like this one",
+      "/h/x · Claude Code · usual model",
+      false,
+    ]);
+  });
 });
 
 describe("writing a long message", () => {
