@@ -1397,7 +1397,7 @@ describe("helpers of the other assistants", () => {
     });
     assert.deepEqual(seen.working, {
       hidden: false,
-      text: "🤖 1/2 done · waiting for Chores",
+      text: "1/2 done · waiting for Chores",
       states: ["Done · took 4 min", "At work · for 5 min"],
     });
     assert.equal(seen.opened, true);
@@ -1445,8 +1445,8 @@ describe("helpers of the other assistants", () => {
       return [working, read()];
     });
     assert.deepEqual(seen, [
-      ["c1", true, "🤖 explore · Look (2 steps)"],
-      ["c1", false, "🤖 explore · Look (2 steps)"],
+      ["c1", true, "explore · Look (2 steps)"],
+      ["c1", false, "explore · Look (2 steps)"],
     ]);
   });
 });

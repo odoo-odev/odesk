@@ -6203,9 +6203,9 @@ function chatQueueDraw(c) {
     ...c.queued.map((item, idx) => {
       const row = el("div", "cv-queue-item");
       const extra = item.images.length + item.files.length;
-      const summary = [item.text.replace(/\s+/g, " "), extra ? `📎 ${extra}` : ""].filter(Boolean).join(" · ");
-      const label = el("span", "cv-queue-text", summary);
-      label.title = item.text || summary;
+      const label = el("span", "cv-queue-text", item.text.replace(/\s+/g, " "));
+      if (extra) label.append(item.text ? " · " : "", icon("paperclip"), ` ${extra}`);
+      label.title = item.text || label.textContent;
       const actions = el("div", "cv-queue-actions");
       const now = el("button", "cv-btn primary", T("chat.queue_send_now"));
       now.type = "button";
@@ -6542,7 +6542,8 @@ async function chatAtSync(c) {
     found.map((f) => {
       const ref = shortRef(f.path, dir) + (f.isDir ? "/" : "");
       return {
-        label: `${f.isDir ? "📁" : "📄"} ${baseName(f.path)}`,
+        label: baseName(f.path),
+        icon: f.isDir ? "folder" : "file",
         desc: ref,
         run: () => chatAtPick(c, ref, f.isDir),
       };
@@ -6802,7 +6803,9 @@ function chatSlashDraw(c, items) {
       ...items.flatMap((item, i) => {
         const b = el("button", i === c.cmdIdx ? "cv-slash-item on" : "cv-slash-item");
         b.type = "button";
-        b.append(el("span", "cv-slash-name", item.label ?? `/${item.name}`));
+        const name = el("span", "cv-slash-name", item.label ?? `/${item.name}`);
+        if (item.icon) name.prepend(icon(item.icon), " ");
+        b.append(name);
         if (item.hint) b.append(el("span", "cv-slash-hint", item.hint));
         if (item.desc) b.append(el("span", "cv-slash-desc", item.desc));
         b.onmousedown = (e) => {
@@ -7432,7 +7435,7 @@ function chatImageUrl(c, url) {
 function chatThumbs(c) {
   const chips = c.files.map((name, i) => {
     const chip = el("span", "cv-file");
-    chip.append(chatFileLink(c, "cv-file-open", `📄 ${baseName(name)}`, name));
+    chip.append(icon("file"), chatFileLink(c, "cv-file-open", baseName(name), name));
     const x = el("button", "cv-file-x", "×");
     x.type = "button";
     x.title = T("chat.file_remove");
@@ -7650,7 +7653,11 @@ function chatUser(c, text, images = [], files = []) {
   const typed = text;
   if (files.length) {
     const row = el("div", "cv-me-files");
-    for (const name of files) row.append(chatFileLink(c, "cv-file", `📄 ${baseName(name)}`, name));
+    for (const name of files) {
+      const link = chatFileLink(c, "cv-file", baseName(name), name);
+      link.prepend(icon("file"));
+      row.append(link);
+    }
     me.append(row);
     // The agent reads them where they are, by their @ mention.
     text = [text, files.map(fileMention).join(" ")].filter(Boolean).join("\n\n");
@@ -7852,8 +7859,7 @@ function subagentTitle(name, input) {
   const role = obj.Role || obj.subagent_type || obj.agent_type || obj.TypeName || "";
   const rawDesc = obj.description || (obj.Prompt || obj.prompt || "").split("\n")[0] || "";
   const desc = rawDesc.length > 72 ? `${rawDesc.slice(0, 72)}…` : rawDesc;
-  const base = role && desc ? `${role} · ${desc}` : role || desc || name;
-  return `🤖 ${base}`;
+  return role && desc ? `${role} · ${desc}` : role || desc || name;
 }
 function subagentStep(c, cls, id, name, input) {
   const obj = input && typeof input === "object" ? input : {};
@@ -7889,7 +7895,7 @@ function subagentStep(c, cls, id, name, input) {
     if (step.agentId) agentOpen(step.agentId);
   };
   step.subState = el("span", "cv-sub-state");
-  step.querySelector(":scope > summary").replaceChildren(label, step.subState, open);
+  step.querySelector(":scope > summary").replaceChildren(icon("bot"), label, step.subState, open);
   step.subLabel = label;
   step.openBtn = open;
   chatAdd(c, chatTurn(c), step);
@@ -12771,7 +12777,7 @@ function agentsBarDraw(c) {
   const more = awaited.length - names.length;
   const who = names.join(", ") + (more ? ` ${T("agents.bar_more", { n: more })}` : "");
   const text = T("agents.bar", { done, total: batch.length, names: who });
-  c.agentsBar.replaceChildren(el("span", "agent-dot"), el("span", "cv-agents-text", `🤖 ${text}`));
+  c.agentsBar.replaceChildren(el("span", "agent-dot"), icon("bot"), el("span", "cv-agents-text", text));
 }
 /** The cards of the chat shown follow their agent: its steps, its end (one sent to the
  * background said "launched" long before), the way to open it; and the strip over the box. */

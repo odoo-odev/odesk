@@ -8635,6 +8635,18 @@ p.hint.dirs-warn {
   font-size: 12.5px;
   font-weight: 500;
 }
+.cv-plan > summary .i,
+.cv-file .i,
+.cv-slash-name .i,
+.cv-queue-text .i {
+  vertical-align: -0.15em;
+}
+.cv-file .ic,
+.cv-subagent > summary .ic,
+.cv-agents-bar .ic {
+  display: inline-flex;
+  flex: none;
+}
 .cv-plan > summary::-webkit-details-marker {
   display: none;
 }
