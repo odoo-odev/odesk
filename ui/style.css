@@ -6658,6 +6658,12 @@ body.resizing-v .bp-body {
 .run-row:hover {
   border-color: var(--accent);
 }
+.run-group {
+  padding: 4px 2px 0;
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
 .run-text {
   flex: 1 1 auto;
   display: flex;
@@ -6680,6 +6686,17 @@ body.resizing-v .bp-body {
 }
 .run-state {
   flex: 0 0 auto;
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#sbConvs .ic,
+#sbConvs .i {
+  width: 12px;
+  height: 12px;
+  margin-right: 5px;
+  vertical-align: -2px;
 }
 .run-dot {
   width: 7px;
@@ -6694,6 +6711,9 @@ body.resizing-v .bp-body {
 .run-dot.wait {
   background: none;
   box-shadow: inset 0 0 0 1.5px var(--muted);
+}
+.run-dot.ok {
+  background: var(--accent);
 }
 .run-dot.ask {
   background: var(--warn);

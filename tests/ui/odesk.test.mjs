@@ -2894,6 +2894,60 @@ describe("conversations at a glance", () => {
       false,
     ]);
   });
+
+  test("the status bar counts the conversations that wait, are done or at work, and lists them", async () => {
+    await withChat();
+    const seen = await odesk.run(() => {
+      state.terms.clear();
+      const add = (key, more = {}, chat = {}) => {
+        const c = Object.assign(openChat(key), chat);
+        state.terms.set(key, Object.assign(c.t, { alive: true }, more));
+        return c;
+      };
+      const asks = add("asks", { waiting: true }, { waiting: true });
+      add("read");
+      const over = add("over", { waiting: true }, { doneAt: Date.now() });
+      const work = add("work");
+      chatBusy(work, true);
+      work.progress = "3/5";
+      renderSbConvs();
+      const pill = $("#sbConvs");
+      const out = { pill: pill.textContent, warn: pill.classList.contains("warn") };
+      pill.click();
+      const rows = () => $$("#runningDrawer .run-row");
+      out.groups = $$("#runningDrawer .run-group").map((g) => g.textContent);
+      out.states = rows().map((r) => r.lastChild.className);
+      out.doing = rows()[2].lastChild.textContent.endsWith("3/5");
+      // What one is doing changes: its row stays the same one, under the pointer.
+      const row = rows()[2];
+      work.progress = "4/5";
+      renderRunning();
+      out.kept = [rows()[2] === row, row.lastChild.textContent.endsWith("4/5")];
+      const opened = [];
+      const real = openTabKey;
+      openTabKey = (key) => opened.push(key);
+      rows()[1].click();
+      openTabKey = real;
+      out.opened = [opened, $("#runningDrawer").hidden];
+      over.t.waiting = false;
+      chatBusy(work, false);
+      asks.waiting = false;
+      setWaiting(asks.t, false);
+      out.quiet = pill.hidden;
+      state.terms.clear();
+      return out;
+    });
+    assert.deepEqual(seen, {
+      pill: "1 waiting for you · 1 done · 1 at work",
+      warn: true,
+      groups: ["Waiting for you", "Done, not read yet", "At work"],
+      states: ["run-state ask", "run-state ok", "run-state on"],
+      doing: true,
+      kept: [true, true],
+      opened: [["over"], true],
+      quiet: true,
+    });
+  });
 });
 
 describe("writing a long message", () => {

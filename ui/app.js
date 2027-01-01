@@ -226,6 +226,7 @@ const ICONS = {
   sparkles: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15v4M17 17h4"/>',
   file: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h6"/>',
   check: '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
+  tasks: '<path d="M4 6.5l1.5 1.5L8.5 5M4 13l1.5 1.5L8.5 11.5M4 19.5L5.5 21l3-3M12 6.5h8M12 13h8M12 19.5h8"/>',
   activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
   terminal: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 9l4 3-4 3M12 15h5"/>',
   play: '<circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l5.5-3.5z" fill="currentColor"/>',
@@ -7573,6 +7574,7 @@ function chatBusy(c, busy) {
     return;
   }
   c.busySince = Date.now();
+  c.progress = "";
   c.doing = null;
   c.working = el("div", "cv-working");
   c.timer = setInterval(() => chatWorkingLine(c), 1000);
@@ -8971,6 +8973,7 @@ function chatTurnDone(c, title = "") {
     return;
   }
   if (!c.ended) chatMaybeQuestions(c);
+  c.doneAt = Date.now();
   if (inBackground(c.t.key || c.key)) attention(c.t.key || c.key, c.t);
 }
 function chatStream(c, e) {
@@ -9992,7 +9995,10 @@ function acpPlan(c, entries) {
     chatTail(c);
   }
   const done = entries.filter((e) => e.status === "completed").length;
-  c.plan.querySelector("summary").textContent = `📋 ${T("chat.plan_head", { done, total: entries.length })}`;
+  c.progress = `${done}/${entries.length}`;
+  c.plan
+    .querySelector("summary")
+    .replaceChildren(icon("tasks"), ` ${T("chat.plan_head", { done, total: entries.length })}`);
   c.plan
     .querySelector(".cv-plan-list")
     .replaceChildren(...entries.map((e) => el("li", `cv-plan-item ${e.status || "pending"}`, e.content || "")));
@@ -10771,6 +10777,7 @@ const WORKING_MS = 2500;
 const tabOf = (key) => [...document.querySelectorAll("#tabbar .tab")].find((x) => x.dataset.key === key);
 function setWorking(key, t, on) {
   t.working = on;
+  renderSbConvs();
   tabOf(key)?.classList.toggle("working", on);
 }
 function markWorking(key, t, bytes) {
@@ -19103,6 +19110,7 @@ $("#palette").onclick = (e) => e.target.id === "palette" && closePalette();
 const SB_ITEMS = [
   ["sbSession", "sb.item_session"],
   ["sbActivity", "sb.item_activity"],
+  ["sbConvs", "run.convs"],
   ["sbOut", "sb.item_out"],
   ["sbTerms", "run.terms"],
   ["sbServices", "sb.item_services"],
@@ -19666,12 +19674,12 @@ function positionDrawerAbove(drawer, anchor) {
 }
 
 // ------------------------------------------------------------------ what is running
-// A small window over each of two status bar buttons: the commands Odesk runs (commit, push…), or the
-// terminals. Each entry says where it runs and how it goes, and a click shows it. The conversations are
-// not there: their tabs and the list already say it. `anchor`: the button the window was opened from.
+// A small window over each of three status bar buttons: the open conversations, the commands Odesk runs
+// (commit, push…), or the terminals. Each entry says where it runs and how it goes, and a click shows it.
+// `anchor`: the button the window was opened from.
 const runningp = { anchor: null, drawn: "", timer: 0 };
 const RUNNING_EVERY_MS = 1000;
-const runningPills = () => ["sbOut", "sbTerms"].map((id) => $(`#${id}`));
+const runningPills = () => ["sbConvs", "sbOut", "sbTerms"].map((id) => $(`#${id}`));
 const JOB_STATES = {
   wait: ["wait", "run.queued"],
   run: ["on", "run.since"],
@@ -19687,31 +19695,104 @@ function runningTerm(t) {
   const go = () => showBp(t.key).term.focus();
   return { name: t.name, where: t.cwd, look: t.busy ? "on" : "", state: T(t.busy ? "run.busy" : "run.idle"), go };
 }
-const runningList = () =>
-  runningp.anchor.id === "sbOut"
-    ? { title: "run.jobs", rows: bp.jobs.map(runningJob) }
-    : { title: "run.terms", rows: bp.terms.filter((t) => t.alive).map(runningTerm) };
-function runningRow(row) {
+/** What the open conversations are at, in the order they are listed. */
+const CONV_GROUPS = [
+  { id: "ask", title: "run.convs_ask", pill: "sb.convs_ask", look: "ask" },
+  { id: "done", title: "run.convs_done", pill: "sb.convs_done", look: "ok" },
+  { id: "work", title: "run.convs_work", pill: "sb.convs_work", look: "on" },
+];
+/** The group of an open conversation, "" when it is idle or already read. A terminal only rings: whether
+ * it asks something or is done is not known, so it is said to wait. */
+function convGroup(key, t) {
+  if (!t.alive) return "";
+  const c = chats.get(key);
+  if (c?.waiting) return "ask";
+  if (c?.busy) return "work";
+  if (t.waiting) return c ? "done" : "ask";
+  return t.working ? "work" : "";
+}
+function convState(group, c) {
+  if (group === "done") return c.doneAt ? T("run.done", { when: whenLabel(new Date(c.doneAt)) }) : T("run.convs_done");
+  if (group === "ask") return T("conv.waiting");
+  if (!c) return T("conv.working");
+  return [chatDoing(c), c.progress].filter(Boolean).join(" · ");
+}
+function runningConvs() {
+  const open = [...state.terms].map(([key, t]) => ({ key, group: convGroup(key, t) }));
+  return CONV_GROUPS.flatMap(({ id, title, look }) =>
+    open
+      .filter((o) => o.group === id)
+      .map(({ key }) => ({
+        id: key,
+        group: title,
+        name: tabTitle(key),
+        where: tabCwd(key),
+        look,
+        state: convState(id, chats.get(key)),
+        go: () => openTabKey(key),
+      })),
+  );
+}
+/** The status bar's button for the conversations: how many wait for you, are done, are at work. */
+function renderSbConvs() {
+  const b = $("#sbConvs");
+  const groups = [...state.terms].map(([key, t]) => convGroup(key, t));
+  const count = (id) => groups.filter((g) => g === id).length;
+  const said = CONV_GROUPS.filter((g) => count(g.id)).map((g) => tn(g.pill, count(g.id)));
+  const text = said.join(" · ");
+  if (b.dataset.said === text) return;
+  b.dataset.said = text;
+  // Its window open, the button stays under it.
+  b.hidden = !text && runningp.anchor !== b;
+  b.replaceChildren(icon("chat"), text || T("run.none"));
+  b.classList.toggle("warn", !!count("ask"));
+}
+const SB_CONVS_EVERY_MS = 1000;
+setInterval(() => document.hidden || renderSbConvs(), SB_CONVS_EVERY_MS);
+const RUNNING_LISTS = {
+  sbConvs: () => ({ title: "run.convs", rows: runningConvs() }),
+  sbOut: () => ({ title: "run.jobs", rows: bp.jobs.map(runningJob) }),
+  sbTerms: () => ({ title: "run.terms", rows: bp.terms.filter((t) => t.alive).map(runningTerm) }),
+};
+const runningList = () => RUNNING_LISTS[runningp.anchor.id]();
+function runningRow() {
   const b = el("button", "run-row");
   b.type = "button";
-  b.title = row.where || "";
   const text = el("span", "run-text");
-  text.append(el("span", "run-name", row.name), el("span", "run-where", shortPath(row.where || "")));
-  b.append(el("span", `run-dot ${row.look}`), text, el("span", `run-state ${row.look}`, row.state));
+  text.append(el("span", "run-name"), el("span", "run-where"));
+  b.append(el("span"), text, el("span"));
+  return b;
+}
+function fillRunningRow(b, row) {
+  const [dot, text, status] = b.children;
+  b.title = row.where || "";
+  text.children[0].textContent = row.name;
+  text.children[1].textContent = shortPath(row.where || "");
+  dot.className = `run-dot ${row.look}`;
+  status.className = `run-state ${row.look}`;
+  status.textContent = status.title = row.state;
   b.onclick = () => {
     closeRunning();
     row.go();
   };
-  return b;
 }
-/** Drawn again only when something changed: the entry under the pointer or the focus stays. */
+/** The rows, each group under its name. */
+function runningNodes(rows) {
+  return rows.flatMap((row, i) => {
+    const head = row.group && row.group !== rows[i - 1]?.group ? [el("div", "run-group", T(row.group))] : [];
+    return [...head, runningRow()];
+  });
+}
+/** Drawn again only when an entry comes, goes or moves; else its words change in place: the entry under
+ * the pointer or the focus stays. */
 function renderRunning() {
   const drawer = drawerEl("runningDrawer", "aside", "svc-drawer");
   drawer.hidden = !runningp.anchor;
   if (drawer.hidden) return;
   const { title, rows } = runningList();
-  const drawn = JSON.stringify([title, rows]);
-  if (drawn === runningp.drawn) return;
+  const fill = () => drawer.querySelectorAll(".run-row").forEach((b, i) => fillRunningRow(b, rows[i]));
+  const drawn = JSON.stringify([title, rows.map((row) => [row.group, row.id || row.name, row.where])]);
+  if (drawn === runningp.drawn) return fill();
   runningp.drawn = drawn;
   const head = el("div", "svc-drawer-head");
   const close = el("button", "net-close", "×");
@@ -19719,10 +19800,11 @@ function renderRunning() {
   close.onclick = closeRunning;
   head.append(el("strong", "", T(title)), close);
   const list = el("div", "svc-drawer-list");
-  list.append(...rows.map(runningRow));
+  list.append(...runningNodes(rows));
   if (!rows.length) list.append(el("div", "run-where", T("run.none")));
   drawer.setAttribute("aria-label", T(title));
   drawer.replaceChildren(head, list);
+  fill();
   positionDrawerAbove(drawer, runningp.anchor);
 }
 function closeRunning() {
@@ -19730,6 +19812,7 @@ function closeRunning() {
   clearInterval(runningp.timer);
   runningp.anchor.setAttribute("aria-expanded", "false");
   runningp.anchor = null;
+  $("#sbConvs").hidden = !$("#sbConvs").dataset.said;
   renderRunning();
 }
 function toggleRunning(anchor) {
@@ -20075,6 +20158,7 @@ setInterval(() => {
 
 let statusKey = null;
 function updateStatusbar() {
+  renderSbConvs();
   const s = state.current?.session;
   $("#sbSession").hidden = !s;
   if (s) $("#sbSession").textContent = s.id;
