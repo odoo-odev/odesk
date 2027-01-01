@@ -344,6 +344,7 @@ pub fn run() {
             git::pr_script,
             git::git_remote,
             git::git_worktrees,
+            git::worktree_holding,
             git::git_clean_worktrees,
             git::pr::git_pr_info,
             git::pr::git_branch_prs,

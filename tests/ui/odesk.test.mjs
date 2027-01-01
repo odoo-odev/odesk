@@ -386,6 +386,19 @@ describe("chat", () => {
     assert.deepEqual(seen.last, { dir: seen.dir, relPath: "old.md" });
   });
 
+  test("a file of another worktree of the repository opens; a refused one is named", async () => {
+    const seen = await odesk.run(async () => {
+      const c = openChat("s1");
+      window.answers.worktree_holding = ({ path }) => (path.startsWith("/h/wt/") ? "/h/wt" : null);
+      await chatOpenLink(c, "file:///h/wt/src/a.py#L12");
+      await chatOpenLink(c, "/h/else/b.py");
+      const opened = window.calls.filter(([cmd]) => cmd === "open_workspace_file").map(([, args]) => args);
+      return { opened, said: $("#toast").textContent };
+    });
+    assert.deepEqual(seen.opened, [{ dir: "/h/wt", relPath: "src/a.py" }]);
+    assert.match(seen.said, /\/h\/else\/b\.py/);
+  });
+
   test("pointing at a link of an answer shows where it really goes, whatever the answer says", async () => {
     const tips = await odesk.run(() => {
       const c = openChat("s1");

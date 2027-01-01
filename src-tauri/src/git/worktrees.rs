@@ -7,7 +7,7 @@ use super::{checked_dir, info, usage};
 use crate::agents;
 use crate::sessions::{session_dirs, session_path};
 use serde::Serialize;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[derive(Serialize, Debug, Clone, PartialEq)]
 pub struct Worktree {
@@ -135,6 +135,34 @@ fn containing(listed: &[Listed], dir: Option<&str>) -> Option<usize> {
         .filter(|(_, l)| dir.starts_with(&l.path))
         .max_by_key(|(_, l)| l.path.len())
         .map(|(i, _)| i)
+}
+
+/// The folder of git's own data that the `.git` file of a linked worktree names.
+fn git_dir_of(worktree: &Path) -> Option<PathBuf> {
+    let text = std::fs::read_to_string(worktree.join(".git")).ok()?;
+    let dir = worktree.join(text.strip_prefix("gitdir:")?.trim());
+    dir.canonicalize().ok()
+}
+
+/// The linked worktree holding `path`, of a repository one of `dirs` is in. An agent can write in
+/// git's own data, so its list is not enough: the folder of `dirs` must be in that list too, and
+/// the worktree must name the repository back. Any folder could pass for a worktree otherwise.
+pub(super) fn holding(path: &str, dirs: &[String]) -> Option<String> {
+    dirs.iter().find_map(|dir| {
+        let listed = list(checked_dir(dir).ok()?).ok()?;
+        let real = Path::new(dir).canonicalize().ok()?;
+        containing(&listed, Some(dir)).or_else(|| containing(&listed, real.to_str()))?;
+        let found = &listed[containing(&listed, Some(path)).filter(|&i| i > 0)?];
+        let main = Path::new(&listed[0].path);
+        let common = if listed[0].bare {
+            main.to_path_buf()
+        } else {
+            main.join(".git")
+        };
+        let own = common.canonicalize().ok()?.join("worktrees");
+        let named = git_dir_of(Path::new(&found.path))?;
+        (named.parent() == Some(own.as_path())).then(|| found.path.clone())
+    })
 }
 
 /// The non-bare worktrees with their state, `used[i]` telling whether the i-th listed
@@ -395,6 +423,44 @@ mod tests {
         sort(&mut items);
         let order: Vec<&str> = items.iter().map(|w| w.path.as_str()).collect();
         assert_eq!(order, ["/c", "/main", "/b", "/a", "/d"]);
+    }
+
+    #[test]
+    fn only_a_real_worktree_of_the_repository_holds_a_file() {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap();
+        let tmp = std::env::temp_dir().join(format!("odesk-holding-{}", now.as_nanos()));
+        std::fs::create_dir_all(tmp.join("repo")).unwrap();
+        let tmp = tmp.canonicalize().unwrap();
+        let run = |args: &[&str]| {
+            std::process::Command::new("git")
+                .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+                .args(["-c", "core.hooksPath=/dev/null"])
+                .args(args)
+                .current_dir(tmp.join("repo"))
+                .output()
+                .is_ok_and(|o| o.status.success())
+        };
+        assert!(run(&["init", "-q"]));
+        assert!(run(&["commit", "-q", "--allow-empty", "-m", "x"]));
+        assert!(run(&["worktree", "add", "-q", "../wt"]));
+        assert!(run(&["worktree", "add", "-q", "../forged"]));
+        let at = |p: &str| tmp.join(p).to_string_lossy().into_owned();
+        let dirs = [at("repo")];
+        assert_eq!(holding(&at("wt/a.py"), &dirs), Some(at("wt")));
+        assert_eq!(holding(&at("other/a.py"), &dirs), None);
+        // Listed by git, but the folder says nothing of it.
+        std::fs::create_dir_all(tmp.join("private")).unwrap();
+        let entry = tmp.join("repo/.git/worktrees/forged/gitdir");
+        std::fs::write(entry, at("private/.git")).unwrap();
+        assert_eq!(holding(&at("private/a.pdf"), &dirs), None);
+        // A folder that claims to be of a repository which does not know it.
+        std::fs::create_dir_all(tmp.join("claims")).unwrap();
+        let claim = format!("gitdir: {}", at("repo/.git"));
+        std::fs::write(tmp.join("claims/.git"), claim).unwrap();
+        assert_eq!(holding(&at("wt/a.py"), &[at("claims")]), None);
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[test]

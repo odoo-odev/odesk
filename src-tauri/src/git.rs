@@ -706,6 +706,15 @@ pub async fn git_worktrees(path: String) -> Result<Vec<Worktree>, String> {
         .map_err(|e| e.to_string())?
 }
 
+/// The worktree `path` is in, when it is one of a repository of `dirs` (see [`worktrees::holding`]).
+#[tauri::command]
+pub async fn worktree_holding(path: String, dirs: Vec<String>) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || worktrees::holding(&path, &dirs))
+        .await
+        .ok()
+        .flatten()
+}
+
 /// Whether the index of the repository `root` differs from `HEAD` (or, on an unborn
 /// branch, holds anything).
 fn has_staged(root: &Path) -> Result<bool, String> {

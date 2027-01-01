@@ -8610,7 +8610,9 @@ async function chatOpenPath(c, path) {
   const within = (r) => r && path.startsWith(`${r}/`);
   let root = path.startsWith("/") ? all.find(within) : all[0];
   if (!root) root = [(await agentDocuments(c))?.dir].find(within);
-  if (!root) return toast(T("chat.link_outside"), true);
+  // The agent often works in a copy of the repository beside it (a git worktree).
+  if (!root) root = [await invoke("worktree_holding", { path, dirs: all }).catch(() => null)].find(within);
+  if (!root) return toast(T("chat.link_outside", { path: linkTarget(path) }), true);
   const relPath = path.startsWith("/") ? path.slice(root.length + 1) : path.replace(/^\.\//, "");
   const name = baseName(relPath);
   if (/\.(png|jpe?g|gif|webp|svg)$/i.test(name)) {

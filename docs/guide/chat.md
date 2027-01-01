@@ -37,7 +37,7 @@ odev's sandbox (`odev ai --structured`). The switch is only offered with an odev
 - A Claude conversation already open elsewhere (a terminal, another app) is not started a second time: it is followed
   live, read-only, and “Continue here” appears once it is closed there.
 - A link to a file in an answer opens it as from the Files panel (an image in Odesk), only within the conversation's
-  folders, or the folder where Antigravity (Gemini) keeps the documents it wrote for this conversation. Point at a link to see where it really goes. A command block has Copy and Run in a terminal buttons (asks first; also by right-clicking a selected
+  folders, another working copy (worktree) of their repositories, or the folder where Antigravity (Gemini) keeps the documents it wrote for this conversation. Point at a link to see where it really goes. A command block has Copy and Run in a terminal buttons (asks first; also by right-clicking a selected
   command). Right-clicking selected text also offers **Copy as Markdown**, which keeps titles, lists, bold, tables and
   code.
 - A double-click selects the whole of what it is on: a code block, a piece of code, an e-mail or a web address, or

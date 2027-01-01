@@ -1192,7 +1192,7 @@ const I18N = {
     "chat.boot_agent": "Start {agent}",
     "chat.boot_loading_history": "Loading previous messages…",
     "chat.boot_opening_session": "Opening session with {agent}…",
-    "chat.link_outside": "This link points outside the conversation's folders: Odesk does not open it.",
+    "chat.link_outside": "Odesk does not open this file, it is outside the conversation's folders: {path}",
     "chat.login_lost":
       "{agent} is no longer signed in. Sign in again in a terminal on this computer (it opens below, follow what it asks), then restart the conversation.",
     "chat.login_lost_manual":
@@ -3389,7 +3389,7 @@ const I18N = {
     "chat.boot_agent": "Démarrer {agent}",
     "chat.boot_loading_history": "Chargement des messages précédents…",
     "chat.boot_opening_session": "Ouverture de la session avec {agent}…",
-    "chat.link_outside": "Ce lien pointe hors des dossiers de la conversation : Odesk ne l'ouvre pas.",
+    "chat.link_outside": "Odesk n'ouvre pas ce fichier, il est hors des dossiers de la conversation : {path}",
     "chat.login_lost":
       "{agent} n'est plus connecté. Reconnectez-vous dans un terminal de cet ordinateur (il s'ouvre en bas, suivez ce qu'il demande), puis relancez la conversation.",
     "chat.login_lost_manual":
