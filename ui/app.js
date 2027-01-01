@@ -9069,6 +9069,7 @@ function chatTurnDone(c, title = "") {
   }
   if (!c.ended) chatMaybeQuestions(c);
   c.doneAt = Date.now();
+  void helpersRefresh(c.t.key || c.key, c.t);
   if (inBackground(c.t.key || c.key)) attention(c.t.key || c.key, c.t);
 }
 function chatStream(c, e) {
@@ -12620,6 +12621,38 @@ const agentsOpen = () => !$("#agentsPanel").hidden;
 /** The assistants whose helpers can be read. */
 const AGENTS_CLIS = new Set(["claude", "agy", "copilot"]);
 const agentsCli = () => chats.get(state.current?.key)?.agent || state.current?.session?.agent || "claude";
+/** The record of the open conversation `key`, shown or not, and its assistant; null for none. */
+function helpersRecord(key) {
+  if (key === state.current?.key) {
+    const session = agentsSession();
+    return session ? { session, cli: agentsCli() } : null;
+  }
+  if (state.tasks.some((x) => x.key === key)) return null;
+  const c = chats.get(key);
+  const s = sessionOf(key);
+  const cli = c?.agent || s?.agent || "claude";
+  const session = c?.sessionId || c?.acp?.sessionId || s?.id;
+  return session && AGENTS_CLIS.has(cli) ? { session, cli } : null;
+}
+/** How many agents of the conversation in `t` are at work: it is too, even once its answer is over. */
+function helpersCount(t, list) {
+  if (!t) return;
+  t.helpers = list.filter((a) => agentState(a, t) === "run").length;
+  renderSbConvs();
+}
+/** Counts them again for the conversation `key`, without showing them. */
+async function helpersRefresh(key, t) {
+  const record = helpersRecord(key);
+  if (!record) return helpersCount(t, []);
+  // Not read this time: what was known stays.
+  const list = await invoke("session_agents", record).catch(() => null);
+  if (Array.isArray(list)) helpersCount(t, list);
+}
+/** The conversations not shown, as long as they work or have agents that do. */
+function helpersElsewhere() {
+  for (const [key, t] of state.terms)
+    if (key !== state.current?.key && t.alive && (t.helpers || t.working)) void helpersRefresh(key, t);
+}
 /** The record of the conversation shown, "" for none (a task, another assistant, not started). */
 function agentsSession() {
   const cur = state.current;
@@ -12628,10 +12661,9 @@ function agentsSession() {
   return c?.sessionId || c?.acp?.sessionId || cur.session?.id || "";
 }
 /** run (at work), done, or stopped (its conversation ended, or it went quiet). */
-function agentState(a) {
+function agentState(a, t = state.terms.get(state.current?.key)) {
   if (a.finished) return "done";
-  const alive = !!state.terms.get(state.current?.key)?.alive;
-  return alive && Date.now() - a.updated < AGENT_IDLE_MS ? "run" : "stopped";
+  return t?.alive && Date.now() - a.updated < AGENT_IDLE_MS ? "run" : "stopped";
 }
 const agentsRunning = () => agentsp.list.filter((a) => agentState(a) === "run").length;
 function agentDuration(ms) {
@@ -12648,12 +12680,14 @@ function agentWhen(a, st) {
 }
 async function agentsRefresh() {
   const session = agentsSession();
+  const t = state.terms.get(state.current?.key);
   const seq = ++agentsp.seq;
   const list = session ? await invoke("session_agents", { session, cli: agentsCli() }).catch(() => []) : [];
   if (seq !== agentsp.seq) return;
   if (session !== agentsp.session) agentsp.reading = agentsRead.get(state.current?.key) || "";
   agentsp.session = session;
   agentsp.list = list;
+  helpersCount(t, list);
   agentsDraw();
 }
 /** The conversation shown changed: its agents, not the last one's. */
@@ -12673,6 +12707,7 @@ function agentsSoon() {
 function agentsTick() {
   if (document.hidden) return;
   agentsp.tick += 1;
+  if (agentsp.tick % 4 === 0) helpersElsewhere();
   const c = chats.get(state.current?.key);
   if (agentsOpen() || agentsRunning() || c?.busy || agentsp.tick % 4 === 0) void agentsRefresh();
 }
@@ -19803,18 +19838,20 @@ const CONV_GROUPS = [
   { id: "work", title: "run.convs_work", pill: "sb.convs_work", look: "on" },
 ];
 /** The group of an open conversation, "" when it is idle or already read. A terminal only rings: whether
- * it asks something or is done is not known, so it is said to wait. */
+ * it asks something or is done is not known, so it is said to wait. An answer whose agents still work
+ * is not done: the conversation goes on once they are. */
 function convGroup(key, t) {
   if (!t.alive) return "";
   const c = chats.get(key);
   if (c?.waiting) return "ask";
-  if (c?.busy) return "work";
+  if (c?.busy || (c && t.helpers)) return "work";
   if (t.waiting) return c ? "done" : "ask";
-  return t.working ? "work" : "";
+  return t.working || t.helpers ? "work" : "";
 }
-function convState(group, c) {
+function convState(group, c, t) {
   if (group === "done") return c.doneAt ? T("run.done", { when: whenLabel(new Date(c.doneAt)) }) : T("run.convs_done");
   if (group === "ask") return T("conv.waiting");
+  if (t.helpers && !(c ? c.busy : t.working)) return tn("run.helpers", t.helpers);
   if (!c) return T("conv.working");
   return [chatDoing(c), c.progress].filter(Boolean).join(" · ");
 }
@@ -19829,7 +19866,7 @@ function runningConvs() {
         name: tabTitle(key),
         where: tabCwd(key),
         look,
-        state: convState(id, chats.get(key)),
+        state: convState(id, chats.get(key), state.terms.get(key)),
         go: () => openTabKey(key),
       })),
   );

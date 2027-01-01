@@ -21,7 +21,8 @@
   cost “≈”. A click opens a small window: what the AI wrote, what was new, what it only read again at each step (left
   out of the status bar), by model, with the estimate of each part. The price table is set in Settings → Advanced.
 - **Conversations at a glance**: on the right of the status bar, how many of the open conversations wait for you, are
-  done but not read yet, or are at work. A click lists them, with what each one is doing; click one to open it. The
+  done but not read yet, or are at work. A click lists them, with what each one is doing; click one to open it. A
+  conversation whose agents still work in the background counts as at work, even after its answer. The
   button is only there when there is something to say; right-click the bar to hide it.
 - **Commands**: on the right of the status bar, the command Odesk runs for you (“⟳ git push”), with how many wait. A click
   lists them, commits and pushes included: they run one after the other, those waiting their turn, then the last ones

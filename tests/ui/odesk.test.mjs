@@ -3030,6 +3030,51 @@ describe("conversations at a glance", () => {
       quiet: true,
     });
   });
+
+  test("a conversation whose agents still work counts as at work after its answer, shown or not", async () => {
+    await withChat();
+    const seen = await odesk.run(async () => {
+      state.terms.clear();
+      let finished = false;
+      const now = Date.now();
+      const agent = { id: "a", prompt: "p", description: "a", kind: "", tool_use_id: "", steps: 1, last: "" };
+      window.answers.session_agents = ({ session }) =>
+        session === "rec-read" ? [] : [{ ...agent, finished, started: now, updated: now }];
+      const chat = (key) => {
+        const c = openChat(key);
+        c.sessionId = `rec-${key}`;
+        state.terms.set(key, Object.assign(c.t, { alive: true }));
+        return c;
+      };
+      const settle = () => new Promise((r) => setTimeout(r, 50));
+      const away = chat("away");
+      chat("read");
+      const shown = chat("shown");
+      for (const c of [away, shown]) {
+        chatBusy(c, true);
+        chatTurnDone(c);
+      }
+      await settle();
+      const groups = () => ["away", "read", "shown"].map((key) => convGroup(key, state.terms.get(key)));
+      const out = { current: state.current.key, work: groups(), pill: $("#sbConvs").textContent };
+      out.states = runningConvs().map((r) => r.state);
+      finished = true;
+      shown.t.waiting = false; // read: the test's window has no focus
+      await agentsRefresh();
+      helpersElsewhere();
+      await settle();
+      out.over = groups();
+      state.terms.clear();
+      return out;
+    });
+    assert.deepEqual(seen, {
+      current: "shown",
+      work: ["work", "", "work"],
+      pill: "2 at work",
+      states: ["1 agent at work", "1 agent at work"],
+      over: ["done", "", ""],
+    });
+  });
 });
 
 describe("the tasks Claude gives itself", () => {
