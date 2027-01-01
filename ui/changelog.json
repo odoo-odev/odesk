@@ -1,5 +1,31 @@
 [
   {
+    "version": "0.78.0",
+    "date": "2027-01-01",
+    "items": [
+      {
+        "en": "Conversations at a glance: at the bottom right, how many of your open conversations wait for you, are done or are at work. Click to see the list and what each one is doing, then click one to open it",
+        "fr": "Vos conversations en un coup d'œil : en bas à droite, combien de conversations ouvertes vous attendent, sont terminées ou en cours. Cliquez pour voir la liste et ce que fait chacune, puis cliquez sur l'une d'elles pour l'ouvrir"
+      },
+      {
+        "en": "Search (Ctrl+P): the first line starts a new conversation like the one shown, with the same folder and the same AI",
+        "fr": "Recherche (Ctrl+P) : la première ligne démarre une nouvelle conversation comme celle affichée, avec le même dossier et la même IA"
+      },
+      {
+        "en": "A message waits while the AI is working? Press Enter in the empty box to send it right away",
+        "fr": "Un message attend pendant que l'IA travaille ? Appuyez sur Entrée dans la zone vide pour l'envoyer tout de suite"
+      },
+      {
+        "en": "When Claude writes down its steps, they show as a list ticked off as it goes, with a count such as 3/5. This needs the next update of odev",
+        "fr": "Quand Claude note ses étapes, elles s'affichent dans une liste cochée au fur et à mesure, avec un compte comme 3/5. Il faut pour cela la prochaine mise à jour d'odev"
+      },
+      {
+        "en": "Files and sub-agents have the same icons as the rest of Odesk",
+        "fr": "Les fichiers et les sous-agents ont les mêmes icônes que le reste d'Odesk"
+      }
+    ]
+  },
+  {
     "version": "0.77.3",
     "date": "2026-12-29",
     "items": [
