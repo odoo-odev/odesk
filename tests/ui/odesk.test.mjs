@@ -386,6 +386,31 @@ describe("chat", () => {
     assert.deepEqual(seen.last, { dir: seen.dir, relPath: "old.md" });
   });
 
+  test("pointing at a link of an answer shows where it really goes, whatever the answer says", async () => {
+    const tips = await odesk.run(() => {
+      const c = openChat("s1");
+      const md = chatMarkdown(c);
+      c.col.append(md.box);
+      const text = [
+        '[bank](https://evil.test/x "https://bank.test")',
+        '<a href="https://evil.test/y" title="https://bank.test"><span title="https://bank.test">bank</span></a>',
+        "[bank](https://b\u0430nk.test/)",
+        "[a.py](file:///h/wt/a%20b.py)",
+      ];
+      chatDrawMd(md, text.join("\n\n"));
+      return $$("a[href]", md.box).map((a) => {
+        (a.querySelector("span") || a).dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+        return [a.title, $$("[title]", a).length];
+      });
+    });
+    assert.deepEqual(tips.slice(0, 2), [
+      ["https://evil.test/x", 0],
+      ["https://evil.test/y", 0],
+    ]);
+    assert.match(tips[2][0], /^https:\/\/xn--/);
+    assert.deepEqual(tips[3], ["/h/wt/a b.py", 0]);
+  });
+
   test("a question left open can be answered, and nothing is sent by itself", async () => {
     const drawn = await odesk.run(() => {
       const c = openChat("s1");

@@ -8528,7 +8528,7 @@ function chatMarkdown(c) {
         if (!entering) return { type: "closeTag", tagName: "a" };
         // DOMPurify drops `file://` hrefs; stripping the scheme keeps local paths safe and clickable.
         const href = (node.destination || "").replace(/^file:\/\//i, "");
-        return { type: "openTag", tagName: "a", attributes: { href, ...(node.title ? { title: node.title } : {}) } };
+        return { type: "openTag", tagName: "a", attributes: { href } };
       },
     },
   });
@@ -8540,7 +8540,26 @@ function chatMarkdown(c) {
     e.preventDefault();
     chatOpenLink(c, a.getAttribute("href") || "");
   });
+  for (const type of ["mouseover", "focusin"]) box.addEventListener(type, (e) => linkTip(e.target.closest("a[href]")));
   return { box, viewer, src: "", timer: 0 };
+}
+/** Where a link of an answer really goes, shown over it: its words may say something else, and so
+ * may a title the answer gave it or what is in it. */
+function linkTip(a) {
+  if (!a) return;
+  for (const inner of $$("[title]", a)) inner.removeAttribute("title");
+  a.title = linkTarget(a.getAttribute("href") || "");
+}
+/** A link's target in full: a site as the browser will read it (a look-alike letter shows as
+ * "xn--…"), a file as its path; without the invisible characters that could reorder it. */
+function linkTarget(href) {
+  let target = /^(?!file:)[a-z][a-z0-9+-]*:(?!\d)/i.test(href) ? href : linkPath(href);
+  try {
+    if (/^https?:/i.test(href)) target = new URL(href).href;
+  } catch {
+    /* kept as written */
+  }
+  return target.replace(/[\p{Cc}\p{Cf}]/gu, "\uFFFD");
 }
 /** A file a link of an answer points to, as a path: "file:///x", "/x", "x" (in the conversation's
  * folder), without the line it may name ("app.js:12", "app.js#L12"). */
