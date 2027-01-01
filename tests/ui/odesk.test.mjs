@@ -1179,6 +1179,25 @@ describe("closing a conversation", () => {
       afterX: [false, false, "c1"],
     });
   });
+
+  test("the close-tab shortcut closes the New conversation shown once the last running tab is closed", async () => {
+    await withChat();
+    const seen = await odesk.run(() => {
+      const cwd = "/h/x";
+      state.sessions = [{ id: "grey", agent: "claude", cwd, title: "grey", mtime: 1 }];
+      state.terms.set("grey", { ...openChat("grey").t, alive: false, deferred: true });
+      state.current = { key: "last", session: null, task: null, draft: { dirs: [], cwd } };
+      leaveClosed("last", neighborKey("last"));
+      renderTabs();
+      const shown = [state.current, !!$(".tab-new .tab-x")];
+      // Already started: what matters here is the key, not how a greyed tab starts.
+      Object.assign(state.terms.get("grey"), { alive: true, deferred: false });
+      const e = { key: "w", ctrlKey: true, bubbles: true, cancelable: true };
+      document.body.dispatchEvent(new KeyboardEvent("keydown", e));
+      return { shown, current: state.current?.key, left: !!$(".tab-new") };
+    });
+    assert.deepEqual(seen, { shown: [null, true], current: "grey", left: false });
+  });
 });
 
 describe("a new conversation's place in the list", () => {
