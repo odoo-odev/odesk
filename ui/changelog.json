@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.79.4",
+    "date": "2027-01-02",
+    "items": [
+      {
+        "en": "Point at the usage under the list: the card opens to show your other assistants too, and when each limit starts again",
+        "fr": "Passez la souris sur l'utilisation sous la liste : la carte s'ouvre pour montrer aussi vos autres assistants, et quand chaque limite repart"
+      },
+      {
+        "en": "Usage: an assistant that does not answer says so, and what to check, instead of seeming to have no limits",
+        "fr": "Utilisation : un assistant qui ne répond pas le dit, avec quoi vérifier, au lieu de sembler sans limites"
+      }
+    ]
+  },
+  {
     "version": "0.79.3",
     "date": "2027-01-01",
     "items": [
