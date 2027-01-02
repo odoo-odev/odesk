@@ -964,7 +964,7 @@ const I18N = {
     "quota.session": "Session",
     "quota.week": "Week",
     "ui.quota_sub":
-      "How much of your subscription the open conversation's assistant has used: Claude's and Antigravity's 5-hour session and week, Copilot's month. Asked every 5 minutes with no message sent (of GitHub for Copilot).",
+      "How much of your subscription the open conversation's assistant has used: Claude's and Antigravity's 5-hour session and week, Copilot's month. Asked every 5 minutes with no message sent (of GitHub for Copilot). Point at it to see your other assistants too.",
     "app.menu_tip": "Settings, shortcuts, what's new…",
     "app.menu": "Settings & help",
     "head.conv_menu": "This conversation",
@@ -972,7 +972,9 @@ const I18N = {
     "quota.month": "Month",
     "quota.tip_head": "Your {agent} subscription:",
     "quota.tip_line": "{what}: {n} % used, starts again {when}",
-    "quota.tip_click": "Click to refresh.",
+    "quota.failed":
+      "No answer from {agent}. Check that you are signed in to it and connected to the Internet, then click Refresh.",
+    "quota.failed_short": "No answer: check that you are signed in.",
     "quota.context": "Context",
     "quota.context_tip":
       "This conversation: {used} of the {max} tokens the assistant can keep in mind. Past that, it summarises the beginning. Click for details.",
@@ -3154,7 +3156,7 @@ const I18N = {
     "quota.session": "Session",
     "quota.week": "Semaine",
     "ui.quota_sub":
-      "La part de votre abonnement déjà utilisée par l'assistant de la conversation ouverte : session de 5 heures et semaine pour Claude et Antigravity, mois pour Copilot. Demandé toutes les 5 minutes sans envoyer de message (à GitHub pour Copilot).",
+      "La part de votre abonnement déjà utilisée par l'assistant de la conversation ouverte : session de 5 heures et semaine pour Claude et Antigravity, mois pour Copilot. Demandé toutes les 5 minutes sans envoyer de message (à GitHub pour Copilot). Passez la souris dessus pour voir aussi vos autres assistants.",
     "app.menu_tip": "Réglages, raccourcis, nouveautés…",
     "app.menu": "Réglages et aide",
     "head.conv_menu": "Cette conversation",
@@ -3163,7 +3165,9 @@ const I18N = {
     "quota.aria": "Part de votre abonnement déjà utilisée",
     "quota.tip_head": "Votre abonnement {agent} :",
     "quota.tip_line": "{what} : {n} % utilisé, repart {when}",
-    "quota.tip_click": "Cliquez pour actualiser.",
+    "quota.failed":
+      "Pas de réponse de {agent}. Vérifiez que vous y êtes connecté et que vous avez accès à Internet, puis cliquez sur Actualiser.",
+    "quota.failed_short": "Pas de réponse : vérifiez que vous êtes connecté.",
     "quota.context": "Contexte",
     "quota.context_tip":
       "Cette conversation : {used} des {max} tokens que l'assistant peut garder en tête. Au-delà, il en résume le début. Cliquez pour le détail.",

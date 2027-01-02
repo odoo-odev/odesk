@@ -33,7 +33,8 @@
 - **The bottom of the list**: “Settings & help” (Settings, new window, shortcuts, what's new), and the share of your
   subscription already used by the open conversation's assistant: 5-hour session and week for Claude and Antigravity (for
   the chosen model's family), month for Copilot (asked to GitHub), plus a model's own week when Claude counts one
-  (Fable). On hover, when it resets; a click opens the details; Settings → Conversations to hide it. In a chat, a “Context”
+  (Fable). Pointing at it opens the card over the list: your other assistants' figures too, and when each limit resets. An
+  assistant that does not answer says so; OpenCode gives no figures. A click opens the details; Settings → Conversations to hide it. In a chat, a “Context”
   bar shows what the assistant still has in mind, updated after each answer (a click shows the details, like
   `/context`).
 - **The “⋯”** at the top right gathers what concerns the open conversation.

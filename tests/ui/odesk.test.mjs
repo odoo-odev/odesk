@@ -3305,6 +3305,57 @@ describe("getting ready", () => {
     assert.deepEqual(seen, { unasked: ["Gemini Models"], asked: ["Claude and GPT models"], resumed: 2 });
   });
 
+  test("pointed at, the usage card adds the other assistants without moving the list", async () => {
+    const seen = await odesk.run(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const limit = (group, window, percent) => ({ group, window, percent, resets_at: "2027-01-05T10:00:00Z" });
+      state.installedAgents = ["claude", "copilot", "agy", "opencode"];
+      window.answers.agent_quota = async ({ agent }) => {
+        if (agent === "copilot") throw new Error("no answer");
+        if (agent === "agy") return [limit("Gemini Models", "week", 10), limit("Claude and GPT models", "week", 80)];
+        return [limit("", "session", 40), limit("", "week", 20)];
+      };
+      quota.cache.clear();
+      await refreshQuota(true);
+      const box = $("#quotaBox");
+      const list = () => Math.round($("#convs").getBoundingClientRect().height);
+      const names = () => $$(".q-head-name", box).map((n) => n.textContent);
+      const asked = () => window.calls.filter(([cmd]) => cmd === "agent_quota").map(([, a]) => a.agent);
+      const point = (type) => box.dispatchEvent(new MouseEvent(type));
+      const out = { folded: names(), height: list() };
+      window.calls.length = 0;
+      point("mouseenter");
+      point("mouseleave");
+      await wait(350);
+      out.passing = asked();
+      point("mouseenter");
+      await wait(350);
+      Object.assign(out, { open: names(), openHeight: list(), asked: asked() });
+      out.percents = $$(".q-p", box).map((p) => p.textContent);
+      out.note = $(".q-note", box)?.textContent === T("quota.failed_short");
+      out.dates = $$(".q-when", box).length;
+      point("mouseleave");
+      out.left = names();
+      point("mouseenter");
+      await wait(350);
+      out.askedAgain = asked().length;
+      box.click();
+      await wait(50);
+      out.clicked = [names().length, $("#quotaPop").hidden];
+      return out;
+    });
+    assert.deepEqual(seen.folded, ["Claude Code"]);
+    assert.deepEqual(seen.passing, []);
+    assert.deepEqual(seen.open, ["Copilot", "Antigravity", "Claude Code"]);
+    assert.deepEqual(seen.asked, ["copilot", "agy"]);
+    assert.deepEqual(seen.percents, ["10%", "80%", "40%", "20%"]);
+    assert.deepEqual([seen.note, seen.dates], [true, 4]);
+    assert.equal(seen.openHeight, seen.height);
+    assert.deepEqual(seen.left, ["Claude Code"]);
+    assert.equal(seen.askedAgain, 2);
+    assert.deepEqual(seen.clicked, [1, false]);
+  });
+
   test("the card of a resumed conversation stays in view as it grows", async () => {
     await withChat();
     const seen = await odesk.run(async () => {

@@ -7,6 +7,7 @@
 //! - Antigravity: `agy usage --json`: the same two windows, per model family.
 //! - Copilot: GitHub's account answer (`gh api`), the monthly premium requests.
 //!
+//! No usable answer (not signed in, too slow) is an error, apart from an agent without limits.
 //! Only percentages, reset times and model family names reach the page, never the account.
 
 use serde::Serialize;
@@ -76,21 +77,23 @@ fn claude_model_limits(limits: &Value) -> Vec<Limit> {
         .collect()
 }
 
-/// Claude's limits: the session, the week, then each model's own week; none for an account
-/// without them (an API key).
-fn claude_limits(answer: &Value) -> Vec<Limit> {
-    if answer["rate_limits_available"] != true {
-        return vec![];
+/// Claude's limits: the session, the week, then each model's own week; empty for an account
+/// without them (an API key), `None` when the answer is not one.
+fn claude_limits(answer: &Value) -> Option<Vec<Limit>> {
+    if !answer["rate_limits_available"].as_bool()? {
+        return Some(vec![]);
     }
     let limits = &answer["rate_limits"];
-    [
+    let found: Vec<Limit> = [
         claude_window(&limits["five_hour"], "session"),
         claude_window(&limits["seven_day"], "week"),
     ]
     .into_iter()
     .flatten()
     .chain(claude_model_limits(limits))
-    .collect()
+    .collect();
+    // Limits announced, none given: Claude could not read them.
+    (!found.is_empty()).then_some(found)
 }
 
 /// The answer to our question among Claude's lines.
@@ -129,22 +132,20 @@ fn within_timeout<T: Send + 'static>(
     found
 }
 
-fn ask_claude() -> Vec<Limit> {
+fn ask_claude() -> Option<Vec<Limit>> {
     let line = "exec claude -p --no-session-persistence --input-format stream-json \
                 --output-format stream-json --verbose";
-    let Some(mut child) = spawn(line, true) else {
-        return vec![];
-    };
+    let mut child = spawn(line, true)?;
     // stdin stays open while Claude answers: closed, it would end before asking its server.
     let Some(mut stdin) = child.stdin.take() else {
         let _ = child.kill();
         let _ = child.wait();
-        return vec![];
+        return None;
     };
     if stdin.write_all(CLAUDE_QUESTION.as_bytes()).is_err() {
         let _ = child.kill();
         let _ = child.wait();
-        return vec![];
+        return None;
     }
     let answer = within_timeout(child, |out| {
         BufReader::new(out)
@@ -153,7 +154,7 @@ fn ask_claude() -> Vec<Limit> {
             .find_map(|l| claude_answer_in(&l))
     });
     drop(stdin);
-    answer.map(|a| claude_limits(&a)).unwrap_or_default()
+    claude_limits(&answer?)
 }
 
 // ------------------------------------------------------------------ Antigravity, Copilot
@@ -166,13 +167,11 @@ fn json_of(line: &str) -> Option<Value> {
     })
 }
 
-/// `agy usage --json`: per model family, the remaining part of its 5-hour and weekly windows.
-fn agy_limits(answer: &Value) -> Vec<Limit> {
-    let groups = answer["command"]["data"]["groups"]
-        .as_array()
-        .cloned()
-        .unwrap_or_default();
-    groups
+/// `agy usage --json`: per model family, the remaining part of its 5-hour and weekly windows;
+/// `None` when the answer is not one.
+fn agy_limits(answer: &Value) -> Option<Vec<Limit>> {
+    let groups = answer["command"]["data"]["groups"].as_array()?;
+    let limits = groups
         .iter()
         .flat_map(|g| {
             let name = g["name"].as_str().unwrap_or_default().to_string();
@@ -187,40 +186,35 @@ fn agy_limits(answer: &Value) -> Vec<Limit> {
                 Some(limit(&name, window, (1.0 - left) * 100.0, &b["reset_time"]))
             })
         })
-        .collect()
+        .collect();
+    Some(limits)
 }
 
-/// GitHub's account answer: the monthly premium requests, unless they are unlimited.
-fn copilot_limits(answer: &Value) -> Vec<Limit> {
+/// GitHub's account answer: the monthly premium requests, unless they are unlimited;
+/// `None` when the answer is not one (`gh` prints GitHub's errors as JSON too).
+fn copilot_limits(answer: &Value) -> Option<Vec<Limit>> {
     let premium = &answer["quota_snapshots"]["premium_interactions"];
-    match premium["percent_remaining"].as_f64() {
-        Some(left) if premium["unlimited"] != true => {
-            vec![limit(
-                "",
-                "month",
-                100.0 - left,
-                &answer["quota_reset_date_utc"],
-            )]
-        }
-        _ => vec![],
+    if premium["unlimited"] == true {
+        return Some(vec![]);
     }
+    let used = 100.0 - premium["percent_remaining"].as_f64()?;
+    let resets_at = &answer["quota_reset_date_utc"];
+    Some(vec![limit("", "month", used, resets_at)])
 }
 
-/// The quota of `agent`'s subscription; empty for an agent that reports none, or no answer in time.
+/// The quota of `agent`'s subscription: empty for an agent that reports none, an error when it
+/// gave no usable answer in time.
 #[tauri::command]
-pub async fn agent_quota(agent: String) -> Vec<Limit> {
+pub async fn agent_quota(agent: String) -> Result<Vec<Limit>, String> {
     tauri::async_runtime::spawn_blocking(move || match agent.as_str() {
         "claude" => ask_claude(),
-        "agy" => json_of("exec agy usage --json")
-            .map(|v| agy_limits(&v))
-            .unwrap_or_default(),
-        "copilot" => json_of("exec gh api /copilot_internal/user")
-            .map(|v| copilot_limits(&v))
-            .unwrap_or_default(),
-        _ => vec![],
+        "agy" => json_of("exec agy usage --json").and_then(|v| agy_limits(&v)),
+        "copilot" => json_of("exec gh api /copilot_internal/user").and_then(|v| copilot_limits(&v)),
+        _ => Some(vec![]),
     })
     .await
-    .unwrap_or_default()
+    .map_err(|e| e.to_string())?
+    .ok_or_else(|| "no answer".to_string())
 }
 
 #[cfg(test)]
@@ -235,7 +229,7 @@ mod tests {
                 "five_hour": {"utilization": 2, "utilization_precise": 1.5, "resets_at": "2026-12-18T15:40:00+00:00"},
                 "seven_day": {"utilization": 3, "resets_at": "2026-12-24T23:00:00+00:00"}}}}})
         .to_string();
-        let limits = claude_limits(&claude_answer_in(&line).unwrap());
+        let limits = claude_limits(&claude_answer_in(&line).unwrap()).unwrap();
         assert_eq!(
             limits,
             vec![
@@ -249,7 +243,7 @@ mod tests {
             "model_scoped": [{"display_name": "Fable", "utilization": 20, "utilization_precise": 19.9,
                 "resets_at": "2026-12-24T23:00:00+00:00"}]}});
         assert_eq!(
-            claude_limits(&fable),
+            claude_limits(&fable).unwrap(),
             vec![Limit {
                 group: "Fable".into(),
                 ..limit("", "week", 19.9, &json!("2026-12-24T23:00:00+00:00"))
@@ -257,9 +251,11 @@ mod tests {
         );
         let older = json!({"rate_limits_available": true, "rate_limits": {
             "seven_day_opus": {"utilization": 9, "resets_at": "x"}, "seven_day_sonnet": null}});
-        assert_eq!(claude_limits(&older)[0].group, "Opus");
-        assert_eq!(claude_limits(&older).len(), 1);
-        assert!(claude_limits(&json!({"rate_limits_available": false})).is_empty());
+        let older = claude_limits(&older).unwrap();
+        assert_eq!(older[0].group, "Opus");
+        assert_eq!(older.len(), 1);
+        let no_limits = json!({"rate_limits_available": false});
+        assert_eq!(claude_limits(&no_limits), Some(vec![]));
         assert!(claude_answer_in(
             r#"{"type":"control_response","response":{"request_id":"init"}}"#
         )
@@ -271,7 +267,7 @@ mod tests {
         let answer = json!({"command": {"data": {"groups": [{"name": "Gemini Models", "buckets": [
             {"window": "weekly", "remaining_fraction": 0.55, "reset_time": "2026-12-19T21:51:22Z"},
             {"window": "5h", "remaining_fraction": 1.0}]}]}}});
-        let limits = agy_limits(&answer);
+        let limits = agy_limits(&answer).unwrap();
         assert_eq!(limits.len(), 2);
         assert_eq!(
             (limits[0].window, limits[0].group.as_str()),
@@ -292,12 +288,21 @@ mod tests {
     fn copilot_gives_its_month_unless_unlimited() {
         let answer = json!({"login": "someone", "quota_reset_date_utc": "2027-01-01T00:00:00.000Z",
             "quota_snapshots": {"premium_interactions": {"percent_remaining": 41.4, "unlimited": false}}});
-        let limits = copilot_limits(&answer);
+        let limits = copilot_limits(&answer).unwrap();
         assert_eq!(limits.len(), 1);
         assert_eq!(limits[0].window, "month");
         assert!((limits[0].percent - 58.6).abs() < 1e-9);
         assert!(!serde_json::to_string(&limits).unwrap().contains("someone"));
         let unlimited = json!({"quota_snapshots": {"premium_interactions": {"percent_remaining": 100.0, "unlimited": true}}});
-        assert!(copilot_limits(&unlimited).is_empty());
+        assert_eq!(copilot_limits(&unlimited), Some(vec![]));
+    }
+
+    #[test]
+    fn an_answer_without_figures_is_not_an_absence_of_limits() {
+        assert_eq!(claude_limits(&Value::Null), None);
+        let unread = json!({"rate_limits_available": true, "rate_limits": null});
+        assert_eq!(claude_limits(&unread), None);
+        assert_eq!(agy_limits(&json!({"error": "not signed in"})), None);
+        assert_eq!(copilot_limits(&json!({"message": "Bad credentials"})), None);
     }
 }

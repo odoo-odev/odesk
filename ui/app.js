@@ -6968,13 +6968,13 @@ function chatInfoShow(c, title, bodyNode, onRefresh = null) {
   c.infoPop.replaceChildren(head, body);
   c.infoPop.hidden = false;
 }
-function chatUsageBody(c, limits) {
+function chatUsageBody(c, limits, failed = false) {
   const wrap = el("div", "cv-usage-groups");
   const ctx = chatContextOf(c);
   if (ctx) wrap.append(ctxUsageBlock(ctx));
   if (!limits.length) {
     if (wrap.childElementCount) return wrap;
-    return el("p", "hint", T("chat.usage_none", { agent: c.agentName }));
+    return el("p", "hint", T(failed ? "quota.failed" : "chat.usage_none", { agent: c.agentName }));
   }
   const groups = [...new Set(limits.map((l) => l.group || ""))];
   for (const g of groups) {
@@ -7003,11 +7003,9 @@ async function chatUsagePop(c, force = false) {
   const cached = quota.cache.get(c.agent);
   if (cached?.limits?.length) chatInfoShow(c, title, chatUsageBody(c, cached.limits), refresh);
   else chatInfoShow(c, title, el("p", "hint", T("chat.usage_loading")), refresh);
-  if (!force && cached && Date.now() - cached.at < QUOTA_EVERY_MS) return;
-  const limits = await invoke("agent_quota", { agent: c.agent }).catch(() => []);
-  quota.cache.set(c.agent, { at: Date.now(), limits });
-  if (quotaAgent() === c.agent && !otherAiServer()) drawQuota(c.agent, limits);
-  if (!c.infoPop.hidden) chatInfoShow(c, title, chatUsageBody(c, limits), refresh);
+  if (!force && quotaFresh(cached)) return;
+  const { limits, failed } = await askQuota(c.agent);
+  if (!c.infoPop.hidden) chatInfoShow(c, title, chatUsageBody(c, limits, failed), refresh);
 }
 /* ---- How full the conversation's context is: what the agent still keeps in mind of it. Claude
    says it on request (no turn, so even while it works), ACP agents after each answer. */
@@ -17510,7 +17508,26 @@ function quotaWhen(iso) {
     : { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" };
   return at.toLocaleString(getLang(), opts);
 }
-const quota = { cache: new Map(), asking: new Set() }; // agent → { at, limits }
+// cache: agent → { at, limits, failed }; asking: agent → its question under way; open: the card shows every assistant.
+const quota = { cache: new Map(), asking: new Map(), open: false };
+/** Still worth showing without asking again; no answer is asked again sooner, the user may have signed in. */
+const quotaFresh = (known) => !!known && Date.now() - known.at < (known.failed ? 60_000 : QUOTA_EVERY_MS);
+/** Asks an agent its quota, one question at a time, and brings the card up to date. */
+function askQuota(agent) {
+  if (!quota.asking.has(agent)) quota.asking.set(agent, askQuotaNow(agent));
+  return quota.asking.get(agent);
+}
+async function askQuotaNow(agent) {
+  const answer = await invoke("agent_quota", { agent }).then(
+    (limits) => ({ limits: limits || [], failed: false }),
+    () => ({ limits: [], failed: true }),
+  );
+  const known = { at: Date.now(), ...answer };
+  quota.cache.set(agent, known);
+  quota.asking.delete(agent);
+  redrawQuota();
+  return known;
+}
 const quotaAgent = () => (state.current ? agentOf(state.current.key) : "claude");
 /** The model of the conversation in front of the user, by its name, for Antigravity's families. */
 function quotaModel() {
@@ -17528,19 +17545,19 @@ const quotaStartModel = () => (state.current?.session ? "" : state.prefs.default
 const quotaFamilyName = (group) => group.replace(/\s*\bmodels?$/i, "").trim() || group;
 /** Limits without a family apply to every model; Claude adds the week of a model with its own (Fable),
  * shown when that model is in use or nearly used up. */
-function quotaFamily(limits) {
+function quotaFamily(limits, inUse = quotaModel()) {
   const shared = limits.filter((l) => !l.group);
   const own = limits.filter((l) => l.group);
-  if (!shared.length) return quotaPickFamily(own);
-  const model = quotaModel().toLowerCase();
+  if (!shared.length) return quotaPickFamily(own, inUse);
+  const model = inUse.toLowerCase();
   return [...shared, ...own.filter((l) => l.percent >= 75 || model.includes(l.group.toLowerCase()))];
 }
 /** Antigravity counts per model family: the family of the model in use, else all of them (the most
  * used one alone would announce Claude's limit to someone working with Gemini). */
-function quotaPickFamily(limits) {
+function quotaPickFamily(limits, inUse) {
   const groups = [...new Set(limits.map((l) => l.group))];
   if (groups.length < 2) return limits;
-  const model = quotaModel().toLowerCase();
+  const model = inUse.toLowerCase();
   const word = (g) =>
     g
       .toLowerCase()
@@ -17549,14 +17566,21 @@ function quotaPickFamily(limits) {
   const mine = groups.find((g) => model && word(g).some((w) => model.includes(w)));
   return mine ? limits.filter((l) => l.group === mine) : limits;
 }
+/** In the open card, when a limit starts again goes under its bar. */
+function quotaDated(row, l) {
+  if (!quota.open || !l.resets_at) return row;
+  row.classList.add("q-dated");
+  row.append(el("span", "q-when", T("chat.usage_reset", { when: quotaWhen(l.resets_at) })));
+  return row;
+}
 /** Several families: one row each, its fullest limit; the others are in the tip. */
 function quotaRows(shown, families, what) {
-  if (families.length < 2) return shown.map((l) => quotaRow(what(l), l));
+  if (families.length < 2) return shown.map((l) => quotaDated(quotaRow(what(l), l), l));
   return families.map((g) => {
     const fullest = shown.filter((l) => l.group === g).reduce((x, y) => (y.percent > x.percent ? y : x));
     const row = quotaRow(quotaFamilyName(g), fullest);
     row.classList.add("q-family");
-    return row;
+    return quotaDated(row, fullest);
   });
 }
 const QUOTA_ORDER = ["session", "week", "month"];
@@ -17570,16 +17594,17 @@ function quotaCtxRow(agent) {
   row.title = T("quota.context_tip", { used: compactNum(u.used), max: compactNum(u.max) });
   return row;
 }
-function drawQuota(agent, limits) {
-  const box = $("#quotaBox");
-  const ctx = quotaCtxRow(agent);
-  box.hidden = !limits.length && !ctx;
-  if (box.hidden) return;
-  if (!limits.length) {
-    box.title = ctx.title;
-    return box.replaceChildren(ctx);
-  }
-  const shown = quotaFamily(limits).sort(
+function quotaHead(agent, family = "") {
+  const head = el("span", "q-head");
+  const who = el("span", "q-head-who");
+  if (agent in ICONS) who.append(icon(agent, `a-${agent}`));
+  who.append(el("span", "q-head-name", `${AGENT_LABEL[agent] || agent}${family}`));
+  head.append(who);
+  return head;
+}
+/** An assistant's name and limits, and the same in words. */
+function quotaBlock(agent, limits, inUse) {
+  const shown = quotaFamily(limits, inUse).sort(
     (x, y) => !!x.group - !!y.group || QUOTA_ORDER.indexOf(x.window) - QUOTA_ORDER.indexOf(y.window),
   );
   const families = shown[0].group ? [...new Set(shown.map((l) => l.group))] : [];
@@ -17587,16 +17612,11 @@ function drawQuota(agent, limits) {
   // Next to the shared limits, a model's own week is named after the model.
   const what = (l) => (l.group && !families.length ? l.group : T(`quota.${l.window}`));
   const whatFull = (l) => (families.length > 1 ? `${quotaFamilyName(l.group)}, ${what(l).toLowerCase()}` : what(l));
-  const head = el("span", "q-head");
-  const who = el("span", "q-head-who");
-  if (agent in ICONS) who.append(icon(agent, `a-${agent}`));
-  who.append(el("span", "q-head-name", `${AGENT_LABEL[agent] || agent}${family}`));
-  head.append(who);
-  // Of several families, one date would not say whose it is.
-  const firstReset = families.length < 2 && shown.find((l) => l.resets_at)?.resets_at;
+  const head = quotaHead(agent, family);
+  // Of several families, one date would not say whose it is; in the open card each limit has its own.
+  const firstReset = !quota.open && families.length < 2 && shown.find((l) => l.resets_at)?.resets_at;
   if (firstReset) head.append(el("span", "q-head-when", T("chat.usage_reset", { when: quotaWhen(firstReset) })));
-  box.replaceChildren(head, ...quotaRows(shown, families, what), ...(ctx ? [ctx] : []));
-  box.title = [
+  const words = [
     T("quota.tip_head", { agent: `${AGENT_LABEL[agent] || agent}${family}` }),
     ...shown.map((l) =>
       T(l.resets_at ? "quota.tip_line" : "quota.tip_line_full", {
@@ -17605,8 +17625,60 @@ function drawQuota(agent, limits) {
         when: quotaWhen(l.resets_at),
       }),
     ),
-    T("quota.tip_click"),
   ].join("\n");
+  return { nodes: [head, ...quotaRows(shown, families, what)], words };
+}
+/** The assistants the open card adds to the one in use: those that count something. Claude's own
+ * subscription is one of them when the conversation is on another server. */
+const quotaOthers = (agent) => usableAgents().filter((a) => a !== "opencode" && (a !== agent || !!otherAiServer()));
+/** Another assistant in the open card; nothing once it is known to have no limits. */
+function quotaOther(agent) {
+  const known = quota.cache.get(agent);
+  if (known?.limits.length) return quotaBlock(agent, known.limits, "");
+  if (known && !known.failed) return null;
+  const words = T(known ? "quota.failed_short" : "chat.usage_loading");
+  return { nodes: [quotaHead(agent), el("span", "q-note", words)], words: `${AGENT_LABEL[agent]}: ${words}` };
+}
+function drawQuota(agent, limits) {
+  const box = $("#quotaBox");
+  const ctx = quotaCtxRow(agent);
+  box.hidden = !limits.length && !ctx;
+  if (box.hidden) return foldQuota();
+  const mine = limits.length ? quotaBlock(agent, limits, quotaModel()) : { nodes: [], words: ctx.title };
+  if (ctx) mine.nodes.push(ctx);
+  const others = quota.open ? quotaOthers(agent).map(quotaOther).filter(Boolean) : [];
+  const blocks = [...others, mine].map(({ nodes }) => {
+    const block = el("span", "q-block");
+    block.append(...nodes);
+    return block;
+  });
+  box.replaceChildren(...blocks);
+  // Said, not shown: the open card has it all.
+  box.setAttribute("aria-description", [...others, mine].map((b) => b.words).join("\n"));
+}
+/** The card again, from what is known. */
+function redrawQuota() {
+  if (state.prefs.showQuota === false) return;
+  const agent = quotaAgent();
+  drawQuota(agent, otherAiServer() ? [] : quota.cache.get(agent)?.limits || []);
+}
+/** Pointed at, the card grows over the list with the other assistants; its place in the page stays the same. */
+function unfoldQuota() {
+  const box = $("#quotaBox");
+  if (quota.open || box.hidden || !quotaPop.infoPop.hidden) return;
+  box.parentElement.style.height = `${box.offsetHeight}px`;
+  box.classList.add("open");
+  quota.open = true;
+  redrawQuota();
+  for (const a of quotaOthers(quotaAgent())) if (!quotaFresh(quota.cache.get(a))) void askQuota(a);
+}
+function foldQuota() {
+  clearTimeout(quota.timer);
+  if (!quota.open) return;
+  quota.open = false;
+  $("#quotaBox").classList.remove("open");
+  $("#quotaBox").parentElement.style.height = "";
+  redrawQuota();
 }
 /** The quota of the open conversation's agent: what is known at once, asked again past 5 minutes. */
 async function refreshQuota(force = false) {
@@ -17619,18 +17691,23 @@ async function refreshQuota(force = false) {
   if (otherAiServer()) return drawQuota(agent, []);
   const known = quota.cache.get(agent);
   drawQuota(agent, known?.limits || []);
-  if ((!force && known && Date.now() - known.at < QUOTA_EVERY_MS) || quota.asking.has(agent)) return;
-  quota.asking.add(agent);
-  const limits = await invoke("agent_quota", { agent }).catch(() => []);
-  quota.asking.delete(agent);
-  quota.cache.set(agent, { at: Date.now(), limits });
-  if (quotaAgent() === agent && !otherAiServer()) drawQuota(agent, limits);
+  if (force || !quotaFresh(known)) await askQuota(agent);
 }
 /** The details above the card when no chat is open to show them in: the same window as /usage. */
 const quotaPop = { infoPop: $("#quotaPop") };
+// Not at once: a pointer only passing by opens nothing.
+$("#quotaBox").onmouseenter = () => {
+  clearTimeout(quota.timer);
+  quota.timer = setTimeout(unfoldQuota, 250);
+};
+$("#quotaBox").onmouseleave = foldQuota;
+$("#quotaBox").onfocus = (e) => e.target.matches(":focus-visible") && unfoldQuota();
+$("#quotaBox").onblur = foldQuota;
 $("#quotaBox").onclick = (e) => {
+  const onContext = !!e.target.closest(".q-ctx"); // before folding, which draws the rows anew
+  foldQuota();
   const c = state.current && chats.get(state.current.key);
-  if (c && !c.ended && e.target.closest(".q-ctx")) return void chatContextPop(c);
+  if (c && !c.ended && onContext) return void chatContextPop(c);
   if (c && !c.ended) return void chatUsagePop(c, true);
   if (!quotaPop.infoPop.hidden) return chatInfoHide(quotaPop);
   const agent = quotaAgent();
@@ -17640,7 +17717,11 @@ $("#quotaBox").onclick = (e) => {
 document.addEventListener("pointerdown", (e) => {
   if (!quotaPop.infoPop.hidden && !e.target.closest("#quotaPop, #quotaBox")) chatInfoHide(quotaPop);
 });
-document.addEventListener("keydown", (e) => e.key === "Escape" && !quotaPop.infoPop.hidden && chatInfoHide(quotaPop));
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  foldQuota();
+  if (!quotaPop.infoPop.hidden) chatInfoHide(quotaPop);
+});
 setTimeout(refreshQuota, 4000);
 setInterval(() => refreshQuota(true), QUOTA_EVERY_MS);
 
