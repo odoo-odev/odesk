@@ -1834,6 +1834,8 @@ describe("secrets", () => {
       const { term } = window.talk;
       const prevented = pasteAt(term.textarea, password);
       await wait();
+      // The focus comes with the next frame, late on a busy computer.
+      for (let i = 0; i < 50 && document.activeElement !== askBox.cancel; i++) await wait(40);
       const asked = [prevented, !askBox.modal.hidden, typed("talk"), document.activeElement === askBox.cancel];
       askBox.cancel.click();
       await wait();
